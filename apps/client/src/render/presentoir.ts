@@ -11,36 +11,53 @@ import { FreeCamera } from '@babylonjs/core/Cameras/freeCamera.js';
 import { Color3, Color4 } from '@babylonjs/core/Maths/math.color.js';
 import { Matrix, Quaternion, Vector3 } from '@babylonjs/core/Maths/math.vector.js';
 import { CreatePlane } from '@babylonjs/core/Meshes/Builders/planeBuilder.js';
+import { GESTES } from './entities/personnage.ts';
 import type { AbstractMesh, Camera, Mesh, Scene } from '@babylonjs/core';
-import { itemSize, layoutOf, type ItemEnt, type ModuleEnt, type Pose, type Vec3 } from '@roader/content';
-import type { Presente } from '../ui/store.ts';
+import { GARNITURES, REVETEMENTS, itemSize, layoutOf, type ItemEnt, type ModuleEnt, type PlaceCarrosserie, type Pose, type Slot, type Vec3 } from '@roader/content';
+import type { Cadre, Presente, Sujet, Touche, Vise } from '../ui/store.ts';
 import type { EntityViewPlus } from './entities/index.ts';
 import { cyl } from './entities/geo.ts';
 import { metaOf } from './entities/matieres.ts';
 import { ItemView } from './entities/objets.ts';
 import { ModuleView } from './entities/vehicule.ts';
+import { humainsDe, regarderDroit } from './entities/personnage.ts';
+import type { Humain } from './humains/index.ts';
+import { viser } from './cadres.ts';
+import { CABINE, Cabine } from './cabine.ts';
 
 const ID = 'presentoir', PHOTO = 0x40000000, IMMOBILE = { speed: 0, steer: 0, brake: false, lights: false, wheelSpin: [], wheelComp: [0.09, 0.09, 0.09, 0.09, 0.09, 0.09] };
+const P0 = (v: ModuleView): Vec3 => { const p = v.root.absolutePosition; return [p.x, p.y, p.z]; };
+/** Point du monde vers l'écran, en pixels ; null s'il est derrière. */
+export function versEcran(cam: Camera, p: Vector3): [number, number] | null { const v = p.subtract(cam.position).applyRotationQuaternion(Quaternion.Inverse((cam as FreeCamera).rotationQuaternion!)); if (v.z < 0.05) return null; const tv = Math.tan(cam.fov / 2), th = tv * innerWidth / innerHeight; return [(v.x / v.z / th + 1) / 2 * innerWidth, (1 - v.y / v.z / tv) / 2 * innerHeight]; }
 const doux = (a: number, b: number, dt: number, k = 9) => a + (b - a) * (1 - Math.exp(-dt * k));
+/** Un trait du visage vu de près : hauteur cadrée, point visé depuis le milieu des yeux (haut, côté, avant), part de profil. */
+const TRAITS: Partial<Record<Cadre, readonly [number, number, number, number, number]>> = { yeux: [0.135, 0.004, 0, 0.02, 0.12], nez: [0.11, -0.034, 0, 0.03, 0.6], bouche: [0.11, -0.066, 0, 0.02, 0.2], machoire: [0.22, -0.05, 0, -0.02, 0.35], oreilles: [0.15, -0.02, 0.06, -0.08, 0.85] };
 
+/** Moment du geste où il se reconnaît le mieux, en millisecondes. */
+const TEMPS_GESTE: Record<string, number> = { salut: 1000, boire: 1100, danse: 1300, dormir: 2600 };
 export class Presentoir {
   private p: Presente | null = null; private plateau: Mesh | null = null; private fond: Mesh | null = null; private tour = 0; private penche = 0; private zoom = 1; private libre = true; private t = 0;
   private cadre = { h: 1, l: 1, y: 0.5, neuf: true }; private q0: Quaternion | null = null; private pris = '';
+  private cabine: Cabine | null = null; private masque: number | null = null; private virage = 0; /** quelques pas sur place pour voir tomber le tissu */ private marche = 0; private habit = ''; private la: { pied: Vector3; cap: number } | null = null;
   constructor(private ents: EntityViewPlus, private scene: Scene) {}
+  /** La cabine d'essayage est une pièce close : tant qu'on y est, le monde derrière elle n'est pas dessiné. */
+  private isoler(cam: Camera, oui: boolean) { if (oui && this.masque === null) { this.masque = cam.layerMask; cam.layerMask = CABINE; for (const l of this.scene.lights) if (l.getTypeID() === 1) l.excludeWithLayerMask |= CABINE; } else if (!oui && this.masque !== null) { cam.layerMask = this.masque; this.masque = null; } }
   get actif() { return !!this.p; }
 
   montrer(p: Presente | null) {
-    if (!p) { if (this.p) this.ranger(this.p.genre); this.p = null; this.q0 = null; this.pris = ''; this.plateau?.dispose(); this.plateau = null; this.fond?.dispose(false, true); this.fond = null; this.ents.studio = null; return; }
+    if (!p) { if (this.p) this.ranger(this.p.genre); this.p = null; this.q0 = null; this.pris = ''; this.plateau?.dispose(); this.plateau = null; this.fond?.dispose(false, true); this.fond = null; this.ents.studio = null; this.cabine?.dispose(); this.cabine = null; this.la = null; if (this.scene.activeCamera) this.isoler(this.scene.activeCamera, false); return; }
     if (this.p && this.p.genre !== p.genre) { this.ranger(this.p.genre); this.pris = ''; }
     if (p.genre === 'joueur' && this.p?.genre === 'joueur' && (p.plan === 'dos') !== (this.p.plan === 'dos')) this.tour += Math.PI;
+    if (p.genre === 'joueur' && p.angle !== undefined && this.p?.genre === 'joueur' && (p.angle !== this.p.angle || p.plan !== this.p.plan)) { const e = p.angle + (p.plan === 'visage' ? 0.1 : 0.35) - this.tour; this.vers = this.tour + Math.atan2(Math.sin(e), Math.cos(e)); }
     const nom = p.genre === 'objet' ? p.item.id + p.item.def : p.genre === 'module' ? p.ent.id + p.ent.spec.kind + (p.ent.spec.modele ?? '') : 'joueur', autre = this.pris !== nom; this.p = p;
     if (autre) { this.pris = nom; this.tour = p.genre === 'joueur' ? (p.plan === 'dos' ? 0.35 + Math.PI : 0.35) : 0.7; this.penche = p.genre === 'joueur' ? 0 : 0.2; this.zoom = 1; this.libre = p.genre !== 'joueur'; this.cadre.neuf = true; }
-    if (p.genre === 'joueur') this.ents.setPlayer(ID, p.avatar, '');
+    if (p.genre === 'joueur') { this.ents.setPlayer(ID, p.avatar, ''); const h = p.plan === 'pied' ? JSON.stringify(p.avatar.tenue) : p.avatar.tenue.haut?.id ?? ''; if (p.plan === 'pied' && this.habit && h !== this.habit && !autre) this.marche = 3.2; if (this.habit && h !== this.habit && !autre) this.virage = 1; this.habit = h; }
     else if (p.genre === 'objet') this.ents.setItem({ ...p.item, id: ID, loc: { at: 'monde', p: [0, -500, 0], yaw: 0 } as ItemEnt['loc'] });
     else this.ents.setModule({ ...p.ent, id: ID, tow: null, state: { ...p.ent.state, door: false, deployed: false, lamp: false } });
   }
   private ranger(g: Presente['genre']) { if (g === 'joueur') this.ents.removePlayer(ID); else if (g === 'objet') this.ents.removeItem(ID); else this.ents.removeModule(ID); }
-  tourner(dx: number, dy: number) { this.libre = false; this.tour -= dx * 0.009; this.penche = Math.max(-0.5, Math.min(1.1, this.penche + dy * 0.006)); }
+  /** angle demandé par un bouton, rejoint en douceur */ private vers: number | null = null;
+  tourner(dx: number, dy: number) { this.libre = false; this.vers = null; this.tour -= dx * 0.009; this.penche = Math.max(-0.5, Math.min(1.1, this.penche + dy * 0.006)); }
   approcher(k: number) { this.zoom = Math.max(0.45, Math.min(1.5, this.zoom * k)); }
 
   /** Regard mis à l'horizontale pendant la présentation, sans quitter l'endroit où l'on est. */
@@ -50,27 +67,30 @@ export class Presentoir {
   }
   /** Mesure du sujet : hauteur et largeur à cadrer, hauteur du centre depuis son pied. */
   private mesure(): [number, number, number] {
-    const p = this.p!; if (p.genre === 'joueur') { const h = p.avatar.taille, nu = !p.avatar.tenue.chapeau; return p.plan === 'visage' ? [nu ? 0.4 : 0.52, 0.4, h * (nu ? 0.925 : 0.95)] : p.plan === 'chaussures' ? [0.5, 0.6, 0.18] : p.plan === 'buste' || p.plan === 'dos' ? [h * 0.62, 0.8, h * 0.72] : nu ? [h * 1.1, 0.85, h * 0.52] : [h * 1.18, 0.85, h * 0.54]; }
+    const p = this.p!; if (p.genre === 'joueur') { const h = p.avatar.taille, nu = !p.avatar.tenue.chapeau; return p.plan === 'visage' ? [nu ? 0.4 : 0.52, 0.4, h * (nu ? 0.925 : 0.95)] : p.plan === 'chaussures' ? [0.5, 0.6, 0.18] : p.plan === 'jambes' ? [h * 0.66, 0.8, h * 0.29] : p.plan === 'coiffure' ? [0.6, 0.5, h * 0.925] : p.plan === 'buste' || p.plan === 'dos' ? [h * 0.62, 0.8, h * 0.72] : nu ? [h * 1.1, 0.85, h * 0.52] : [h * 1.18, 0.85, h * 0.54]; }
     if (p.genre === 'objet') { const s = itemSize(p.item), d = Math.hypot(s[0], s[2]); return [s[1] * 1.12 + d * 0.35, d * 1.34, s[1] * 0.46]; }
     const s = p.ent.spec; return [s.hei * 1.3 + s.len * 0.16, s.len * 1.24, s.hei * 0.46];
   }
   /** À appeler une fois la caméra posée, avant la mise à jour des entités. */
   placer(dt: number, cam: Camera) {
     const p = this.p; if (!p) return; const r = document.querySelector('.scene3d')?.getBoundingClientRect(), W = innerWidth, H = innerHeight; if (!r || r.width < 20) return;
-    this.t += dt; if (this.libre) this.tour += dt * 0.35;
-    const [h, l, y] = this.mesure(), c = this.cadre; if (c.neuf) { c.h = h; c.l = l; c.y = y; c.neuf = false; } else { c.h = doux(c.h, h, dt, 6); c.l = doux(c.l, l, dt, 6); c.y = doux(c.y, y, dt, 6); }
+    this.t += dt; if (this.vers !== null) { this.tour = doux(this.tour, this.vers, dt, 6); if (Math.abs(this.tour - this.vers) < 0.002) this.vers = null; } if (this.libre) { if (p.genre === 'module' && p.pose) this.tour = 0.7 + Math.sin(this.t * 0.45) * 0.22; else this.tour += dt * 0.35; }
+    const [h, l, y0] = this.mesure(), c = this.cadre, y = p.genre === 'joueur' && !p.assis && this.zoom < 1 && !/chaussures|jambes/.test(p.plan) ? y0 + (p.avatar.taille * 0.93 - y0) * Math.min(1, (1 - this.zoom) / 0.4) /* s'approcher mène aux yeux */ : y0; if (c.neuf) { c.h = h; c.l = l; c.y = y; c.neuf = false; } else { c.h = doux(c.h, h, dt, 6); c.l = doux(c.l, l, dt, 6); c.y = doux(c.y, y, dt, 6); }
     const tv = Math.tan(cam.fov / 2), th = tv * W / H, d = Math.max(0.16, Math.max(c.h / (2 * tv * r.height / H), c.l / (2 * th * r.width / W)) * 1.08 * this.zoom), cx = (r.left + r.right) / W - 1, cy = 1 - (r.top + r.bottom) / H;
     const q = (cam as FreeCamera).rotationQuaternion!, o = cam.position, au = (x: number, yy: number, z: number) => new Vector3(x, yy, z).applyRotationQuaternion(q).addInPlace(o), centre = au(cx * th * d, cy * tv * d, d), f = Vector3.Forward().applyRotationQuaternion(q), cap = Math.atan2(f.x, f.z) + Math.PI - Math.atan(cx * th);
     // un personnage reste debout ; un objet se penche vers nous comme dans la main
     const R = p.genre === 'joueur' ? Quaternion.RotationYawPitchRoll(cap + this.tour, 0, 0) : Quaternion.RotationYawPitchRoll(cap - Math.PI, -this.penche, 0).multiply(Quaternion.RotationYawPitchRoll(Math.PI + this.tour, 0, 0)), pied = centre.subtract(new Vector3(0, c.y, 0).applyRotationQuaternion(R)), P: Vec3 = [pied.x, pied.y, pied.z];
-    if (p.genre === 'joueur') this.ents.posePlayer(ID, { p: P, yaw: cap + this.tour, pitch: 0, speed: 0, crouch: false, seated: false, driver: false, emote: null, ragdoll: null, holding: false, visible: true });
+    this.isoler(cam, p.genre === 'joueur'); this.la = { pied, cap };
+    // un habit neuf : il se tourne un peu à gauche, puis à droite, comme devant une glace
+    this.virage = Math.max(0, this.virage - dt / 2.2); this.marche = Math.max(0, this.marche - dt); const v = 1 - this.virage, geste = this.virage ? Math.sin(v * Math.PI * 2) * 0.55 * Math.sin(v * Math.PI) : 0;
+    if (p.genre === 'joueur') this.ents.posePlayer(ID, { p: P, droit: p.plan === 'visage' || p.plan === 'coiffure', yaw: cap + this.tour + (p.plan === 'visage' ? 0 : geste), pitch: p.plan === 'chaussures' ? 0.9 : 0, speed: this.marche && p.plan === 'pied' && !p.assis ? 1.3 : 0, crouch: false, seated: !!p.assis, driver: false, emote: null, ragdoll: null, holding: false, visible: true });
     else if (p.genre === 'module') this.ents.poseModule(ID, { p: P, q: [R.x, R.y, R.z, R.w] }, { ...IMMOBILE, wheelSpin: layoutOf(p.ent.spec).wheels.map(() => 0) });
     else { const n = this.ents.node(ID); if (n) { n.position.copyFrom(pied); (n.rotationQuaternion ??= Quaternion.Identity()).copyFrom(R); } }
-    this.decor(p, pied, R, d, au, cx * th, cy * tv);
+    if (p.genre === 'joueur') { (this.cabine ??= new Cabine(this.ents.ctx)).placer(pied, cap, this.tour, !!p.assis); this.ents.studio = this.cabine.lampes(pied, cap, p.avatar.taille).map((q) => (p.plan === 'visage' || p.plan === 'coiffure' ? { ...q, power: q.power * 1.6 } : q)); } else this.decor(p, pied, R, d, au, cx * th, cy * tv);
     // toujours devant le décor : ni mur, ni volant, ni portière ne passe sur le modèle
-    const n = this.ents.node(ID); if (n) for (const m of n.getChildMeshes()) { if (m.renderingGroupId !== 1) { m.renderingGroupId = 1; m.receiveShadows = false; m.isPickable = false; } if (m.name === 'nom') m.layerMask = 0; }
+    const n = this.ents.node(ID); if (n) for (const m of n.getChildMeshes()) { if (m.renderingGroupId !== 1) { m.renderingGroupId = 1; m.receiveShadows = false; m.isPickable = false; } if (m.name === 'nom') m.layerMask = 0; else if (p.genre === 'joueur' && m.layerMask && m.layerMask !== CABINE) m.layerMask = CABINE; } if (p.genre === 'joueur') return;
     // lampe d'atelier : par-dessus l'épaule, elle emprunte une des lampes du jeu et n'en crée pas
-    const L = d * 0.95, a = au(cx * th * d - L * 0.55, cy * tv * d + L * 0.62, d - L * 0.72); this.ents.studio = { p: [a.x, a.y, a.z], color: [1, 0.9, 0.76], power: 1.5 * L * L, range: Math.max(1.5, L * 5) };
+    const L = d * 0.95, a = au(cx * th * d - L * 0.55, cy * tv * d + L * 0.62, d - L * 0.72); this.ents.studio = { p: [a.x, a.y, a.z], color: [1, 0.9, 0.76], power: (p.genre === 'module' ? 0.75 : 1.5) * L * L, range: Math.max(1.5, L * 5) };
   }
   private decor(p: Presente, pied: Vector3, R: Quaternion, d: number, au: (x: number, y: number, z: number) => Vector3, x: number, y: number) {
     if (!this.plateau) { const m = this.plateau = this.ents.ctx.mats.mesh('plateau-presentoir', [cyl('bois', 1, 1, [0, -0.5, 0], 'y', 64), cyl('laiton', 1.012, 0.35, [0, -0.62, 0], 'y', 64)], {}); m.renderingGroupId = 1; m.receiveShadows = false; m.isPickable = false; m.alwaysSelectAsActiveMesh = true; m.rotationQuaternion = Quaternion.Identity(); }
@@ -84,36 +104,104 @@ export class Presentoir {
   }
 
   // -------------------------------------------------------------- photos des listes
-  private file: { q: ItemEnt | ModuleEnt; ok(u: string): void }[] = []; private pose: { v: ItemView | ModuleView; meshes: AbstractMesh[]; t: number } | null = null; private rtt: RenderTargetTexture | null = null; private cam: FreeCamera | null = null; private oisif = 0; private lit = false;
-  photo(q: ItemEnt | ModuleEnt): Promise<string> { return new Promise((ok) => { this.file.push({ q, ok }); }); }
+  private file: { q: Sujet; cadre: Cadre; ok(u: string): void }[] = []; private pose: { v: ItemView | ModuleView; meshes: AbstractMesh[]; t: number; n?: number; seule?: { m: Mesh; c: Vec3; s: Vec3 } | null } | null = null; private rtt: RenderTargetTexture | null = null; private cam: FreeCamera | null = null; private oisif = 0; private lit = false;
+  /** `cadre` : le sujet entier, une roue seule, la tête ou le buste. */
+  photo(q: Sujet, cadre: Cadre = 'entier'): Promise<string> { return new Promise((ok) => { this.file.push({ q, cadre, ok }); }); }
+  /** Modèles gardés d'une photo à l'autre : on n'y change que ce qui diffère, jamais tout le véhicule ni toute la personne. */
+  private maquette: { v: ModuleView; id: string } | null = null; private mannequin: { h: Humain | null; pour: object | null; ok: boolean; n: number } | null = null;
+  private remiser() { this.bout?.m.dispose(); this.bout = null; this.maquette?.v.dispose(); this.maquette = null; const m = this.mannequin; this.mannequin = null; m?.h?.dispose(); }
+  /** Le personnage des photos se tient au pied de l'œil, sur un calque que l'œil ne voit pas : il garde ainsi son détail complet. */
+  private poserHumain(f: { q: Sujet; cadre: Cadre }, now: number): AbstractMesh[] | null {
+    if (f.q.type !== 'humain') return null; const a = f.q.avatar;
+    if (!this.mannequin) { const m = this.mannequin = { h: null as Humain | null, pour: null as object | null, ok: false, n: 0 }; void humainsDe(this.scene, this.ents.ctx.quality).then((u) => u.creer(a, { nom: 'photo' })).then((h) => { if (this.mannequin !== m) { h.dispose(); return; } h.etat.socle = true; m.h = h; h.surMaillages = () => this.cacher(h); this.cacher(h); }, () => { if (this.mannequin === m) this.mannequin = null; this.file.shift()?.ok(''); }); this.debut = now; return null; }
+    const m = this.mannequin, h = m.h; if (!h) return null; const o = this.scene.activeCamera!.position, y0 = o.y - 1.1; h.placer(o.x, y0, o.z, 0); h.racine.setEnabled(true);
+    if (m.pour !== f) { h.etat.geste = f.q.geste ? GESTES[f.q.geste] ?? null : null; m.pour = f; m.ok = false; m.n = 0; this.debut = now; void h.modifier(a).then(() => { if (m.pour === f) m.ok = true; }); return null; }
+    regarderDroit(h); (h as unknown as { cligne: number }).cligne = 9; // sur l'image, les yeux sont ouverts
+    this.cacher(h); if (!m.ok || !h.pret() && now - this.debut < 9000) return null; if (++m.n < 4) { this.fige = now; if (m.n === 1 && f.q.geste === 'boire') h.jouer('boire'); return null; }
+    if (f.q.geste && now - this.fige < (TEMPS_GESTE[f.q.geste] ?? 900)) return null; // le geste prend le temps de se poser
+    const l = h.maillages.filter((q) => q.isEnabled(false) && q !== h.ombres[0]), trait = TRAITS[f.cadre];
+    if (trait) { const g = h.sq.p(h.sq.idx['eye.L']!), r = h.sq.p(h.sq.idx['eye.R']!), [t, dy, dx, dz, k] = trait, d = t / (2 * Math.tan(0.25)), c = this.cam!, x = (g[0] + r[0]) / 2 + dx, y = y0 + (g[1] + r[1]) / 2 + dy, z = (g[2] + r[2]) / 2 + dz; c.position.set(o.x + x + d * k, y, o.z + z + d * Math.sqrt(1 - k * k)); c.setTarget(new Vector3(o.x + x, y, o.z + z)); return this.photogenique(l) || now - this.debut > 11000 ? l : null; }
+    const c = this.cam!, e = h.yeuxDebout, [haut, dy] = ({ visage: [0.27, e - 0.03], tete: [0.44, e + 0.005], silhouette: [e * 0.92, e * 0.66], jambes: [e * 0.72, e * 0.31], pieds: [0.5, 0.13], corps: [e * 1.22, e * 0.535], geste: f.q.geste === 'dormir' ? [1.5, 0.2] : f.q.geste === 'panne' ? [e * 0.72, e * 0.3] : f.q.geste === 'danse' ? [e * 1.18, e * 0.56] : [e * 0.86, e * 0.82] } as Partial<Record<Cadre, [number, number]>>)[f.cadre] ?? [0.86, e - 0.36], y = y0 + dy, d = haut / (2 * Math.tan(0.25)); if (f.q.geste === 'dormir') c.position.set(o.x + d * 0.8, y + d * 0.5, o.z + d * 0.35); else { const k = f.cadre === 'tete' || f.cadre === 'visage' ? 0.2 : 0.42; c.position.set(o.x + d * k, y + d * 0.05, o.z + d * Math.sqrt(1 - k * k)); } c.setTarget(new Vector3(o.x, y, o.z)); return this.photogenique(l) || now - this.debut > 11000 ? l : null;
+  }
+  private fige = 0;
+  /** Un échantillon : la pièce est taillée une fois, photographiée, puis rendue. */
+  private bout: { m: Mesh; pour: object; t: number; n: number } | null = null;
+  private poserMatiere(f: { q: Sujet }, P: Vec3, now: number): AbstractMesh[] | null {
+    if (f.q.type !== 'matiere') return null; const q = f.q;
+    if (this.maquette?.id !== q.module.id) { this.maquette?.v.dispose(); const v = new ModuleView(this.ents.ctx, 'photo'); this.maquette = { v, id: q.module.id }; v.set({ ...q.module, id: 'photo', tow: null }); this.debut = now; }
+    const v = this.maquette!.v; { const fin = performance.now() + 4; while (performance.now() < fin && v.avancer()); } if (!v.aJour && now - this.debut < 9000) return null;
+    if (this.bout?.pour !== f) {
+      this.bout?.m.dispose(); const { m, c, s } = v.echantillon(q.ou, q.cle), plat = s[2] < 0.06 && s[0] > 0.7, long = q.ou === 'planche' && s[0] > 0.7, r = long ? 0.52 : Math.hypot(...s) * (plat ? 0.86 : 0.98), d = r / (2 * Math.tan(0.25)), k = this.cam!, ar = q.ou === 'volant' || q.ou === 'planche' ? -1 : 1;
+      m.position.set(P[0] - c[0], P[1] - c[1], P[2] - c[2]); m.layerMask = PHOTO; m.isPickable = false; m.computeWorldMatrix(true); this.bout = { m, pour: f, t: now, n: 0 };
+      if (long) { const X = P[0] + s[0] * 0.24; k.position.set(X + d * 0.62, P[1] + d * 0.46, P[2] - d * 0.64); k.setTarget(new Vector3(X, P[1], P[2])); return null; }
+      if (q.ou === 'porte') k.position.set(P[0] + d * 0.94, P[1] + d * 0.12, P[2] + d * 0.3); else k.position.set(P[0] + d * (plat ? 0.2 : 0.5), P[1] + d * (plat ? 0.14 : 0.36), P[2] + ar * d * (plat ? 0.97 : 0.8)); k.setTarget(new Vector3(...P)); return null;
+    }
+    const b = this.bout; if (++b.n < 3) return null; return this.photogenique([b.m]) || now - b.t > 6000 ? [b.m] : null;
+  }
+  /** Prêt pour cet appareil-là : ses effets se compilent à part de ceux de l'écran, et une pièce en retard manquerait sur l'image. */
+  private photogenique(l: AbstractMesh[]) { this.rtt!.renderList = l; return this.rtt!.isReadyForRendering(); }
+  private debut = 0;
+  private cacher(h: Humain) { for (const m of h.maillages) { if (m.layerMask && m.layerMask !== PHOTO) m.layerMask = PHOTO; m.receiveShadows = false; m.isPickable = false; } }
   /** Une photo à la fois, étalée sur plusieurs images. Le matériel est rendu dès que la file est vide. */
   photographier(now: number) {
-    const f = this.file[0]; if (this.lit) return; if (!f) { if (this.rtt && now - this.oisif > 4000) { this.rtt.dispose(); this.cam?.dispose(); this.rtt = null; this.cam = null; } return; } this.oisif = now;
+    const f = this.file[0]; if (this.lit) return; if (!f) { if (this.rtt && now - this.oisif > 4000) { this.rtt.dispose(); this.cam?.dispose(); this.rtt = null; this.cam = null; this.remiser(); } else if (this.mannequin?.h) this.mannequin.h.racine.setEnabled(false); return; } this.oisif = now;
     if (!this.rtt) { const hdr = this.scene.getEngine().getCaps().textureHalfFloatRender; this.rtt = new RenderTargetTexture('photo', 192, this.scene, { generateMipMaps: false, type: hdr ? Constants.TEXTURETYPE_HALF_FLOAT : Constants.TEXTURETYPE_UNSIGNED_BYTE, samplingMode: Constants.TEXTURE_BILINEAR_SAMPLINGMODE }); this.rtt.clearColor = new Color4(0, 0, 0, 0); this.rtt.samples = 4; this.cam = new FreeCamera('photo', Vector3.Zero(), this.scene, false); this.cam.fov = 0.5; this.cam.minZ = 0.02; this.cam.maxZ = 60; this.cam.layerMask = PHOTO; this.cam.inputs.clear(); this.rtt.activeCamera = this.cam; this.rtt.renderList = [];
       // photo carrée quel que soit l'écran : sans cela, la caméra prend les proportions de la fenêtre
       const E = this.scene.getEngine(), inv = E.useReverseDepthBuffer, M = new Matrix(); (this.scene.useRightHandedSystem ? Matrix.PerspectiveFovRHToRef : Matrix.PerspectiveFovLHToRef)(0.5, 1, inv ? 60 : 0.02, inv ? 0.02 : 60, M, true, E.isNDCHalfZRange, 0, inv); this.cam.freezeProjectionMatrix(M); }
-    const o = this.scene.activeCamera!.position, P: Vec3 = [o.x, o.y + 300, o.z];
+    if (f.q.type === 'humain') { const l = this.poserHumain(f, now); if (l) this.tirer(l, f); return; }
+    const o = this.scene.activeCamera!.position, P: Vec3 = [o.x, o.y + 300, o.z]; if (f.q.type === 'matiere') { const l = this.poserMatiere(f, P, now); if (l) this.tirer(l, f, () => { this.bout?.m.dispose(); this.bout = null; }); return; }
+    const garde = f.cadre !== 'entier';
     if (!this.pose) {
       let v: ItemView | ModuleView, h: number, l: number;
       if (f.q.type === 'item') { const s = itemSize(f.q), i = v = new ItemView(this.ents.ctx, 'photo'); i.set({ ...f.q, id: 'photo', loc: { at: 'monde', p: P, yaw: 0 } as ItemEnt['loc'] }, null); i.tick(1, 1, 1); h = s[1]; l = Math.hypot(s[0], s[2]); }
-      else { const m = v = new ModuleView(this.ents.ctx, 'photo'); m.set({ ...f.q, id: 'photo', tow: null }); m.poser({ p: P, q: [0, 0, 0, 1] }, { ...IMMOBILE, wheelSpin: layoutOf(f.q.spec).wheels.map(() => 0) }); h = f.q.spec.hei; l = f.q.spec.len * 0.86 + 0.5; }
+      else { if (garde && this.maquette && this.maquette.id !== f.q.id) { this.maquette.v.dispose(); this.maquette = null; } const m = v = garde && this.maquette ? this.maquette.v : new ModuleView(this.ents.ctx, 'photo'); if (garde) this.maquette = { v: m, id: f.q.id }; m.set({ ...f.q, id: 'photo', tow: null }); m.soigner(); m.poser({ p: P, q: [0, 0, 0, 1] }, { ...IMMOBILE, wheelSpin: layoutOf(f.q.spec).wheels.map(() => 0) }); h = f.q.spec.hei; l = f.q.spec.len * 0.86 + 0.5; }
       
       const auto = f.q.type === 'module', d = Math.max(h, l) * (auto ? 0.98 : 1.08) / (2 * Math.tan(0.25)), c = this.cam!; c.position.set(P[0] + d * (auto ? 0.8 : 0.62), P[1] + h * 0.5 + d * (auto ? 0.2 : 0.3), P[2] + d * (auto ? 0.55 : 0.74)); c.setTarget(new Vector3(P[0], P[1] + h * 0.48, P[2])); this.rtt.renderList = []; this.pose = { v, meshes: this.eclairer(v), t: now }; return;
     }
     const p = this.pose; if (p.v instanceof ModuleView) { const fin = performance.now() + 4; while (performance.now() < fin && p.v.avancer()); } const charge = p.v instanceof ItemView ? p.v.pret : p.v.aJour; if (!charge && now - p.t < 9000) return; // le modèle arrive encore du réseau
-    p.meshes = this.eclairer(p.v); this.rtt.renderList = p.meshes; if (!p.meshes.every((m) => !m.isEnabled() || m.isReady(true)) && now - p.t < 11000) return;
-    this.rtt.render(); this.lit = true; const lineaire = this.scene.imageProcessingConfiguration.applyByPostProcess, finir = (u: string) => { this.lit = false; this.file.shift(); f.ok(u); };
-    p.v.dispose(); this.pose = null; this.rtt.renderList = []; const lu = this.rtt.readPixels(); if (!lu) { finir(''); return; } lu.then((d) => finir(this.developper(d, lineaire)), () => finir(''));
+    if (garde && (p.n = (p.n ?? 0) + 1) < 5) { this.eclairer(p.v); return; } // la livrée neuve finit d'arriver sur la carte
+    p.meshes = this.eclairer(p.v);
+    // la roue seule, vue de trois quarts comme sur un étal
+    if (f.cadre === 'roue' && p.v instanceof ModuleView) { const w = p.v.roueSeule(); if (w) { p.meshes = [w.m]; const s = Math.sign(w.p[0]) || 1, d = w.r * 2.3 / (2 * Math.tan(0.25)), x = P0(p.v), c = this.cam!; w.m.computeWorldMatrix(true); c.position.set(x[0] + w.p[0] + s * d * 0.84, x[1] + w.p[1] + d * 0.16, x[2] + w.p[2] + d * 0.5); c.setTarget(new Vector3(x[0] + w.p[0], x[1] + w.p[1], x[2] + w.p[2])); } }
+    // une pièce sur le véhicule, vue du même angle qu'à l'atelier
+    if (f.cadre.startsWith('piece-') && f.q.type === 'module' && p.v instanceof ModuleView) { const q = f.cadre.slice(6) as Vise, k = viser(q, f.q.spec), x = P0(p.v), c = this.cam!; if (k) { const s = /G$/.test(q) ? -1 : 1, d = k.r * 1.25, cx = /^(aile|porte|roues|siege|phares)/.test(q) ? s * f.q.spec.wid / 2 : 0; c.position.set(x[0] + cx + s * Math.sin(k.a) * d, x[1] + k.y + k.up, x[2] + k.z + Math.cos(k.a) * d); c.setTarget(new Vector3(x[0] + cx, x[1] + k.y, x[2] + k.z)); } }
+    // une pièce de carrosserie seule : de trois quarts, un peu de dessus, elle remplit l'image
+    if (f.cadre.startsWith('seule-') && p.v instanceof ModuleView) {
+      const place = f.cadre.slice(6) as PlaceCarrosserie, s = p.seule ??= p.v.pieceSeule(place); if (s) { const x = P0(p.v), y = x[1] + 40, c = this.cam!, d = (place === 'phares' ? Math.hypot(...s.s) * 0.98 : Math.max(s.s[0], s.s[2]) * (place === 'galerie' ? 1.08 : 0.94)) / (2 * Math.tan(0.25)); s.m.position.set(x[0] - s.c[0], y - s.c[1], x[2] - s.c[2]); s.m.layerMask = PHOTO; s.m.isPickable = false; s.m.computeWorldMatrix(true); p.meshes = [s.m]; const [a, b] = place === 'galerie' ? [0.62, 0.5] : place === 'phares' ? [0.5, 0.18] : [0.55, 0.3]; c.position.set(x[0] + d * Math.sin(a!) * Math.cos(b!), y + d * Math.sin(b!), x[2] + d * Math.cos(a!) * Math.cos(b!)); c.setTarget(new Vector3(x[0], y, x[2])); }
+    }
+    if (f.cadre.startsWith('seule-') ? p.seule : (f.cadre === 'entier' || f.cadre === 'livree') && f.q.type === 'module') this.ajuster(p.meshes);
+    if (!this.photogenique(p.meshes) && now - p.t < 11000) return;
+    this.pose = null; this.tirer(p.meshes, f, () => { p.seule?.m.dispose(); if (!garde) p.v.dispose(); });
+  }
+  /** Recule ou avance l'appareil, sans le tourner, pour que tout le sujet tienne juste dans l'image avec une petite marge. */
+  private ajuster(l: AbstractMesh[], marge = 0.93) {
+    const c = this.cam!, t = Math.tan(0.25) * marge; c.getViewMatrix(true); const r = c.getDirection(Vector3.Right()), u = c.getDirection(Vector3.Up()), f = c.getDirection(Vector3.Forward()); let a = -1e9, b = 1e9, g = -1e9, h = 1e9;
+    for (const m of l) if (m.name !== 'nom' && m.isEnabled() && m.isVisible && m.getTotalVertices()) for (const q of m.getBoundingInfo().boundingBox.vectorsWorld) { const x = Vector3.Dot(q, r), y = Vector3.Dot(q, u), z = Vector3.Dot(q, f) * t; a = Math.max(a, x - z); b = Math.min(b, x + z); g = Math.max(g, y - z); h = Math.min(h, y + z); }
+    if (a < -1e8) return; c.position.copyFrom(r.scale((a + b) / 2).add(u.scale((g + h) / 2)).add(f.scale(Math.min(b - a, h - g) / (2 * t)))); c.getViewMatrix(true);
+  }
+  private tirer(l: AbstractMesh[], f: { q: Sujet; cadre: Cadre; ok(u: string): void }, apres?: () => void) {
+    const rtt = this.rtt!; rtt.renderList = l; rtt.render(); this.lit = true; const lineaire = this.scene.imageProcessingConfiguration.applyByPostProcess, finir = (u: string) => { this.lit = false; this.file.shift(); f.ok(u); };
+    apres?.(); rtt.renderList = []; const lu = rtt.readPixels(); if (!lu) { finir(''); return; } lu.then((d) => finir(this.developper(d, lineaire, f)), () => finir(''));
   }
   /** Les pièces du sujet, isolées du monde : rien d'autre ne les voit ni ne les ombre. */
   private eclairer(v: ItemView | ModuleView) { v.root.setEnabled(true) /* le studio est loin du joueur : l'objet s'y croit hors de vue */; const l = v.root.getChildMeshes(); for (const m of l) { m.layerMask = PHOTO; m.receiveShadows = false; this.ents.ctx.shadows?.removeShadowCaster(m, false); m.computeWorldMatrix(true); const k = metaOf(m).hab; if (k) k.amb = 1; } return l; }
   /** Exposition calée sur le sujet : la photo reste lisible de jour comme de nuit. */
-  private developper(d: ArrayBufferView, lineaire: boolean): string {
+  private developper(d: ArrayBufferView, lineaire: boolean, f: { q: Sujet; cadre: Cadre }): string {
+    // le noir reste noir : une matière sombre ne remonte pas au gris clair ; un visage s'expose sur la peau, pas sur la chemise
+    const c0 = f.q.type === 'matiere' && f.q.cle ? (GARNITURES as Record<string, { couleurs: readonly string[] }>)[f.q.cle] ?? (REVETEMENTS as Record<string, { couleurs: readonly string[] }>)[f.q.cle] : null, clair = c0 ? Math.max(f.q.type === 'matiere' && f.q.ou === 'planche' ? 0.5 : f.q.type === 'matiere' && f.q.ou === 'porte' ? 0.36 : 0.2, Math.min(1, Math.max(...c0.couleurs.map((h) => { const q = Color3.FromHexString(h).toLinearSpace(); return q.r * 0.3 + q.g * 0.59 + q.b * 0.11; })) * 1.7)) : 1, rang = f.cadre === 'tete' || f.cadre === 'visage' || TRAITS[f.cadre] ? 0.72 : 0.93;
     const N = 192, a = d as unknown as ArrayLike<number>, demi = d instanceof Uint16Array, octet = d instanceof Uint8Array, v = (i: number) => { const x = a[i]!; if (octet) return x / 255; if (!demi) return x; const e = (x >> 10) & 31, m = x & 1023, s = x & 32768 ? -1 : 1; return s * (e === 0 ? m * 2 ** -24 : e === 31 ? 1e3 : (1 + m / 1024) * 2 ** (e - 15)); };
     const lum: number[] = []; for (let i = 0; i < N * N * 4; i += 28) if (v(i + 3) > 0.5) lum.push(v(i) * 0.3 + v(i + 1) * 0.59 + v(i + 2) * 0.11); if (lum.length < 12) return ''; lum.sort((x, y) => x - y);
-    const but = lineaire ? 0.62 : 0.8, k = Math.min(400, but / Math.max(1e-4, lum[Math.floor(lum.length * 0.93)]!)), c = document.createElement('canvas'); c.width = c.height = N; const g = c.getContext('2d')!, im = g.createImageData(N, N), ton = (x: number) => { const y = Math.max(0, x * k); return 255 * (lineaire ? Math.pow(Math.min(1, y * (1 + y * 0.12) / (1 + y * 0.45)), 1 / 2.2) : Math.min(1, y)); };
+    const but = (lineaire ? 0.62 : 0.8) * clair * (f.cadre === 'tete' || f.cadre === 'visage' || TRAITS[f.cadre] ? 0.62 : 1), k = Math.min(400, but / Math.max(1e-4, lum[Math.floor(lum.length * rang)]!)), c = document.createElement('canvas'); c.width = c.height = N; const g = c.getContext('2d')!, im = g.createImageData(N, N), ton = (x: number) => { const y = Math.max(0, x * k); return 255 * (lineaire ? Math.pow(Math.min(1, y * (1 + y * 0.12) / (1 + y * 0.45)), 1 / 2.2) : Math.min(1, y)); };
     for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) { const i = ((N - 1 - y) * N + x) * 4, o = (y * N + x) * 4; im.data[o] = ton(v(i)); im.data[o + 1] = ton(v(i + 1)); im.data[o + 2] = ton(v(i + 2)); im.data[o + 3] = Math.min(255, Math.max(0, v(i + 3) * 255)); }
     g.putImageData(im, 0, 0); return c.toDataURL('image/webp', 0.9);
   }
-  dispose() { this.montrer(null); this.rtt?.dispose(); this.cam?.dispose(); }
+  /** Ce que désigne un point de l'écran sur le personnage : la partie du corps, et son cadre à souligner. */
+  toucher(x: number, y: number, cam: Camera): Touche | null {
+    const p = this.p, l = this.la; if (!p || p.genre !== 'joueur' || !l) return null; const q = (cam as FreeCamera).rotationQuaternion!, tv = Math.tan(cam.fov / 2), th = tv * innerWidth / innerHeight, r = new Vector3((2 * x / innerWidth - 1) * th, (1 - 2 * y / innerHeight) * tv, 1).applyRotationQuaternion(q), n = new Vector3(Math.sin(l.cap), 0, Math.cos(l.cap)), k = Vector3.Dot(r, n); if (Math.abs(k) < 1e-4) return null;
+    const t = Vector3.Dot(l.pied.subtract(cam.position), n) / k; if (t <= 0) return null; const h = cam.position.add(r.scale(t)).subtract(l.pied), lat = Math.abs(h.x * n.z - h.z * n.x), u = h.y / p.avatar.taille;
+    for (const [zone, bas, haut, w] of [['cheveux', 0.945, 1.06, 0.15], ['visage', 0.83, 0.945, 0.12], ['haut', 0.5, 0.83, 0.3], ['bas', 0.09, 0.5, 0.22], ['chaussures', -0.02, 0.09, 0.22]] as const) if (u >= bas && u < haut && lat < w + 0.06) {
+      const dr = new Vector3(n.z, 0, -n.x), coin = (s: number, v: number) => versEcran(cam, l.pied.add(dr.scale(s * w)).add(new Vector3(0, v * p.avatar.taille, 0))), a = coin(-1, haut), b = coin(1, bas); if (!a || !b) return null; return { zone, x: Math.min(a[0], b[0]), y: Math.min(a[1], b[1]), l: Math.abs(a[0] - b[0]), h: Math.abs(a[1] - b[1]) };
+    } return null;
+  }
+  dispose() { this.montrer(null); this.remiser(); this.rtt?.dispose(); this.cam?.dispose(); }
 }

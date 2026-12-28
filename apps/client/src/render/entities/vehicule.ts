@@ -5,7 +5,7 @@ import { TransformNode } from '@babylonjs/core/Meshes/transformNode.js';
 import { Matrix, Quaternion, Vector3, Vector4 } from '@babylonjs/core/Maths/math.vector.js';
 import { VertexData } from '@babylonjs/core/Meshes/mesh.vertexData.js';
 import type { PBRMaterial, Scene, ShaderMaterial, ShadowGenerator } from '@babylonjs/core';
-import { adaptationsDe, CHARNIERE, echappementDe, LIGNES, MOTEURS, COURSE, isCar, layoutOf, mecaDe, modeleDe, overall, PEDALES, WALL, type Layout, type Mark, type ModuleEnt, type ModuleSpec, type Part, type Pose, type Slot, type Vec3 } from '@roader/content';
+import { ZONE_LABEL, type Habitacle, type PosteGarniture, type Revetements, type ZoneRevetement, adaptationsDe, CHARNIERE, echappementDe, LIGNES, MOTEURS, COURSE, isCar, layoutOf, mecaDe, noeudCarrosserie, fixationsDe, type Carrosserie, type PlaceCarrosserie, modeleDe, overall, PEDALES, WALL, type Layout, type Mark, type ModuleEnt, type ModuleSpec, type Part, type Pose, type Slot, type Vec3 } from '@roader/content';
 import type { Env, Pick, Quality } from '../api.ts';
 import { ball, bounds, box, cyl, deform, deformer, lathe, merge, surf, tube, xf, type Etapes, type Grp, type Piece } from './geo.ts';
 import { caisse, estCaisse, pont, ridelle, surFace, type Coque } from './coque.ts';
@@ -28,7 +28,7 @@ const FIXE: [string, Slot | null][] = [['caisse', null], ['aileG', 'aileG'], ['a
 const DEHORS = /^(chassis|roue_secours|phares_(rondes|carrees)|pareChocs|pareChocs_arriere|feux_arriere|clignotants|elargisseur_\w+|plaque)$/;
 /** Nœuds articulés : leur ombre allégée doit bouger avec eux. */
 const ARTICULE = /^(porte|porte_\w+|cellule_porte_\w+|capot|store-deploye|toile|mat|voile|rampes|rampe_\w+|hayon|portillon|abattant|comptoir)$/;
-const FINI = { email: { r: 0.32, m: 0 }, nacre: { r: 0.3, m: 0.35 }, alu: { r: 0.36, m: 0.85 }, satin: { r: 0.72, m: 0 } } as const;
+const FINI = { email: { r: 0.32, m: 0 }, nacre: { r: 0.3, m: 0.35 }, alu: { r: 0.36, m: 0.85 }, satin: { r: 0.6, m: 0 }, mat: { r: 0.95, m: 0 } } as const;
 const BOIS = new Set(['bois', 'bois_clair', 'paroi', 'plafond', 'parquet']);
 
 type Usure = (mat: string) => number;
@@ -49,6 +49,8 @@ function tigeDe(l: Grp[]): { p: Vec3; dir: Vec3 } {
 /** Le levier sans son pommeau d'origine : la tige et le soufflet restent. */
 const sansPommeau = (l: Grp[], haut: number): Grp[] => l.map((g) => { if (g.mat === 'chrome' || g.mat === 'caoutchouc') return g; const idx: number[] = []; for (let i = 0; i < g.idx.length; i += 3) if (Math.min(...[0, 1, 2].map((k) => g.pos[g.idx[i + k]! * 3 + 1]!)) < haut - 0.03) idx.push(g.idx[i]!, g.idx[i + 1]!, g.idx[i + 2]!); return { ...g, idx }; });
 
+/** Matière d'origine des parois plates, pour les échantillons. */
+const PLAT: Partial<Record<PosteGarniture | ZoneRevetement, string>> = { tapis: 'habitacle', ciel: 'habitacle_clair', mur: 'paroi', soubassement: 'bois_clair', sol: 'parquet', plafond: 'plafond' };
 export class ModuleView {
   readonly root: TransformNode; ent!: ModuleEnt; lay!: Layout; meshes: Mesh[] = []; private cabin: Mesh[] = []; private glass: Mesh[] = []; private wheels: Roue[] = []; private geoKey = ''; private livKey = ''; livery: Livery | null = null; paint: PBRMaterial | null = null;
   private capot: TransformNode | null = null; private baie: Baie | null = null; private porte: TransformNode | null = null; private marche: TransformNode | null = null; private doorA = 0; /** vitres des portières : maillage, bas de la glace, ouverture de 0 à 1 */ private vitres: { m: Mesh; k: 'vitreG' | 'vitreD'; bas: Vec3 }[] = []; private levier: TransformNode | null = null; private rapport = 0; private lev: [number, number] = [0, 0]; private vitreA = { vitreG: 0, vitreD: 0 }; /** la plus ouverte des deux, pour le son et le vent */ get fenetre() { return Math.max(this.vitreA.vitreG, this.vitreA.vitreD); } private curA = 0; private depA = 0; private curtains: { m: Mesh; w: number; z: number; k: number; face: string }[] = []; private deploy: ((t: number) => void)[] = []; /** portes commandées par l'état du véhicule */ private battants: { n: TransformNode; a: number }[] = []; /** portières de la cabine, et temps écoulé depuis qu'on les a tirées */ private portieres: { n: TransformNode; k: number }[] = []; private tirees = { G: 9, D: 9 }; coque: Coque | null = null;
@@ -62,7 +64,7 @@ export class ModuleView {
     this.varnish(); if (first) { this.born = true; this.doorA = e.state.door ? 1 : 0; this.curA = e.state.curtain ? 1 : 0; this.depA = e.state.deployed ? 1 : 0; this.vitreA.vitreG = e.state.vitreG ? 1 : 0; this.vitreA.vitreD = e.state.vitreD ? 1 : 0; }
   }
   /** Ce qui oblige à refaire les maillages. L'usure n'y entre que par les seuils où une pièce change de modèle. */
-  private structure(): string { const e = this.ent, { paint, ...dims } = e.spec, p = e.parts, ci = this.cond('interieur'), cs = p.siege?.cond ?? 1; return JSON.stringify([dims, dims.modele && [this.fin, paint.base], paint.roof, paint.finish, Object.entries(p).map(([k, v]) => [k, v!.color]), !!e.tow, e.meca?.moteur?.cle, this.leger, cs < 0.32, cs < 0.5, 0.35 + 0.65 * overall(p) < 0.6, this.cond('roues') < 0.45, ci < 0.45, ci > 0.55, ci > 0.75, e.habitacle?.garnitures, e.revetements, !!e.habitacle?.pieces?.pommeau]); }
+  private structure(): string { const e = this.ent, { paint, roues: _r, ...dims } = e.spec, p = e.parts, ci = this.cond('interieur'), cs = p.siege?.cond ?? 1; return JSON.stringify([dims, dims.modele && [this.fin, paint.base], dims.carrosserie && this.fin, paint.roof, paint.finish, Object.entries(p).map(([k, v]) => [k, v!.color]), !!e.tow, e.meca?.moteur?.cle, this.leger, cs < 0.32, cs < 0.5, 0.35 + 0.65 * overall(p) < 0.6, ci < 0.45, ci > 0.55, ci > 0.75, e.habitacle?.garnitures, e.revetements, !!e.habitacle?.pieces?.pommeau]); }
   private peinture(): string { const s = this.ent.spec; return JSON.stringify([s.paint, s.kind, s.len, s.wid, s.hei, livSize(this.c.quality)]); }
 
   // ------------------------------------------------------------------ travail étalé sur plusieurs images
@@ -71,21 +73,25 @@ export class ModuleView {
   /** Travail en cours, sinon le plus urgent : construire, puis marques, usure, et enfin jeter l'ancien. */
   private suite(): Etapes | null {
     if (this.travail) return this.travail; if (!this.ent || this.attend()) return null;
-    if (this.vue !== this.ent) { if (this.structure() !== this.geoKey || this.peinture() !== this.livKey) return this.travail = this.refaire(); if (JSON.stringify(this.ent.marks) !== this.marqKey) return this.travail = this.bosseler(); if (this.usee !== this.ent) return this.travail = this.user(); this.vue = this.ent; }
+    if (this.vue !== this.ent) { if (this.structure() !== this.geoKey || this.peinture() !== this.livKey) return this.travail = this.refaire(); if (this.chausse() !== this.roueKey) return this.travail = this.chausser(); if (JSON.stringify(this.ent.marks) !== this.marqKey) return this.travail = this.bosseler(); if (this.usee !== this.ent) return this.travail = this.user(); this.vue = this.ent; }
     return this.rebut.length ? this.travail = this.jeter() : null;
   }
-  private vue: ModuleEnt | null = null; private fin: Niveau = 1; private stock = new Map<string, Piece>(); private jantes = new Map<string, Piece>();
+  private vue: ModuleEnt | null = null; private fin: Niveau = 1; private stock = new Map<string, Piece>(); private jantes = new Map<string, Piece>(); private monture = new Map<string, Piece>();
   /** Un modèle du garage attend ses fichiers ; ce qui est affiché reste en place. */
-  private attend(): boolean { const k = this.ent.spec.modele; if (!k || this.vue === this.ent) return false; const m = modeleDe(k), a = glb(m.fichier, this.fin), b = glb('roues', this.fin); return a === undefined || b === undefined; }
+  private attend(): boolean { const k = this.ent.spec.modele; if (this.vue === this.ent || !this.fourni) return false; const a = k ? glb(modeleDe(k).fichier, this.fin) : null, b = glb('roues', this.fin), c = this.pieces ? glb('carrosserie', this.fin) : null; return a === undefined || b === undefined || c === undefined; }
+  /** Pièces de carrosserie au choix, ou rien. */ private get pieces() { const c = this.ent.spec.carrosserie; return c && Object.keys(c).length ? c : null; }
+  /** Une partie du véhicule vient d'un fichier du garage, en trois finesses. */ private get fourni() { const s = this.ent.spec; return !!(s.modele || s.roues || this.pieces); }
   /** Réserve de pièces : celles du modèle, sinon la bibliothèque commune. */
   private get source(): { get(n: string): Piece | null; has(n: string): boolean } { const s = this.stock; return this.ent.spec.modele ? { get: (n) => s.get(n) ?? null, has: (n) => s.has(n) } : this.c.lib; }
-  private *garnir(): Etapes { const k = this.ent.spec.modele; if (!k) return; const m = modeleDe(k), a = glb(m.fichier, this.fin), b = glb('roues', this.fin); if (a) this.stock = yield* pieces(a); if (b) this.jantes = yield* pieces(b, (n) => n === m.roue || n === m.enjoliveur); }
+  private *garnir(roues = false): Etapes { const { modele: k, roues: r } = this.ent.spec, m = k ? modeleDe(k) : null, eq = this.pieces; if (eq && !roues) { const c = glb('carrosserie', this.fin), l = Object.entries(eq).map(([p, q]) => noeudCarrosserie(p as PlaceCarrosserie, q!)); if (c) this.monture = yield* pieces(c, (n) => l.includes(n)); } if (!m && !r) return; const a = m && !roues ? glb(m.fichier, this.fin) : null, b = glb('roues', this.fin), v = r ? `roue_${r.cle}` : m!.roue; if (a) this.stock = yield* pieces(a); if (b) this.jantes = yield* pieces(b, (n) => n === v || !r && n === m?.enjoliveur); }
+  /** Ce que portent les moyeux : le changer ne refait que les roues, pas la caisse. */
+  private chausse(): string { return JSON.stringify([this.ent.spec.roues, this.cond('roues') < 0.45, this.ent.spec.roues && this.fin]); } private roueKey = '';
   /** Avance d'une étape ; faux s'il n'y a plus rien à faire. */
   avancer(presse = this.presse): boolean { const t = this.suite(); if (!t) return false; const av = this.presse; this.presse = presse; try { if (t.next().done) this.travail = null; } finally { this.presse = av; } return true; }
   finir() { this.presse = true; while (this.avancer()); this.presse = false; } private presse = false; get aJour() { return !this.travail && this.vue === this.ent && !this.rebut.length; }
   /** Construit une version neuve sous un nœud caché, puis l'échange d'un coup avec l'ancienne. */
   private *refaire(): Etapes {
-    const e = this.ent, geo = this.structure(), liv = this.peinture(), marques = structuredClone(e.marks), n = Object.create(this) as ModuleView, dit = (o: number) => { this.c.mats.envoi += o; }; let pret = false;
+    const e = this.ent, geo = this.structure(), liv = this.peinture(), roue = this.chausse(), marques = structuredClone(e.marks), n = Object.create(this) as ModuleView, dit = (o: number) => { this.c.mats.envoi += o; }; let pret = false;
     Object.assign(n, vierge(), { ent: e, lay: layoutOf(e.spec), corps: new TransformNode('corps', this.c.scene), marquees: marques }); n.corps.parent = this.root; n.corps.setEnabled(false);
     try {
       if (liv !== this.livKey) { n.livery = new Livery(this.c.scene, e.spec, this.c.quality); yield* n.livery.peindre(e.spec, marques, dit); }
@@ -99,8 +105,36 @@ export class ModuleView {
     if (geo === this.geoKey) { n.corps.dispose(); this.c.dirty++; return; }
     const vieux = this.corps as TransformNode | undefined; if (vieux) { vieux.setEnabled(false); this.rebut.push({ corps: vieux, l: [...this.meshes, ...this.glass, ...this.volumes] }); }
     const T = this as unknown as Record<string, unknown>, N = n as unknown as Record<string, unknown>; for (const k of [...Object.keys(vierge()), 'corps', 'coque', 'forme', 'centre', 'marquees']) T[k] = N[k];
-    this.marqKey = JSON.stringify(marques); this.usee = null; this.geoKey = geo; if (this.rain && this.pivots) { this.rain.setVector4('pivots', this.pivots); this.rain.setFloat('bras', 0.56 * (this.forme?.sx ?? 1)); }
+    this.marqKey = JSON.stringify(marques); this.usee = null; this.geoKey = geo; this.roueKey = roue; if (this.rain && this.pivots) { this.rain.setVector4('pivots', this.pivots); this.rain.setFloat('bras', 0.56 * (this.forme?.sx ?? 1)); }
     { const { paint, ...d } = e.spec; void paint; this.poste = JSON.stringify(d); } this.corps.setEnabled(true); this.version++; this.built = true; this.pose(); this.applyAmb(); this.habiller(); this.baie?.vers(this.meshes); this.baie?.perdu(); this.c.dirty++;
+  }
+  /** Photo : des roues du catalogue au plus fin, sauf sur petite machine. */ soigner() { if (!this.ent.spec.modele && this.c.quality !== 'bas') this.fin = 0; }
+  /** Une roue seule, pour sa photo : le modèle détaillé, son centre et son rayon dans le repère du véhicule. */
+  roueSeule(): { m: Mesh; p: Vec3; r: number } | null { const w = this.wheels[0], l = this.lay.wheels[0]; if (!w || !l) return null; w.fin.setEnabled(true); w.fin.isVisible = true; w.loin.setEnabled(false); return { m: w.fin, p: [l.x, l.r, l.z], r: l.r }; }
+  /** Une pièce de carrosserie seule, pour sa photo ; les phares vont par un. */
+  pieceSeule(place: PlaceCarrosserie): { m: Mesh; c: Vec3; s: Vec3 } | null {
+    const cle = this.ent.spec.carrosserie?.[place], c = cle && glb('carrosserie', this.fin); if (!c) return null; const n = noeudCarrosserie(place, cle), it = pieces(c, (q) => q === n); let e = it.next(); while (!e.done) e = it.next(); const p = e.value.get(n); if (!p) return null;
+    const g = p.groups.map((q) => (q.mat === 'feu_orange' ? { ...q, mat: 'optique_jaune' } : q)), b = bounds(g), P = this.ent.spec.paint, f = FINI[P.finish];
+    const m = this.c.mats.mesh('piece-seule', g, { cond: 1, look: (k) => (k === 'peinture' ? { ...LOOKS.peinture!, t: T.patine, c: P.base, r: f.r, m: f.m } : k === 'optique' ? { ...LOOKS.optique!, e: 0.6 } : null) });
+    return { m, c: [(b.min[0] + b.max[0]) / 2, (b.min[1] + b.max[1]) / 2, (b.min[2] + b.max[2]) / 2], s: [b.max[0] - b.min[0], b.max[1] - b.min[1], b.max[2] - b.min[2]] };
+  }
+  /** Un morceau d'intérieur seul, pour sa photo : la pièce de ce véhicule-ci, ou un carré de paroi. */
+  echantillon(ou: PosteGarniture | ZoneRevetement, cle: string | null): { m: Mesh; c: Vec3; s: Vec3 } {
+    const S = this.source, plat = PLAT[ou], nom = ou === 'siege' ? ['siege_av', 'banquette_av'] : ou === 'volant' ? ['volant'] : ou === 'planche' ? ['tableau_de_bord'] : ou === 'porte' ? ['garniture_porte_G', 'garniture_porte'] : [], p = nom.map((n) => S.get(n)).find((q) => q), g = p?.groups ?? [box(plat ?? 'habitacle_clair', [0.8, 0.8, 0.05], [0, 0, 0], 0.012)], b = bounds(g);
+    const paroi = Object.hasOwn(ZONE_LABEL, ou), h = paroi ? undefined : { garnitures: cle ? { [ou]: cle } : {} } as Habitacle, r = paroi && cle ? { [ou]: cle } as Revetements : undefined;
+    const m = this.c.mats.mesh('echantillon', g, { cond: (q) => (r ? revetement(r, q)?.etat : h && garniture(h, ou as PosteGarniture, q) ? etatGarniture(h, ou as PosteGarniture) : null) ?? 0.95, look: (q) => (r ? revetement(r, q) : h ? garniture(h, ou as PosteGarniture, q) : null) });
+    return { m, c: [(b.min[0] + b.max[0]) / 2, (b.min[1] + b.max[1]) / 2, (b.min[2] + b.max[2]) / 2], s: [b.max[0] - b.min[0], b.max[1] - b.min[1], b.max[2] - b.min[2]] };
+  }
+  /** Des roues neuves se préparent cachées, puis remplacent les anciennes à la même image. */
+  private *chausser(): Etapes {
+    const cle = this.chausse(), n = Object.create(this) as ModuleView; let pret = false; Object.assign(n, vierge(), { ent: this.ent, lay: this.lay, corps: new TransformNode('roues', this.c.scene) }); n.corps.parent = this.corps; n.corps.setEnabled(false);
+    try {
+      yield* n.garnir(true); yield* n.roues(); n.jantes = new Map(); for (const m of n.meshes) this.fix(m);
+      let reste = n.meshes; for (let i = 0; i < 90 && !this.presse; i++) { reste = reste.filter((m) => !m.isReady(true)); if (!reste.length) break; this.c.mats.envoi += 1e6; yield; }
+      pret = true;
+    } finally { if (!pret) { for (const m of n.meshes) { this.c.shadows?.removeShadowCaster(m, false); m.dispose(); } n.corps.dispose(); } }
+    const vieux = new Set<Mesh>(this.wheels.flatMap((w) => [w.fin, w.loin])); for (const m of vieux) { this.c.shadows?.removeShadowCaster(m, false); m.dispose(); } for (const w of this.wheels) w.pivot.dispose();
+    this.meshes = [...this.meshes.filter((m) => !vieux.has(m)), ...n.meshes]; this.vifs = [...this.vifs.filter((v) => !vieux.has(v.m)), ...n.vifs]; this.wheels = n.wheels; this.roueKey = cle; n.corps.setEnabled(true); this.usee = null; this.applyAmb(); this.c.dirty++;
   }
   /** Bosses nouvelles ou redressées : seuls les sommets à portée repartent de la tôle droite. */
   private *bosseler(): Etapes {
@@ -166,10 +200,21 @@ export class ModuleView {
 
   // ------------------------------------------------------------------ utilitaire
   private *place(p: Piece, f: Fn): Etapes<{ g: Grp[]; pivot: Vec3 }> { const g: Grp[] = []; for (const q of p.groups) { g.push(yield* deformer(xf(q, { p: p.pivot }), f)); yield; } return { pivot: f(...p.pivot), g }; }
+  /** Pièces au choix, ajustées à ce véhicule : le milieu s'étire, les bouts gardent leur forme. */
+  private *equiper(eq: Carrosserie, out: Morceau[], ext: Fn): Etapes {
+    const X = fixationsDe(this.ent.spec), pied = (z: number) => { const T = X.toit; if (!T) return 0; let i = 1; while (i < T.length - 1 && T[i]![0] < z) i++; const [a, u] = T[i - 1]!, [b, v] = T[i]!; return u + (v - u) * Math.max(0, Math.min(1, (z - a) / (b - a))); }, bout = (v: number, seuil: number, jeu: number) => v + jeu * Math.max(-1, Math.min(1, v / seuil));
+    for (const [place, cle] of Object.entries(eq) as [PlaceCarrosserie, string][]) {
+      const p = this.monture.get(noeudCarrosserie(place, cle)); if (!p) continue; const poses: Fn[] = [];
+      if (place === 'phares') { const [x, y, z, r] = X.phares, k = r / 0.1; for (const c of [-1, 1]) poses.push((a, b, d) => ext(a * k + c * x, b * k + y, d * k + z)); }
+      else if (place === 'galerie') { const [y, z, w, l] = X.galerie, j = (w - 1.6) / 2, g = (l - 1.8) / 2; poses.push((a, b, d) => { const f = (l < 1.5 ? d * l / 1.8 : bout(d, 0.5, g)) + z; return ext(bout(a, 0.45, j), b + y - pied(f) * Math.max(0, 1 - Math.max(0, b) / 0.08) /* seul le pied descend, la barre reste droite */, f); }); }
+      else { const f = X[place]; if (!f) continue; const [y, z, w] = f, s = place === 'arriere' ? -1 : 1, j = (w - 1.6) / 2; poses.push((a, b, d) => ext(s * bout(a, 0.45, j), b + y, s * d + z)); }
+      const g: Grp[] = []; for (const f of poses) g.push(...(yield* this.place(p, f)).g); const bras = place === 'avant' || place === 'arriere' ? X.bras?.[place] : null; if (bras) { const [x, y, z0] = bras, z1 = X[place as 'avant' | 'arriere']![1]; for (const c of [-1, 1]) g.push(yield* deformer(box('noir', [0.05, 0.06, Math.abs(z1 - z0)], [c * x, y, (z0 + z1) / 2]), ext)); } out.push({ g: g.map((q) => (q.mat === 'feu_orange' ? { ...q, mat: 'optique_jaune' } : q)), slot: place === 'avant' || place === 'arriere' ? 'pareChocs' : null, dehors: true, lisse: false, color: null });
+    }
+  }
   private *car(): Etapes {
     const e = this.ent, s = e.spec, S = this.source, mod = s.modele ? modeleDe(s.modele) : null, F = this.forme = mod ? formeModele(s) : formeVoiture(s), slot = new Map(FIXE), names = mod ? [...[...this.stock.keys()].filter((n) => !A_PART.test(n)).map((n) => [n, slot.get(n) ?? null]), ...(s.rack ? [['galerie', null]] : [])] as [string, Slot | null][] : [...FIXE, [`phares_${s.lights}`, null], ...(s.rack ? [['galerie', null], ['galerie_charge', null], ['echelle', null]] : [])] as [string, Slot | null][];
     // chaque pièce garde sa rouille et, si elle vient d'ailleurs, sa propre teinte : tout tient en deux maillages
-    const bodies: Morceau[] = [];
+    const bodies: Morceau[] = []; { const eq = this.pieces; if (eq) for (let i = names.length - 1; i >= 0; i--) { const n = names[i]![0]; if (eq.avant && n === 'pareChocs' || eq.arriere && n === 'pareChocs_arriere' || eq.galerie && /^galerie/.test(n) || eq.phares && !mod && n.startsWith('phares_')) names.splice(i, 1); } if (eq) yield* this.equiper(eq, bodies, F.ext); }
     let ligne: Grp[] = []; for (const [n, q] of names) { let p = S.get(n); if (!p) continue; if (n === 'chassis') { const [reste, l] = detacher(p.groups, (LIGNES[s.modele ?? 'origine'] ?? LIGNES.origine).boites, p.pivot); yield; ligne = (yield* this.place({ ...p, groups: l }, F.ext)).g; p = { ...p, groups: reste }; } const rack = n.startsWith('galerie') || n === 'echelle', pl = yield* this.place(p, n === 'retro_G' || n === 'retro_D' ? F.lat : F.ext); void rack; const part = q ? e.parts[q] : undefined; bodies.push({ g: pl.g.map((g) => (n === 'feux_arriere' && g.mat === 'optique' ? { ...g, mat: 'recul' } : n === 'plancher' && garniture(e.habitacle, 'tapis', g.mat) ? { ...g, mat: 'garni_tapis' } : garniture(e.habitacle, 'ciel', g.mat) ? { ...g, mat: 'garni_ciel' } : g)), slot: q, lisse: n === 'chassis' || n === 'plancher' || n === 'baie_moteur', dehors: DEHORS.test(n), color: part?.color ?? null }); }
     if (this.leger) { const i0 = this.meshes.length; yield* this.body('dehors', bodies.filter((b) => b.dehors)); this.dehors.push(...this.meshes.slice(i0)); yield* this.body('caisse', bodies.filter((b) => !b.dehors)); } else yield* this.body('caisse', bodies);
     // démontable : maillage à part, caché quand la ligne n'est plus là, rouillé selon son propre état
@@ -339,7 +384,7 @@ export class ModuleView {
 
   // ------------------------------------------------------------------ roues
   private *roues(): Etapes {
-    const s = this.ent.spec, car = isCar(s.kind), c = this.cond('roues'), cv = this.vive('roues'), mod = s.modele ? modeleDe(s.modele) : null, mr = mod && this.jantes.get(mod.roue), me = mod?.enjoliveur ? this.jantes.get(mod.enjoliveur) : null, p = mr ? { groups: merge([...mr.groups, ...(me?.groups ?? [])]) } : this.c.lib.get(c < 0.45 ? 'roue_rouillee' : 'roue')!, kl = s.wheelR / 0.36, k = mr ? s.wheelR / RAYON[mod.roue]! : kl, kw = mr ? 1 : car ? 1 + s.fender * 1.2 : 0.78, teinte = mod?.enjoliveur ? (m: string) => (m === 'jante' ? { c: mod.toit, r: 0.45 } : null) : undefined /* sous l'enjoliveur, le bord de jante suit la teinte claire du véhicule */, fin = yield* this.c.mats.mailler('roue', p.groups, { cond: cv, vif: true, ...(teinte && { look: teinte }) }), loin = yield* this.c.mats.mailler('roue-loin', this.far(c), { cond: cv, vif: true, ...(teinte && { look: teinte }) }); this.vifs.push({ m: fin, cond: cv, bosse: null, off: [0, 0, 0] }, { m: loin, cond: cv, bosse: null, off: [0, 0, 0] });
+    const s = this.ent.spec, car = isCar(s.kind), c = this.cond('roues'), cv = this.vive('roues'), mod = s.modele ? modeleDe(s.modele) : null, choix = s.roues, nr = choix ? `roue_${choix.cle}` : mod?.roue, mr = nr ? this.jantes.get(nr) : null, me = !choix && mod?.enjoliveur ? this.jantes.get(mod.enjoliveur) : null, p = mr ? { groups: merge([...mr.groups, ...(me?.groups ?? [])]) } : this.c.lib.get(c < 0.45 ? 'roue_rouillee' : 'roue')!, kl = s.wheelR / 0.36, k = mr ? s.wheelR / RAYON[nr!]! : kl, kw = mr ? 1 : car ? 1 + s.fender * 1.2 : 0.78, teinte = choix ? (choix.jante ? (m: string) => (m === 'jante' ? { c: choix.jante!, r: 0.42, m: 0.35 } : null) : undefined) : mod?.enjoliveur ? (m: string) => (m === 'jante' ? { c: mod.toit, r: 0.45 } : null) : undefined /* sous l'enjoliveur, le bord de jante suit la teinte claire du véhicule */, fin = yield* this.c.mats.mailler('roue', p.groups, { cond: cv, vif: true, ...(teinte && { look: teinte }) }), loin = yield* this.c.mats.mailler('roue-loin', this.far(c), { cond: cv, vif: true, ...(teinte && { look: teinte }) }); this.vifs.push({ m: fin, cond: cv, bosse: null, off: [0, 0, 0] }, { m: loin, cond: cv, bosse: null, off: [0, 0, 0] });
     this.lay.wheels.forEach((w, i) => { const pivot = this.node('roue', [w.x, w.r, w.z]), spin = this.node('jante', [0, 0, 0], pivot), one = i ? fin.createInstance === undefined ? fin : (fin.clone('roue', spin) as Mesh) : fin, two = i ? (loin.clone('roue-loin', spin) as Mesh) : loin; for (const m of [one, two]) { m.parent = spin; { const r = m === two ? kl : k; m.scaling.set(kw, r, r); } m.rotation.y = w.x < 0 ? Math.PI : 0; m.metadata = null; const q = metaOf(m); q.pick = { t: 'module', module: this.ent.id }; q.hab = { ...metaOf(fin).hab ?? this.c.mats.hab(), pivot: [0, 0.3, 0] }; m.receiveShadows = true; this.meshes.push(m); this.porter(m, m !== two); } two.setEnabled(false); this.wheels.push({ pivot, spin, fin: one, loin: two, steer: w.steer, i, y: w.r, dir: 1 }); });
   }
   private far(c: number): Grp[] { const j = c < 0.45 ? 'rouille' : 'jante'; return [xf(lathe('caoutchouc', [[0.2, -0.1], [0.34, -0.1], [0.36, -0.07], [0.36, 0.07], [0.34, 0.1], [0.2, 0.1]], 18), { r: [0, 0, -Math.PI / 2] }), xf(lathe(j, [[0.215, 0.1], [0.17, 0.03], [0.08, 0.05], [0, 0.03]], 16), { r: [0, 0, -Math.PI / 2] }), cyl('noir', 0.2, 0.1, [-0.04, 0, 0], 'x', 14)]; }
@@ -368,7 +413,7 @@ export class ModuleView {
     const h = Math.min(0.62, (b.y1 - b.y0) * 0.56), t = Vector3.TransformCoordinates(new Vector3(dedans ? (k < 0 ? b.x1 : b.x0) : k < 0 ? b.x0 : b.x1, b.y0 + h - (dedans ? 0.06 : 0), b.z0 * (dedans ? 0.45 : 0.86)), q.n.computeWorldMatrix(true)); return { p: [t.x, t.y, t.z], cote: k };
   }
   tick(dt: number, env: Env, d2: number, mine: boolean) {
-    if (this.ent.spec.modele) { const n = niveau(d2, this.fin, this.c.quality); if (n !== this.fin && !this.travail) { this.fin = n; this.vue = null; } }
+    if (this.fourni) { const n = niveau(d2, this.fin, this.c.quality); if (n !== this.fin && !this.travail) { this.fin = n; this.vue = null; } }
     this.baie?.tick(dt, d2, this.motion.lights);
     if (this.tirees.G < 1.6 || this.tirees.D < 1.6) { this.tirees.G += dt; this.tirees.D += dt; this.battre(); }
     const s = this.ent.state, to = (v: number, t: number, k: number) => { const n = v + Math.max(-dt * k, Math.min(dt * k, t - v)); return Math.abs(n - t) < 1e-4 ? t : n; }, a = to(this.doorA, s.door ? 1 : 0, 2.2), b = to(this.curA, s.curtain ? 1 : 0, 1.5), c = to(this.depA, s.deployed ? 1 : 0, 0.8); if (a !== this.doorA || b !== this.curA || c !== this.depA) { this.doorA = a; this.curA = b; this.depA = c; this.pose(); this.applyAmb(); }

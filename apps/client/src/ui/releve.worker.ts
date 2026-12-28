@@ -2,12 +2,14 @@
 import * as G from '@roader/world/gen';
 import { fbm } from '@roader/world/noise';
 import { mix, tint } from './teintes.ts';
+import { lireReleves } from './releves.ts';
 
 export const COTE_TUILE = 256, PAS0 = 14;
-export type Demande = { t: 'zone'; x0: number; z0: number; nx: number; nz: number; pas: number } | { t: 'reseau' } | { t: 'tuile'; n: number; i: number; j: number } | { t: 'routes'; i: number; j: number; tout: boolean };
+export type Demande = { t: 'zone'; x0: number; z0: number; nx: number; nz: number; pas: number } | { t: 'reseau' } | { t: 'tuile'; n: number; i: number; j: number } | { t: 'routes'; i: number; j: number; tout: boolean } | { /** vraie place des villes d'un pavé de 8 x 8 cantons */ t: 'villes'; i: number; j: number };
 export interface Trace { classe: number; piste: boolean; /** rue, desserte, piste : de près seulement */ menue: boolean; pts: Float32Array }
-export interface Ville { x: number; z: number; nom: string }
-export type Reponse = { t: 'zone'; H: Float32Array } | { t: 'reseau'; /** par liaison : i, j, classe, xa, za, xb, zb */ liens: Float32Array; /** xa, za, xb, zb, débit */ eaux: Float32Array; villes: Ville[] } | { t: 'tuile'; px: Uint8ClampedArray } | { t: 'routes'; l: Trace[] };
+/** `vrai` : au cœur du bourg, sur sa chaussée ; sinon au milieu de son canton, à un kilomètre près */
+export interface Ville { x: number; z: number; nom: string; i: number; j: number; vrai?: boolean; /** la plus importante à 45 km à la ronde */ grande: boolean }
+export type Reponse = { t: 'zone'; H: Float32Array } | { t: 'reseau'; /** par liaison : i, j, classe, xa, za, xb, zb */ liens: Float32Array; /** tracé simplifié de chaque liaison : points à la suite, début de chacune */ pts: Float32Array; debut: Uint32Array; /** xa, za, xb, zb, débit */ eaux: Float32Array; villes: Ville[] } | { t: 'tuile'; px: Uint8ClampedArray } | { t: 'routes'; l: Trace[] } | { t: 'villes'; /** i, j, x, z */ l: Float32Array };
 
 let m: G.MondeGen, ox = 0, oz = 0, vus = 0;
 const terrains = new Map<string, G.Terrain>(), cases = new Map<number, G.Terrain>(), W = new Float64Array(G.NB);
@@ -48,16 +50,23 @@ function tuile(n: number, i: number, j: number) {
   }
   return px;
 }
-function reseau(): Extract<Reponse, { t: 'reseau' }> {
-  const A = m.atlas, liens: number[] = [], eaux: number[] = [], v: (Ville & { p: number })[] = [], vers = [[1, 0], [0, 1]] as const;
+function reseau(bin: Uint8Array): Extract<Reponse, { t: 'reseau' }> {
+  const A = m.atlas, r = lireReleves(A, bin), au = new Map<string, readonly [number, number]>(), droits: number[] = [], dep: number[] = [0], pole = (i: number, j: number, x: number, z: number) => { if (!au.has(i + ',' + j)) au.set(i + ',' + j, [x, z]); };
+  if (r) for (let e = 0; e < r.pts.length; e++) r.pts[e]! -= e & 1 ? oz : ox;
+  const liens: number[] = [], eaux: number[] = [], v: { x: number; z: number; nom: string; i: number; j: number; p: number }[] = [], vers = [[1, 0], [0, 1]] as const;
   for (let j = -A.h; j < A.h; j++) for (let i = -A.h; i < A.h; i++) {
-    for (const d of [0, 1] as const) { const c = A.classe(i, j, d); if (!c) continue; const a = A.centre(i, j), b = A.centre(i + vers[d][0], j + vers[d][1]); liens.push(i, j, c, a[0] - ox, a[1] - oz, b[0] - ox, b[1] - oz); }
+    for (const d of [0, 1] as const) { const c = A.classe(i, j, d); if (!c) continue; const u = i + vers[d][0], w = j + vers[d][1], k = liens.length / 7;
+      if (r) { const a = r.debut[k]!, b = r.debut[k + 1]!, p = r.pts; liens.push(i, j, c, p[a]!, p[a + 1]!, p[b - 2]!, p[b - 1]!); pole(i, j, p[a]!, p[a + 1]!); pole(u, w, p[b - 2]!, p[b - 1]!); }
+      else { const a = A.centre(i, j), b = A.centre(u, w), l = [a[0] - ox, a[1] - oz, b[0] - ox, b[1] - oz] as const; liens.push(i, j, c, ...l); droits.push(...l); dep.push(droits.length); } }
     const q = A.debit(i, j), e = A.aval(i, j); if (q >= 5 && e >= 0) { const a = A.T.noeud(i, j), b = A.T.noeud(i + G.DIR8[e]![0], j + G.DIR8[e]![1]); eaux.push(a[0] - ox, a[1] - oz, b[0] - ox, b[1] - oz, q); }
     const g = A.rang(i, j); if (g !== 'bourg' && g !== 'hameau') continue; const c = A.centre(i, j), p = [A.classe(i, j, 0), A.classe(i, j, 1), A.classe(i - 1, j, 0), A.classe(i, j - 1, 1)].reduce<number>((s, y) => s + y * y, 0);
-    v.push({ x: c[0] - ox, z: c[1] - oz, nom: m.R.nomPole(i, j), p: p * (0.6 + A.peuple(c[0], c[1])) + (g === 'bourg' ? 8 : 0) });
+    v.push({ x: c[0] - ox, z: c[1] - oz, nom: m.R.nomPole(i, j), i, j, p: p * (0.6 + A.peuple(c[0], c[1])) + (g === 'bourg' ? 8 : 0) });
   }
-  return { t: 'reseau', liens: Float32Array.from(liens), eaux: Float32Array.from(eaux), villes: v.sort((a, b) => b.p - a.p).map(({ x, z, nom }) => ({ x, z, nom })) };
+  const hautes: { x: number; z: number }[] = [], villes = v.sort((a, b) => b.p - a.p).map(({ x, z, nom, i, j }) => { const vu = au.get(i + ',' + j); if (vu) [x, z] = vu; const grande = !hautes.some((g) => Math.hypot(g.x - x, g.z - z) < 45000); if (grande) hautes.push({ x, z }); return { x, z, nom, i, j, grande, vrai: !!vu }; });
+  return { t: 'reseau', liens: Float32Array.from(liens), pts: r?.pts ?? Float32Array.from(droits), debut: r?.debut ?? Uint32Array.from(dep), eaux: Float32Array.from(eaux), villes };
 }
+/** Le bourg se tient là où sa route l'a voulu, pas au milieu de son canton : on ne le cherche que de près, un millième de seconde chacun. */
+function villes(bi: number, bj: number): Float32Array { const l: number[] = []; for (let j = bj * 8; j < bj * 8 + 8; j++) for (let i = bi * 8; i < bi * 8 + 8; i++) { const g = m.atlas.rang(i, j); if (g !== 'bourg' && g !== 'hameau') continue; const p = m.R.socle(i, j).pole; l.push(i, j, p.x - ox, p.z - oz); } return Float32Array.from(l); }
 /** Tracés exacts d'un pavé de 4 x 4 cantons. */
 function routes(bi: number, bj: number, tout: boolean): Trace[] {
   const o = new Map<string, Trace>(), pose = (r: G.Route, menue: boolean, pas: number) => { if (o.has(r.id)) return; const p: number[] = [], n = r.samples.length; for (let k = 0; k < n; k += pas) p.push(r.samples[k]!.x - ox, r.samples[k]!.z - oz); p.push(r.samples[n - 1]!.x - ox, r.samples[n - 1]!.z - oz); o.set(r.id, { classe: r.classe ?? 1, piste: r.surface === 'gravier', menue, pts: Float32Array.from(p) }); };
@@ -68,7 +77,8 @@ self.onmessage = (ev: MessageEvent<{ t: 'init'; octets: Uint8Array; ox: number; 
   const q = ev.data, rendre = (r: Reponse, t: Transferable[] = []) => (self as unknown as Worker).postMessage(r, t);
   if (q.t === 'init') { m = new G.MondeGen({ atlas: G.decoderAtlas(q.octets) }); ({ ox, oz } = q); return; }
   if (q.t === 'zone') { const H = new Float32Array(q.nx * q.nz); for (let k = 0; k < q.nz; k++) for (let i = 0; i < q.nx; i++) H[k * q.nx + i] = cote(q.x0 + i * q.pas + ox, q.z0 + k * q.pas + oz); rendre({ t: 'zone', H }, [H.buffer]); }
-  else if (q.t === 'reseau') { const r = reseau(); rendre(r, [r.liens.buffer, r.eaux.buffer]); }
+  else if (q.t === 'reseau') void fetch(new URL('./releves.bin', import.meta.url), { signal: AbortSignal.timeout(8000) }).then(async (e) => new Uint8Array(e.ok ? await e.arrayBuffer() : 0)).catch(() => new Uint8Array(0)) /* absent, coupé ou trop lent : la carte répond quand même */ .then((b) => { const r = reseau(b); rendre(r, [r.liens.buffer, r.eaux.buffer, r.pts.buffer, r.debut.buffer]); });
   else if (q.t === 'tuile') { const px = tuile(q.n, q.i, q.j); rendre({ t: 'tuile', px }, [px.buffer]); }
+  else if (q.t === 'villes') { const l = villes(q.i, q.j); rendre({ t: 'villes', l }, [l.buffer]); }
   else { rendre({ t: 'routes', l: routes(q.i, q.j, q.tout) }); if (++vus % 24 === 0) m.liberer([], 0); }
 };

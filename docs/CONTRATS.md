@@ -82,6 +82,120 @@ Secret : rien ne l'annonce à l'écran, et aucun véhicule n'en a un d'office.
 - **Carte** : `Fiche.carte`, cases de 1 024 m. À la première connexion, une seule fois (`carteReprise`), se dévoilent les lieux du carnet, le garage, la dernière aire et les véhicules du joueur. Le voile est peint par `ui/voile.ts` ; les grands axes restent au-dessus.
 - **Modèles** : `gis_<genre>`, `_entame`, `_vide` au catalogue, `decor: true`, couchés sur la pente par `ents.coucher()`.
 
+## Acquis et magasins (demandes de l'utilisateur, 28/12/2026)
+Pas encore branché. Public : `packages/content/src/acquis.ts`. Serveur seul : `apps/server/src/acquis-monde.ts`, et les rayons. Essai : `tests/acquis.test.ts`. Argent du jeu seulement.
+
+**Où l'on fait quoi**
+| Lieu | Ce qu'on y fait |
+|---|---|
+| Magasin auto | Acheter pièces, roues, sièges, peintures, autocollants, garnitures et revêtements. L'achat est un vrai objet, posé au comptoir : on le porte, on le charge ; roues et pare-chocs sur un chariot ou dans une remorque. |
+| Garage, sur le pont (ou remorque atelier) | Poser ce qu'on apporte ou possède, peindre, changer la forme, réparer. Il ne vend plus rien pour personnaliser. Pont pris par un autre : seulement réparer ou monter une pièce, au sol. |
+| Magasin d'habits | Acheter habits et motifs de tissu, et se changer, en cabine. Un habit trouvé se met là aussi. Ailleurs, pas de changement de tenue, sauf à la création du personnage. Une tenue portée reste portée. |
+
+- Aucun personnage non joueur : libre-service, étiquettes de prix sur les objets, comptoir automatique.
+- Un doublon se revend au comptoir du magasin de sa sorte (`repriseDe`), ou s'offre à un ami.
+
+**Rien d'affiché avant de l'avoir trouvé**
+- Un article qui se trouve seulement n'est jamais vendu ni montré : ni menu, ni établi, ni carnet, ni recherche, ni compteur, ni annonce CB. Pas de case grise, pas de « 12 sur 40 ».
+- Un article à vendre se montre avec son prix, dans le magasin où l'on se tient. L'écran ne dit jamais ce que vendent les autres villages.
+- `statut(acquis, rayon, cle)` rend `moi`, `acheter` (crédits, matériaux), `pose` (matériaux), ou `null` : ne rien montrer.
+- Une entrée avec un prix ou offerte au départ s'écrit dans le fichier public ; à trouver seulement, dans `SEULS` ; quel village vend quoi, côté serveur aussi. `packages/` part dans le navigateur. Limite connue : les tables de modèles (`PIECES_HUMAIN`, etc.) y restent, il en a besoin pour dessiner.
+
+**Règles**
+- **Clé** : `famille:clé` (`habit:parka`, `teinte:bleu_lac`, `carrosserie:avant:tube`). Familles : habit, tissu, teinte, finition, bande, fresque, autocollant, lettrage, garniture, revetement, roue, carrosserie, forme. L'essai échoue si une pièce du jeu n'est nulle part.
+- **Qui garde** : le joueur, pour toujours, sur tous ses véhicules et tenues ; roues et carrosserie avec le véhicule (`ModuleEnt.acquis`) ; formes et fenêtres, rien à acquérir, la matière se paie à chaque fois.
+- **Teintes** : un pot, acheté ou trouvé, s'ouvre au garage et apprend sa couleur, qui sert ensuite partout sans compter. Le nuancier ouvre toutes les couleurs.
+- **Libre** : corps, visage, peau, coiffure, barbe, maquillage, tatouages (à confirmer par l'utilisateur), le retour à l'origine, et l'essai en direct de ce qui est affiché.
+- **Départ** : `DEPART`, tenue simple et fourgon usé. Ni vendu, ni placé.
+- **Objets** : `ItemEnt` avec `acquis: cle`, porté par cinq objets de catalogue : `acquis_habit`, `acquis_pot` (teinte, finition), `acquis_planche` (autocollant, bande, fresque, lettres), `acquis_rouleau` (garniture, revêtement, tissu), `acquis_piece` (roue, carrosserie). Sièges, volants et pommeaux restent les objets du catalogue. Le nom ne part qu'avec un objet visible du joueur.
+
+**Rareté** (`packages/content/src/raretes.ts`)
+| | commun | peu commun | rare | épique | légendaire |
+|---|---|---|---|---|---|
+| Part des trouvailles | 60 % | 26 % | 10 % | 3,4 % | 0,6 % |
+| Places sur 20 en rayon | 9 | 6 | 4 | 0,8 | 0,2 |
+| Prix neuf, crédits | moins de 35 | 35 à 69 | 70 à 149 | 150 à 399 | 400 et plus |
+- `rareteObjet(cle)` pour un objet du catalogue, `rarete` dans le registre et les skins. L'essai échoue si une chose n'en a pas.
+- On tire d'abord la rareté (`tirerRarete`), puis la chose : ajouter dix objets communs ne change pas la chance d'un rare. Le serveur tire ; aucun tirage ne se paie.
+- Fréquence, prix et rotation seulement : jamais de puissance, ni moteur, ni sac, ni paie.
+
+**Skins** (`packages/content/src/skins.ts` ; à trouver, `SKINS_SEULS` côté serveur)
+- Ensemble nommé : tenue complète, ou peinture, bandes et jantes d'un véhicule. Posé d'un coup, en cabine ou au garage ; chaque pièce sert aussi à part.
+- Acheté entier (15 % de moins que ses pièces, celles qu'on a déjà ne se repaient pas), trouvé entier, ou complété pièce par pièce.
+- En vente et incomplet : on montre les pièces possédées et le prix du reste. À trouver : rien, ni nom, ni rareté, ni compte, tant qu'il n'est pas complet ; ses pièces trouvées se portent normalement (`skinsVus`).
+
+**Rayons** (`apps/server/src/rayons.ts`, abe6190af96bf4672)
+- Tirés de la graine, selon le village, sa région, son climat et son activité : port, cirés et pulls marins ; montagne, grosses vestes ; campagne, tenues de travail. En plus, un petit fond commun.
+- Habits, 14 à 20 articles : environ 4 communs, la moitié stable (l'identité du village), le reste change tous les 3 jours réels. Auto, 16 à 24 articles, moitié communs : la région pèse moins.
+- Le rayon est le même pour tous ; le stock est par joueur, un exemplaire de chaque article par rotation. Personne ne trouve un magasin vidé par un autre.
+- `rayonDe(magasin, t): { cle, prix }[]`. Le serveur l'envoie à moins de 40 m : `{ k: 'rayon', magasin, l }`.
+- Essai : villages voisins différents, aucun rayon vide, rien de `SEULS`, chaque article à vendre se trouve à moins de 60 km.
+
+**Lieux** (emplacements a5a933f38eca16e4b, bâtiments af544ad05b7672f47, mobilier acc687d70a5f50f93)
+- `Magasin { id, sorte: 'auto' | 'habits', village, biome, activite: 'port' | 'montagne' | 'campagne' | 'ville' | 'route' | 'desert', x, y, z, yaw, comptoir, cabines[], etals[], quai }`. Stable d'une version du monde à l'autre.
+- Par la route depuis le départ : auto à moins de 2 km, habits à moins de 2 km. Partout ailleurs : auto à moins de 15 km d'un bourg, habits à moins de 12 km. À revoir avec a5a933f38eca16e4b selon la carte.
+- Sur la carte une fois découverts, et sur les panneaux de route. Le convoi le plus long entre et sort du magasin auto ; un quai pour charger.
+
+**Actes**, jugés par le serveur
+- `obtenir` (magasin, cles[], avatar?, offrir?) : achat groupé, tout est payé, ou rien. Auto : objets au comptoir. Habits : acquis et enfilés, ou objets si `offrir`.
+- `acquerir` (item, module?) : garage pour le véhicule, cabine pour l'habit. L'objet disparaît ; déjà acquis : « Vous l'avez déjà : vendez-le ou offrez-le ».
+- `reprendre` (magasin, item). `avatar` : tenue refusée hors d'une cabine, sauf création ; corps et visage permis partout.
+- `avatar`, `plan`, `fresque`, `teindre`, `garnir`, `revetir` refusent toute clé ni acquise ni déjà portée ou montée, avec la même phrase (`REFUS`) pour une clé inconnue et une chose non trouvée, sans la nommer.
+- Le serveur envoie `me.acquis: string[]` et, à chaque gain, `{ k: 'acquis', cle, nom, rarete }`. Jamais ce qui manque, ni un total.
+
+**Sauvegardes** : à la première connexion, une seule fois (`acquisReprise`), ce qui est porté, peint ou monté entre dans les acquis du joueur, couleurs hors liste comprises (`teinte:#rrggbb`). Rien n'est retiré.
+**Interrupteur** : `ACQUIS=1`, coupé tant qu'il n'y a pas un magasin de chaque sorte près du départ, des rayons et des trouvailles.
+
+## Départs et affaires laissées loin (demande de l'utilisateur, 28/12/2026)
+Tableau validé, code pas encore écrit : à faire après la prochaine version. Règle : **rien ne se perd, rien ne se double, personne ne reste bloqué par un absent.** Les délais sont comptés en temps réel par le serveur et survivent à son redémarrage.
+
+**Quand quelqu'un est coupé**
+| Cas | Aujourd'hui | Règle retenue |
+|---|---|---|
+| Coupure courte | Siège gardé 15 s | Inchangé : on revient exactement où l'on était |
+| Conducteur coupé en roulant | Commandes à zéro : le convoi ralentit et s'arrête où il est | Freinage doux, feux de détresse, il serre à droite si l'accotement est libre, moteur coupé à l'arrêt. Jamais de virage forcé en courbe, sur un pont ou un bac |
+| Convoi arrêté sur la chaussée | Y reste 2 min, puis se retire | Plus personne à bord : décalé hors chaussée au bout de 15 s, place libre la plus proche |
+| Ami à bord, autorisé à conduire | Peut prendre le volant une fois le siège libre | Inchangé, dès 15 s ; le convoi reste tant qu'un ami s'en sert, puis suit la ligne « Convoi privé » |
+| Passagers sans droit de conduire | Le convoi reste tant qu'ils sont à bord, sans limite | Prévenus à 1 min 30 ; à 2 min, déposés debout sur un sol sec, hors chaussée ; puis le convoi se retire |
+| Convoi privé, plus personne | Présent 2 min, puis retiré avec son contenu ; bien garé hors route, reste 3 jours, 24 au plus | Inchangé |
+| Remorque dételée, ou véhicule ouvert à tous | Reste dehors sans limite | Retiré du monde après 3 jours sans que le propriétaire ou quelqu'un d'autorisé s'en serve ou y reste ; chaque usage remet le compte à zéro. Jamais avec quelqu'un à bord ou à moins de 60 m : une halte de groupe garde sa cuisine. Il garde sa place et revient avec le propriétaire |
+| Objet à soi, en main | Reste en main, invisible pour les autres | Inchangé |
+| Objet emprunté, en main | À 15 s, retourne d'où il vient, sinon au dépôt du propriétaire | Inchangé, et le propriétaire est prévenu |
+| Objet emprunté, posé ailleurs ou dans un véhicule | Y reste | Le propriétaire le fait revenir quand il veut ; sinon, retour à son dépôt après 7 jours |
+| Troc ouvert | Annulé après un court délai ; chacun garde ses affaires | Inchangé. Troc confirmé des deux côtés : écrit d'un seul tenant, reçu montré au retour |
+| Véhicule sur le pont élévateur | Le pont redescend si un autre en a besoin | Inchangé ; retiré, le véhicule est rendu au sol, jamais en l'air |
+| Traversée du bac | Le retrait ne regarde pas la traversée | Aucun retrait avant l'accostage. Convoi déposé à quai, jamais sur l'eau |
+| Mission en cours | Le délai s'arrête ; charge et remorque confiées restent réservées sans limite | 24 h, puis l'annonce est rendue, sauf tant qu'un équipier présent la poursuit : le compte repart quand il s'arrête. Rendue sans paie ni pénalité ; la charge confiée disparaît, le reste revient à chacun |
+| Charge portée à plusieurs | La charge reste dans les bras de l'absent | À 15 s, posée à ses pieds ; un compagnon peut la reprendre et livrer. La paie va à qui a pris l'annonce, les compagnons ont leur part |
+| Récolte en cours | Geste interrompu, rien de gagné, rien d'ôté | Inchangé |
+| Arrêt du serveur | Chaque action durable est enregistrée avant sa réponse | Inchangé. Au démarrage : objets sans meuble et emprunts en main rendus, ponts baissés, convoi en traversée remis à quai |
+
+**« Laissé dehors »** : rubrique au dépôt et au garage
+- Mes remorques, mes véhicules et mes objets qui sont dans le monde, à plus de 400 m de moi, ou dans le véhicule d'un autre. Chaque ligne : image, lieu, place sur la carte, depuis quand, chez qui.
+- **Faire ramener** : objets au dépôt, véhicules et remorques dans la cour où l'on est.
+
+| | Tout de suite, payé | Sans payer |
+|---|---|---|
+| Objet | 2 crédits, plus 1 par 10 km, 15 au plus | Arrive en 30 min |
+| Véhicule ou remorque, contenu compris | 10 crédits, plus 1 par 2 km, 60 au plus | Arrive en 30 min |
+
+- Aller le chercher reste gratuit et immédiat. Le dépannage du convoi reste gratuit.
+- Refusé, avec la raison : quelqu'un est à bord ou s'en sert, il roule, il est sur un bac ou un pont levé, objet en main d'un autre, charge confiée.
+- **Dans le véhicule d'un absent** : possible dès que le convoi est retiré (2 min), sans attendre son retour. Seul ce qui m'appartient sort ; un objet posé sur le mien reste à bord, au sol. Payer évite l'attente, jamais plus cher parce que le propriétaire est absent.
+- Le serveur ne liste que mes biens. Il ne dit pas où est l'absent.
+
+**Retour automatique au dépôt**, sans dépendre de la récolte
+- Objet à moi, dehors, 7 jours sans que je passe à moins de 400 m : au dépôt, avec ce qu'il contient.
+- Le compte repart si un ami s'en sert, ou si quelqu'un passe à moins de 60 m d'un objet posé dans une halte ou un campement.
+- **Nombre borné** : 60 objets posés dehors par secteur de 1 km. Au-delà, le plus anciennement oublié d'un absent rentre d'abord ; jamais celui d'un joueur présent, jamais ce qui est à bord d'un véhicule ou d'une remorque, ni sous les yeux de quelqu'un. S'il n'y a que des biens de présents, la limite est dépassée sans rien retirer.
+- **25 par joueur et par secteur** : prévenu à 20, puis à la 25e pose ; la suivante est refusée, avec le moyen de faire de la place.
+- Au dépôt, tout reste sans limite de temps ni de nombre. Le dépôt n'est lu qu'à l'ouverture, pour ne rien coûter aux autres.
+
+**Au retour** : un seul message court, « Pendant votre absence : 3 objets au dépôt, La Bosselée dans la cour. Lou vous a rendu la lampe. » Le détail est dans le carnet.
+
+**Actes** : `dehors` (liste, à la demande), `ramener` (`biens[]`, `payer`). Fiche : `retours: { bien, arrive }[]`, `bilan`. Un bien en route n'est plus dans le monde : il ne peut être ni pris, ni compté deux fois. Écran : ac2c9374177f84365.
+**Essais** : une ligne du tableau, un essai ; coupure du serveur au milieu de chaque retour ; total des biens identique avant et après ; mesure du temps de calcul, de la mémoire et de l'accueil d'un joueur avec 500 joueurs passés.
+
 ## Règles communes serveur / prédiction (`packages/physics/src/regles.ts`, ajout du lot 6)
 - `driveOf(cmd, vitesse)` : commande réseau vers `Drive`. Le serveur et le client doivent passer par elle, sinon la prédiction diverge.
 - `ferryAt(phase, maintenant)` et `FERRY_MS` : position du bac déduite de l'horloge serveur (`Snap.t`, `Hello.now`).

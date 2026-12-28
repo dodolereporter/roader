@@ -11,6 +11,8 @@ import { batirAire, type AbriCle, type PlanAire, type PlanCle, type PoseAire } f
 import type { Biome } from './gen/biomes.ts';
 import { PI, sinCos } from './gen/maths.ts';
 import { Atelier, croise, ecart, emprise, enMonde, FICHES_DECOR, type Geste, type HabillageLieu, type Lieu3, type Rect } from './habillage.ts';
+import { boitesDe, type LieuButin } from '@roader/content';
+import { serrureDe, type PlaceButin } from './butin.ts';
 import { hash2, rng } from './noise.ts';
 
 export type UsageRecoin = 'accueil' | 'chambre' | 'bureau' | 'attente' | 'buvette' | 'grange';
@@ -131,9 +133,17 @@ export function garnirRecoin(id: string, P: Recoin): HabillageLieu {
     for (const m of murs) for (let i = 0; i < 26; i++) { const t = t0 * LONG[m]! + (i & 1 ? 1 : -1) * Math.ceil(i / 2) * 0.3; if (Math.abs(t) + l > LONG[m]! - 0.05 || P.trous[m]!.concat(accroches[m]!).some((q) => t + l > q.a - 0.08 && t - l < q.b + 0.08 && y1 > q.bas - 0.06 && y0 < q.haut + 0.06)) continue;
       const [x, z] = m === FOND ? [t, -D] : m === RUE ? [t, D] : m === DROITE ? [W, t] : [-W, t], [wx, wz] = enMonde(c, x, z); if (P.pendus.some((q) => (q.x - wx) * (q.x - wx) + (q.z - wz) * (q.z - wz) < (q.r + l) * (q.r + l) && y1 > q.bas && y0 < q.haut)) continue;
       accroches[m]!.push({ a: t - l, b: t + l, bas: y0, haut: y1 }); k.pose(cle, x, z, { ombre: false, libre: true, usure: 0.2, ...o, yaw: YAW[m], y }); return true; } return false; };
+  /** Où quelqu'un a laissé quelque chose à prendre ou à ouvrir : en dernier, adossé, sans jamais couper le passage. */
+  const placesDedans = (): PlaceButin[] => {
+    const h = rng((P.graine ^ 0x3c6ef35f) >>> 0), o: PlaceButin[] = [], lieu: LieuButin = P.usage === 'grange' ? 'hangar' : P.usage === 'bureau' ? 'garage' : P.usage === 'attente' ? 'quai' : P.usage === 'buvette' ? 'plage' : 'motel', boites = boitesDe(lieu); if (!epaule) return o;
+    const place = (genre: PlaceButin['genre'], dim: [number, number, number], devant: number) => { for (let t = 0; t < 30; t++) { const m = Math.floor(h() * 4) as Mur, l = LONG[m]! - dim[0] / 2 - 0.05, u = (h() * 2 - 1) * l; if (l <= 0) continue; const bas = genre === 'mur' ? 0.4 : 0, haut = genre === 'mur' ? 2.3 : dim[1]; if (P.trous[m]!.concat(accroches[m]!).some((q) => u + dim[0] / 2 > q.a - 0.05 && u - dim[0] / 2 < q.b + 0.05 && haut > q.bas && bas < q.haut)) continue;
+      const [lx, lz, nx, nz] = m === FOND ? [u, -D + 0.04, 0, 1] : m === RUE ? [u, D - 0.04, 0, -1] : m === DROITE ? [W - 0.04, u, -1, 0] : [-W + 0.04, u, 1, 0], [x, z] = enMonde(c, lx, lz), [vx, vz] = enMonde(c, lx + nx, lz + nz), fx = vx - x, fz = vz - z; if (P.pendus.some((q) => (q.x - x) * (q.x - x) + (q.z - z) * (q.z - z) < (q.r + dim[0] / 2) * (q.r + dim[0] / 2) && haut > q.bas && bas < q.haut)) continue;
+      if (genre !== 'mur') { const e: Rect = { x: x + fx * (dim[2] + devant) / 2, z: z + fz * (dim[2] + devant) / 2, fx, fz, hx: dim[0] / 2, hz: (dim[2] + devant) / 2 }; if (pris.some((q) => croise(e, q, 0.02)) || P.pleins.some((q) => croise(e, q, -0.02)) || !passages(P, [...sup, e], epaule).relie) continue; sup.push(e); pris.push(e); }
+      accroches[m]!.push({ a: u - dim[0] / 2, b: u + dim[0] / 2, bas, haut }); o.push({ genre, x, y: P.y, z, fx, fz, dim, lieu }); return true; } return false; };
+    if (h() < 0.6 && boites.length && place('boite', [1.1, 1.9, 0.6], 0.35)) { const e = o.at(-1)!, v = serrureDe(h()); e.boite = boites[Math.floor(h() * boites.length)]!; if (v) e.serrure = v; } if (h() < 0.55) place('sol', h() < 0.6 ? [0.7, 1.3, 0.6] : [1.15, 1.7, 0.8], 0.05); if (h() < 0.5) place('mur', [1.2, 2.2, 0.35], 0); return o; };
   const s = r() < 0.5 ? 1 : -1, cotes: readonly Mur[] = s > 0 ? [DROITE, GAUCHE] : [GAUCHE, DROITE], tous: readonly Mur[] = [FOND, ...cotes, RUE], dos: readonly Mur[] = [FOND, ...cotes], tissu = TISSU[K], cadre = CADRES[K], insigne = INSIGNE[K]!, souvenir = () => k.choix(SOUVENIR[K]!), assis = (t: string) => ({ action: ['asseoir', t] as Acte });
   /** Petite table d'appoint et ce qu'on y a laissé. */
-  const appoint = (murs: readonly Mur[], t: number, dessus: readonly (readonly [string, Acte?])[]) => { const cle = K === 2 || P.usage === 'grange' ? 'tonneau_bois' : 'gueridon', e = cle === 'gueridon' ? 1 : 0.85, q = adosse(cle, murs, t, { s: e }); if (!q) return false; const [vs, vc] = sinCos(q.yaw), n = dessus.length; dessus.forEach(([o, a], i) => { const b = boite(o), lx = b[3]! - b[0]!, d = n > 1 ? (i ? 0.17 : -0.17) : 0, av = lx > 0.6 ? 0 : n > 1 ? (i ? 0.1 : -0.08) : 0, y = haut(cle) * e; sur(o, q.x + (lx > 0.6 ? 0 : d) * vc + (n > 1 && lx > 0.6 ? -0.12 : av) * vs, q.z - (lx > 0.6 ? 0 : d) * vs + (n > 1 && lx > 0.6 ? -0.12 : av) * vc, y, { yaw: q.yaw + (lx > 0.6 ? 0 : k.entre(-0.3, 0.3)), ...(a ? { action: a } : {}) }); }); return true; };
+  const appoint = (murs: readonly Mur[], t: number, dessus: readonly (readonly [string, Acte?])[]) => { const cle = K === 2 || P.usage === 'grange' ? 'tonneau_bois' : 'gueridon', e = cle === 'gueridon' ? 1 : 0.85, q = adosse(cle, murs, t, { s: e }); if (!q) return false; const [vs, vc] = sinCos(q.yaw), n = dessus.length; dessus.forEach(([o, a], i) => { const b = boite(o), lx = b[3]! - b[0]!, d = n > 1 ? (i ? 0.17 : -0.17) : 0, av = lx > 0.6 ? 0 : n > 1 ? (i ? 0.1 : -0.08) : 0, y = (cle === 'tonneau_bois' ? 0.844 : haut(cle)) * e; sur(o, q.x + (lx > 0.6 ? 0 : d) * vc + (n > 1 && lx > 0.6 ? -0.12 : av) * vs, q.z - (lx > 0.6 ? 0 : d) * vs + (n > 1 && lx > 0.6 ? -0.12 : av) * vc, y, { yaw: q.yaw + (lx > 0.6 ? 0 : k.entre(-0.3, 0.3)), ...(a ? { action: a } : {}) }); }); return true; };
   const poele = () => { if (K !== 2) return; const q = adosse('poele_refuge', [cotes[1]!, FOND], -0.6); if (!q) return; const t = q.mur < 2 ? q.x : q.z; accroches[q.mur]!.push({ a: t - 0.35, b: t + 0.35, bas: 0, haut: P.h }); adosse('seau_charbon', [q.mur], t / LONG[q.mur]); };
 
   // une trouvaille d'abord : elle garde sa place, le reste s'arrange autour
@@ -149,7 +159,7 @@ export function garnirRecoin(id: string, P: Recoin): HabillageLieu {
     adosse('valise', [RUE, ...cotes, FOND], s * 0.5, { action: ['fouiller', 'Ouvrir la valise oubliée'] }); orne(k.choix(insigne), tous, 0.2, 1.45); orne(k.choix(cadre), tous, -0.3, 1.4); orne('portemanteau', [RUE, ...cotes], -s * 0.6, 1.65);
     if (K === 1) adosse('surf', cotes, 0.8); if (K === 2) orne('skis', cotes, 0.5, 0.05); if (K === 0) adosse('fauteuil', [RUE, ...cotes], 0.8, { teinte: tissu, ...assis('S’asseoir un moment') });
   } else if (P.usage === 'bureau') {
-    poele(); const b = adosse('pupitre_ecole', [cotes[0]!, FOND, cotes[1]!], -s * 0.7); if (b) { const [vs, vc] = sinCos(b.yaw); sur('poste_radio', b.x - 0.2 * vc - 0.2 * vs, b.z + 0.2 * vs - 0.2 * vc, haut('pupitre_ecole'), { yaw: b.yaw, action: ['essayer', 'Tourner le bouton de la radio'] }); }
+    poele(); const b = adosse('pupitre_ecole', [cotes[0]!, FOND, cotes[1]!], -s * 0.7); if (b) { const [vs, vc] = sinCos(b.yaw); sur('poste_radio', b.x - 0.2 * vc + 0.33 * vs, b.z + 0.2 * vs + 0.33 * vc, /* sur la tablette, pas au-dessus du banc */ haut('pupitre_ecole'), { yaw: b.yaw, action: ['essayer', 'Tourner le bouton de la radio'] }); }
     orne('tableau_cles', dos, 0.4, 1.3, { action: ['lire', 'Regarder les clés'] }); adosse('presentoir_huile', [RUE, ...cotes], s * 0.8, { action: ['fouiller', 'Regarder les bidons', 'huile'] }); orne('carte_murale', cotes, 0.2, 1.3, { action: ['lire', 'Regarder les dépannages épinglés'] }); orne('horloge_quai', tous, -0.4, 1.7); adosse('extincteur', [RUE, ...cotes], -s * 0.4);
     adosse('fauteuil', cotes, 0.5, { teinte: tissu, ...assis('Attendre la fin de la réparation') }); appoint(cotes, 0.7, [[K === 3 ? 'theiere_service' : 'cafetiere', ['boire', K === 3 ? 'Se servir un thé' : 'Se servir un café']], [souvenir()]]); orne(k.choix(insigne), cotes, -0.2, 1.5); for (const e of cadre) orne(e, tous, k.entre(-0.7, 0.7), 1.4); if (K === 2) adosse('pelle_neige', [RUE, ...cotes], 0.9);
   } else if (P.usage === 'attente') {
@@ -163,6 +173,7 @@ export function garnirRecoin(id: string, P: Recoin): HabillageLieu {
     for (const e of OUTILLAGE[K]!) if (r() < 0.8) adosse(e, dos, k.entre(-0.8, 0.8)); adosse('echelle', cotes, 0.3); if (K === 0 || K === 3) orne('fer_bonheur', tous, 0.1, 1.9); orne(k.choix(insigne), cotes, 0, 1.6);
   }
   const marotte = MAROTTES[P.usage]; if (marotte) { const [e, a] = marotte[(P.graine >>> 11) % marotte.length]!; adosse(e, [...cotes, FOND, RUE], k.entre(-0.8, 0.8), a ? { action: a } : {}); }
+  out.butin = placesDedans();
   for (const o of k.objets) { o.depot = 4; o.usure *= P.usage === 'grange' ? 0.8 : 0.4; } // dedans, ni neige ni mousse
   if (k.objets.length) { out.objets.push(...k.objets); out.traces.push(...k.traces.filter((t) => t.genre === 'contact')); out.scenes.push({ cle: trouve ? 'trouvaille' : 'recoin:' + P.usage, recit: trouve ?? RECITS[P.usage][K], x: P.x, z: P.z, yaw: P.yaw }); } return out;
 }

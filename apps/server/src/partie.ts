@@ -5,11 +5,15 @@ import { BTN, cielImpose, wetnessAt, type ActResult, type Cmd, type Ev, type Hel
 import { checkPlace, driveSans, RAPIER, Sim, toLocal, toWorld, WalkerCtl, walkWorld, wrap, yawOf, type Drive, type Mod, type WalkState } from '@roader/physics';
 import { actif, nearestRoad, PONTS, surfaceY } from '@roader/world';
 import { TraverseeBac } from './bac.ts';
+import { Butin } from './butin.ts';
+import { premiers, Rangement } from './ranger.ts';
+import { Decor } from './decor.ts';
 import { Chocs } from './chocs.ts';
 import { Degagement } from './degager.ts';
 import { nouvelId, type Etat, type Fiche, type Module, type Position } from './etat.ts';
 import { aireSure, airesParDistance, chevauche, emprise, lieu, lieuxAutour, placeDans, placeRoute, type Emprise, type Gabarit } from './lieux.ts';
 import { vivre } from './meca.ts';
+import { nomLibre } from './noms.ts';
 import { Ponts } from './ponts.ts';
 import { Travaux } from './travaux.ts';
 import { Recoltes } from './recolte.ts';
@@ -32,11 +36,10 @@ const RIEN: Cmd = [0, 0, 0, 0, 0, 0];
 const FILE_MAX = 18;
 const dist = (a: Vec3, b: Vec3) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
 const lieuProche = (p: Vec3) => lieuxAutour(p[0], p[2], 0).find((f) => Math.abs(p[1] - f.y) < 25);
-const NOMS: Record<ModuleKind, string> = { utilitaire: 'L’Increvable', caravane: 'La Bosselée', plateau: 'Le Plateau', cuisine: 'La Cuisine', atelier: 'L’Atelier', terrasse: 'La Terrasse' };
 
 export class Partie {
   sim = new Sim(); sessions = new Map<string, Session>(); tick = 0; /** horloge du monde, en millisecondes depuis sa première ouverture */ t: number;
-  absents = new Map<string, number>(); chocs: Chocs; bac: TraverseeBac; ponts: Ponts; trocs: Trocs; travaux: Travaux; recolte: Recoltes; degagement: Degagement; renverses = new Renverses(this); durees = new Float32Array(1200); private kn = 0;
+  absents = new Map<string, number>(); chocs: Chocs; bac: TraverseeBac; ponts: Ponts; trocs: Trocs; travaux: Travaux; recolte: Recoltes; degagement: Degagement; renverses = new Renverses(this); butin = new Butin(this); rangement = new Rangement(this); decor = new Decor(this); durees = new Float32Array(1200); private kn = 0;
   private fige = new Map<string, boolean>(); private vuA = new Map<string, Vec3>(); dernierPilote = new Map<string, string>(); private bouge = new Set<string>(); private eau = new Map<string, number>();
   constructor(public etat: Etat) {
     this.t = this.reel(); this.sim.recolter(etat.recolteOuverte); this.chocs = new Chocs(this); this.trocs = new Trocs(this); this.travaux = new Travaux(this); this.recolte = new Recoltes(this); this.degagement = new Degagement(this); this.bac = new TraverseeBac(this); this.ponts = new Ponts(this);
@@ -52,6 +55,7 @@ export class Partie {
   present(id: string) { return !!this.sessions.get(id)?.liaison; }
   /** température exacte des moteurs, entre deux annonces */ chaleur = new Map<string, number>(); muets = new Map<string, number>();
   visible(i: ItemEnt, joueur: string): boolean {
+    if (i.butin) return this.butin.voit(i, joueur);
     switch (i.loc.at) { case 'meuble': { const q = this.etat.porteur(i); return q !== i && this.visible(q, joueur); } case 'consigne': return i.loc.player === joueur; case 'main': return i.loc.player === joueur || this.present(i.loc.player); case 'module': return !!this.etat.modules.get(i.loc.module)?.actif; default: return true; }
   }
   /** À appeler après toute modification : nouvelle révision, sauvegarde et diffusion. `plan` : forme, peinture ou pièces touchées. */
@@ -77,6 +81,8 @@ export class Partie {
   /** Vitesse ressentie : un convoi porté par le bac ou un pont élévateur est à l'arrêt. */
   vitesse(id: string) { const m = this.corps(id); if (!m || m.carried) return 0; const v = m.body.linvel(); return Math.hypot(v.x, v.y, v.z); }
   /** Droit d'usage d'un module : propriétaire, ami autorisé, ou module ouvert à tous. */
+  /** Monter n'est pas conduire : le propriétaire peut garder le volant pour lui. */
+  volant(joueur: string, m: Module) { const c = m.e.conduite; return this.droit(joueur, m) && (!c || c === 'tous' || m.e.owner === joueur || c === 'amis' && !!this.etat.joueurs.get(m.e.owner)?.friends.includes(joueur)); }
   droit(joueur: string, m: Module) { return m.e.owner === joueur || m.e.access === 'tous' || m.e.access === 'amis' && !!this.etat.joueurs.get(m.e.owner)?.friends.includes(joueur); }
   selfDe(s: Session): SelfState { return { p: s.siege ? this.posMonde(s) : [...s.walk.p], vy: s.walk.vy, ground: s.walk.ground, aboard: s.siege ? null : s.walk.aboard, seat: s.siege, yaw: s.yaw, ...(this.couche(s) && { lit: { p: s.lit!.p, yaw: s.lit!.yaw, ...(s.lit!.creux && { creux: true }) } }) }; }
   /** Encore allongé ? Le lit replié, emporté, ou la personne déplacée par autre chose : on est debout. */
@@ -208,27 +214,27 @@ export class Partie {
     if (modele && modeleDe(modele).moteur) e.meca = mecaOrigine(parts, modele);
     this.etat.mouvement({ genre: 'creation', joueur: owner, bien: e.id, vers: owner, reference: kind }); return this.etat.ajouterModule(e);
   }
+  /** Nom donné d'office, que personne d'autre ne porte. */
+  nommer(kind: ModuleKind, n = this.etat.modules.size) { return nomLibre(kind, n, new Set([...this.etat.modules.values()].map((m) => m.e.name))); }
   /** Premier jour d'un voyageur : un utilitaire fatigué attelé à une caravane usée, près de l'hôte s'il y en a un. */
   private doter(f: Fiche, hote: Session | null) {
     const n = f.numero - 1, g = (['utilitaire', 'caravane'] as const).map((k) => ({ spec: defaultSpec(k), lay: layoutOf(defaultSpec(k)) })), autres = this.emprises(), h = hote && this.posMonde(hote);
     let poses: Pose[] | null = null;
     if (h) { const a = aireSure(h, 60); if (a) poses = placeDans(a, g, autres, [h[0], h[2]]); poses ??= placeRoute(h, g, autres); }
     poses ??= this.trouver(g, autres, h ?? [lieu('depart')!.x, 0, lieu('depart')!.z], h ? undefined : 'depart');
-    const teinte = ['#1f5a4c', '#a8642c', '#2f5f73', '#8a3b2e', '#6d7440'][n % 5]!, u = this.creerModule('utilitaire', f.id, NOMS.utilitaire, poses[0]!, tiredParts('utilitaire', n), teinte), c = this.creerModule('caravane', f.id, NOMS.caravane, poses[1]!, tiredParts('caravane', n + 3));
+    const teinte = ['#1f5a4c', '#a8642c', '#2f5f73', '#8a3b2e', '#6d7440'][n % 5]!, u = this.creerModule('utilitaire', f.id, this.nommer('utilitaire', n), poses[0]!, tiredParts('utilitaire', n), teinte), c = this.creerModule('caravane', f.id, this.nommer('caravane', n), poses[1]!, tiredParts('caravane', n + 3));
     c.e.tow = u.e.id; f.dote = true; const i = layoutOf(c.e.spec).inside!, sol = layoutOf(c.e.spec).floorY;
     // le strict nécessaire, déjà usé : de quoi poser une lampe et dormir
     const tab = this.etat.creerObjet('tablette', f.id, { at: 'module', module: c.e.id, p: [i.x0 + 0.134, 1.02, 0.75], yaw: Math.PI / 2, on: null }, '#a9825a', 'Hérité');
     this.etat.creerObjet('lit', f.id, { at: 'module', module: c.e.id, p: [0, sol, i.z1 - 0.24], yaw: Math.PI, on: null }, '#6c7a80', 'Hérité');
     this.etat.creerObjet('tasse', f.id, { at: 'module', module: c.e.id, p: [i.x0 + 0.134, 1.07, 0.5], yaw: 0.6, on: tab.id }, '#e9eef0', 'Hérité');
     for (const o of this.etat.objetsDe(c.e.id)) if (o.loc.at === 'module') { const e = checkPlace(c.e.spec, this.etat.objetsDe(c.e.id), o, o.loc.p, o.loc.yaw, o.loc.on); if (e) console.warn('Dotation :', o.def, e); }
-    this.etat.noter(f, 'depart', 'Un fourgon qui tousse, une aile d’emprunt, une caisse en plastique pour siège. Il roule. Le reste se retape en chemin.');
+    this.etat.noter(f, 'depart', 'Un fourgon qui tousse, une aile d’emprunt, une caisse en plastique pour siège. Il roule. Le reste se retape en chemin.'); f.debut = this.etat.empreinteDebut(f);
   }
   /** Graine rives-01, posée une seule fois à la première ouverture du monde. */
   semer() {
     const d = this.etat.drapeaux; if (d.graine) return; d.graine = true; this.etat.sale('monde', 'drapeaux');
-    const D = lieu('depart'), M = lieu('motel'), P = lieu('poste');
-    if (D) this.etat.creerObjet('lampe', null, { at: 'monde', p: [D.x - 15.4, D.y + 0.77, D.z + 14], yaw: 0.4 }, '#2f5d50', 'Aire des Tilleuls');
-    if (M) this.etat.creerObjet('banquette', null, { at: 'monde', p: [M.x + 16, M.y + 0.02, M.z + 1.4], yaw: -Math.PI / 2 }, '#c8601d', 'Motel du kilomètre 17');
+    const P = lieu('poste'); for (const q of premiers()) this.etat.creerObjet(q.def, null, { at: 'monde', p: q.p, yaw: q.yaw }, q.color, q.ou);
     if (P) this.bac.reserve(true);
   }
 
@@ -254,12 +260,12 @@ export class Partie {
       this.replacer(s); this.sessions.set(f.id, s); if (process.env.EXPO) this.mettreAPied(s, [327, 2.3, -227], 1.2);
     }
     Object.assign(s, { file: [], recu: -1, ack: 0, cmd: RIEN, jeune: 0, actes: new Map(), credit: 30 });
-    this.chargerSol(this.posMonde(s)); this.etat.sale('joueurs', f.id);
+    this.decor.preparer(); this.chargerSol(this.posMonde(s)); this.etat.sale('joueurs', f.id);
     const joueurs = new Set([...this.sessions.keys(), ...f.friends]); for (const m of this.etat.modules.values()) if (m.actif) joueurs.add(m.e.owner);
     for (const m of this.etat.modules.values()) if (m.actif) m.e.pose = this.sim.pose(this.corps(m.e.id)!);
     const hello: Hello = { ciel: cielImpose(), you: f.id, now: this.t, me: this.etat.prive(f), players: [...joueurs].flatMap((k) => { const q = this.etat.joueurs.get(k); return q ? [this.etat.public(q, this.present(k))] : []; }), modules: [...this.etat.modules.values()].filter((m) => m.actif).map((m) => m.e),
       items: [...this.etat.objets.values()].filter((i) => this.visible(i, f.id)), bac: this.etat.bac, ferry: this.bac.phase, traversees: this.bac.phases(), ponts: this.ponts.phases(), invite: f.code, spawn: this.selfDe(s), travaux: this.travaux.vue(f.id), recolte: this.recolte.ouverte, gisements: this.recolte.etats(), carte: this.recolte.carte(f) };
-    liaison.envoyer('hello', hello); this.trocs.rappeler(f.id); if (arrive) this.info(f.id, arrive); { const n = this.etat.possede(f.id).reduce((k, m) => k + (m.e.mots?.length ?? 0), 0); if (n) this.info(f.id, n > 1 ? `${n} mots vous attendent sous l’essuie-glace` : 'Un mot vous attend sous l’essuie-glace'); }
+    liaison.envoyer('hello', hello); this.decor.annoncer(s); this.trocs.rappeler(f.id); if (arrive) this.info(f.id, arrive); { const n = this.etat.possede(f.id).reduce((k, m) => k + (m.e.mots?.length ?? 0), 0); if (n) this.info(f.id, n > 1 ? `${n} mots vous attendent sous l’essuie-glace` : 'Un mot vous attend sous l’essuie-glace'); }
     this.diffuser('player', this.etat.public(f, true), (q) => q !== s); const main = this.etat.tenu(f.id); if (main) this.diffuser('item', main, (q) => q !== s);
     return s;
   }
@@ -284,6 +290,8 @@ export class Partie {
     s.f.position = this.positionDe(s); const i = this.etat.tenu(s.f.id); if (i && i.owner !== s.f.id && !i.fret) this.rendre(i, s.origine); /* une charge confiée reste dans les bras de qui la porte */
     s.ctl.free(); this.sessions.delete(s.f.id); this.absents.set(s.f.id, this.t); this.etat.sale('joueurs', s.f.id);
   }
+  /** Fait sortir quelqu'un du monde tout de suite, sans délai de grâce : sa partie va être effacée. */
+  congedier(id: string, raison: string) { const s = this.sessions.get(id); if (!s) return; const l = s.liaison; if (l) { this.quitter(id, l); l.fermer(raison); } this.liberer(s); }
   rendre(i: ItemEnt, o: ItemLoc | null) {
     if (o?.at === 'meuble') { const m = this.etat.objets.get(o.meuble); if (m && m.owner === i.owner && !this.etat.objetsDe(m.id).some((q) => q.loc.at === 'meuble' && q.loc.rang === o.rang)) return this.deplacer(i, o); }
     if (o?.at === 'monde') return this.deplacer(i, o);
@@ -337,6 +345,9 @@ export class Partie {
     if (this.tick % 20 === 0) this.lent();
     if (this.tick % 15 === 7) this.renverses.annoncer();
     if (this.tick % 20 === 10) this.degagement.veiller();
+    if (this.tick % 60 === 35) this.butin.veiller();
+    if (this.tick % 60 === 5) this.decor.veiller();
+    if (this.tick % 3600 === 1500) this.rangement.veiller();
     if (this.tick % 3 === 1) this.recolte.veiller();
     if (this.tick % 300 === 11) this.recolte.repousser();
     if (this.tick % 3 === 0) this.instantane();

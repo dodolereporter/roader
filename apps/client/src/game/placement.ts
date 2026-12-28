@@ -1,6 +1,6 @@
 /** Pose d'un objet tenu : du point visé à une position valide. Le serveur refait la même vérification. */
 import { footprint, isBox, itemDef, itemSize, hautA, layoutOf, volumeDe, planDe, solDe, type ItemEnt, type ModuleEnt, type Pose, type Vec3 } from '@roader/content';
-import { checkPlace, toLocal, rot, conj, yawOf } from '@roader/physics';
+import { checkPlace, glisser, placerPres, RAPIER, WALK_GROUPS, yawQuat, type Sim, toLocal, rot, conj, yawOf } from '@roader/physics';
 import { clamp, wrapAngle } from './sync.ts';
 
 export interface Aim { p: Vec3; n: Vec3; dist: number; pick: { t: string; id?: string; module?: string; seat?: number; what?: string } | null }
@@ -44,9 +44,14 @@ export function placeInModule(e: ModuleEnt, pose: Pose, items: ItemEnt[], it: It
     // au contact d'une paroi, l'objet s'y adosse au lieu d'être refusé
     if (fx * 2 <= i.x1 - i.x0) p[0] = clamp(p[0], i.x0 + fx, i.x1 - fx); if (fz * 2 <= i.z1 - i.z0) p[2] = clamp(p[2], i.z0 + fz, i.z1 - fz);
   }
-  return { module: e.id, p, yaw, on, why: checkPlace(e.spec, items, it, p, yaw, on) };
+  // la place visée est prise : l'objet glisse vers la plus proche qui soit libre
+  const g = placerPres(e.spec, items, it, p, yaw, on, !!def.wall); return { module: e.id, p: g.p, yaw, on, why: g.why };
 }
-export function placeOnGround(it: ItemEnt, aim: Aim, heading: number, turn: number): Spot {
-  const yaw = wrapAngle(heading + Math.PI + turn), why = itemDef(it.def).wall ? 'À fixer contre une paroi' : aim.pick && aim.pick.t !== 'item' && aim.pick.module ? VEHICULE : aim.n[1] < 0.35 ? VISER_SOL : aim.n[1] < 0.75 ? 'Trop en pente' : null;
-  return { module: null, p: aim.p, yaw, on: null, why };
+/** `sim`, s'il est donné, décale l'objet vers la place libre la plus proche : le fantôme montre où le serveur le posera. */
+export function placeOnGround(it: ItemEnt, aim: Aim, heading: number, turn: number, sim?: Sim): Spot {
+  const yaw = wrapAngle(heading + Math.PI + turn), why = itemDef(it.def).wall ? 'À fixer contre une paroi' : aim.pick && aim.pick.t !== 'item' && aim.pick.module ? VEHICULE : aim.n[1] < 0.35 ? VISER_SOL : aim.n[1] < 0.75 ? 'Trop en pente' : null, s = itemSize(it);
+  if (why || !sim || aim.pick?.t === 'item' /* posé sur un meuble */) return { module: null, p: aim.p, yaw, on: null, why };
+  const demi = new RAPIER.Cuboid(Math.max(0.02, s[0] / 2 - 0.01), Math.max(0.02, s[1] / 2 - 0.06), Math.max(0.02, s[2] / 2 - 0.01)), q = yawQuat(yaw); let bon = aim.p;
+  const non = (v: Vec3) => { let y = aim.p[1]; if (v !== aim.p) { const h = sim.rayon([v[0], y + 0.5, v[2]], [0, -1, 0], 1.6); if (!h || Math.abs(h.t - 0.5) > 0.25) return 'sol'; y += 0.5 - h.t; } if (sim.touche([v[0], y + s[1] / 2 + 0.07, v[2]], q, demi, WALK_GROUPS)) return 'gêne'; bon = [v[0], y, v[2]]; return null; };
+  return { module: null, p: glisser(aim.p, non, 0.6, 0.1) ? bon : aim.p, yaw, on: null, why: null }; // sans place, le serveur dira ce qui gêne
 }

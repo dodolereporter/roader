@@ -56,7 +56,7 @@ describe('catalogue', () => {
     for (const [k, d] of objets) {
       const j = glb.get(d.fichier)!, b = boite(j, [k, ...(d.mobiles ?? []).map((m) => m.noeud)]);
       b.size.forEach((v, i) => expect(Math.abs(v - d.size[i]!), `${k} axe ${'xyz'[i]} : ${v} contre ${d.size[i]}`).toBeLessThan(Math.max(0.0025, d.size[i]! * 0.015)));
-      if (k.startsWith('gis_')) { expect(b.lo[1]!, `${k} : enterré`).toBeLessThan(-0.1); expect(b.lo[1]!, `${k} : enterré`).toBeGreaterThan(-0.25); } else expect(Math.abs(b.lo[1]!), `${k} : posé au sol`).toBeLessThan(0.006); expect(Math.abs(b.lo[0]! + b.hi[0]!), `${k} : centré`).toBeLessThan(0.012); expect(Math.abs(b.lo[2]! + b.hi[2]!), `${k} : centré`).toBeLessThan(0.012);
+      if (k.startsWith('gis_')) { expect(b.lo[1]!, `${k} : enterré`).toBeLessThan(-0.1); expect(b.lo[1]!, `${k} : enterré`).toBeGreaterThan(-0.25); } else expect(Math.abs(b.lo[1]!), `${k} : posé au sol`).toBeLessThan(0.006); const jeu = k.startsWith('gis_') ? 2.2 : 0.012; /* un gisement garde son origine d'un état à l'autre */ expect(Math.abs(b.lo[0]! + b.hi[0]!), `${k} : centré`).toBeLessThan(jeu); expect(Math.abs(b.lo[2]! + b.hi[2]!), `${k} : centré`).toBeLessThan(jeu);
       if (d.formeOuverte) boite(j, [k + '_ouvert']).size.forEach((v, i) => expect(Math.abs(v - d.open!.size[i]!), `${k} ouvert`).toBeLessThan(Math.max(0.0025, d.open!.size[i]! * 0.015)));
     }
   });

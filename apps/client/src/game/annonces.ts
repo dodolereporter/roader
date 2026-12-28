@@ -82,7 +82,7 @@ export class Annonces {
     if (w?.t === 'lieu' && w.what === 'carte-garage' && x.items && !this.depart(x.pos)) return { primary: { label: 'Étudier la carte murale', run: this.ouvrir }, secondary: null, pick: null };
     if (w?.t === 'lieu' && !x.held) { const o = v.notes.find((q) => q.id.endsWith('|' + w.what.replace(/^epave_/, 'epave-'))); if (o && !v.pris.includes(o.id)) return { ...c, primary: act('Garder la note du pare-soleil', 'prendre', o.id), secondary: c.primary, info: `${o.titre}. ${o.texte} ${this.prime(o)} crédits` }; }
     for (const t of v.miens) { const f = this.fin(t, x); if (f) return f(c); }
-    if (this.cb && x.seat === 0) { if (performance.now() > this.cb.until || v.miens.length) this.cb = null; else if (!c.secondary) return { ...c, secondary: act('Répondre au fret', 'prendre', this.cb.id, 'radio-ondes') }; }
+    if (this.cb && x.seat === 0) { if (performance.now() > this.cb.until || v.miens.length) this.cb = null; else if (!c.secondary || /la radio$/.test(c.secondary.label)) /* le bouton de la radio attend que l'annonce soit passée */ return { ...c, secondary: act('Répondre au fret', 'prendre', this.cb.id, 'radio-ondes') }; }
     return c;
   }
   private depart = (p: Vec3) => { const g = PONTS.find((q) => q.id === 'garage'); return !!g && plat([g.x, 0, g.z], p) < 40; };

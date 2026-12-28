@@ -1,5 +1,5 @@
 /** Marques peintes au sol des garages : bande à suivre jusqu'au pont élévateur, et cadre où laisser la remorque, dans le même axe. Une bande par bout de halle. */
-import { halle, pontMonde, surfaceY, type Pont, GUIDE } from '@roader/world';
+import { halle, nearestRoad, pontMonde, surfaceY, type Pont, GUIDE } from '@roader/world';
 import { Constants } from '@babylonjs/core/Engines/constants';
 import { DynamicTexture } from '@babylonjs/core/Materials/Textures/dynamicTexture';
 import { PBRMaterial } from '@babylonjs/core/Materials/PBR/pbrMaterial';
@@ -25,7 +25,40 @@ function peindre(g: CanvasRenderingContext2D, s: 1 | -1) {
   // peinture d'atelier : passages de roues, éclats, poussière ; tirage fixe
   let n = 7; const u = () => (n = (n * 16807) % 2147483647) / 2147483647; g.globalCompositeOperation = 'destination-out'; for (let i = 0; i < 5200; i++) { const r = u(); g.fillStyle = `rgba(0,0,0,${0.15 + u() * 0.6})`; g.fillRect(u() * W, u() * H, 1 + r * r * 7, 1 + u() * 9); } for (const k of [-0.86, 0.86]) for (let i = 0; i < 260; i++) { g.fillStyle = `rgba(0,0,0,${0.1 + u() * 0.2})`; g.fillRect(X(k + (u() - 0.5) * 0.3), u() * H, 2 + u() * 6, 20 + u() * 60); } g.globalCompositeOperation = 'source-over';
 }
+/** Marque de chaussée avant l'entrée : flèche qui tourne et « GARAGE », dans la voie de qui arrive. `s` : 1 à droite, -1 à gauche. */
+const ABORD = { w: 2.8, l: 21, /** mètres avant l'entrée, au bas de la marque : étirée, elle se lit de loin sous un angle rasant */ avant: [84, 36] } as const;
+function peindreAbord(g: CanvasRenderingContext2D, s: 1 | -1) {
+  const w = 256, h = 1024, ex = w / ABORD.w, ey = h / ABORD.l, blanc = '#f1ede0'; g.clearRect(0, 0, w, h); g.fillStyle = g.strokeStyle = blanc;
+  g.save(); g.translate(w / 2 - s * 0.45 * ex, 0); g.scale(s * ex * 1.2, ey * 1.75); g.lineWidth = 0.34; g.beginPath(); g.moveTo(0, 6.4); g.lineTo(0, 3.4); g.quadraticCurveTo(0, 1.75, 0.62, 1.75); g.stroke(); g.beginPath(); for (const [x, y] of [[0.55, 0.55], [1.35, 1.75], [0.55, 2.95]] as const) g.lineTo(x, y); g.fill(); g.restore();
+  g.save(); g.translate(w / 2, 16.4 * ey); g.textAlign = 'center'; g.textBaseline = 'middle'; g.font = 'bold 100px "DejaVu Sans Condensed", "Arial Narrow", sans-serif'; const m = g.measureText('GARAGE').width; g.scale(2.65 * ex / m, 7.2 * ey / 74); g.fillText('GARAGE', 0, 4); g.restore();
+  let n = 11; const u = () => (n = (n * 16807) % 2147483647) / 2147483647; g.globalCompositeOperation = 'destination-out'; for (let i = 0; i < 1700; i++) { const r = u(); g.fillStyle = `rgba(0,0,0,${0.1 + u() * 0.4})`; g.fillRect(u() * w, u() * h, 1 + r * r * 5, 1 + u() * 7); } g.globalCompositeOperation = 'source-over';
+}
+/** Bouts de la contre-allée d'un garage, là où ils touchent la route : les deux entrées dans chaque sens, car une aire voisine rejoint parfois la route entre les deux. */
+function abords(p: Pont): { q: { x: number; z: number; tx: number; tz: number }[]; half: number; /** sens de parcours des points */ sens: 1 | -1; /** rang du point d'entrée */ i: number; tourne: 1 | -1 }[] {
+  const a = nearestRoad(p.x, p.z, 12); if (!a) return []; const S = a.road.samples, bouts = [[S[0]!, S[Math.min(6, S.length - 1)]!], [S[S.length - 1]!, S[Math.max(0, S.length - 7)]!]] as const, l: { q: typeof S; half: number; id: string; i: number; dx: number; dz: number }[] = [];
+  for (const [b, d] of bouts) {
+    const n = Math.hypot(d.x - b.x, d.z - b.z) || 1, dx = (d.x - b.x) / n, dz = (d.z - b.z) / n; let r: ReturnType<typeof nearestRoad> = null;
+    for (const [u, v] of [[0, 0], [-4, 0], [-7, 0], [0, 6], [0, -6], [-4, 6], [-4, -6], [0, 11], [0, -11]] as const) { const e = nearestRoad(b.x + dx * u + dz * v, b.z + dz * u - dx * v, 12); if (e && e.road.id !== a.road.id) { r = e; break; } }
+    if (!r) continue; const q = r.road.samples; let i = 0, m = Infinity; q.forEach((e, k) => { const c = (e.x - b.x) ** 2 + (e.z - b.z) ** 2; if (c < m) { m = c; i = k; } }); if (m < 400) l.push({ q, half: r.road.half, id: r.road.id, i, dx, dz });
+  }
+  return ([1, -1] as const).flatMap((sens) => { return l.map((e) => { const k = e.q[e.i]!; return { q: e.q, half: e.half, sens, i: e.i, tourne: (e.dx * k.tz - e.dz * k.tx) * sens > 0 ? 1 as const : -1 as const }; }); });
+}
 export class Guidage {
+  private peints: PBRMaterial[] = [];
+  private peinture(s: 1 | -1) {
+    const k = s > 0 ? 1 : 0; if (this.peints[k]) return this.peints[k]!; const t = new DynamicTexture('abord garage', { width: 256, height: 1024 }, this.scene, true); peindreAbord(t.getContext() as CanvasRenderingContext2D, s); t.hasAlpha = true; t.anisotropicFilteringLevel = 8; t.wrapU = t.wrapV = Constants.TEXTURE_CLAMP_ADDRESSMODE; t.update(true);
+    const m = worldMaterial('abord garage', this.scene, this.air, 'SIGN'); m.albedoTexture = t; m.useAlphaFromAlbedoTexture = true; m.transparencyMode = PBRMaterial.PBRMATERIAL_ALPHABLEND; m.roughness = 0.6; m.backFaceCulling = false; m.disableDepthWrite = true; m.zOffset = -3; m.zOffsetUnits = -24; return this.peints[k] = m;
+  }
+  /** Flèches sur la route, avant l'entrée : elles suivent la courbe et le bombé de la chaussée. */
+  private flecher(p: Pont, v: { m: Mesh[] }) {
+    for (const e of abords(p)) for (const loin of ABORD.avant) {
+      // point de la route à `d` mètres avant l'entrée ; la marque s'arrête si la route s'arrête
+      const au = (d: number) => { let k = e.i, s = 0; for (;;) { const n = k - e.sens, a = e.q[k]!, b = e.q[n]; if (!b) return null; const g = Math.hypot(b.x - a.x, b.z - a.z); if (s + g >= d) { const t = g ? (d - s) / g : 0; return { x: a.x + (b.x - a.x) * t, z: a.z + (b.z - a.z) * t, tx: a.tx * e.sens, tz: a.tz * e.sens }; } s += g; k = n; } };
+      const nx = 4, nz = 28, pos: number[] = [], nor: number[] = [], uv: number[] = [], idx: number[] = [], c = e.half / 2; let bon = true;
+      for (let j = 0; j <= nz && bon; j++) { const q = au(loin - ABORD.l * j / nz); if (!q) { bon = false; break; } for (let i = 0; i <= nx; i++) { const r = c + (i / nx - 0.5) * ABORD.w, x = q.x + q.tz * r, z = q.z - q.tx * r; pos.push(x, surfaceY(x, z) + 0.014, z); nor.push(0, 1, 0); uv.push(i / nx, j / nz); if (i < nx && j < nz) { const a = j * (nx + 1) + i; idx.push(a, a + nx + 1, a + 1, a + 1, a + nx + 1, a + nx + 2); } } }
+      if (!bon) continue; const m = new Mesh('abord ' + p.id, this.scene), d = new VertexData(); d.positions = pos; d.normals = nor; d.uvs = uv; d.indices = idx; d.applyToMesh(m); m.material = this.peinture(e.tourne); m.receiveShadows = true; m.isPickable = false; m.freezeWorldMatrix(); m.addLODLevel(150, null); v.m.push(m);
+    }
+  }
   private mats: PBRMaterial[] = []; private vues = new Map<string, { m: Mesh[]; vu: number; n: number }>();
   constructor(private scene: Scene, private air: Air) {}
   private matiere(s: 1 | -1) {
@@ -42,7 +75,8 @@ export class Guidage {
       for (let j = 0; j <= nz; j++) for (let i = 0; i <= nx; i++) { const r = (i / nx * 2 - 1) * GUIDE.hx, z = GUIDE.z0 + L * j / nz, w = pontMonde(p, -e * r, 0, e * z), h = z < GUIDE.dalle ? 0 : y(-e * r, e * z); pos.push(w[0], p.y + h + 0.012, w[2]); nor.push(0, 1, 0); uv.push(i / nx, 1 - j / nz); if (i < nx && j < nz) { const a = j * (nx + 1) + i; idx.push(a, a + 1, a + nx + 1, a + 1, a + nx + 2, a + nx + 1); } }
       const m = new Mesh('guidage ' + p.id, this.scene), d = new VertexData(); d.positions = pos; d.normals = nor; d.uvs = uv; d.indices = idx; d.applyToMesh(m); m.material = this.matiere((e * c) as 1 | -1); m.receiveShadows = true; m.isPickable = false; m.freezeWorldMatrix(); m.addLODLevel(110, null); v.m.push(m);
     }
+    this.flecher(p, v);
   }
   oublier(id: string) { const v = this.vues.get(id); if (v) { for (const m of v.m) m.dispose(); this.vues.delete(id); } }
-  dispose() { for (const id of [...this.vues.keys()]) this.oublier(id); for (const m of this.mats) m?.dispose(false, true); }
+  dispose() { for (const id of [...this.vues.keys()]) this.oublier(id); for (const m of [...this.mats, ...this.peints]) m?.dispose(false, true); }
 }

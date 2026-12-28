@@ -20,9 +20,24 @@ Cette liste fait foi. Les cases des étapes plus bas datent parfois du 27/12 et 
    - [ ] **Exploration** (demande du 28/12) : lieux cachés, coffres, indices à suivre, points de vue, carte qui se dévoile en roulant, trouvailles propres à chaque région, collections au carnet
    - [ ] **Tout se prend** (demande du 28/12) : chaque objet visible du décor peut être pris ; le lourd à deux, au diable, au treuil ou en remorque ; le scellé se démonte ; vu par tous et sauvegardé
 3. **À terminer ou à vérifier**
-   - [ ] Compte pour reprendre sa partie partout (demande du 28/12) : Discord et Google d'abord, Apple ensuite ; on joue sans compte, la partie en cours se rattache au compte sans rien perdre ; plusieurs appareils, déconnexion, suppression du compte, page de confidentialité. Aujourd'hui la partie tient à un jeton gardé dans le navigateur
+   - [ ] Pose des objets (demande du 28/12) : deux modes, libre ou aligné ; aligné colle à l'objet voisin (bord à bord, dos au mur, centré, même angle, empilé), repères visibles, rotation fine
+   - [~] Bouton « Tester la fluidité » : attendait un objet caché, 15 s par réglage ; corrigé, à rejouer en entier, erreurs graphiques pendant la coupure des ombres à comprendre
+   - [ ] Ombres qui clignotent avec le soleil (retour du 28/12) : à reproduire avec l'heure qui avance, corriger, puis essai automatique ; les séances d'essai figeaient l'heure et ne pouvaient pas le voir
+   - [ ] Papier du pare-brise : commandes une seule fois, repli après 12 s, relisible au pare-soleil, réglage pour le couper
+   - [ ] Avant d'activer la connexion en ligne : corbeille de 30 jours pour toute partie effacée, suppression sur liste exacte, clés du navigateur jamais écrasées, compte sans connexion liée, places de marge quand le monde est plein
+   - [ ] Déconnexion et affaires laissées loin (demande du 28/12) : rien n'est perdu ; liste « Laissé dehors » et rapatriement au dépôt, retour automatique après une semaine sans dépendre de la récolte, convoi qui s'arrête si le conducteur est coupé, passagers en sûreté, affaires chez un absent récupérables
+   - [ ] Accueil de la première arrivée (demande du 28/12) : tout réuni au même endroit, connexion ou jeu sans compte, pseudo, personnage, réglages, invitation, puis départ dans la cour ; moins de 2 minutes, chaque étape peut se passer, jamais remontré
+   - [ ] Pseudo (demande du 28/12) : demandé à la première partie, modifiable depuis le menu, unique, suivi par le compte ; aujourd'hui caché dans le vestiaire
+   - [ ] Skins et rareté (demande du 28/12) : tenues complètes et habillages complets de véhicule, posés d'un coup, pièces utilisables séparément ; rareté sur chaque objet (commun à légendaire), qui règle fréquence et prix sans donner d'avantage ; rien d'affiché pour un secret non trouvé
+   - [ ] Autres easter eggs (demande du 28/12) : habits Sherlock (casquette, écharpe, manteau, chaussures), peintures de véhicule et quelques secrets sans rapport ; seulement à trouver, jamais vendus ni annoncés, emplacements écrits nulle part
+   - [ ] Magasins (demande du 28/12) : magasins automobiles pour acheter pièces et peintures, magasins d'habits pour acheter et se changer, au rayon différent selon le village (région, climat, activité) ; monter une pièce ou peindre se fait dans un garage, sur le pont ; lieux générés, où l'on entre, sans personnage non joueur
+   - [ ] Toute personnalisation s'achète ou se trouve (demande du 28/12) : pièces, peintures, formes, motifs, autocollants, revêtements et habits ; ce qui est à trouver n'apparaît nulle part avant d'être trouvé, essai en direct libre pour le reste, possession jugée par le serveur, ce qui est déjà porté ou monté reste acquis. Aujourd'hui peintures, teintes, formes et habits sont gratuits
+   - [ ] Pieds des personnages (retour du 28/12) : ils restent sur la pointe des pieds ; semelle à plat debout, en pente, en marche, en course et dans tous les gestes, avec un essai automatique
+   - [~] Compte pour reprendre sa partie partout (écrit et essayé avec de faux fournisseurs le 28/12, reste : corrections de la relecture de sécurité, logos Discord, Google et Apple sur les boutons, mise en ligne, vraies connexions Discord, Google et Apple) : Discord et Google d'abord, Apple ensuite ; on joue sans compte, la partie en cours se rattache au compte sans rien perdre ; plusieurs appareils, déconnexion, suppression du compte, page de confidentialité. Aujourd'hui la partie tient à un jeton gardé dans le navigateur
    - [ ] Applications (demande du 28/12, à étudier) : jeu installable depuis le navigateur, puis application PC légère, puis Android et iPhone après essais sur de vrais téléphones ; moteur entier en Rust non retenu pour l'instant
-   - [ ] WebGPU (accord du 28/12) : prototype mesuré contre WebGL 2 d'abord, puis conversion du décor si le gain est réel ; WebGL 2 reste en repli
+   - [~] WebGPU (accord du 28/12) : prototype mesuré, en pause. Processeur plus chargé qu'en WebGL 2 dans presque tous les cas (+45 % en « Légère » à l'arrêt) ; carte graphique plus rapide en 1440p « Détaillée » (7,8 ms contre 12,4). Reste un essai de nuit sur le petit portable
+   - [ ] Alléger le processeur en WebGL 2 : pièces de véhicules réunies par matière, véhicules et tuiles écartés d'un coup, positions figées à l'arrêt
+   - [ ] Rétroviseurs moins chers : cadence selon la vitesse et le regard, décor simplifié, netteté automatique, réglage Automatique / Légers / Détaillés
    - [ ] Retour des objets, coffres et ressources (demande du 28/12) : étalé, jamais tout vide d'un coup, part garantie pour chaque joueur, selon le nombre de joueurs
    - [ ] Nuit lente sur petit portable en « Légère », fluide le jour (retour du 28/12) : mesurer jour contre nuit, but +5 % au plus ; toute mesure de vitesse se fait désormais aussi de nuit
    - [ ] Tout interchangeable (demande du 28/12) : les pièces d'origine se démontent aussi et vont sur n'importe quel véhicule, avec adaptation et conséquences
@@ -239,6 +254,7 @@ Plan complet et règles de licence : `docs/SONS.md`. Première cible : 80 à 120
 - Mémoire vive et vidéo du jeu : à relever à l'arrivée, après 30 min de route et après 300 km ; elle doit se stabiliser. Modèles et textures chargés à la demande, zones lointaines libérées
 
 - Charge du serveur : hypothèses, première mesure et écarts dans `docs/SERVEUR.md`. À faire : secteurs de 512 m, envoi coupé au-delà de 2 km sauf amis, répartition entre processus, essais avec réseau, base et longue durée
+- Places du monde : avec 24 profils valides, trois adresses différentes peuvent retenir les 24 places, 8 secondes à la fois (8 par adresse). À étudier : ne compter la place qu'une fois le profil réellement entré, ou raccourcir la réservation quand le monde est presque plein
 - Images par seconde sur un vrai téléphone
 - Relevé du 27/12/2026, 1920 × 1080, qualité haute, corniche au soleil bas, fourgon et caravane, un joueur. Temps d'image médian / 95e centile : 16,7 / 16,8 ms à l'arrêt (12 s) et 16,7 / 16,8 ms en roulant jusqu'à 58 km/h sur 670 m (50 s), soit 58 à 60 images/s, plafonnées à 60 par l'écran ; pointes à 100 ms. Calcul par image : 14 ms de médiane et 19 ms au 95e centile en roulant, donc presque aucune marge. RTX 3060 Ti, Chromium sans fenêtre, WebGL 2, version compilée, d'autres programmes occupant la machine (charge 9 à 13). Un relevé plus chargé avait donné 33 ms au 95e centile à l'arrêt
 - Mémoire JavaScript : environ 300 Mo après nettoyage, relevée une seule fois ; stabilité dans la durée non mesurée
@@ -254,7 +270,8 @@ Fait et vérifié à l'image ou par mesure :
 - [x] Affichage intégré : GPS sur la planche, mot sur papier à pied
 - [x] GPS tourné vers le conducteur, Sherlock à côté sans le cacher
 - [x] `./jouer.sh neuf` : recommencer sans perdre l'ancienne partie
-- [x] Rétroviseur central : montre la caravane ; rétroviseur gauche visible depuis le siège
+- [ ] Rétroviseur central : doit montrer l'intérieur du véhicule (sièges, toit, passagers, objets, lunette arrière) puis la route derrière ; il efface aujourd'hui tout le véhicule (retour du 28/12)
+- [x] Rétroviseur gauche visible depuis le siège
 - [x] Caravane repliée au départ ; marchepied rangé porte fermée
 - [x] Arbres aussi touffus de près que de loin (qualité haute)
 

@@ -42,6 +42,6 @@ for (const kmh of [0, 20, 60, 100, 130]) for (const ips of [60, 20]) it(`conduct
 for (const ips of [60, 20]) it(`passager à 100 km/h, ${ips} images par seconde`, () => { const r = rouler(100, ips, 1); expect(r.bouge).toBeLessThan(0.06); expect(r.siege).toBeLessThan(0.3); });
 for (const k of ['mini', 'pickup', 'camion', 'sport', 'bus'] as const) it(`mains sur la jante : ${k}`, () => { monter(k); for (const c of [0.05, 0.5]) { const r = rouler(50, 60, 0, c); console.log(k, c, JSON.stringify(r)); expect(r.main).toBeLessThan(c > 0.1 ? 0.14 : 0.06); } });
 it('mains sur la jante de chaque volant du catalogue', () => {
-  const l = Object.entries(CATALOGUE).flatMap(([k, d]) => { const q = (d as { monte?: { poste: string; rayon?: number } }).monte; return q?.poste === 'volant' ? [[k, q.rayon!] as const] : []; }); expect(l.length).toBe(10);
+  const l = Object.entries(CATALOGUE).flatMap(([k, d]) => { const q = (d as { monte?: { poste: string; rayon?: number } }).monte; return q?.poste === 'volant' ? [[k, q.rayon!] as const] : []; }); expect(l.length).toBeGreaterThanOrEqual(10);
   for (const k of ['mini', 'camion'] as const) { monter(k); for (const [n, r] of l) { Object.assign(m, { rayonVolant: r }); const e = rouler(50, 30, 0, 0.05); expect(e.n, n).toBeGreaterThan(10); expect(e.main, `${n} sur ${k}`).toBeLessThan(0.08); } } Object.assign(m, { rayonVolant: undefined });
 }, 60000);

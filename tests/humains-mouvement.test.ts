@@ -1,3 +1,4 @@
+import { rotQ } from '../apps/client/src/render/humains/math.ts';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { NullEngine } from '../apps/client/node_modules/@babylonjs/core/Engines/nullEngine.js';
 import { Matrix, Vector3 } from '../apps/client/node_modules/@babylonjs/core/Maths/math.vector.js';
@@ -23,10 +24,10 @@ function acteur() {
 function jouer(nom: string, n = 0, graine = 1) {
   const hasard = vi.spyOn(Math, 'random').mockImplementation(alea(graine));
   const s = SCENES[nom]!, a = acteur(), P: number[][] = []; s.depart?.(a.h); if (s.suivre) for (let i = 0; i < 60; i++) { s.pas(a.h, i / 60, 1 / 60); a.pas(1 / 60); } else for (let i = 0; i < 30 && !a.h.etat.saut; i++) a.pas(1 / 60);
-  let pose = [false, false], glisse = 0, vmax = 0, qui = '', av: Float32Array | null = null, sousSol = 0; const N = Math.round(s.d * 60), im: number[] = Array.from({ length: n }, (_, i) => Math.round((i * (N - 1)) / Math.max(1, n - 1)));
+  const talons: (readonly number[] | null)[] = [null, null]; let pose = [false, false], glisse = 0, vmax = 0, qui = '', av: Float32Array | null = null, sousSol = 0; const N = Math.round(s.d * 60), im: number[] = Array.from({ length: n }, (_, i) => Math.round((i * (N - 1)) / Math.max(1, n - 1)));
   for (let i = 0; i < N; i++) {
     s.pas(a.h, i / 60, 1 / 60); a.pas(1 / 60); const p = a.sq.pos; for (let k = 0; k < p.length; k++) if (!Number.isFinite(p[k]!)) throw new Error(`${nom} : position non finie`);
-    const w = new Float32Array(a.sq.n * 3); for (let k = 0; k < a.sq.n; k++) { const q = a.anim.repere.vers(a.sq.p(k)); w.set(q, k * 3); } if (av) for (let k = 0; k < a.sq.n; k++) { const v = Math.hypot(w[k * 3]! - av[k * 3]!, w[k * 3 + 1]! - av[k * 3 + 1]!, w[k * 3 + 2]! - av[k * 3 + 2]!) * 60; if (v > vmax) { vmax = v; qui = `${a.sq.noms[k]} à ${(i / 60).toFixed(2)} s`; } } { const po = a.anim.pieds_.poses(); ['.L', '.R'].forEach((c, j) => { const t = a.sq.idx['toe2-1' + c]! * 3; if (av && po[j] && pose[j] && !a.h.etat.saut) { const v = Math.hypot(w[t]! - av[t]!, w[t + 2]! - av[t + 2]!) * 60; if (v > glisse) glisse = v; } }); pose = po; } av = w;
+    const w = new Float32Array(a.sq.n * 3); for (let k = 0; k < a.sq.n; k++) { const q = a.anim.repere.vers(a.sq.p(k)); w.set(q, k * 3); } if (av) for (let k = 0; k < a.sq.n; k++) { const v = Math.hypot(w[k * 3]! - av[k * 3]!, w[k * 3 + 1]! - av[k * 3 + 1]!, w[k * 3 + 2]! - av[k * 3 + 2]!) * 60; if (v > vmax) { vmax = v; qui = `${a.sq.noms[k]} à ${(i / 60).toFixed(2)} s`; } } { const po = a.anim.pieds_.poses(); ['.L', '.R'].forEach((c, j) => { const t = a.sq.idx['toe2-1' + c]! * 3, f = a.sq.idx['foot' + c]!, rf = a.sq.r(f), o = rotQ(a.sq.q(f), [0, -rf[1], -Math.abs(a.sq.r(t / 3)[2] - rf[2]) * 0.38]), p = a.sq.p(f), T = a.anim.repere.vers([p[0] + o[0], p[1] + o[1], p[2] + o[2]]), T0 = talons[j]; talons[j] = T; if (av && T0 && po[j] && pose[j] && !a.h.etat.saut) { /* le pied tourne autour du talon ou de la pointe : l'un des deux ne bouge pas */ const v = Math.min(Math.hypot(w[t]! - av[t]!, w[t + 2]! - av[t + 2]!), Math.hypot(T[0] - T0[0], T[2] - T0[2])) * 60; if (v > glisse) glisse = v; } }); pose = po; } av = w;
     for (const c of ['.L', '.R']) { const t = a.sq.idx['toe2-1' + c]!; sousSol = Math.min(sousSol, p[t * 3 + 1]! - a.sq.repos[t * 3 + 1]!); }
     for (const j of im) if (j === i) P.push([a.h.racine.position.x, a.h.racine.position.z, ...w]);
   }

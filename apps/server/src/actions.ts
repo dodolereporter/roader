@@ -1,13 +1,13 @@
 /** Toutes les actions des joueurs. Chacune vérifie droits, portée et état, puis modifie le monde d'un seul tenant : pas d'attente au milieu, donc pas de course. */
 import { randomInt } from 'node:crypto';
-import { aPorte, solDe, surPlanche, TENUE_LABEL, tenueCachee, volumeDe } from '@roader/content';
+import { tirerButin, teinteButin, aPorte, solDe, surPlanche, TENUE_LABEL, tenueCachee, volumeDe, monter, prixPlan } from '@roader/content';
 import { pieceMeca, LIGNE_ECHAPPEMENT, couchagesDe, estFixe, eclaireEnOuvrant, etatNeuf, MOTEURS, planDe, sAllume, craftCost, defaultSpec, isBox, isCar, itemDef, itemSize, KIND_LABEL, layoutOf, MAX_TRAILERS, newParts, nomSpec, openingConflict, prixSpec, RESTORE_STEP, restoreCost, SLOT_LABEL, slotsOf, specModele, validateSpec, type ItemEnt, type ItemKey, type ModuleSpec, type Slot, type Vec3 } from '@roader/content';
 import { REACH, type Act, type ActResult } from '@roader/protocol';
 import { actif, auGarage, cachettes, carcasses, distCarcasse, FERRY, litsBatis, surfaceY } from '@roader/world';
 import { checkPlace, courseDe, toWorld, wrap, yawOf } from '@roader/physics';
 import type { Fiche, Module } from './etat.ts';
 import { aireSure, chevauche, dansLieu, emprise, lieu, murs, placeDans, placeRoute, quais } from './lieux.ts';
-import { aPortee, descelle, descendre, maniable, nomDe, portes, poser, ranger } from './objets.ts';
+import { aPortee, descelle, descendre, embarquer, maniable, nomDe, portes, poser, ranger } from './objets.ts';
 import { comDe } from './communication.ts';
 import { capot, deposer, eau, deposerBoite, deposerLigne, reposer, reposerBoite, reposerLigne } from './meca.ts';
 import { equiper, garnir, revetir } from './habitacle.ts';
@@ -27,7 +27,7 @@ export async function agir(p: Partie, s: Session, n: number, brut: unknown): Pro
 async function executer(p: Partie, s: Session, n: number, brut: unknown): Promise<ActResult> {
   s.credit = Math.min(30, s.credit + Math.max(0, p.t - s.creditA) * 0.012); s.creditA = p.t; if (s.credit < 1) return { n, ok: false, why: 'Doucement, une chose à la fois' }; s.credit--;
   try {
-    const a = acte(brut), x = faire(p, s, a), r: ActResult = { n, ok: true, ...(typeof x === 'string' ? { why: x } : x ?? {}) };
+    const a = acte(brut), vu = a.k === 'ramasser' ? await p.decor.chercher(a) : null, x = a.k === 'ramasser' ? p.decor.prendre(s, vu) : faire(p, s, a), r: ActResult = { n, ok: true, ...(typeof x === 'string' ? { why: x } : x ?? {}) };
     if (!LEGERES.has(a.k)) try { await p.etat.sauver(); } catch (e) { console.error('Sauvegarde en échec, nouvel essai à venir :', (e as Error).message); r.why ??= 'C’est fait, mais la sauvegarde a du retard'; }
     if (a.k === 'confirmer' && r.data) p.trocs.livrer(r.data as never); return r;
   } catch (e) { if (e instanceof Refus) return { n, ok: false, why: e.message }; console.error('Action en erreur :', e); return { n, ok: false, why: 'Le serveur n’a pas pu faire ça' }; }
@@ -57,10 +57,10 @@ function remorqueAtelier(p: Partie, s: Session) {
 }
 const auSol = (p: Partie, m: Module) => { if (p.ponts.tient(m.e.id)) refuser(`${m.e.name} est sur le pont élévateur : baissez-le d’abord`); };
 /** Forme, peinture, pièces, restauration et redressage : seulement sur le véhicule posé sur le pont élévateur, ou près d'une remorque atelier. */
-function travail(p: Partie, s: Session, m: Module) {
-  const w = p.posMonde(s), l = p.ponts.pose(m.e.id), nom = m.e.name; if (l && Math.hypot(w[0] - l.p.x, w[2] - l.p.z) < 14 || remorqueAtelier(p, s)) return;
+function travail(p: Partie, s: Session, m: Module, /** remettre en état ou monter une pièce : seul cas permis au sol, quand un autre occupe le pont */ reparer = false) {
+  const w = p.posMonde(s), l = p.ponts.pose(m.e.id), nom = m.e.name; if (l && Math.hypot(w[0] - l.p.x, w[2] - l.p.z) < 14 || remorqueAtelier(p, s) || reparer && p.ponts.prisParAutrui(s, m)) return;
   if (l) refuser(`${nom} est sur le pont : approchez-vous pour y travailler`); const q = p.ponts.proche(w, 60); if (!q) return refuser(`Il faut poser ${nom} sur le pont élévateur d’un garage, ou travailler près d’une remorque atelier`);
-  const c = p.ponts.charge(q); if (c.module) refuser(c.module === m.e.id ? 'Attendez l’arrêt complet' : `Le pont du garage porte ${p.etat.modules.get(c.module)!.e.name} : libérez-le, puis avancez-y ${nom}`);
+  const c = p.ponts.charge(q); if (!reparer && p.ponts.prisParAutrui(s, m)) refuser('Le pont est pris : au sol, on répare et on remonte une pièce. Peinture, forme et intérieur attendent le pont'); if (c.module) refuser(c.module === m.e.id ? 'Attendez l’arrêt complet' : `Le pont du garage porte ${p.etat.modules.get(c.module)!.e.name} : libérez-le, puis avancez-y ${nom}`);
   refuser(c.approche?.id === m.e.id ? `${nom} n’est pas bien posé sur le pont : ${c.approche.why}` : `Avancez ${nom} sur le pont élévateur du garage, roues sur les deux chemins`);
 }
 const payer = (p: Partie, f: Fiche, credits: number, mat: number, genre: string, reference: string) => { if (f.credits < credits) refuser(`Il faut ${credits} crédits, vous en avez ${f.credits}`); if (f.mat < mat) refuser(`Il faut ${mat} matériaux, vous en avez ${f.mat}. La casse en regorge`); if (credits || mat) p.etat.solde(f, -credits, -mat, { genre, reference }); p.moi(f); };
@@ -71,7 +71,7 @@ function faire(p: Partie, s: Session, a: Act): Suite {
   switch (a.k) {
     // ------------------------------------------------------------ se déplacer
     case 'assoir': {
-      const m = usage(p, s, a.module), b = p.corps(a.module)!, q = b.lay.seats[a.seat] ?? refuser('Ce siège n’existe pas'), o = p.occupant(a.module, a.seat); if (o === s) return; auSol(p, m); if (o) refuser(o.liaison ? `Place occupée par ${o.f.name}` : `${o.f.name} revient peut-être, un instant`);
+      const m = usage(p, s, a.module), b = p.corps(a.module)!, q = b.lay.seats[a.seat] ?? refuser('Ce siège n’existe pas'), o = p.occupant(a.module, a.seat); if (o === s) return; auSol(p, m); if (o) refuser(o.liaison ? `Place occupée par ${o.f.name}` : `${o.f.name} revient peut-être, un instant`); if (q.driver && !p.volant(f.id, m)) refuser(`${nomDe(p, m.e.owner)} garde le volant : montez côté passager`);
       if (s.siege?.module !== a.module) { if (p.vitesse(a.module) > 1.5) refuser('Attendez l’arrêt'); const w = p.posMonde(s), d = p.poseSiege(b, a.seat); if (Math.hypot(w[0] - d[0], w[2] - d[2]) > PORTEE && p.distModule(w, b) > 1.6) refuser('Trop loin'); }
       const i = e.tenu(f.id); if (q.driver && i && Math.max(...itemSize(i)) > 0.53) refuser('Posez d’abord ce que vous tenez');
       s.siege = { module: a.module, seat: a.seat }; s.walk.aboard = null; s.walk.vy = 0; s.yaw = 0; s.cmd = [q.driver && p.vitesse(a.module) < 0.3 ? 8 : 0, 0, 0, 0, 0, 0]; if (q.driver) p.dernierPilote.set(p.sim.head(a.module)!.id, f.id); e.sale('joueurs', f.id); void m; return;
@@ -116,26 +116,26 @@ function faire(p: Partie, s: Session, a: Act): Suite {
     }
     case 'construire': return construire(p, s, a);
     case 'acces': {
-      const m = mien(p, s, a.module); m.e.access = a.access; const intrus = p.aBord(m.e.id).filter((q) => !p.droit(q.f.id, m)); if (intrus.length && p.vitesse(m.e.id) > 0.6) refuser('Arrêtez-vous pour laisser descendre vos passagers');
+      const m = mien(p, s, a.module); m.e.access = a.access; if (a.conduite && isCar(m.e.spec.kind)) { if (a.conduite === a.access) delete m.e.conduite; else m.e.conduite = a.conduite; } const intrus = p.aBord(m.e.id).filter((q) => !p.droit(q.f.id, m)); if (intrus.length && p.vitesse(m.e.id) > 0.6) refuser('Arrêtez-vous pour laisser descendre vos passagers');
       for (const q of intrus) { p.sortir(q); p.info(q.f.id, `${f.name} referme ${m.e.name}`); } p.majModule(m); return { moi: 'Réservé à vous', amis: 'Ouvert à vos amis', tous: 'Ouvert à tous' }[a.access];
     }
     case 'nommer': { const m = mien(p, s, a.module); m.e.name = a.name; p.majModule(m); return; }
     // ------------------------------------------------------------ restaurer
     case 'restaurer': {
-      const m = mien(p, s, a.module), q = m.e.parts[a.slot] ?? refuser('Pas de pièce à cet endroit'); if (a.slot === 'moteur' && m.e.meca && !m.e.meca.moteur) refuser('La baie moteur est vide'); pres(p, s, m, 6); arrete(p, m); travail(p, s, m); if (q.cond >= 0.995) refuser(`${SLOT_LABEL[a.slot]} : comme neuf`);
+      const m = mien(p, s, a.module), q = m.e.parts[a.slot] ?? refuser('Pas de pièce à cet endroit'); if (a.slot === 'moteur' && m.e.meca && !m.e.meca.moteur) refuser('La baie moteur est vide'); pres(p, s, m, 6); arrete(p, m); travail(p, s, m, true); if (q.cond >= 0.995) refuser(`${SLOT_LABEL[a.slot]} : comme neuf`);
       const c = restoreCost(a.slot, q); payer(p, f, c.credits, c.mat, 'restauration', `${m.e.id} ${a.slot}`); q.cond = Math.min(1, Math.round((q.cond + RESTORE_STEP) * 100) / 100);
       if (p.etat.noter(f, 'retape', 'Premier coup de clé sur le fourgon hérité.')) p.moi(f);
-      const fini = q.cond >= 0.85 && q.color; if (q.cond >= 0.85) q.color = null; if (a.slot === 'moteur' && m.e.meca) { const k = m.e.meca; k.moteur!.cond = q.cond; if (k.boite) k.boite.cond = Math.min(1, k.boite.cond + RESTORE_STEP); } p.sim.setParts(m.e.id, m.e.parts); p.majModule(m, true); return `${SLOT_LABEL[a.slot]} : ${Math.round(q.cond * 100)} %${fini ? ', remis à la teinte du véhicule' : ''}`;
+      const fini = q.cond >= 0.85 && q.color && !q.peinte; if (fini) q.color = null; if (a.slot === 'moteur' && m.e.meca) { const k = m.e.meca; k.moteur!.cond = q.cond; if (k.boite) k.boite.cond = Math.min(1, k.boite.cond + RESTORE_STEP); } p.sim.setParts(m.e.id, m.e.parts); p.majModule(m, true); return `${SLOT_LABEL[a.slot]} : ${Math.round(q.cond * 100)} %${fini ? ', remis à la teinte du véhicule' : ''}`;
     }
     case 'monter': {
-      const m = mien(p, s, a.module), i = saisissable(p, s, a.item), q = i.part ?? refuser('Ça ne se monte pas'); pres(p, s, m, 6); arrete(p, m); travail(p, s, m); if (i.owner !== f.id) refuser(`C’est à ${nomDe(p, i.owner)}`);
+      const m = mien(p, s, a.module), o = objet(p, a.item), i = /* rangée dans son propre convoi : à portée d'atelier, sans aller la chercher derrière l'attelage */ o.owner === f.id && o.loc.at === 'module' && e.convoi(m.e.id).some((c) => c.e.owner === f.id && o.loc.at === 'module' && c.e.id === o.loc.module) ? o : saisissable(p, s, a.item), q = i.part ?? refuser('Ça ne se monte pas'); pres(p, s, m, 6); arrete(p, m); travail(p, s, m, true); if (i.owner !== f.id) refuser(`C’est à ${nomDe(p, i.owner)}`);
       if (q.slot !== a.slot || !slotsOf(m.e.spec.kind).includes(a.slot)) refuser(`Cette pièce est faite pour : ${SLOT_LABEL[q.slot].toLowerCase()}`); const v = m.e.parts[a.slot]!; if (a.slot === 'moteur' && m.e.meca && !m.e.meca.moteur) refuser('La baie moteur est vide');
       // échange standard : l'ancienne pièce prend la place de la nouvelle, rien ne se perd
       m.e.parts[a.slot] = { cond: q.cond, color: q.color, origin: i.tag.origin }; i.part = { slot: a.slot, cond: v.cond, color: v.color ?? m.e.spec.paint.base }; i.color = i.part.color; i.tag.origin = v.origin; if (p.etat.noter(f, 'retape', 'Premier coup de clé sur le fourgon hérité.')) p.moi(f); p.sim.setParts(m.e.id, m.e.parts); p.majModule(m, true); p.majObjet(i); return `${SLOT_LABEL[a.slot]} en place. L’ancienne pièce vous reste`;
     }
     case 'fouiller': return fouiller(p, s, a.spot);
     case 'reparer': {
-      const m = module(p, a.module); if (m.e.owner !== f.id && !(p.droit(f.id, m) && e.joueurs.get(m.e.owner)?.friends.includes(f.id))) refuser(`${m.e.name} appartient à ${nomDe(p, m.e.owner)}`); pres(p, s, m, 6); arrete(p, m); travail(p, s, m); const n = m.e.marks.length;
+      const m = module(p, a.module); if (m.e.owner !== f.id && !(p.droit(f.id, m) && e.joueurs.get(m.e.owner)?.friends.includes(f.id))) refuser(`${m.e.name} appartient à ${nomDe(p, m.e.owner)}`); pres(p, s, m, 6); arrete(p, m); travail(p, s, m, true); const n = m.e.marks.length;
       if (a.mark === null) m.e.marks = m.e.marks.filter((k) => k.keep); else m.e.marks = m.e.marks.filter((k) => k.id !== a.mark); if (n === m.e.marks.length) return refuser(n ? 'Il ne reste que des marques gardées exprès' : 'Rien à redresser'); p.majModule(m); return 'C’est redressé';
     }
     case 'garder': { const m = mien(p, s, a.module), k = m.e.marks.find((q) => q.id === a.mark) ?? refuser('Cette marque a disparu'); k.keep = !k.keep; p.majModule(m); return k.keep ? 'C’était déjà là' : 'Cette marque pourra être redressée'; }
@@ -146,9 +146,12 @@ function faire(p: Partie, s: Session, a: Act): Suite {
       if (m && s.walk.aboard !== m.e.id && aPorte(m.e.spec) && !m.e.state.door) refuser('La porte est fermée');
       if (i.def === 'demibatterie' && !i.owner && !p.bac.peutPrendre(f.id)) refuser('Laissez-en pour les autres : deux par personne');
       if (m && i.loc.at === 'module' && surPlanche(m.e.spec.kind, i.def, i.loc.p) && p.vitesse(m.e.id) > 1.5) refuser('Attendez l’arrêt');
-      s.origine = i.loc; descendre(p, i); if (!i.owner && !i.fret) { i.owner = f.id; e.mouvement({ genre: 'trouvaille', joueur: f.id, bien: i.id, vers: f.id }); } p.deplacer(i, { at: 'main', player: f.id }); return;
+      let dit: string | void = undefined; if (i.butin) { p.butin.peutPrendre(s, i); const dans = i.loc.at === 'meuble'; dit = p.butin.pris(s, i); if (dans) { i.owner = f.id; e.mouvement({ genre: 'trouvaille', joueur: f.id, bien: i.id, vers: f.id }); p.deplacer(i, { at: 'main', player: f.id }); s.origine = null; return dit; } }
+      s.origine = i.loc; descendre(p, i); if (!i.owner && !i.fret) { i.owner = f.id; e.mouvement({ genre: 'trouvaille', joueur: f.id, bien: i.id, vers: f.id }); } p.deplacer(i, { at: 'main', player: f.id }); return dit;
     }
-    case 'poser': { const i = objet(p, a.item); if (!enMain(i, s)) refuser('Vous ne tenez pas cet objet'); poser(p, s, i, a); s.origine = null; return; }
+    case 'poser': { const i = objet(p, a.item); if (!enMain(i, s)) refuser('Vous ne tenez pas cet objet'); poser(p, s, i, a); s.origine = null; return i.ramasse ? p.decor.rendre(i) : undefined; }
+    case 'ramasser': return refuser('Action inconnue'); // traitée plus haut : la graine se consulte hors de la simulation
+    case 'embarquer': return embarquer(p, s, objet(p, a.item), a.module);
     case 'utiliser': return utiliser(p, s, a.item, a.set);
     case 'teinter': { const i = saisissable(p, s, a.item); if (i.owner !== f.id) refuser(i.owner ? `C’est à ${nomDe(p, i.owner)}` : 'Prenez-le d’abord'); if (i.def === 'demibatterie' || i.def === 'sherlock') refuser('Ça ne se teinte pas'); if (i.color === a.color) return; i.color = a.color; if (i.part) i.part.color = a.color; i.tag.restored++; p.majObjet(i); return; }
     case 'consigne': {
@@ -161,9 +164,9 @@ function faire(p: Partie, s: Session, a: Act): Suite {
       for (const l of [e.porteur(i).loc, q.loc]) if (l.at === 'module' && s.walk.aboard !== l.module && s.siege?.module !== l.module && aPorte(e.modules.get(l.module)!.e.spec) && !e.modules.get(l.module)!.e.state.door) refuser('La porte est fermée');
       ranger(p, s, i, q); return;
     }
-    case 'signer': { const i = saisissable(p, s, a.item); if (i.owner !== f.id) refuser('Seul son propriétaire signe l’étiquette'); const k = i.tag.signed.indexOf(f.name); if (k >= 0) i.tag.signed.splice(k, 1); else { if (i.tag.signed.length >= 12) i.tag.signed.shift(); i.tag.signed.push(f.name); } p.majObjet(i); return k >= 0 ? 'Votre nom est effacé' : 'Étiquette signée'; }
+    case 'signer': { const i = saisissable(p, s, a.item); if (i.owner !== f.id) refuser('Seul son propriétaire signe l’étiquette'); const t = i.tag, l = (t.signataires ??= t.signed.map(() => '')), k = l.findIndex((q, n) => q === f.id || !q && t.signed[n] === f.name); if (k >= 0) { t.signed.splice(k, 1); l.splice(k, 1); } else { if (l.length >= 12) { t.signed.shift(); l.shift(); } t.signed.push(f.name); l.push(f.id); } p.majObjet(i); return k >= 0 ? 'Votre nom est effacé' : 'Étiquette signée'; }
     case 'fabriquer': {
-      if (a.def === 'demibatterie' || a.def === 'sherlock' || a.def === 'piece' || estFixe(a.def)) refuser('Ça ne se fabrique pas'); if (!atelier(p, s)) refuser('Il faut un établi : au garage, ou près d’une remorque atelier'); let n = 0; for (const i of e.objets.values()) if (i.owner === f.id) n++; if (n >= 200) refuser('Vous avez déjà deux cents objets');
+      if (a.def === 'demibatterie' || a.def === 'sherlock' || a.def === 'piece' || estFixe(a.def)) refuser('Ça ne se fabrique pas'); if (!atelier(p, s)) refuser('Il faut un établi : au garage, ou près d’une remorque atelier'); let n = 0; for (const i of e.objets.values()) if (i.owner === f.id && !i.ramasse) n++; if (n >= 200) refuser('Vous avez déjà deux cents objets');
       const c = craftCost(a.def); payer(p, f, c.credits, c.mat, 'fabrication', a.def); const d = itemDef(a.def), piece = etatNeuf(a.def), i = e.creerObjet(a.def, f.id, { at: 'consigne', player: f.id }, d.color, piece ? 'Échange standard' : 'Fait main', piece ? { meca: piece } : {}); return `${d.label} : ${c.credits} crédits, ${c.mat} matériaux${recevoir(p, s, i)}`;
     }
     case 'batterie': { const i = saisissable(p, s, a.item); if (i.owner && i.owner !== f.id) refuser(`C’est à ${nomDe(p, i.owner)}`); return p.bac.installer(s, i); }
@@ -206,6 +209,7 @@ function faire(p: Partie, s: Session, a: Act): Suite {
     case 'reposer': { const m = usage(p, s, a.module); const i = objet(p, a.item); return i.def === LIGNE_ECHAPPEMENT ? reposerLigne(p, s, m, i) : pieceMeca(i.def)?.genre === 'boite' ? reposerBoite(p, s, m, i, () => travail(p, s, m)) : reposer(p, s, m, i, () => travail(p, s, m)); }
     // ------------------------------------------------------------ habitacle
     case 'equiper': { const m = mien(p, s, a.module); pres(p, s, m, 6); arrete(p, m); travail(p, s, m); return equiper(p, s, m, a.place, a.item); }
+    case 'teindre': { const m = mien(p, s, a.module), q = m.e.parts[a.slot] ?? refuser('Pas de pièce à cet endroit'); pres(p, s, m, 6); arrete(p, m); travail(p, s, m); q.color = a.color; if (a.color) q.peinte = true; else delete q.peinte; p.majModule(m, true); return `${SLOT_LABEL[a.slot]} : ${a.color ? 'repeint' : 'à la teinte du véhicule'}`; }
     case 'garnir': { const m = mien(p, s, a.module); pres(p, s, m, 6); arrete(p, m); travail(p, s, m); return garnir(p, m, a.poste, a.cle, (credits, mat) => payer(p, f, credits, mat, 'garniture', `${m.e.id} ${a.cle}`)); }
     case 'revetir': { const m = mien(p, s, a.module); pres(p, s, m, 6); arrete(p, m); travail(p, s, m); return revetir(p, m, a.zone, a.cle, (credits, mat) => payer(p, f, credits, mat, 'garniture', `${m.e.id} ${a.cle}`)); }
     case 'eau': return eau(p, s, usage(p, s, a.module));
@@ -251,8 +255,10 @@ function atteler(p: Partie, s: Session, avant: string, arriere: string): Suite {
 }
 function plan(p: Partie, s: Session, id: string, rev: number, spec: ModuleSpec): Suite {
   const m = mien(p, s, id), v = m.e.spec, b = p.corps(id)!; pres(p, s, m, 12); arrete(p, m); travail(p, s, m); if (rev < m.revPlan) refuser('Le véhicule a changé entre-temps. Reprenez le plan'); if (spec.kind !== v.kind || spec.modele !== v.modele) refuser('On ne change pas un fourgon en remorque');
-  const { paint: _a, ...neuf } = spec, { paint: _b, ...vieux } = v; void _a; void _b; const forme = JSON.stringify(ordonne(neuf)) !== JSON.stringify(ordonne(vieux)); const non = validateSpec(spec); if (non) refuser(non);
-  if (!forme) { m.e.spec = spec; b.spec = spec; p.majModule(m, true); return 'Peinture appliquée'; }
+  const { paint: _a, roues: ra, ...neuf } = spec, { paint: _b, roues: rb, ...vieux } = v; void _a; void _b; const forme = JSON.stringify(ordonne(neuf)) !== JSON.stringify(ordonne(vieux)); const non = validateSpec(spec); if (non) refuser(non);
+  // on ne paie qu'une fois tout vérifié ; un jeu déjà acheté se remonte sans frais, dans l'état où on l'a laissé
+  const prix = prixPlan(m.e, spec), regler = () => { if (prix) payer(p, s.f, prix, 0, 'atelier', `${id} pièces`); const n = monter(m.e, spec); m.e.parts = n.parts; if (n.acquis) m.e.acquis = n.acquis; };
+  if (!forme) { const change = rb?.cle !== ra?.cle, pieces = JSON.stringify(v.carrosserie) !== JSON.stringify(spec.carrosserie); regler(); m.e.spec = spec; b.spec = spec; p.majModule(m, true); return change || pieces ? `${pieces ? 'Pièces' : 'Roues'} montées${prix ? ` : ${prix} crédits` : ''}` : 'Peinture appliquée'; }
   const l = p.ponts.tient(id); if (l && courseDe(l.p, spec) < l.h) refuser('Plus haut, il toucherait la charpente : baissez d’abord le pont'); const items = p.etat.objetsDe(id);
   for (const o of spec.openings) if (!v.openings.some((q) => JSON.stringify(q) === JSON.stringify(o))) { const g = openingConflict(spec, o, items, id); if (g) refuser(`${itemDef(g.def).label} masque la baie`); }
   // ce qui est fixé aux parois suit la paroi ; tout le reste doit encore tenir
@@ -263,7 +269,7 @@ function plan(p: Partie, s: Session, id: string, rev: number, spec: ModuleSpec):
     for (const i of suivi) if (i.loc.at === 'module') { const x = checkPlace(spec, suivi, i, i.loc.p, i.loc.yaw, i.loc.on); if (x) refuser(`${itemDef(i.def).label} : ${x.toLowerCase()}`); }
   }
   const pose = p.sim.pose(b), e = emprise(pose, spec, -0.05); if (murs(e.x, e.z, 8, pose.p[1]).some((o) => chevauche(e, o))) refuser('Pas la place ici : avancez un peu');
-  m.e.spec = spec; for (const [k, q] of places) { const i = p.etat.objets.get(k)!; if (i.loc.at === 'module' && (i.loc.p[0] !== q[0] || i.loc.p[2] !== q[2])) p.deplacer(i, { ...i.loc, p: q }); } p.reconstruire(m); recoller(p, m); p.majModule(m, true); p.chocs.menager([id]); return 'Le plan est appliqué';
+  regler(); m.e.spec = spec; for (const [k, q] of places) { const i = p.etat.objets.get(k)!; if (i.loc.at === 'module' && (i.loc.p[0] !== q[0] || i.loc.p[2] !== q[2])) p.deplacer(i, { ...i.loc, p: q }); } p.reconstruire(m); recoller(p, m); p.majModule(m, true); p.chocs.menager([id]); return 'Le plan est appliqué';
 }
 const ordonne = (s: Omit<ModuleSpec, 'paint'>) => [s.kind, s.modele, s.len, s.wid, s.hei, s.roof, s.fender, s.nose, s.wheelR, s.lights, s.rack, s.openings.map((o) => [o.id, o.side, o.z, o.y, o.w, o.h])];
 /** Meuble mural qui soutient, directement ou non, cet objet. */
@@ -279,11 +285,11 @@ function construire(p: Partie, s: Session, a: Extract<Act, { k: 'construire' }>)
   const plan = a.modele ? specModele(a.modele, a.color) : defaultSpec(a.kind, a.color); if (plan.kind !== a.kind) refuser('Modèle inconnu'); const prix = auto && n === 0 ? 0 : prixSpec(plan); if (f.credits < prix) refuser(`Il faut ${prix} crédits, vous en avez ${f.credits}`);
   const spec = plan, g = [{ spec, lay: layoutOf(spec) }], autres = p.emprises(), poses = aire ? placeDans(aire, g, autres, [w[0], w[2]]) : placeRoute(w, g, autres);
   if (!poses) return refuser('Aucune place libre ici. Dégagez un peu ou changez d’aire');
-  payer(p, f, prix, 0, 'construction', a.kind); const m = p.creerModule(a.kind, f.id, a.name, poses[0]!, newParts(a.kind), a.color, undefined, a.modele); p.activer([m]); p.sim.wake(m.e.id); return { why: `${nomSpec(spec)} : ${prix ? prix + ' crédits' : 'offert, on ne laisse personne à pied'}`, data: m.e.id };
+  payer(p, f, prix, 0, 'construction', a.kind); const m = p.creerModule(a.kind, f.id, [nomSpec(spec), KIND_LABEL[a.kind]].includes(a.name) ? p.nommer(a.kind) : a.name, poses[0]!, newParts(a.kind), a.color, undefined, a.modele); p.activer([m]); p.sim.wake(m.e.id); return { why: `${nomSpec(spec)} : ${prix ? prix + ' crédits' : 'offert, on ne laisse personne à pied'}`, data: m.e.id };
 }
 function utiliser(p: Partie, s: Session, id: string, set: Partial<{ on: boolean; open: boolean; feet: boolean }>): Suite {
   const i = saisissable(p, s, id), d = itemDef(i.def), l = i.loc; if (l.at === 'meuble') return refuser('Sortez-le d’abord du meuble'); if (set.on !== undefined && !sAllume(i.def)) refuser('Rien à allumer'); if (set.open !== undefined && eclaireEnOuvrant(i.def)) set = { ...set, on: set.open }; if (set.open !== undefined && !d.open) refuser('Rien à ouvrir'); if (set.feet !== undefined && !d.feet) refuser('Pas de pieds à démonter');
-  if (set.open && l.at === 'main') refuser('Posez-le d’abord'); if (set.feet !== undefined && i.state.open && set.open !== false) refuser('Repliez-le d’abord'); const futur = { ...i.state, ...set }, avant = itemSize(i), apres = itemSize({ def: i.def, state: futur });
+  const dit = i.butin && set.open !== undefined ? p.butin.avantOuvrir(s, i, set.open) : undefined; if (set.open && l.at === 'main') refuser('Posez-le d’abord'); if (set.feet !== undefined && i.state.open && set.open !== false) refuser('Repliez-le d’abord'); const futur = { ...i.state, ...set }, avant = itemSize(i), apres = itemSize({ def: i.def, state: futur });
   if (avant.some((v, k) => v !== apres[k])) {
     const dessus = portes(p, i); if (l.at === 'module') {
       const m = p.etat.modules.get(l.module)!, autres = p.etat.objetsDe(l.module).filter((q) => !dessus.includes(q)), essai = (q: Vec3) => checkPlace(m.e.spec, autres, { ...i, state: futur }, q, l.yaw, l.on, futur.open), non = essai(l.p);
@@ -295,9 +301,9 @@ function utiliser(p: Partie, s: Session, id: string, set: Partial<{ on: boolean;
     }
     descendre(p, i, planDe({ def: i.def, state: futur }));
   }
-  i.state = futur; p.majObjet(i);
-  if (set.open && i.def === 'banquette' && i.tag.origin.startsWith('Motel') && !p.etat.drapeaux.carte && l.at !== 'consigne' && l.at !== 'installe' && l.at !== 'main') { // sous le sommier du kilomètre 17
-    p.etat.drapeaux.carte = true; p.etat.sale('monde', 'drapeaux'); const pos: Vec3 = [l.p[0], l.p[1] + apres[1], l.p[2]], c = p.etat.creerObjet('carte', null, l.at === 'module' ? { at: 'module', module: l.module, p: pos, yaw: l.yaw, on: i.id } : { at: 'monde', p: pos, yaw: l.yaw }, '#efe4c8', 'Sous le sommier'); p.majObjet(c); return 'Une carte postale glisse de sous le sommier';
+  i.state = futur; p.majObjet(i); if (i.butin && set.open !== undefined) { p.butin.apresOuvrir(s, i); return dit; }
+  if (set.open && i.def === 'banquette' && i.tag.origin.startsWith('Motel') && !(p.etat.recolteOuverte ? !!s.f.uniques?.includes('carte-sommier') : p.etat.drapeaux.carte) && l.at !== 'consigne' && l.at !== 'installe' && l.at !== 'main') { // sous le sommier du kilomètre 17
+    p.etat.drapeaux.carte = true; p.etat.sale('monde', 'drapeaux'); if (p.etat.recolteOuverte) { (s.f.uniques ??= []).push('carte-sommier'); p.etat.sale('joueurs', s.f.id); } const pos: Vec3 = [l.p[0], l.p[1] + apres[1], l.p[2]], c = p.etat.creerObjet('carte', null, l.at === 'module' ? { at: 'module', module: l.module, p: pos, yaw: l.yaw, on: i.id } : { at: 'monde', p: pos, yaw: l.yaw }, '#efe4c8', 'Sous le sommier'); p.majObjet(c); return 'Une carte postale glisse de sous le sommier';
   }
 }
 /** Provenance écrite sur l'étiquette : le vrai pays du garage, dans le monde en service. */
@@ -311,6 +317,9 @@ function fouiller(p: Partie, s: Session, spot: string): Suite {
   if (!leger && !rare && !premiere && tirage >= 35 && tirage < 62) { // sous le capot de l'épave : un organe, parfois le moteur entier
     const bloc = tirage >= 56, moteurs = Object.keys(MOTEURS).filter((k) => k !== 'quatre16'), def = (bloc ? 'moteur_' + moteurs[randomInt(moteurs.length)]! : ['mec_batterie', 'mec_alternateur', 'mec_courroie', 'mec_bougies', 'mec_radiateur_moyen', 'mec_radiateur_grand', 'mec_boite_quatre', 'mec_boite_cinqCourte', 'mec_boite_six'][randomInt(9)]!) as ItemKey, cond = 0.35 + randomInt(45) / 100, q = etatNeuf(def)!; q.cond = cond; for (const o of Object.values(q.organes ?? {})) if (o) o.cond = cond;
     texte += `, et une pièce : ${itemDef(def).label.toLowerCase()}${recevoir(p, s, p.etat.creerObjet(def, f.id, { at: 'consigne', player: f.id }, itemDef(def).color, casse(), { meca: q }))}`;
+  }
+  if (p.etat.recolteOuverte && !leger && !rare && !premiere && tirage >= 62 && tirage < 82) { // dans le coffre : ce que ses gens emportaient
+    const def = tirerButin({ id: spot, genre: 'boite', boite: 'coffre_toit' as ItemKey, p: w, yaw: 0, dim: [1, 1, 1], lieu: 'campagne', ou: '', biome: '', froid: false, loin: 0.3 }, randomInt(1e6) / 1e6); if (def) texte += `, et dans le coffre : ${itemDef(def).label.toLowerCase()}${recevoir(p, s, p.etat.creerObjet(def, f.id, { at: 'consigne', player: f.id }, teinteButin(def, randomInt(1000) / 1000), casse(), etatNeuf(def) ? { meca: etatNeuf(def)! } : {}))}`;
   }
   if (rare || premiere || !leger && tirage < 35) {
     const slots: Slot[] = ['aileD', 'porteG', 'capot', 'aileG', 'porteD', 'pareChocs'], slot = rare ? 'capot' : premiere ? 'aileD' : slots[randomInt(slots.length)]!, cond = rare ? 1 : 0.5 + randomInt(40) / 100, color = rare ? '#1f5a4c' : ['#8fb8ad', '#a34a34', '#c9b48a', '#1f5a4c', '#8c8f8c', '#d9a441'][randomInt(6)]!;

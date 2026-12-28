@@ -121,7 +121,7 @@ def _(p, R0):
     p.boite((.010, r * 2.15, .0035), (0, G, .0550), 'vinyl_ocre', .001)
 
 
-@volant('volant_nacre', 'Volant pailleté à branches chromées', .40, 98, 'années 50', 'rare', 'rouge', ['rouge', 'bleu', 'vert', 'ocre', 'rose', 'creme'], z=.056, br=((0, 90, 180, 270), 'chrome'))
+@volant('volant_nacre', 'Volant pailleté à branches chromées', .40, 98, 'années 50', 'épique', 'rouge', ['rouge', 'bleu', 'vert', 'ocre', 'rose', 'creme'], z=.056, br=((0, 90, 180, 270), 'chrome'))
 def _(p, R0):
     r = .0125; G = R0 - r; jante(p, G, r, 'rouge', .056, 60, 9, 30, .0015); g = p.rnd
     for _ in range(90): a, b = g.random() * 2 * pi, g.uniform(.1, .9) * pi; d = G + (r + .0004) * cos(b); p.boule(.0011, (d * cos(a), d * sin(a), .056 + (r + .0004) * sin(b)), 'chrome', 4, 3)

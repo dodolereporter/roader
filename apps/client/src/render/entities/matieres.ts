@@ -27,7 +27,7 @@ export const LOOKS: Record<string, Look> = {
   peinture: { c: '#1f5a4c', r: 0.34, t: T.livree }, peinture_toit: { c: '#e8dcc0', r: 0.42, t: T.patine }, 'apprêt': { c: '#8a6a58', r: 0.92, t: T.patine },
   noir: { c: '#17181a', r: 0.6 }, plastique: { c: '#c23b3b', r: 0.48 }, habitacle: { c: '#1d5045', r: 0.52, t: T.patine }, habitacle_clair: { c: '#ddd0b2', r: 0.7, t: T.doublure },
   chrome: { c: '#d9dcdc', r: 0.14, m: 1, t: T.patine }, acier: { c: '#6d7072', r: 0.5, m: 0.85, t: T.patine }, alu: { c: '#b9bdbf', r: 0.34, m: 0.9 }, jante: { c: '#d29a2e', r: 0.42, m: 0.1, t: T.patine },
-  caoutchouc: { c: '#1c1c1d', r: 0.88, t: T.gomme }, verre: { c: '#9fb8b4', r: 0.05 }, optique: { c: '#fff1cf', r: 0.12, e: 5 }, feu_rouge: { c: '#b3160f', r: 0.2, e: 2 }, feu_orange: { c: '#f08a12', r: 0.2, e: 3 },
+  caoutchouc: { c: '#1c1c1d', r: 0.88, t: T.gomme }, verre: { c: '#9fb8b4', r: 0.05 }, optique: { c: '#fff1cf', r: 0.12, e: 5 }, optique_jaune: { c: '#ffc238', r: 0.12, e: 5 }, feu_rouge: { c: '#b3160f', r: 0.2, e: 2 }, feu_orange: { c: '#f08a12', r: 0.2, e: 3 },
   bois: { c: '#7a4f2d', r: 0.55, t: T.bois }, bois_clair: { c: '#cfa26c', r: 0.5, t: T.bois }, velours: { c: '#c2571d', r: 0.9, t: T.velours }, tissu: { c: '#5c6040', r: 0.95, t: T.toile },
   creme: { c: '#ecdfc0', r: 0.55 }, vert: { c: '#17463d', r: 0.62 }, orange: { c: '#d9552b', r: 0.55 }, ocre: { c: '#dc9d2a', r: 0.6 }, laiton: { c: '#c39a52', r: 0.3, m: 1 },
   peau: { c: '#d09470', r: 0.58 }, cheveux: { c: '#3a2a1e', r: 0.7, t: T.maille }, haut: { c: '#c4562f', r: 0.9, t: T.toile }, bas: { c: '#33415c', r: 0.9, t: T.toile }, chaussure_G: { c: '#f2f2ee', r: 0.65 }, chaussure_D: { c: '#f2f2ee', r: 0.65 },

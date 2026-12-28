@@ -111,7 +111,7 @@ export class TraverseeBac extends Navette {
     e.noter(s.f, 'bac', `Le ${FERRY.nom.replace(/^Bac/, 'bac')} est hors tension. Il lui faut deux demi-modules de batterie, en réserve au poste électrique.`, false); this.p.moi(s.f);
     if (b.slots.includes(null)) { this.p.diffuser('bac', b); this.p.diffuser('ev', { k: 'info', text: `${s.f.name} a installé un demi-module dans le bac. Il en manque un` }); return 'Un demi-module en place. Il en manque un'; }
     b.active = true; b.since = this.p.t; this.phase = { from: this.phase.from, moving: false, t0: this.p.t }; this.noter();
-    for (const j of e.joueurs.values()) if (b.slots.some((k) => k?.by === j.id) || j.journal.some((k) => k.key === 'bac')) { e.noter(j, 'bac', `Le ${FERRY.nom.replace(/^Bac/, 'bac')} a repris ses traversées grâce à ${[...new Set(b.slots.map((k) => k!.name))].join(' et ')}.`); this.p.moi(j); }
+    for (const j of e.joueurs.values()) if (b.slots.some((k) => k?.by === j.id) || j.journal.some((k) => k.key === 'bac')) { e.noter(j, 'bac', `Le ${FERRY.nom.replace(/^Bac/, 'bac')} a repris ses traversées ${e.merciBac()}`); this.p.moi(j); }
     this.p.diffuser('bac', b); this.p.diffuser('ferry', this.phase); this.p.diffuser('ev', { k: 'info', text: 'Les fenêtres de la gare maritime s’allument. Le bac est de retour' }); return 'Le bac est sous tension';
   }
 }

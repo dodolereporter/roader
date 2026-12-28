@@ -38,7 +38,7 @@ def _(p, o):
     q = o.lointain(); q.tour([(.050, 0), (.034, .034)], 'pierre', 5); [q.tour([(P[i], .030 + .030 * i), (P[i + 1], .060 + .030 * i)], 'rouge' if i % 2 else 'blanc', 5) for i in range(5)]; q.boite((.050, .050, .012), (0, 0, .184), 'noir', 0); q.tour([(.0165, .189), (.0205, .217), (0, .250)], ['optique', 'rouge'], 4)
 
 
-@fiche('chalet_coucou', 'Coucou des montagnes', (.24, .46, .15), 1.8, 64, 'souvenir', 'rare', MONT + ('foret',), 'noyer', ['noyer', 'bois_clair'], wall=True, anim='horloge', son='coucou', verbe=('Ouvrir le volet', 'Fermer le volet'), sans_volume=True)
+@fiche('chalet_coucou', 'Coucou des montagnes', (.24, .46, .15), 1.8, 64, 'souvenir', 'épique', MONT + ('foret',), 'noyer', ['noyer', 'bois_clair'], wall=True, anim='horloge', son='coucou', verbe=('Ouvrir le volet', 'Fermer le volet'), sans_volume=True)
 def _(p, o):
     for k in (-1, 1): p.boite((.008, .080, .150), (k * .071, 0, .235), 'noyer', .001, 1, 2)
     p.boite((.150, .080, .008), (0, 0, .160), 'noyer', .001, 1, 0); p.boite((.134, .006, .150), (0, -.037, .235), 'noyer', 0)

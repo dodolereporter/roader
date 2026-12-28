@@ -1,6 +1,7 @@
 /** La pochette du fourgon : arrivée, menu, dépannage. */
 import { nonLus } from '../game/communication.ts';
 import { useCom } from './com.ts';
+import { useMotCompte } from './compte.tsx';
 import { useState } from 'react';
 import { FLATS, garageProche } from '@roader/world';
 import { settings, ui, type Panel } from './store.ts';
@@ -22,21 +23,25 @@ const Ici = () => { const h = useUi((s) => Math.floor(s.hour * 12) / 12), pluie 
 const MotObjectif = () => { const e = useGuide((g) => g.etape), m = useGuide((g) => g.metres), s = useGuide((g) => g.secondes), total = useGuide((g) => g.total); return e && <aside className="mot fixe"><small>À faire, {e.rang} sur {total}</small><b>{e.titre}<em>{e.lieu}</em></b><p>{e.aide}</p>{m > 0 && <p className="route-reste">{km(m)}, {mins(s)}</p>}</aside>; };
 
 export function Arrivee() {
-  const api = useApi(), me = useUi((s) => s.me), amis = useUi((s) => s.players.filter((p) => p.online && p.id !== s.me?.id).length);
+  const mot = useMotCompte(), api = useApi(), me = useUi((s) => s.me), amis = useUi((s) => s.players.filter((p) => p.online && p.id !== s.me?.id).length);
   return <div className="pochette arrivee" role="dialog" aria-label="Accueil" tabIndex={-1} onKeyDown={enclos}><div className="rabat"><Enseigne><p>{me ? `Bonjour ${me.name}` : 'Un convoi, un lac, des amis'}</p></Enseigne>
-    <ul className="lignes"><Ligne icon="devant" nom="Prendre la route" fort premier faire={() => api.resume()} /><Ligne icon="tenue" nom="Se préparer" etat="Nom, visage, tenue" faire={() => api.open('vestiaire')} /><Ligne icon="inviter" nom="Voyager à plusieurs" etat={amis ? `${amis} en ligne` : 'Inviter un ami'} faire={() => api.open('inviter')} /><Ligne icon="reglages" nom="Réglages" faire={() => api.open('reglages')} /></ul></div><Ici /></div>;
+    <ul className="lignes"><Ligne icon="devant" nom="Prendre la route" fort premier faire={() => api.resume()} /><Ligne icon="tenue" nom="Se préparer" etat="Nom, visage, tenue" faire={() => api.open('vestiaire')} /><Ligne icon="inviter" nom="Voyager à plusieurs" etat={amis ? `${amis} en ligne` : 'Inviter un ami'} faire={() => api.open('inviter')} />
+      {mot && <Ligne icon="verrou" nom="Compte" etat={mot} faire={() => api.open('compte')} />}
+      <Ligne icon="reglages" nom="Réglages" faire={() => api.open('reglages')} /></ul></div><Ici /></div>;
 }
 export function Menu() {
   const api = useApi(), k = settings.keys, amis = useUi((s) => s.players.filter((p) => p.online && p.id !== s.me?.id).length), ping = useUi((s) => Math.round(s.ping)), fps = useUi((s) => Math.round(s.fps)), trade = useUi((s) => !!s.trade), etape = useGuide((g) => g.etape), total = useGuide((g) => g.total), wp = useUi((s) => s.waypoint), name = useUi((s) => s.me?.name);
   const bord = useUi((s) => s.items.filter((i) => i.owner === s.me?.id && i.loc.at === 'module').length), pont = useUi((s) => s.modules.find((m) => m.id === s.pont?.module && m.owner === s.me?.id)?.name), roulant = useUi((s) => s.roulant), garage = garageProche(ui.get().pos), dg = useUi((s) => Math.round(Math.hypot(garage.x - s.pos[0], garage.z - s.pos[2]) / 50) * 50);
-  const lire = useCom(nonLus), va = (p: Panel) => () => api.open(p);
+  const mot = useMotCompte(), lire = useCom(nonLus), va = (p: Panel) => () => api.open(p);
   return <div className="pochette" role="dialog" aria-label="Pochette" tabIndex={-1} onKeyDown={enclos} onPointerDown={(e) => { if (e.target === e.currentTarget) api.resume(); }}><div className="rabat"><Enseigne><p>{name}</p></Enseigne>
     <ul className="lignes">
       <Ligne icon="devant" nom="Reprendre la route" fort premier touche="Échap" faire={() => api.resume()} />
       <Ligne icon="carte" nom="Carte" etat={wp ? nomDe(wp) ?? 'Repère posé' : 'Aucun repère'} touche={keyName(k.carte!)} faire={va('carte')} /><Ligne icon="carnet" nom="Carnet" etat={etape ? `Étape ${etape.rang} sur ${total}` : 'À jour'} touche={keyName(k.carnet!)} faire={va('carnet')} />
       <Ligne icon="garage" nom="Atelier" etat={pont ? `${pont} sur le pont` : roulant ? 'Remorque atelier à côté' : dg < 100 ? 'Vous y êtes' : `À ${km(dg)}`} touche={keyName(k.garage!)} faire={va('garage')} /><Ligne icon="consigne" nom="Rangement" etat={bord ? `${bord} à bord` : 'Rien à bord'} faire={va('consigne')} /><Ligne icon="tenue" nom="Vestiaire" faire={va('vestiaire')} />
       <Ligne icon="inviter" nom="Convoi" etat={amis ? `${amis} en ligne` : 'Inviter un ami'} faire={va('inviter')} /><Ligne icon="troc" nom="Troc" etat={trade && 'En cours'} faire={va('troc')} /><Ligne icon="telephone" nom="Téléphone" etat={lire ? `${lire} à lire` : null} touche={keyName(k.telephone!)} faire={va('telephone')} /><Ligne icon="radio" nom="Radio et gestes" touche={keyName(k.radio!)} faire={va('radio')} /><Ligne icon="photo" nom="Photo" touche="P" faire={() => { api.resume(); ui.set({ viseur: true }); }} />
-      <Ligne icon="secours" nom="Dépannage" faire={va('secours')} /><Ligne icon="reglages" nom="Réglages" faire={va('reglages')} />
+      <Ligne icon="secours" nom="Dépannage" faire={va('secours')} />
+      {mot && <Ligne icon="verrou" nom="Compte" etat={mot} faire={va('compte')} />}
+      <Ligne icon="reglages" nom="Réglages" faire={va('reglages')} />
     </ul><p className="mesures">{fps > 0 && `${fps} images par seconde`}{ping > 0 && `, liaison ${ping} ms`}</p></div><div className="cote-route"><Ici /><MotObjectif /></div></div>;
 }
 /** Bon de dépannage : on sait où l'on va et avec quoi avant de signer. */

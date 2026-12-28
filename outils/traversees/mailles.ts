@@ -1,0 +1,40 @@
+/** Vraies formes des modèles d'habillage, et ce qui se traverse : le plus petit déplacement qui sépare deux objets dit de combien ils se pénètrent. */
+import { readdirSync, readFileSync } from 'node:fs';
+export interface Maille { v: Float64Array; /** triangles : neuf nombres chacun */ n: number; bo: [number, number, number, number, number, number]; g: Noeud }
+interface Noeud { b: number[]; g?: Noeud; d?: Noeud; t?: number[] }
+const boite = (v: ArrayLike<number>, t: readonly number[]) => { const b = [1e9, 1e9, 1e9, -1e9, -1e9, -1e9]; for (const i of t) for (let k = 0; k < 9; k++) { const q = v[i * 9 + k]!, a = k % 3; if (q < b[a]!) b[a] = q; if (q > b[a + 3]!) b[a + 3] = q; } return b; };
+function arbre(v: Float64Array, t: number[]): Noeud { const b = boite(v, t); if (t.length <= 6) return { b, t }; const a = [0, 1, 2].sort((p, q) => b[q + 3]! - b[q]! - (b[p + 3]! - b[p]!))[0]!, c = (i: number) => v[i * 9 + a]! + v[i * 9 + 3 + a]! + v[i * 9 + 6 + a]!; t.sort((p, q) => c(p) - c(q)); const m = t.length >> 1; return { b, g: arbre(v, t.slice(0, m)), d: arbre(v, t.slice(m)) }; }
+export function maille(v: Float64Array): Maille { const n = v.length / 9, g = arbre(v, Array.from({ length: n }, (_, i) => i)); return { v, n, bo: g.b as Maille['bo'], g }; }
+/** Pavé centré, tourné d'un lacet. */
+export function pave(x: number, y: number, z: number, hx: number, hy: number, hz: number, yaw: number): Maille {
+  const s = Math.sin(yaw), c = Math.cos(yaw), p = (a: number, b: number, d: number) => { const u = a * hx, w = d * hz; return [x + u * c + w * s, y + b * hy, z - u * s + w * c]; }, F = [[[-1, -1, -1], [1, -1, -1], [1, 1, -1], [-1, 1, -1]], [[-1, -1, 1], [1, -1, 1], [1, 1, 1], [-1, 1, 1]], [[-1, -1, -1], [-1, 1, -1], [-1, 1, 1], [-1, -1, 1]], [[1, -1, -1], [1, 1, -1], [1, 1, 1], [1, -1, 1]], [[-1, -1, -1], [1, -1, -1], [1, -1, 1], [-1, -1, 1]], [[-1, 1, -1], [1, 1, -1], [1, 1, 1], [-1, 1, 1]]], o: number[] = [];
+  for (const f of F) { const q = f.map((e) => p(e[0]!, e[1]!, e[2]!)); for (const [a, b, d] of [[0, 1, 2], [0, 2, 3]] as const) o.push(...q[a]!, ...q[b]!, ...q[d]!); } return maille(Float64Array.from(o));
+}
+export function lireModeles(dossier: string, niveau = 0): Map<string, Maille> {
+  const M = new Map<string, Maille>(); for (const f of readdirSync(dossier).filter((e) => e.endsWith('.glb'))) {
+    const d = readFileSync(dossier + '/' + f), n = d.readUInt32LE(12), j = JSON.parse(d.subarray(20, 20 + n).toString()), bin = d.subarray(28 + n);
+    const lire = (i: number) => { const a = j.accessors[i], w = j.bufferViews[a.bufferView], c = a.type === 'VEC3' ? 3 : 1, T = ({ 5122: 2, 5126: 4, 5123: 2, 5125: 4, 5121: 1, 5120: 1 } as Record<number, number>)[a.componentType]!, pas = w.byteStride ?? T * c, o0 = (w.byteOffset ?? 0) + (a.byteOffset ?? 0), o = new Float64Array(a.count * c); for (let e = 0; e < a.count; e++) for (let k = 0; k < c; k++) { const p = o0 + e * pas + k * T; let q = a.componentType === 5122 ? bin.readInt16LE(p) : a.componentType === 5126 ? bin.readFloatLE(p) : a.componentType === 5123 ? bin.readUInt16LE(p) : a.componentType === 5125 ? bin.readUInt32LE(p) : a.componentType === 5120 ? bin.readInt8(p) : bin.readUInt8(p); if (a.normalized) q = a.componentType === 5122 ? Math.max(-1, q / 32767) : a.componentType === 5120 ? Math.max(-1, q / 127) : q; o[e * c + k] = q; } return o; };
+    for (const e of j.nodes) { const k = /^(.*)_l(\d)$/.exec(e.name ?? ''); if (!k || +k[2]! !== niveau || e.mesh === undefined) continue; const s = e.scale ?? [1, 1, 1], t = e.translation ?? [0, 0, 0], o: number[] = []; for (const p of j.meshes[e.mesh].primitives) { const v = lire(p.attributes.POSITION), I = p.indices === undefined ? Float64Array.from({ length: v.length / 3 }, (_, i) => i) : lire(p.indices); for (const i of I) o.push(v[i * 3]! * s[0] + t[0], v[i * 3 + 1]! * s[1] + t[1], /* le jeu lit ces fichiers en miroir */ -(v[i * 3 + 2]! * s[2] + t[2])); } M.set(k[1]!, maille(Float64Array.from(o))); }
+  } return M;
+}
+/** Objet posé : sa maille amenée dans le monde. */
+export function placer(m: Maille, o: { x: number; y: number; z: number; yaw: number; ech: readonly number[]; tangage?: number }, ox = 0, oz = 0): Maille {
+  const s = Math.sin(o.yaw), c = Math.cos(o.yaw), S = Math.sin(o.tangage ?? 0), C = Math.cos(o.tangage ?? 0), v = new Float64Array(m.v.length); for (let i = 0; i < v.length; i += 3) { const x = m.v[i]! * o.ech[0]!, y0 = m.v[i + 1]! * o.ech[1]!, z0 = m.v[i + 2]! * o.ech[2]!, y = y0 * C - z0 * S, z = y0 * S + z0 * C; v[i] = o.x - ox + x * c + z * s; v[i + 1] = o.y + y; v[i + 2] = o.z - oz - x * s + z * c; } return maille(v);
+}
+const E = 1e-9;
+function triTri(A: Float64Array, a: number, B: Float64Array, b: number, d: readonly number[]): boolean {
+  const P: number[] = []; for (let k = 0; k < 9; k++) P.push(A[a * 9 + k]! + d[k % 3]!); const Q = B.subarray(b * 9, b * 9 + 9), ar = [P, Q] as const;
+  const seg = (p: ArrayLike<number>, i: number, j: number, T: ArrayLike<number>) => { // segment contre triangle
+    const ux = p[j * 3]! - p[i * 3]!, uy = p[j * 3 + 1]! - p[i * 3 + 1]!, uz = p[j * 3 + 2]! - p[i * 3 + 2]!, e1x = T[3]! - T[0]!, e1y = T[4]! - T[1]!, e1z = T[5]! - T[2]!, e2x = T[6]! - T[0]!, e2y = T[7]! - T[1]!, e2z = T[8]! - T[2]!, hx = uy * e2z - uz * e2y, hy = uz * e2x - ux * e2z, hz = ux * e2y - uy * e2x, D = e1x * hx + e1y * hy + e1z * hz; if (Math.abs(D) < E) return false; const f = 1 / D, sx = p[i * 3]! - T[0]!, sy = p[i * 3 + 1]! - T[1]!, sz = p[i * 3 + 2]! - T[2]!, u = f * (sx * hx + sy * hy + sz * hz); if (u < 0 || u > 1) return false; const qx = sy * e1z - sz * e1y, qy = sz * e1x - sx * e1z, qz = sx * e1y - sy * e1x, w = f * (ux * qx + uy * qy + uz * qz); if (w < 0 || u + w > 1) return false; const t = f * (e2x * qx + e2y * qy + e2z * qz); return t >= 0 && t <= 1; };
+  for (const [p, T] of [[ar[0], ar[1]], [ar[1], ar[0]]] as const) for (const [i, j] of [[0, 1], [1, 2], [2, 0]] as const) if (seg(p, i, j, T)) return true; return false;
+}
+export function croisent(A: Maille, B: Maille, d: readonly number[] = [0, 0, 0]): boolean {
+  const pile: [Noeud, Noeud][] = [[A.g, B.g]]; while (pile.length) { const [p, q] = pile.pop()!; let hors = false; for (let k = 0; k < 3; k++) if (p.b[k]! + d[k]! > q.b[k + 3]! || p.b[k + 3]! + d[k]! < q.b[k]!) { hors = true; break; } if (hors) continue; if (p.t && q.t) { for (const i of p.t) for (const j of q.t) if (triTri(A.v, i, B.v, j, d)) return true; } else if (p.t || !q.t && q.b[3]! - q.b[0]! + q.b[4]! - q.b[1]! + q.b[5]! - q.b[2]! > p.b[3]! - p.b[0]! + p.b[4]! - p.b[1]! + p.b[5]! - p.b[2]!) pile.push([p, q.g!], [p, q.d!]); else pile.push([p.g!, q], [p.d!, q]); } return false;
+}
+const R = Math.SQRT1_2, DIR = [[0, 1, 0], [0, -1, 0], ...Array.from({ length: 12 }, (_, k) => [Math.sin(k * Math.PI / 6), 0, Math.cos(k * Math.PI / 6)]), ...[[1, 0], [-1, 0], [0, 1], [0, -1]].map(([a, b]) => [a! * R, R, b! * R])], PAS = [0.01, 0.02, 0.035, 0.06, 0.1, 0.16, 0.25, 0.4];
+/** 0 : ne se touchent pas ; sinon le plus petit pas qui les sépare, 1 au-delà. */
+export function penetration(A: Maille, B: Maille): number { if (!croisent(A, B)) return 0; for (const p of PAS) for (const d of DIR) if (!croisent(A, B, d.map((e) => e * p))) return p; return 1; }
+/** Distance au premier triangle sous un point, ou Infinity. */
+export function sous(m: Maille, x: number, y: number, z: number): number {
+  let best = Infinity; const pile = [m.g]; while (pile.length) { const n = pile.pop()!; if (x < n.b[0]! || x > n.b[3]! || z < n.b[2]! || z > n.b[5]! || n.b[1]! > y + 0.02 || y - n.b[4]! > best) continue; if (!n.t) { pile.push(n.g!, n.d!); continue; } for (const i of n.t) { const v = m.v, k = i * 9, x0 = v[k]!, z0 = v[k + 2]!, x1 = v[k + 3]! - x0, z1 = v[k + 5]! - z0, x2 = v[k + 6]! - x0, z2 = v[k + 8]! - z0, D = x1 * z2 - x2 * z1; if (Math.abs(D) < 1e-12) continue; const a = ((x - x0) * z2 - x2 * (z - z0)) / D, b = (x1 * (z - z0) - (x - x0) * z1) / D; if (a < 0 || b < 0 || a + b > 1) continue; const h = y - (v[k + 1]! + a * (v[k + 4]! - v[k + 1]!) + b * (v[k + 7]! - v[k + 1]!)); if (h > -0.02 && h < best) best = Math.max(0, h); } } return best;
+}

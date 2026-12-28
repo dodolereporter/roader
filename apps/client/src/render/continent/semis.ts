@@ -7,7 +7,9 @@ import { Geometrie, hex, type Skin, type V3 } from '../world/geometrie.ts';
 import { house, lampadaire, roof, SKINS } from '../world/bati-formes.ts';
 import { formerCoque, type GeoCoque } from '../batiments/coque-geo.ts';
 import { cables } from './cables.ts';
+import { cellules, CELLULE, ponts } from './ponts.ts';
 import { tunnels } from './tunnels.ts';
+import { trottoirs } from './trottoirs.ts';
 import type { Glow } from '../world/routes.ts';
 import type { Geo, Lieu, Panneau } from './sol.ts';
 
@@ -49,7 +51,7 @@ export class Semeur {
 
   // ------------------------------------------------------------------ bâti
   /** qualité « bas » : coques sans leur niveau le plus fin */ leger = false;
-  bati(ix: number, iz: number, cote: number, fin: boolean): { geo: Geo | null; glows: Glow[]; panneaux: Panneau[]; plans: Plan[]; coques: (GeoCoque | null)[]; toits: Roof[] } {
+  bati(ix: number, iz: number, cote: number, fin: boolean): { geo: Geo | null; glows: Glow[]; panneaux: Panneau[]; plans: Plan[]; coques: (GeoCoque | null)[]; toits: Roof[]; ouvrages: number[] } {
     const m = this.m, x0 = ix * cote, z0 = iz * cote, S = m.statiquesDans(x0, z0, x0 + cote, z0 + cote), b = new Geometrie(), glows: Glow[] = [], plans: Plan[] = [], L = <T extends { x: number; z: number }>(e: T): T => ({ ...e, x: e.x - this.ox, z: e.z - this.oz });
     const corps = new Set(S.houses.map((h) => h.x + ',' + h.z)); /* boîtes de collision des maisons : jamais dessinées, elles se confondent avec les façades */ for (const e of S.boxes) { if (e.nu || corps.has(e.x + ',' + e.z)) continue; const q = L(e), k = SKINS[q.mat]; b.at(q.x, q.y, q.z, q.yaw).box(0, -q.hy, 0, q.hx * 2, q.hy * 2, q.hz * 2, k); if (q.mat === 'lumiere') glows.push({ x: q.x, y: q.y - 0.15, z: q.z, c: [1, 0.7, 0.4], r: 12, always: true }); }
     for (const p of S.plans) if (fin) plans.push(deplacer(p, -this.ox, -this.oz)); else for (const c of p.corps) simple(b, lointain(c, this.ox, this.oz)); /* lieux bâtis : détail de près, volume et toit de loin */
@@ -59,9 +61,13 @@ export class Semeur {
     for (const e of S.roofs) roof(b, L(e)); if (fin) for (const e of S.lamps) { const n = m.nearestRoad(e.x, e.z, 16); if (/:(tunnel|tunnelcol|galerie):/.test(e.id)) continue; glows.push(lampadaire(b, L(e), n ? Math.atan2(n.sample.x - e.x, n.sample.z - e.z) : 0)); }
     if (fin) for (const { g, road } of m.glissieresDans(x0, z0, x0 + cote, z0 + cote)) for (let i = g.from; i < g.to; i++) { const q = road.samples[i]!; if (q.x < x0 || q.x >= x0 + cote || q.z < z0 || q.z >= z0 + cote || !road.samples[i + 1]) continue; glissiere(b, road, i, g.side, i === g.from, i === g.to - 1, this.ox, this.oz, m.voirie(road).genre === 'autoroute' || road.classe >= 3); }
     for (const p of plans) for (const l of p.lampes) { const f = l.toujours ? 0.4 : 1; glows.push({ x: l.x, y: l.y, z: l.z, r: l.portee, c: [l.c[0] * f, l.c[1] * f, l.c[2] * f], always: !!l.toujours, ...(l.toujours && p.pieces?.length ? { salle: true } : {}) }); } /* néons, chevets, projecteurs des lieux bâtis */
-    cables(b, m, x0, z0, x0 + cote, z0 + cote, this.ox, this.oz, fin); const plaques = tunnels(b, m, x0, z0, x0 + cote, z0 + cote, this.ox, this.oz, fin, glows);
-    const f = (a: number[]) => Float32Array.from(a); return { geo: b.idx.length ? { pos: f(b.pos), nor: f(b.nor), uv: f(b.uv), tint: f(b.tint), data: f(b.data), idx: Uint32Array.from(b.idx) } : null, glows, panneaux: fin ? [...S.signs.map((e) => L(e)), ...plaques] : [], plans, coques: plans.map((p) => (p.corps.length ? formerCoque(p, this.leger) : null)), toits: fin ? [...S.roofs.map((e) => L(e)), ...plans.flatMap((p) => [...p.corps.filter((c) => c.visitable).map(couvert), ...p.objets.filter((o) => AUVENTS[o.modele]).map((o): Roof => { const [w, d, h] = AUVENTS[o.modele]!; return { x: o.x, y: o.y + 7.5, z: o.z, yaw: o.yaw, w, d, h: h - 7.5, mat: 'tole' }; })])] : [] };
+    if (fin) trottoirs(b, m, x0, z0, x0 + cote, z0 + cote, this.ox, this.oz);
+    cables(b, m, x0, z0, x0 + cote, z0 + cote, this.ox, this.oz, fin); ponts(b, m, x0, z0, x0 + cote, z0 + cote, this.ox, this.oz, fin ? 'corps' : 'loin', this.leger); const plaques = tunnels(b, m, x0, z0, x0 + cote, z0 + cote, this.ox, this.oz, fin, glows);
+    return { ouvrages: fin && !this.leger ? cellules(m, x0, z0, x0 + cote, z0 + cote).map((v, k) => v - (k & 1 ? this.oz : this.ox) / CELLULE) : [], geo: versGeo(b), glows, panneaux: fin ? [...S.signs.map((e) => L(e)), ...plaques] : [], plans, coques: plans.map((p) => (p.corps.length ? formerCoque(p, this.leger) : null)), toits: fin ? [...S.roofs.map((e) => L(e)), ...plans.flatMap((p) => [...p.corps.filter((c) => c.visitable).map(couvert), ...p.objets.filter((o) => AUVENTS[o.modele]).map((o): Roof => { const [w, d, h] = AUVENTS[o.modele]!; return { x: o.x, y: o.y + 7.5, z: o.z, yaw: o.yaw, w, d, h: h - 7.5, mat: 'tole' }; })])] : [] };
   }
+
+  /** Pierres en relief des ponts d'une cellule de 32 m. */
+  peau(ix: number, iz: number): Geo | null { const b = new Geometrie(), c = CELLULE; ponts(b, this.m, ix * c, iz * c, (ix + 1) * c, (iz + 1) * c, this.ox, this.oz, 'peau', false); return versGeo(b); }
 
   // ------------------------------------------------------------ point de vue
   /** Lieu représentatif d'un biome, vu depuis une route : panorama dégagé, relief étagé, eau là où elle fait le pays, soleil de côté. `soleil` : azimut (rad). */
@@ -93,6 +99,7 @@ function simple(b: Geometrie, H: Lointaine) { b.at(H.x, H.y, H.z, H.yaw); const 
   else { b.poly([[-x, y, -z], [-x, y, z], [0, y + h, z], [0, y + h, -z]], [-h, x, 0], k); b.poly([[x, y, -z], [x, y, z], [0, y + h, z], [0, y + h, -z]], [h, x, 0], k); for (const e of [-1, 1]) b.poly([[-H.w / 2, y, e * H.d / 2], [H.w / 2, y, e * H.d / 2], [0, y + h * 0.93, e * H.d / 2]], [0, 0, e], w); } }
 /** Glissière d'acier sur les grands axes, lisse en rondin ailleurs. */
 const ACIER: Skin = { l: -1, c: [0.33, 0.34, 0.34], r: 0.5, m: 0.55 }, REFL: Skin = { l: -1, c: hex('#d9571a'), r: 0.25 };
+const versGeo = (b: Geometrie): Geo | null => { const f = (a: number[]) => Float32Array.from(a); return b.idx.length ? { pos: f(b.pos), nor: f(b.nor), uv: f(b.uv), tint: f(b.tint), data: f(b.data), idx: Uint32Array.from(b.idx) } : null; };
 function glissiere(b: Geometrie, r: G.Route, i: number, side: number, premier: boolean, dernier: boolean, ox: number, oz: number, acier: boolean) {
   const a = r.samples[i]!, c = r.samples[i + 1]!, o = (r.half + 0.8) * side; b.at(0, 0, 0); const P = (q: G.Echantillon, w: number, y: number): V3 => [q.x - ox + q.tz * (o + w * side), q.y + y, q.z - oz - q.tx * (o + w * side)], b0 = premier ? 0.5 : 0, b1 = dernier ? 0.5 : 0;
   if (acier) { const p: [number, number][] = [[0, 0.44], [-0.05, 0.5], [0, 0.57], [0, 0.6], [-0.05, 0.67], [0, 0.74]]; for (let k = 0; k < p.length - 1; k++) { const [w0, y0] = p[k]!, [w1, y1] = p[k + 1]!, n: V3 = [-a.tz * side * (y1 - y0), (w1 - w0) * -1, a.tx * side * (y1 - y0)]; b.poly([P(a, w0, y0 - b0), P(c, w0, y0 - b1), P(c, w1, y1 - b1), P(a, w1, y1 - b0)], n, ACIER); b.poly([P(a, w0 + 0.012, y0 - b0), P(c, w0 + 0.012, y0 - b1), P(c, w1 + 0.012, y1 - b1), P(a, w1 + 0.012, y1 - b0)], [-n[0], -n[1], -n[2]], ACIER); } }

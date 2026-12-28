@@ -13,7 +13,7 @@ export function pontA(f: PontPhase, now: number): { h: number; fini: boolean } {
   const u = Math.max(0, Math.min(1, (now - f.t0) / pontDuree(f.vers - f.de))), a = DEPART, k = 1 / (1 - a), e = u < a ? u * u * k / (2 * a) : u > 1 - a ? 1 - (1 - u) ** 2 * k / (2 * a) : (u - a / 2) * k;
   return { h: u >= 1 ? f.vers : f.de + (f.vers - f.de) * e, fini: u >= 1 };
 }
-export const hautDe = (s: ModuleSpec) => s.hei + (s.rack ? 0.25 : 0);
+export const hautDe = (s: ModuleSpec) => s.hei + (s.carrosserie?.galerie === 'expedition' ? 0.5 : s.rack ? 0.25 : 0);
 /** Levée permise à ce module sous cette charpente ; négative ou nulle s'il ne peut pas monter. */
 export const courseDe = (p: Pont, s: ModuleSpec) => Math.min(PONT.course, p.libre - PONT.bas - PONT.jeu - hautDe(s));
 

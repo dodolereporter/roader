@@ -10,6 +10,7 @@ import type { Camera, Mesh, Scene } from '@babylonjs/core';
 import { itemDef, patin, PEDALES, type DonneesHumain, type ItemEnt, type Vec3 } from '@roader/content';
 import type { Coup, Geste } from '../humains/anim.ts';
 import { creerHumains, type Humain, type Humains, type QualiteHumain } from '../humains/index.ts';
+import { ressort, Suiveur } from '../humains/math.ts';
 import type { Quality } from '../api.ts';
 import { clamp, smooth } from './geo.ts';
 import { metaOf } from './matieres.ts';
@@ -18,31 +19,37 @@ import type { Ctx, ModuleView } from './vehicule.ts';
 
 /** Calque des têtes locales : invisible pour l'œil, visible pour les rétroviseurs. */
 export const TETE_LAYER = 0x40000000;
-export interface PlayerPose { p: Vec3; yaw: number; /** lacet de la tête par rapport au buste */ tete?: number; pitch: number; speed: number; crouch: boolean; seated: boolean; driver: boolean; emote: string | null; ragdoll: null | { t: number; flat: boolean; v: Vec3 }; holding: boolean; visible: boolean;
+export interface PlayerPose { p: Vec3; yaw: number; /** lacet de la tête par rapport au buste */ tete?: number; pitch: number; speed: number; crouch: boolean; seated: boolean; driver: boolean; /** portrait : il regarde droit devant, les yeux ouverts */ droit?: boolean; emote: string | null; ragdoll: null | { t: number; flat: boolean; v: Vec3 }; holding: boolean; visible: boolean;
   /** allongé sur un lit : `p` est le dessus du matelas sous les hanches, `yaw` va vers les pieds */ couche?: boolean; /** dans un hamac */ creux?: boolean; /** en l'air */ saut?: boolean; /** profondeur des pieds sous la surface, lacs d'altitude compris */ eau?: number; nage?: boolean; vy?: number }
 /** Ce que la scène sait de plus que la pose reçue. */
-export interface Autour { oeil: Vec3; /** le joueur local pousse une commande */ presse?: boolean; camera: Camera; /** ce joueur est le nôtre */ soi: boolean; ambiance: number; exposition: number; /** module où il se trouve */ module: ModuleView | null; /** siège du joueur local, -1 à pied */ siege: number; /** objet tenu */ objet: { taille: Vec3; moteur: boolean; /** écart des mains, objet à deux mains */ largeur?: number; deux?: boolean } | null; /** centre monde de l'objet tenu au coin de l'œil */ tenu: Vector3 | null; /** objet à deux mains : points de prise, dans le monde */ flancs?: { g: Vector3; d: Vector3 } | null; /** son axe debout, dans le monde : la main l'entoure et penche avec lui */ haut?: Vector3 | null }
+export interface Autour { oeil: Vec3; /** le joueur local pousse une commande */ presse?: boolean; camera: Camera; /** ce joueur est le nôtre */ soi: boolean; ambiance: number; exposition: number; /** hauteur du sol sous un point, cherchée autour de la hauteur donnée */ sol?: ((x: number, y: number, z: number) => number | null) | null; /** module où il se trouve */ module: ModuleView | null; /** siège du joueur local, -1 à pied */ siege: number; /** objet tenu */ objet: { taille: Vec3; moteur: boolean; /** écart des mains, objet à deux mains */ largeur?: number; deux?: boolean } | null; /** centre monde de l'objet tenu au coin de l'œil */ tenu: Vector3 | null; /** objet à deux mains : points de prise, dans le monde */ flancs?: { g: Vector3; d: Vector3 } | null; /** son axe debout, dans le monde : la main l'entoure et penche avec lui */ haut?: Vector3 | null }
 
 let usine: { scene: Scene; q: Quality; p: Promise<Humains>; h: Humains | null } | null = null;
 const niveauDe = (q: Quality): QualiteHumain => (q === 'bas' && typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches ? 'mobile' : q);
 /** Une seule fabrique par scène : corps, textures et vêtements sont partagés par tous les joueurs. */
-function humainsDe(scene: Scene, q: Quality) {
+export function humainsDe(scene: Scene, q: Quality) {
   if (usine?.scene !== scene) { const u = (usine = { scene, q, h: null as Humains | null, p: creerHumains(scene, { qualite: niveauDe(q), url: `${import.meta.env?.BASE_URL ?? '/'}models/humains` }) }); u.p.then((h) => { u.h = h; }, (e: unknown) => { console.error('Personnages indisponibles', e); if (usine === u) usine = null; }); }
   return usine!.p;
 }
 /** Corps, animations et catalogues demandés d'avance, pendant que le décor se prépare. */
 export const prechargerJoueurs = (scene: Scene, q: Quality) => void humainsDe(scene, q).catch(() => {});
+/** Pour un portrait : ni coup d'œil au hasard ni balancement. À rappeler tant que dure le portrait. */
+export function regarderDroit(h: Humain) {
+  const a = h.anim as unknown as { appui: number; appuiBut: number; appuiT: number; coupOeil: number; coupOeilT: number; depuis: number; lac: number; laV: number; cible: { l: number; t: number }; yeux: { l: number; t: number } };
+  a.appui = a.appuiBut = a.coupOeil = a.lac = a.laV = a.cible.l = a.cible.t = a.yeux.l = a.yeux.t = 0; a.appuiT = a.coupOeilT = a.depuis = 9;
+}
 /** Une fois par image, quand toutes les poses sont données. */
 export const animerJoueurs = (scene: Scene, dt: number, camera: Camera) => { if (usine?.scene === scene) usine.h?.animer(dt, camera); };
 export const qualiteJoueurs = (scene: Scene, q: Quality) => { if (usine?.scene === scene) { usine.q = q; if (usine.h) usine.h.qualite = niveauDe(q); } };
 export const oublierJoueurs = (scene: Scene) => { if (usine?.scene === scene) { const u = usine; usine = null; void u.p.then((h) => h.dispose(), () => {}); } };
 
-const GESTES: Record<string, Geste> = { salut: 'saluer', recule: 'guider', panne: 'reparer', danse: 'danser', boire: null, dormir: 'dormir' };
+export const GESTES: Record<string, Geste> = { salut: 'saluer', recule: 'guider', panne: 'reparer', danse: 'danser', boire: null, dormir: 'dormir' };
 const VOIR = 160, OUBLI = 260, V = new Vector3(), I = new Matrix();
+/** Retrait de l'ombre d'une personne, en mètres. */ export const RETRAIT_OMBRE = 0.008; const epaisses = new WeakSet<Mesh>();
 export class PlayerView {
   /** Conteneur sans déplacement : le personnage, son étiquette et ce qu'il porte. */ readonly root: TransformNode; /** entre les deux mains */ readonly prise: TransformNode; /** main droite */ readonly main: TransformNode;
   h: Humain | null = null; private cree = false; private soi = false; private avatar: DonneesHumain | null = null; private tag: Mesh | null = null; private tagKey = ''; private s: PlayerPose | null = null; private fini = false;
-  private avant: { p: Vec3; m: ModuleView | null } | null = null; private v: [number, number] = [0, 0]; private off: Vec3 | null = null; private assis = false; private chute = false; private angle = 0; private emote: string | null = null;
+  /** Position lissée, dans le module où l'on marche : ni les envois du réseau ni les pas de la physique ne se voient. */ private suit = [new Suiveur(16, 11), new Suiveur(20, 14), new Suiveur(16, 11)] as const; private suivi: ModuleView | null | undefined = undefined; /** cap du corps et sa vitesse : il suit le regard avec du retard */ private corps: [number, number] = [0, 0]; private pivote = false; /** accroupi, le corps se règle un peu sur l'œil, sans jamais quitter le sol */ private basPx = 0; private air = 0; private off: Vec3 | null = null; private assis = false; private chute = false; private angle = 0; private emote: string | null = null;
   private temps: { g: Geste; t: number; cible: Vec3 | null } | null = null; private coups: { n: Coup; cible: Vec3 | null; largeur: number }[] = [];
   constructor(private c: Ctx, readonly id: string) { this.root = new TransformNode('joueur-' + id, c.scene); this.prise = new TransformNode('prise', c.scene); this.main = new TransformNode('prise-main', c.scene); this.prise.parent = this.main.parent = this.root; this.prise.rotationQuaternion = Quaternion.Identity(); this.main.rotationQuaternion = Quaternion.Identity(); }
   set(a: DonneesHumain, name: string) { this.avatar = a; if (this.h) void this.h.modifier(this.habille()); if (name !== this.tagKey) { this.tagKey = name; this.label(name); } }
@@ -60,7 +67,12 @@ export class PlayerView {
   }
   private vues = new Set<Mesh>();
   private sombre = true;
-  private ombres(h: Humain, oui: boolean) { const l = oui && this.sombre && this.id !== 'presentoir' ? h.ombres : []; for (const m of this.vues) if (!l.includes(m)) { this.c.shadows?.removeShadowCaster(m, false); this.vues.delete(m); } for (const m of l) if (!this.vues.has(m)) { this.c.shadows?.addShadowCaster(m, false); this.vues.add(m); } }
+  /** Le générateur rentre chaque surface de 4 cm avant de dessiner l'ombre, contre les moirures des murs : un avant-bras n'y survit pas. Une personne se contente de moins. */
+  private epaissir(m: Mesh) {
+    const g = this.c.shadows; if (!g || epaisses.has(m)) return; epaisses.add(m); const moteur = m.getEngine() as unknown as { _currentEffect: { setFloat3(n: string, a: number, b: number, c: number): void } | null };
+    m.onBeforeDrawObservable.add(() => { moteur._currentEffect?.setFloat3('biasAndScaleSM', g.bias, RETRAIT_OMBRE, g.depthScale); }); // sans effet hors de la passe d'ombre, où ce réglage n'existe pas
+  }
+  private ombres(h: Humain, oui: boolean) { const l = oui && this.sombre && this.id !== 'presentoir' ? h.ombres : []; for (const m of this.vues) if (!l.includes(m)) { this.c.shadows?.removeShadowCaster(m, false); this.vues.delete(m); } for (const m of l) if (!this.vues.has(m)) { this.epaissir(m); this.c.shadows?.addShadowCaster(m, false); this.vues.add(m); } }
   /** Étiquette : losange doré et nom, lisible de loin sans écraser le paysage. */
   private label(name: string) {
     if (this.tag) { this.tag.material?.dispose(true, true); this.tag.dispose(); } const t = new DynamicTexture('nom', { width: 512, height: 96 }, this.c.scene, true), g = t.getContext() as CanvasRenderingContext2D; g.clearRect(0, 0, 512, 96); g.font = '700 54px "Roader Sans","Noto Sans",sans-serif'; g.textAlign = 'left'; g.textBaseline = 'middle'; const n = name.slice(0, 18), w = Math.min(410, g.measureText(n).width), x = 256 - (w + 58) / 2;
@@ -90,32 +102,42 @@ export class PlayerView {
 
   tick(dt: number, a: Autour) {
     const s = this.s; if (!s || !this.avatar) { this.root.setEnabled(false); return; } const { oeil } = a, rd = s.ragdoll, yeux = a.soi && !s.visible && !rd, d = Math.hypot(oeil[0] - s.p[0], oeil[1] - s.p[1], oeil[2] - s.p[2]);
-    if (!a.soi && (d > OUBLI || (!this.cree && d > VOIR))) { this.root.setEnabled(false); this.avant = null; return; }
-    this.root.setEnabled(true); if (!this.cree || this.soi !== a.soi) this.batir(a.soi); const h = this.h; if (!h) { this.tag?.setEnabled(false); return; } this.paraitre(h, a, yeux, dt);
+    if (!a.soi && (d > OUBLI || (!this.cree && d > VOIR))) { this.root.setEnabled(false); this.suivi = undefined; return; }
+    this.root.setEnabled(true); if (!this.cree || this.soi !== a.soi) this.batir(a.soi); const h = this.h; if (!h) { this.tag?.setEnabled(false); return; } if (s.droit) regarderDroit(h); this.paraitre(h, a, yeux, dt);
     if (this.sombre !== (a.soi || d < (this.sombre ? 48 : 42))) { this.sombre = !this.sombre; this.ombres(h, true); } // au loin, l'ombre d'une personne ne vaut pas un dessin par cascade
     const e = h.etat, R = h.racine, m = a.module; h.ambiance = a.ambiance; h.vuDeDehors(!yeux); /* assis, l'œil du jeu est un peu plus bas que nature : le corps se tasse d'autant */ this.repli += ((s.seated ? 0.93 : 1) - this.repli) * (1 - Math.exp(-dt * 5)); h.taille = yeux ? clamp(1.62 / Math.max(1, h.yeuxDebout), 0.8, 1.2) * this.repli : 1;
     // le corps local n'arrive pas toujours avec ses pieds : à bord, seule la position de l'œil est connue
     let p = s.p, yaw = s.yaw, tangue = 0, roule = 0; const oeilRecu = Math.abs(p[1] - oeil[1]) < 0.4; if (yeux && !s.seated && !s.couche && oeilRecu) p = [oeil[0], oeil[1] - (s.crouch ? 0.95 : 1.62), oeil[2]];
-    if (this.chute && !rd) { this.chute = false; h.relever(); } if (rd) { if (!this.chute) { this.chute = true; h.placer(...p, yaw); const y = p[1]; h.chuter(rd.v, rd.flat, () => y); this.avant = null; } else if (rd.t > (rd.flat ? 2.5 : 1.7)) h.relever(); }
+    if (this.chute && !rd) { this.chute = false; h.relever(); } if (rd) { if (!this.chute) { this.chute = true; h.placer(...p, yaw); const y = p[1]; h.chuter(rd.v, rd.flat, () => y); } else if (rd.t > (rd.flat ? 2.5 : 1.7)) h.relever(); }
     // vitesse réelle, mesurée dans le module quand on y marche
-    const W = m ? m.root.computeWorldMatrix(true) : null; let q = p; if (W) { Vector3.TransformCoordinatesToRef(V.set(...p), W.invertToRef(I), V); q = [V.x, V.y, V.z]; }
-    if (!s.seated && this.avant && this.avant.m === m && dt > 0) {
-      let dx = (q[0] - this.avant.p[0]) / dt, dz = (q[2] - this.avant.p[2]) / dt; const n = Math.hypot(dx, dz); if (n > 9) dx = dz = 0; const cap = yaw - (m ? Math.atan2(W!.m[8]!, W!.m[10]!) : 0), c = Math.cos(cap), z = Math.sin(cap), k = 1 - Math.exp(-dt * 12);
-      this.v[0] += (dx * z + dz * c - this.v[0]) * k; this.v[1] += (dx * c - dz * z - this.v[1]) * k;
-    } else this.v[0] = this.v[1] = 0; this.avant = { p: [...q], m };
-    e.vitesse = Math.abs(this.v[0]) < 0.04 ? 0 : this.v[0]; e.lateral = Math.abs(this.v[1]) < 0.04 ? 0 : this.v[1]; e.accroupi = s.crouch && !s.seated; e.saut = !!s.saut && !s.nage && !s.seated; e.eau = Math.max(0, s.eau ?? 0); e.nage = !!s.nage && !s.seated; e.vy = s.vy ?? 0; e.lacet = yeux ? 0 : clamp(s.tete ?? 0, -1.3, 1.3); e.tangage = yeux ? 0 : clamp(s.pitch, -1, 1); e.premierePersonne = yeux; e.socle = this.id === 'presentoir' || (!!m && !s.seated); e.sol = null;
+    const W = m ? m.root.computeWorldMatrix(true) : null, capM = W ? Math.atan2(W.m[8]!, W.m[10]!) : 0, libre = !s.seated && !rd && !s.couche; let q = p; if (W) { Vector3.TransformCoordinatesToRef(V.set(...p), W.invertToRef(I), V); q = [V.x, V.y, V.z]; }
+    const T = this.suit, neuf = !libre || this.suivi !== m || Math.hypot(q[0] - T[0].x, q[1] - T[1].x, q[2] - T[2].x) > 1.6; if (neuf) T.forEach((k, i) => k.poser(q[i]!)); else T.forEach((k, i) => k.pas(q[i]!, dt)); this.suivi = libre ? m : undefined;
+    if (libre && !s.saut && !s.nage && T[1].v < -1.5 && T[1].x < q[1]!) T[1].poser(q[1]!); // au sol, on ne le traverse pas : ce sont les genoux qui amortissent
+    if (libre && !yeux && !neuf) { q = [T[0].x, T[1].x, T[2].x]; if (W) { Vector3.TransformCoordinatesToRef(V.set(...q), W, V); p = [V.x, V.y, V.z]; } else p = q; }
+    // le regard mène, les épaules puis les pieds suivent ; en marche le corps s'aligne plus vite
+    let vz = 0, vx = 0, tourne = 0; if (libre) {
+      const but = yaw - capM, vite = Math.hypot(T[0].v, T[2].v); if (neuf || this.id === 'presentoir') { this.corps = [but, 0]; this.pivote = false; } let d = Math.atan2(Math.sin(but - this.corps[0]), Math.cos(but - this.corps[0]));
+      if (yeux || vite > 0.4) this.pivote = true; else if (Math.abs(d) > 0.7) this.pivote = true; else if (Math.abs(d) < 0.06 && Math.abs(this.corps[1]) < 0.3) this.pivote = false;
+      const r = ressort(-d, this.corps[1], this.pivote ? 0 : -d, yeux ? 22 : vite > 0.4 ? 9 : 7, dt), lim = yeux ? 0.5 : Math.PI, /* le corps tourne au plus à 500° par seconde : un demi-tour prend le temps d'un appui */ tour = yeux ? 99 : 8.7, r1 = clamp(r[1], -tour, tour); d = clamp(-r[0], -lim, lim); if (!yeux && !neuf) { const pas = clamp(but - d - this.corps[0] - 2 * Math.PI * Math.round((but - d - this.corps[0]) / (2 * Math.PI)), -tour * dt, tour * dt); d = Math.atan2(Math.sin(but - this.corps[0] - pas), Math.cos(but - this.corps[0] - pas)); } this.corps = [but - d, r1]; tourne = d; yaw = but - d + capM;
+      const c = Math.cos(this.corps[0]), z = Math.sin(this.corps[0]); vz = T[0].v * z + T[2].v * c; vx = T[0].v * c - T[2].v * z;
+    } else this.corps = [yaw - capM, 0];
+    // un contact perdu le temps d'un pas de physique, en descente, n'est pas un saut
+    const haut = this.air > 0 && !s.saut && !yeux && !m && a.sol ? p[1] - (a.sol(p[0], p[1], p[2]) ?? p[1]) : 0; // l'annonce du sol arrive un peu avant le corps
+    this.air = (s.saut || haut > 0.05) && libre && !s.nage ? this.air + dt : 0;
+    e.vitesse = vz; e.lateral = vx; e.accroupi = s.crouch && !s.seated; e.saut = this.air > 0 && (T[1].v > 1.2 || this.air > 0.14 || e.saut); e.eau = Math.max(0, s.eau ?? 0); e.nage = !!s.nage && !s.seated; e.vy = e.nage ? (s.vy ?? T[1].v) : e.saut ? s.vy || T[1].v : 0; e.lacet = yeux ? 0 : clamp((s.tete ?? 0) + tourne, -1.3, 1.3); e.tangage = yeux ? 0 : clamp(s.pitch, -1, 1); e.premierePersonne = yeux; e.socle = this.id === 'presentoir' || (!!m && !s.seated); { const f = a.sol, y = p[1]; e.sol = f && libre && !m && !e.nage && d < 25 ? (x, z) => f(x, y, z) ?? y : null; } // chaque pied se pose sur le vrai sol : pente, marche, trottoir
     // siège : hauteur au-dessus du plancher, orientation complète du véhicule
     let vol: typeof e.volant = null; const L = s.seated && m ? m.lay : null; if (L && W) {
       const S = a.soi && a.siege >= 0 ? L.seats[a.siege] : L.seats.reduce((x, y) => (Math.hypot(y.x - q[0], y.z - q[2]) < Math.hypot(x.x - q[0], x.z - q[2]) ? y : x), L.seats[0]!);
-      if (S) { const u = Vector3.TransformCoordinates(new Vector3(S.x, L.floorY, S.z), W), E = m!.root.absoluteRotationQuaternion.multiply(Quaternion.RotationYawPitchRoll(S.yaw, 0, 0)).toEulerAngles(); p = [u.x, u.y, u.z]; yaw = E.y; tangue = E.x; roule = E.z; e.siege = (S.y - L.floorY) / h.taille; const toit = (S as { plafond?: number }).plafond; /* sous nos yeux, le buste s'incline jusqu'à ce que les cuisses reposent sur l'assise, au lieu de s'y enfoncer */ e.plafond = yeux ? (S.y - L.floorY + 0.66) / h.taille + h.anim.crane + 0.04 : !toit ? 0 : (toit - L.floorY) / h.taille; this.couvrir(!toit || toit - S.y - 0.03 > h.hauteurAssise - 0.1 + h.hautChapeau); if ((a.soi ? a.siege === 0 : s.driver) && m!.volant) vol = { centre: [0, 0, 0], axe: [0, 0, 0], rayon: (m!.rayonVolant ?? (S as { rayonVolant?: number }).rayonVolant ?? 0.19) / h.taille, angle: 0 }; }
+      if (S) { const u = Vector3.TransformCoordinates(new Vector3(S.x, L.floorY, S.z), W), E = m!.root.absoluteRotationQuaternion.multiply(Quaternion.RotationYawPitchRoll(S.yaw, 0, 0)).toEulerAngles(); p = [u.x, u.y, u.z]; yaw = E.y; tangue = E.x; roule = E.z; if (yeux) { /* en virage la tête part vers l'extérieur : le buste s'incline autour du bassin, qui reste calé dans le siège */ const o = Vector3.TransformCoordinates(new Vector3(...oeil), W.clone().invert()), x = (o.x - S.x) * Math.cos(S.yaw) - (o.z - S.z) * Math.sin(S.yaw); roule -= Math.atan(clamp(x, -0.09, 0.09) / 0.66) * 0.8; } e.siege = (S.y - L.floorY) / h.taille; const toit = (S as { plafond?: number }).plafond; /* sous nos yeux, le buste s'incline jusqu'à ce que les cuisses reposent sur l'assise, au lieu de s'y enfoncer */ e.plafond = yeux ? (S.y - L.floorY + 0.66) / h.taille + h.anim.crane + 0.04 : !toit ? 0 : (toit - L.floorY) / h.taille; this.couvrir(!toit || toit - S.y - 0.03 > h.hauteurAssise - 0.1 + h.hautChapeau); if ((a.soi ? a.siege === 0 : s.driver) && m!.volant) vol = { centre: [0, 0, 0], axe: [0, 0, 0], rayon: (m!.rayonVolant ?? (S as { rayonVolant?: number }).rayonVolant ?? 0.19) / h.taille, angle: 0 }; }
     } else { e.siege = 0.45; e.plafond = 0; if (!s.seated) this.couvrir(true); }
     if (s.seated !== this.assis) { this.assis = s.seated; this.off = null; } e.assis = s.seated;
     if (!rd) { R.position.set(...p); R.rotation.set(tangue, yaw, roule); }
     // à la première personne, les yeux du corps viennent sous la caméra ; le balancement de la tête est filtré, le buste reste calme
     if (yeux) {
       const y = h.yeuxLocaux(), k = this.off ? 1 - Math.exp(-dt * (this.seuil || h.anim.enTransit ? 40 : s.nage || s.crouch ? 6 : 2.5)) : 1; this.off ??= [...y]; for (let i = 0; i < 3; i++) this.off[i] = this.off[i]! + (y[i]! - this.off[i]!) * k;
-      const o = this.off, loin = vol && L ? (m!.volant!.parent as TransformNode).position.z - L.seats[Math.max(0, a.siege)]!.z : 0, /* volant très en avant : le buste se rapproche de lui */ recul = s.seated ? 0.05 - clamp((loin - 0.54) * 1.1, 0, 0.07) : 0.07; R.scaling.setAll(h.taille); R.position.set(0, 0, 0); const M = R.computeWorldMatrix(true), t = Vector3.TransformCoordinates(V.set(o[0], o[1], o[2] + recul), M); R.position.set(oeil[0] - t.x, s.seated || s.nage || s.crouch || s.couche || this.seuil || h.anim.enTransit ? oeil[1] - t.y : p[1], oeil[2] - t.z);
+      const o = this.off, loin = vol && L ? (m!.volant!.parent as TransformNode).position.z - L.seats[Math.max(0, a.siege)]!.z : 0, /* volant très en avant : le buste se rapproche de lui */ recul = s.seated ? 0.05 - clamp((loin - 0.54) * 1.1, 0, 0.07) : 0.07; R.scaling.setAll(h.taille); R.position.set(0, 0, 0); const M = R.computeWorldMatrix(true), t = Vector3.TransformCoordinates(V.set(o[0], o[1], o[2] + recul), M); R.position.set(oeil[0] - t.x, s.seated || s.nage || s.couche || this.seuil || h.anim.enTransit ? oeil[1] - t.y : p[1] + this.basPx, oeil[2] - t.z);
     }
+    if (yeux && !s.seated && !s.nage) { const b = s.crouch && !this.seuil && !h.anim.enTransit ? clamp(oeil[1] - 0.06 - (p[1] + h.yeuxLocaux()[1] * h.taille), -0.08, 0.08) : 0; this.basPx += (b - this.basPx) * (1 - Math.exp(-dt * 8)); }
     const inv = R.computeWorldMatrix(true).invertToRef(new Matrix()), ici = (w: Vec3): Vec3 => { const t = Vector3.TransformCoordinates(new Vector3(...w), inv); return [t.x, t.y, t.z]; };
     if (vol && m) {
       const co = m.volant!.parent as TransformNode; co.computeWorldMatrix(true); const c = co.getAbsolutePosition(), k = Vector3.TransformNormal(Vector3.TransformNormal(m.axe, W!), inv).normalize(); this.angle += (m.motion.steer * 4.3 - this.angle) * (1 - Math.exp(-dt * 13)); if (!yeux) m.volant!.rotation.z = -this.angle;

@@ -3,14 +3,15 @@
  * Le client demande à commencer ; le serveur compte le temps, surveille qu'on reste sur place et termine seul. Rien à gagner à mentir ou à couper.
  */
 import { randomInt } from 'node:crypto';
-import { ajouterLot, CASE_CARTE, direLot, dureeGeste, GISEMENT, MATIERE, RECOLTABLES, OUTIL_LABEL, poidsLot, RECETTES, SAC_KG, tient, VRAC_KG, VUE_CARTE, type Lot, type Recette, type Recolte } from '@roader/content';
+import { apresArret, aRendre, heureRetour, presentsDe, ajouterLot, CASE_CARTE, direLot, dureeGeste, GISEMENT, MATIERE, RECOLTABLES, OUTIL_LABEL, poidsLot, RECETTES, SAC_KG, tient, VRAC_KG, VUE_CARTE, type Lot, type Recette, type Recolte } from '@roader/content';
 import { actif, gisements, type Gisement } from '@roader/world';
 import type { Fiche, Module } from './etat.ts';
 import { lieu } from './lieux.ts';
 import type { Partie, Session } from './partie.ts';
 import { refuser } from './valide.ts';
 
-const PORTEE = 3.2, BOUGE = 0.9, TEMOIN = 150, HEURE = 3600_000, VOISIN = 40;
+const PORTEE = 3.2, BOUGE = 0.9, TEMOIN = 150, HEURE = 3600_000, VOISIN = 40, /** part d'une grappe qui revient en premier */ PLANCHER = 0.5, GRAPPE = 200, BREDOUILLE = 12 * 60_000, APPROCHE = 700, REPIT = 60_000;
+const canton = (id: string) => id.split(':')[1] ?? '';
 const plat = (a: ArrayLike<number>, b: ArrayLike<number>) => Math.hypot(a[0]! - b[0]!, a[2]! - b[2]!);
 /** Case d'un point local et ses voisines assez proches pour être vues. */
 function casesAutour(px: number, pz: number): string[] { const x = px + (actif?.ox ?? 0), z = pz + (actif?.oz ?? 0), i0 = Math.floor(x / CASE_CARTE), j0 = Math.floor(z / CASE_CARTE), o: string[] = []; for (let i = i0 - 1; i <= i0 + 1; i++) for (let j = j0 - 1; j <= j0 + 1; j++) if (i === i0 && j === j0 || Math.hypot((i + 0.5) * CASE_CARTE - x, (j + 0.5) * CASE_CARTE - z) < VUE_CARTE) o.push(`${i},${j}`); return o; }
@@ -48,16 +49,38 @@ export class Recoltes {
       const s = p.sessions.get(j); if (!s?.liaison || s.siege || s.walk.aboard || s.chute || p.etat.tenu(j) || plat(p.posMonde(s), c.ou) > BOUGE) { this.arreter(j); continue; } if (p.t < c.fin) continue;
       const { g } = c, d = GISEMENT[g.genre], reste = this.reste(g); if (!reste) { this.arreter(j); p.info(j, 'Quelqu’un a pris le dernier morceau'); continue; } // à deux, le second arrive trop tard : rien ne se dédouble
       const n = ajouterSac(p, s.f, { [d.matiere]: randomInt(d.gain[0], d.gain[1] + 1) })[d.matiere] ?? 0; if (!n) { this.arreter(j); p.info(j, 'Votre sac est plein'); continue; }
-      this.cours.delete(j); this.vides[g.id] = { r: reste - 1, t: p.t, h: d.repousse, x: g.x, z: g.z }; p.etat.sale('monde', 'gisements'); p.etat.mouvement({ genre: 'recolte', joueur: j, reference: `${g.id} ${n} ${d.matiere}` });
+      this.cours.delete(j); this.noter(g, reste - 1, j); p.etat.sale('monde', 'gisements'); p.etat.mouvement({ genre: 'recolte', joueur: j, reference: `${g.id} ${n} ${d.matiere}` });
       p.etat.noter(s.f, 'premiere-recolte', 'Le bord de la route est plein de choses utiles, pour qui s’arrête et se baisse.'); p.moi(s.f); p.diffuser('gisement', { id: g.id, reste: reste - 1 }); p.diffuser('ev', { k: 'recolte-fin', player: j, id: g.id, ok: true, matiere: d.matiere, n });
       void p.etat.sauver().catch((e) => console.error('Récolte à enregistrer, nouvel essai à venir :', (e as Error).message));
     }
   }
-  /** Toutes les cinq secondes : ce qui a eu le temps de repousser revient, sauf sous les yeux de quelqu'un. */
+  /** Même règle que les trouvailles (content/retours.ts) : chaque gisement a son heure, plus tôt là où il passe du monde. */
+  noter(g: Gisement, r: number, j: string) {
+    this.faim.set(j, this.p.t);
+    const t = this.p.t, c = canton(g.id), l = Object.entries(this.vides).filter(([k]) => k !== g.id && canton(k) === c).map(([, v]) => v), h = GISEMENT[g.genre].repousse;
+    this.vides[g.id] = { r, t, h, x: g.x, z: g.z, j, p: heureRetour(g.id, Math.floor(t / HEURE), t, h, presentsDe([...l, { j, t }], t), l.flatMap((v) => v.p ?? [])) };
+  }
+  private repris = false; /** dernière fois que chacun a trouvé quelque chose, depuis qu'il est là */ private faim = new Map<string, number>();
+  /** Toutes les cinq secondes : ce qui a eu le temps de repousser revient, et la moitié d'une grappe revient avant le reste. Jamais sous les yeux de quelqu'un. */
   repousser() {
-    if (!this.ouverte) return;
-    const p = this.p, ici = [...p.sessions.values()].filter((s) => s.liaison).map((s) => p.posMonde(s)); let n = 0;
-    for (const [id, v] of Object.entries(this.vides)) if (p.t - v.t > v.h * HEURE && !ici.some((w) => plat(w, [v.x, 0, v.z]) < TEMOIN)) { delete this.vides[id]; n++; p.diffuser('gisement', { id, reste: null }); }
+    if (!this.ouverte) return; const p = this.p, L = Object.entries(this.vides); if (!L.length) { this.repris = true; return; }
+    if (!this.repris) { this.repris = true; const vu = (p.etat.butin as { vu?: number }).vu; for (const [id, v] of L) { v.p ??= v.t + v.h * HEURE; if (vu) v.p = apresArret(id, Math.floor(v.t / HEURE), v.p, vu, p.t); } }
+    const ici = [...p.sessions.values()].filter((s) => s.liaison).map((s) => p.posMonde(s)), cachee = (v: { x: number; z: number }) => !ici.some((w) => plat(w, [v.x, 0, v.z]) < TEMOIN); let n = 0;
+    const rendre = (id: string) => { delete this.vides[id]; n++; p.diffuser('gisement', { id, reste: null }); };
+    for (const [id, v] of L) if (p.t >= (v.p ?? v.t + v.h * HEURE) && cachee(v)) rendre(id);
+    // la grappe : ce qui se voit d'une même halte, déjà connu puisqu'on vient d'y passer ; un canton entier obligerait à en calculer d'autres
+    const faits = new Set<string>(); for (const [id, v] of L) {
+      if (!this.vides[id] || v.r || faits.has(id) || !cachee(v)) continue; const g = this.autour(v.x, v.z, GRAPPE), l = g.flatMap((q) => { const e = this.vides[q.id]; return e && !e.r ? [{ id: q.id, depuis: e.t, r: e.p ?? e.t + e.h * HEURE }] : []; }); for (const q of l) faits.add(q.id);
+      for (const q of aRendre(l, g.length, PLANCHER, p.t)) if (cachee(this.vides[q]!)) rendre(q);
+    }
+    // la part de chacun : après douze minutes bredouille, l'endroit vide dont on approche rend une chose, avant qu'on le voie
+    for (const [id, s] of p.sessions) {
+      if (!s.liaison) { this.faim.delete(id); continue; } const f = this.faim.get(id); if (f === undefined) { this.faim.set(id, p.t); continue; } if (p.t - f < BREDOUILLE) continue; const w = p.posMonde(s), outil = s.f.recolte?.outil ?? 0, utile = (q: Gisement) => GISEMENT[q.genre].outil <= outil;
+      let servi = false; for (const [k, e] of Object.entries(this.vides)) { // une chose par endroit vidé, sur tous ceux qu'il a devant lui
+        if (e.r || p.t - e.t <= REPIT || plat(w, [e.x, 0, e.z]) >= APPROCHE || !cachee(e)) continue; const l = this.autour(e.x, e.z, GRAPPE); if (l.some((q) => q.id === k && utile(q)) && l.every((q) => !utile(q) || this.vides[q.id]?.r === 0)) { rendre(k); servi = true; }
+      }
+      if (servi) this.faim.set(id, p.t - BREDOUILLE + REPIT); // tant qu'il n'a rien pris, l'endroit suivant l'attend aussi
+    }
     if (n) p.etat.sale('monde', 'gisements');
   }
 

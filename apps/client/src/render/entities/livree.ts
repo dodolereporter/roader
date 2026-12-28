@@ -5,6 +5,7 @@ import type { Mark, ModuleSpec, Paint } from '@roader/content';
 import type { Quality } from '../api.ts';
 import type { Etapes, Grp } from './geo.ts';
 import { bande, fresque } from './motifs.ts';
+import { dessiner } from './autocollants.ts';
 
 const PAD = 0.06;
 export const livSize = (q: Quality) => (q === 'haut' ? 1536 : q === 'moyen' ? 1024 : 512);
@@ -108,6 +109,11 @@ export class Livery {
     }
     for (const k of [0, 1]) { const w = spec.wid + PAD * 2 + 2 * E, x0 = k * w; clipRow(2, x0, Math.min(w, W - x0 - 0.06)); metric(2, x0 + PAD + E); yield* stripes(x0 + PAD + E, -1, spec.wid + 1);
       if (P.mural && !(car && k === 0)) { g.save(); const c = P.mural.phase + (k ? spec.len : 0); g.translate(-c, 0); const [a, b] = (ancien(P.mural.motif) ? tout : borne)(x0 + PAD + E, -0.2, spec.wid + 0.2); if (b > a) yield* mural(g, P.mural, c + a, c + b, spec.hei); g.restore(); } g.restore(); }
+    // autocollants : posés sur la fresque, sous les éraflures ; à l'endroit vus du dehors
+    for (const c of P.autocollants ?? []) {
+      const flanc = c.cote === 'gauche' || c.cote === 'droite', row = c.cote === 'gauche' ? 0 : c.cote === 'droite' ? 1 : 2, u = flanc ? PAD + E + hl - c.at : PAD + E + (c.cote === 'avant' ? spec.wid / 2 - c.at : spec.wid + PAD * 2 + 2 * E + spec.wid / 2 + c.at);
+      clipRow(row, 0, W); metric(row, 0); g.translate(u, spec.hei - c.y); if (row === 1) g.scale(-1, 1); g.rotate(c.r * Math.PI / 180); g.scale(c.s, c.s); dessiner(g, c.motif, c.color, c.color2); g.restore();
+    }
     // tôles tournées vers le ciel : base pour la voiture, teinte de pavillon pour les cellules
     g.setTransform(p.k, 0, 0, p.k, 0, 0); g.fillStyle = car ? P.base : P.roof; g.fillRect(W - 0.06, 2 * p.row, 0.06, p.row);
     // éraflures : apprêt clair, traits et creux ombré

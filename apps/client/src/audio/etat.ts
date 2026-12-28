@@ -13,7 +13,7 @@ export interface EtatSon extends Omit<SoundState, 'others'> {
   /** 0 fermée, 1 ouverte */ fenetre?: number; portiere?: number; /** 0 tôle nue, 1 très isolé */ isolation?: number; pont?: boolean; turbo?: boolean;
   /** 0 à 1 */ freinage?: number; /** 0 sec, 1 détrempé ; la pluie sinon */ humidite?: number; biome?: string; /** 0 à 1 */ orage?: number; /** dernier éclair vu à l'écran ; un champ absent laisse tomber la foudre au hasard */ eclair?: { n: string; d: number; force: number } | null;
   /** on est dans une caravane : le moteur est devant, derrière deux cloisons */ caravane?: boolean; /** balayages par seconde, 0 à l'arrêt */ essuieGlaces?: number; clignotant?: boolean; ventilation?: number;
-  /** 0 origine, 1 échappement libre */ echappement?: number; /** bande rugueuse sous les roues */ bande?: boolean;
+  /** 0 origine, 1 échappement libre */ echappement?: number; /** bande rugueuse sous les roues */ bande?: boolean; /** à-coup vertical de la caisse, en m/s : nid-de-poule, dos d'âne */ tasse?: number;
   /** nature de l'eau dont `water` donne la proximité */ eau?: EauSon; /** eau au-dessus des semelles, en mètres */ fond?: number; nage?: boolean; /** tête sous l'eau : 0 à 1 */ sousEau?: number;
   /** pont élévateur le plus proche ; `sens` : 1 monte, -1 descend, 0 immobile */ eleve?: { p: Vec3; sens: 1 | -1 | 0; h: number } | null;
 }

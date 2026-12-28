@@ -80,6 +80,17 @@ export class Communication {
   // -------------------------------------------------------------- présence
   arrivee(s: Session, fil: Fil) { this.presents.set(s.f.id, { s, fil, ouvert: false, barres: -1, sorti: false, seaux: new Map(), entendus: [] }); }
   depart(id: string, fil: Fil) { const q = this.presents.get(id); if (!q || q.fil !== fil) return; this.presents.delete(id); this.prises.delete(id); this.listes.clear(); if (q.sorti) this.tous({ k: 'sorti', id, on: false }); }
+  /** Partie effacée : numéro, contacts, messages écrits et photos s'en vont. Un signalement garde sa durée propre. */
+  /** S'est-on servi du téléphone : quelqu'un au carnet, bloqué, ou une conversation. */
+  sert(id: string) { const t = this.tels.get(id); return !!t && t.contacts.size + t.coupes.size + t.bloques.size > 0 || !!this.de.get(id)?.size; }
+  effacer(id: string) {
+    this.presents.delete(id); this.prises.delete(id); this.listes.clear(); this.attendus.delete(id); this.appels.delete(id); for (const k of this.demandes.keys()) if (k.split('|').includes(id)) this.demandes.delete(k);
+    for (const c of [...this.convsDe(id)]) { for (const m of c.messages) if (m.de === id) this.sales.messagesMorts.add(m.id); c.messages = c.messages.filter((m) => m.de !== id); delete c.membres[id]; if (Object.keys(c.membres).length < (c.groupe ? 1 : 2)) { this.convs.delete(c.id); this.sales.convsMortes.add(c.id); for (const m of Object.keys(c.membres)) { this.convsDe(m).delete(c); this.vers(m, { k: 'conv-fin', id: c.id }); } } else { this.sales.convs.add(c.id); this.revoir(c); } } this.de.delete(id);
+    for (const c of this.convs.values()) for (const m of c.messages) if (m.de === id) { this.sales.messagesMorts.add(m.id); c.messages = c.messages.filter((q) => q !== m); }
+    for (const f of [...this.photos.values()]) if (f.auteur === id && !this.signalees.has(f.id)) this.oterPhoto(f);
+    const t = this.tels.get(id); if (t) { this.tels.delete(id); this.parNumero.delete(t.numero); this.sales.tels.delete(id); this.neufs.push({ sql: 'delete from telephones where joueur = $1', params: [id] }); }
+    for (const [j, o] of this.tels) if ([o.contacts, o.coupes, o.bloques].map((q) => q.delete(id)).some(Boolean)) { this.sales.tels.add(j); if (this.presents.has(j)) this.direGens(j); }
+  }
   private tel(id: string): Tel {
     let t = this.tels.get(id); if (t) return t; let numero = ''; do numero = String(randomInt(10_000_000, 100_000_000)); while (this.parNumero.has(numero));
     t = { numero, contacts: new Set(), coupes: new Set(), bloques: new Set() }; this.tels.set(id, t); this.parNumero.set(numero, id); this.sales.tels.add(id); return t;

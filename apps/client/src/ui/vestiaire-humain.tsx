@@ -3,6 +3,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { DECALQUES_HUMAIN, humainAleatoire, MARQUES_MAX, optionsHumain, tenueAleatoire, validerHumain, type DonneesHumain, type EmplacementHumain, type OptionHumain } from '../render/humains/donnees.ts';
 import { Btn, Choice, Color, garde, PALETTE, Rule, Scene3D, Sheet, Tabs, Toggle, useAct, useFermer, usePresenter, useUi } from './commun.tsx';
 import type { Presente } from './store.ts';
+import { Essayage } from './essayage.tsx';
 
 type Onglet = 'corps' | 'visage' | 'peau' | 'cheveux' | 'tenue';
 const OPTIONS = optionsHumain(), GROUPES = [...new Set(OPTIONS.map((o) => o.groupe))];
@@ -28,9 +29,9 @@ function Reglage({ o, d, poser }: { o: OptionHumain; d: DonneesHumain; poser(v: 
   const v = lire(d, o.cle);
   if (o.genre === 'curseur') return <Rule label={o.nom.replace(' (m)', '')} value={typeof v === 'number' ? v : defaut(o)} min={o.min!} max={o.max!} step={o.pas} fmt={fmt(o)} onChange={poser} />;
   if (o.genre === 'couleur') { const vide = o.vide ? [['', /^maq/.test(o.cle) ? 'Sans' : 'D’origine'] as [string, string]] : []; return <Color label={o.nom} value={typeof v === 'string' ? v : ''} palette={[...vide, ...o.teintes!.map((c, i): [string, string] => [c, NOMS.get(c) ?? `Teinte ${i + 1}`])]} onChange={(c) => poser(c || null)} />; }
-  const nombre = typeof v === 'number', l = o.choix!, actuel = v === undefined ? (o.cle.endsWith('.m') ? 'uni' : '') : String(v), choisir = (id: string) => poser(id === '' || o.cle.endsWith('.m') && id === 'uni' ? null : nombre ? Number(id) : id);
+  const nombre = typeof v === 'number', l = o.choix!, motif = o.cle.endsWith('.m'), actuel = v === undefined ? '' : String(v), choisir = (id: string) => poser(id === '' ? null : nombre ? Number(id) : id);
   if (l.length <= 4 && !o.vide) return <Choice label={o.nom} value={actuel} options={l.map((c) => [c.id, c.nom] as const)} onChange={choisir} />;
-  return <div className="penderie" role="radiogroup" aria-label={o.nom}><span className="lab">{o.nom}</span><div>{[...(o.vide ? [{ id: '', nom: 'Rien' }] : []), ...l].map((c) => <button type="button" role="radio" key={c.id} aria-checked={c.id === actuel} onClick={() => choisir(c.id)}>{c.nom}</button>)}</div></div>;
+  return <div className="penderie" role="radiogroup" aria-label={o.nom}><span className="lab">{o.nom}</span><div>{[...(o.vide || motif ? [{ id: '', nom: motif ? 'D’origine' : 'Rien' }] : []), ...l].map((c) => <button type="button" role="radio" key={c.id} aria-checked={c.id === actuel} onClick={() => choisir(c.id)}>{c.nom}</button>)}</div></div>;
 }
 /** Tatouages et cicatrices : on coche, puis on règle la force de chacun. */
 function Marques({ d, poser }: { d: DonneesHumain; poser(m: DonneesHumain['marques']): void }) {
@@ -38,20 +39,27 @@ function Marques({ d, poser }: { d: DonneesHumain; poser(m: DonneesHumain['marqu
   return <><p className="aide">{d.marques.length} sur {MARQUES_MAX}</p><div className="penderie"><div>{Object.entries(DECALQUES_HUMAIN).map(([id, q]) => { const la = d.marques.some((m) => m.id === id); return <button type="button" key={id} aria-pressed={la} disabled={!la && plein} onClick={() => poser(la ? d.marques.filter((m) => m.id !== id) : [...d.marques, { id, i: 0.9 }])}>{q.nom}</button>; })}</div></div>
     {d.marques.map((m) => <Rule key={m.id} label={(DECALQUES_HUMAIN as Record<string, { nom: string }>)[m.id]?.nom ?? m.id} value={m.i ?? 1} min={0.1} max={1} step={0.05} fmt={(v) => `${Math.round(v * 100)} %`} onChange={(i) => poser(d.marques.map((q) => (q.id === m.id ? { ...q, i } : q)))} />)}</>;
 }
+/** Le personnage montré à côté de la planche. */
+function Montre({ d, plan }: { d: DonneesHumain; plan: 'pied' | 'visage' | 'chaussures' }) { usePresenter(useMemo(() => ({ genre: 'joueur', avatar: d, plan }) as unknown as Presente, [d, plan])); return null; }
+/** On entre par la cabine en images ; les réglages fins gardent leur planche. */
 export function VestiaireHumain({ depart }: { depart: DonneesHumain }) {
   const me = useUi((s) => s.me)!, { run, busy } = useAct(), fermer = useFermer(), base = useMemo(() => validerHumain(depart), [JSON.stringify(depart)]);
   const [d, setD] = useState(base), [name, setName] = useState(me.name), [tab, setTabRaw] = useState<Onglet>('corps'), [partie, setPartie] = useState('Corps'), [fin, setFin] = useState(false), [cherche, setCherche] = useState(''), [quitter, setQuitter] = useState(false);
+  const [enImages, setEnImages] = useState(true), [hist, setHist] = useState<{ avant: DonneesHumain[]; apres: DonneesHumain[]; tag: string | null }>({ avant: [], apres: [], tag: null });
+  const essayer = (f: (d: DonneesHumain) => DonneesHumain, tag: string | null = null) => { setHist((h) => (tag && h.tag === tag ? h : { avant: [...h.avant.slice(-60), d], apres: [], tag })); setD(f(d)); };
   const setTab = (t: Onglet) => { setTabRaw(t); setPartie(PARTIES[t][0]!); setCherche(''); }, q = nu(cherche.trim()), trouves = q ? OPTIONS.filter((o) => nu(`${o.nom} ${o.groupe}`).includes(q) || o.choix?.some((c) => nu(c.nom).includes(q))).filter((o) => utile(o, d)).slice(0, 24) : null;
   const plan: 'pied' | 'visage' | 'chaussures' = /^Chauss/.test(partie) && tab === 'tenue' ? 'chaussures' : tab === 'visage' || tab === 'cheveux' || tab === 'peau' && partie !== 'Tatouages et cicatrices' || /^(Lunettes|Couvre-chef)$/.test(partie) ? 'visage' : 'pied';
-  usePresenter(useMemo(() => ({ genre: 'joueur', avatar: d, plan }) as unknown as Presente, [d, plan]));
   const n = name.trim(), dirty = n !== me.name || JSON.stringify(d) !== JSON.stringify(base);
   // on ne perd pas une tenue par mégarde : le premier Échap demande, le second s'en va
-  useEffect(() => { garde.sortir = dirty && !quitter ? () => { setQuitter(true); return false; } : null; return () => { garde.sortir = null; }; }, [dirty, quitter]); useEffect(() => { setQuitter(false); }, [d, name]);
+  useEffect(() => { garde.sortir = dirty && !quitter && !enImages ? () => { setQuitter(true); return false; } : null; return () => { garde.sortir = null; }; }, [dirty, quitter, enImages]); useEffect(() => { setQuitter(false); }, [d, name]);
   const enfiler = () => run({ k: 'avatar', avatar: validerHumain(d) as never, name: n }, 'Quelle allure.'), montrer = (o: OptionHumain) => <Reglage key={o.cle} o={o} d={d} poser={(v) => setD((p) => ecrire(p, o.cle, v))} />;
   const ici = OPTIONS.filter((o) => o.groupe === partie && utile(o, d)), plus = tab === 'corps' ? ici.filter((o) => !ESSENTIEL.has(o.cle)) : [], G = d.tenue.chaussureG, D = d.tenue.chaussureD;
-  return <Sheet title="Vestiaire" sub="Dans la glace, c’est vous" shape="tablette" vitrine={<div className="vitrine"><Scene3D /></div>} onglets={<Tabs label="Vestiaire" tabs={ONGLETS} value={tab} onChange={setTab} />}
+  if (enImages) return <Essayage d={d} base={base} poser={essayer} fin={() => setHist((h) => ({ ...h, tag: null }))} dirty={dirty} busy={busy} garder={() => void enfiler()} nom={me.name} onReste={(t) => { setTab(t); setEnImages(false); }}
+    annuler={hist.avant.length ? () => { setHist({ avant: hist.avant.slice(0, -1), apres: [d, ...hist.apres], tag: null }); setD(hist.avant[hist.avant.length - 1]!); } : null} retablir={hist.apres.length ? () => { setHist({ avant: [...hist.avant, d], apres: hist.apres.slice(1), tag: null }); setD(hist.apres[0]!); } : null} />;
+  return <Sheet title="Vestiaire" sub="Dans la glace, c’est vous" shape="tablette" vitrine={<div className="vitrine"><Scene3D /><Montre d={d} plan={plan} /></div>} onglets={<Tabs label="Vestiaire" tabs={ONGLETS} value={tab} onChange={setTab} />}
     foot={quitter ? <><p className="gene" role="alert">Vous n’avez pas validé ces changements.</p><Btn onClick={() => { garde.sortir = null; fermer(); }}>Les laisser</Btn><Btn kind="vif" premier busy={busy} why={!n && 'Il vous faut un nom'} onClick={async () => { const r = await enfiler(); if (r.ok) { garde.sortir = null; fermer(); } }}>Les garder</Btn></>
       : <><Btn icon="de" onClick={() => setD(tab === 'tenue' ? (p) => validerHumain({ ...p, tenue: tenueAleatoire() }) : humainAleatoire())}>{tab === 'tenue' ? 'Autre tenue' : 'Au hasard'}</Btn><Btn disabled={!dirty} onClick={() => { setD(base); setName(me.name); }}>Abandonner</Btn><Btn kind="vif" busy={busy} disabled={!dirty} why={dirty && !n && 'Il vous faut un nom'} onClick={enfiler}>Enfiler</Btn></>}>
+    <Btn icon="tenue" onClick={() => setEnImages(true)}>Revenir à la cabine en images</Btn>
     <label className="champ cherche"><input type="search" value={cherche} placeholder="Chercher un réglage ou un habit" aria-label="Chercher un réglage ou un habit" maxLength={30} onChange={(e) => setCherche(e.target.value)} /></label>
     {trouves ? trouves.length ? trouves.map(montrer) : <p className="aide">Rien sous ce nom.</p> : <>
       {PARTIES[tab].length > 1 && <div className="familles parties" role="group" aria-label="Partie">{PARTIES[tab].map((g) => <button type="button" className="puce" key={g} aria-pressed={g === partie} onClick={() => setPartie(g)}>{g}</button>)}</div>}

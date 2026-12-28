@@ -12,7 +12,7 @@ export const hauteurs = (c: Corps) => { const o = [0]; for (const h of c.niveaux
 /** Menuiseries, volets et balcons d'un corps. */
 export function menuiseries(c: Corps): Objet[] {
   const o: Objet[] = []; c.facades.forEach((f, i) => { if (f.mitoyen) return; const q = repere(c, i), pose = (m: string, u: number, v: number, x: Partial<Objet> = {}) => { if (existe(m)) o.push({ modele: m, x: q.x + q.rx * u, y: c.y + v, z: q.z + q.rz * u, yaw: q.yaw, usure: c.usure, ...x }); };
-    for (const e of f.ouvertures) { if (e.modele) pose(e.modele, e.u, e.v, e.teinte ? { teinte: e.teinte } : {}); if (e.volets) for (const s of [-1, 1]) pose(e.volets, e.u + s * (e.w / 2 + e.w * 0.25 + 0.03), e.v, { ech: [e.w * 0.5 / 0.5 * 0.98, e.h / 1.35, 1], ...(e.teinteVolets ? { teinte: e.teinteVolets } : {}) }); if (e.balcon) pose(e.balcon, e.u, e.v - 0.02); if (e.jardiniere) pose('jardiniere', e.u, e.v - 0.04); } });
+    for (const e of f.ouvertures) { if (e.modele) pose(e.modele, e.u, e.v, { ...(e.teinte ? { teinte: e.teinte } : {}), ...(e.etire ? { ech: [1, e.etire, 1] as [number, number, number] } : {}) }); if (e.volets) for (const s of [-1, 1]) pose(e.volets, e.u + s * (e.w / 2 + e.w * 0.25 + 0.03), e.v, { ech: [e.w * 0.5 / 0.5 * 0.98, e.h / 1.35, 1], ...(e.teinteVolets ? { teinte: e.teinteVolets } : {}) }); if (e.balcon) pose(e.balcon, e.u, e.v - 0.02); if (e.jardiniere) pose('jardiniere', e.u, e.v - 0.04); } });
   return o;
 }
 export const franchissable = (e: Ouverture) => e.genre !== 'fenetre';

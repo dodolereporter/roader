@@ -42,6 +42,7 @@ Dans Dokploy : créez un service Compose sur ce dépôt, puis ajoutez un domaine
 
 - La partie est gardée dans le volume `donnees` : ne le supprimez pas. Gardez un seul exemplaire du service, car un seul serveur peut utiliser une partie.
 - Variables facultatives : `JOUEURS_MAX`, `RELAIS` (1 derrière Traefik, 2 s'il y a aussi un autre relais devant), `CIEL_FIXE`, `VOL` et `RECOLTE` (1 allume la récolte et le voile de la carte ; absente, tout cela est coupé).
+- Se connecter avec Discord, Google ou Apple pour reprendre sa partie de partout, facultatif : [docs/COMPTES.md](docs/COMPTES.md).
 - Prévoyez au moins 2 Go de mémoire libre pour le jeu, et davantage pendant la construction.
 
 ## Sauvegarde
@@ -65,8 +66,11 @@ Autres variables, toutes facultatives :
 | `DOSSIER_DONNEES` | Dossier de la sauvegarde PGlite | `data` |
 | `RECOLTE` | `1` : récolte et voile de la carte allumés | coupés |
 | `JOUEURS_MAX` | Joueurs connectés en même temps | `24` |
+| `JOUEURS_PAR_ADRESSE` | Joueurs présents en même temps par adresse, `0` : sans limite. Sans effet si tout le monde arrive d'une même adresse privée, donc si `RELAIS` manque | `12` |
 | `PROFILS_PAR_MINUTE` | Nouveaux profils par adresse et par minute | `30` |
 | `RELAIS` | Nombre de relais HTTP placés devant le serveur | aucun |
+| `SECRET_CORBEILLE` | Marque les connexions des parties effacées, 32 caractères au moins | tiré une fois, dans `DOSSIER_DONNEES` |
+| `ADRESSE_PUBLIQUE` | Adresse du jeu en https, exigée pour les comptes : [docs/COMPTES.md](docs/COMPTES.md) | aucune |
 | `ROADER_SERVEUR` | Serveur visé par le client en développement | `http://localhost:2567` |
 
 ## Jouer à deux sur le même ordinateur

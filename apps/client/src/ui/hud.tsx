@@ -76,7 +76,7 @@ export function Hud() {
 export const convoyLength = (specs: { len: number; kind: Parameters<typeof layoutOf>[0]['kind'] }[]) => specs.reduce((a, s, i) => a + s.len + (i ? 1.21 : 0), 0);
 export const Status = () => {
   const avance = useUi((s) => s.avance), status = useUi((s) => s.status), progress = useUi((s) => s.progress), error = useUi((s) => s.error);
-  if (status === 'jeu') return null;
+  if (status === 'jeu' || status === 'ailleurs') return null;
   if (status === 'coupure') return <p className="coupure" role="alert"><Icon n="radio" /> {/[éàê]|liaison/i.test(error) ? error : 'La liaison est coupée, on la rétablit'}</p>;
   return <div className="depart" role={status === 'erreur' ? 'alert' : 'status'}><div className="enseigne"><h1>Roader</h1><Filets /></div><p>{status === 'erreur' ? error || 'La route est momentanément fermée.' : progress}</p>{status === 'erreur' ? <Btn kind="vif" premier onClick={() => location.reload()}>{/nouvelle version/i.test(error) ? 'Relancer le jeu' : 'Réessayer'}</Btn> : <div className="route-avance" role="progressbar" aria-label="Chargement" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(avance * 100)}><i style={{ width: `${avance * 100}%` }} /><b>{Math.round(avance * 100)} %</b></div>}</div>;
 };

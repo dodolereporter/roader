@@ -239,7 +239,7 @@ def _(p, o):
             else: p.tour([(0, -s), (s * .30, -s * .72), (s * .26, -s * .6), (s * .46, -s * .30), (s * .42, -s * .16), (s * .62, s * .2), (s * .40, s * .62), (0, s * .8)], m, 9)
 
 
-@fiche('bateau_bouteille', 'Voilier en bouteille', (.33, .155, .12), 1.1, 72, 'voyageur', 'rare', MER, 'bois_clair', ['bois_clair', 'noyer'])
+@fiche('bateau_bouteille', 'Voilier en bouteille', (.33, .155, .12), 1.1, 72, 'voyageur', 'épique', MER, 'bois_clair', ['bois_clair', 'noyer'])
 def _(p, o):
     z0 = .078
     for x in (-.075, .055): p.boite((.016, .100, .032), (x, 0, .016), 'noyer', .003, 1, 1); p.lisse([(x, -.044, .028), (x, -.040, .050), (x, -.034, .0365)], .004, 'noyer', 6, 3); p.lisse([(x, .044, .028), (x, .040, .050), (x, .034, .0365)], .004, 'noyer', 6, 3)

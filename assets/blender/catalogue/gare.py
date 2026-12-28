@@ -75,7 +75,7 @@ def _(p, o):
     with p.en(T(.04, .222, .34)): p.tube([(-.02, 0, -.02), (-.028, .012, -.05)], .0016, 'corde', 5); p.boite((.030, .002, .048), (-.028, .0135, -.074), 'papier', 0)
 
 
-@fiche('etui_violon', 'Étui à violon', (.80, .13, .27), 2.4, 120, 'ancien', 'rare', VILLAGE, 'noir', ['noir', 'cuir', 'rouge', 'bleu'], conteneur=2)
+@fiche('etui_violon', 'Étui à violon', (.80, .13, .27), 2.4, 120, 'ancien', 'épique', VILLAGE, 'noir', ['noir', 'cuir', 'rouge', 'bleu'], conteneur=2)
 def _(p, o):
     n = 36; f = lambda t: .105 + .026 * cos(2 * t) + (-.052 if cos(t) > 0 else .0) * max(0, cos(t)) ** 1.2
     P = [(.385 * cos(2 * pi * i / n), f(2 * pi * i / n) * sin(2 * pi * i / n) * 1.02) for i in range(n)]; Y = lambda x: 1.02 * f(math.acos(x / .385)) * sin(math.acos(x / .385)); ech = lambda k, z: [(x * k, y * k, z) for x, y in P]; piv = (0, -Y(.12) - .001, .070)

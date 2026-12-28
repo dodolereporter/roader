@@ -9,6 +9,7 @@ import { solCanton, type Canton, type Reseau } from './canton.ts';
 import { PAS, type Echantillon, type Route } from './chemin.ts';
 import { atan2D } from './maths.ts';
 import { pt } from './relief.ts';
+import { DESSINES, solidesBeton, solidesCharpente, solidesPierre } from './voutes.ts';
 
 export type GenreOuvrage = 'ponceau' | 'pierre' | 'bois' | 'beton' | 'treillis' | 'viaduc' | 'suspendu' | 'haubans' | 'chaussee' | 'levant' | 'superieur' | 'tunnel' | 'tunnelcol' | 'roche' | 'galerie' | 'corniche' | 'soutenement' | 'lacets' | 'gue' | 'bac';
 export const OUVRAGE_LABEL: Record<GenreOuvrage, string> = { ponceau: 'Ponceau', pierre: 'Pont de pierre à arches', bois: 'Pont de bois', beton: 'Pont de béton', treillis: 'Pont à treillis', viaduc: 'Grand viaduc', suspendu: 'Pont suspendu', haubans: 'Pont à haubans', chaussee: 'Chaussée maritime', levant: 'Pont levant', superieur: 'Passage supérieur', tunnel: 'Tunnel court', tunnelcol: 'Tunnel de col', roche: 'Tunnel brut', galerie: 'Galerie pare-avalanche', corniche: 'Corniche', soutenement: 'Mur de soutènement', lacets: 'Lacets étagés', gue: 'Gué', bac: 'Bac' };
@@ -19,6 +20,7 @@ export interface Ouvrage {
   /** tracé de la chaussée tous les 8 m environ, extrémités comprises */ axe: Repere3[]; longueur: number; /** largeur du tablier ou du gabarit */ largeur: number; /** hauteur libre au-dessus de la chaussée ; null à ciel ouvert */ gabarit: number | null; /** plus grande hauteur au-dessus du sol, ou couverture d'un tunnel */ hauteur: number;
   /** hauteur libre sous le tablier au-dessus de l'eau, null hors d'eau */ tirant: number | null; materiau: Mat; epaisseur: number; piles: Pile[]; /** appuis de rive */ culees: (Repere3 & { sol: number })[]; /** entrées de tunnel, tangente vers l'intérieur */ tetes: Repere3[];
   eclairage: { x: number; y: number; z: number }[]; /** ouvertures sur la vallée, côté +1 droite, -1 gauche */ fenetres: (Repere3 & { cote: 1 | -1 })[]; /** côté du vide ou du mur */ cote: 1 | -1 | 0; /** murs : pied et tête tous les 8 m */ murs: { x: number; z: number; y0: number; y1: number; yaw: number; long: number }[];
+  /** ponceau dessiné : abscisses de l'eau le long de l'ouvrage, où s'ouvrent les arches */ eaux?: [number, number];
 }
 const TIR = 4, EP: Partial<Record<GenreOuvrage, [number, number, Mat]>> = { ponceau: [0, 0.6, 'pierre'], pierre: [12, 1.1, 'pierre'], bois: [8, 0.6, 'bois'], beton: [24, 0.85, 'beton'], treillis: [36, 0.9, 'metal'], viaduc: [44, 1.6, 'beton'], suspendu: [40, 0.8, 'metal'], haubans: [44, 1.1, 'beton'], chaussee: [24, 0.95, 'beton'], levant: [20, 0.8, 'metal'], superieur: [18, 0.85, 'beton'] };
 const court = (n: string) => n.replace(/^Carrefour de /, '');
@@ -37,13 +39,14 @@ export function ouvragesDe(R: Reseau, c: Canton): Ouvrage[] {
     const s = rt.samples, n = s.length, h = (k: number, e: number) => hash2(Math.floor(s[k]!.x), Math.floor(s[k]!.z), s0 + 1700 + e);
     for (let i = 0; i < n; i++) if (s[i]!.pont) {
       let f = i; while (f + 1 < n && s[f + 1]!.pont) f++; const de = Math.max(0, i - 1), a = Math.min(n - 1, f + 1); i = f; const m = s[(de + a) >> 1]!; if (!ici(m)) continue;
-      const L = (a - de) * PAS; let haut = 0, eau = 0, mer = 0, tirant = 1e9, croise = false; for (let k = de; k <= a; k++) { const q = s[k]!, y = nat(q.x, q.z), sec = pt.eau >= 0; haut = Math.max(haut, q.y - y); if (!sec) { eau += PAS; tirant = Math.min(tirant, q.y - pt.niveau); if (pt.niveau < 0.01) mer += PAS; } if ((rt.rang === 'desserte' || rt.rang === 'bretelle') && k % 3 === 0 && c.index.proche(q.x, q.z, 5, (r, t) => r !== rt && q.y - t.y > 5 && !t.tunnel)) croise = true; }
+      const L = (a - de) * PAS; let haut = 0, eau = 0, mer = 0, tirant = 1e9, croise = false, w0 = -1, w1 = -1; for (let k = de; k <= a; k++) { const q = s[k]!, y = nat(q.x, q.z), sec = pt.eau >= 0; haut = Math.max(haut, q.y - y); if (!sec) { eau += PAS; w1 = (k - de) * PAS; if (w0 < 0) w0 = w1; tirant = Math.min(tirant, q.y - pt.niveau); if (pt.niveau < 0.01) mer += PAS; } if ((rt.rang === 'desserte' || rt.rang === 'bretelle') && k % 3 === 0 && c.index.proche(q.x, q.z, 5, (r, t) => r !== rt && q.y - t.y > 5 && !t.tunnel)) croise = true; }
       const b = A.biome(m.x, m.z), sec = b === 'dunes' || b === 'canyon' || b === 'steppe' || b === 'saline' || b === 'toundra' || b === 'delta', vieux = !sec && b !== 'plaine' && b !== 'plages', u = h(de, 1);
       const littoral = R.H.rivage(m.x, m.z) < 2600; let g: GenreOuvrage;
       if (croise) g = 'superieur'; else if (rt.rang === 'bretelle') g = 'beton'; else if (rt.classe === 4) g = mer > 90 && L >= 520 ? 'chaussee' : mer > 120 && L >= 170 ? 'haubans' : haut > 20 && L >= 150 ? 'viaduc' : 'beton'; else if (eau <= 10 && haut < 6 && L <= 56) g = 'ponceau'; else if (rt.rang === 'piste' || rt.rang === 'chemin') g = L < 70 || haut < 9 ? 'bois' : 'treillis';
       else if (mer > 90 && L >= 520) g = 'chaussee'; else if (mer > 120 && L >= 170) g = 'haubans'; else if (haut > 42 && L >= 150 && L <= 460 && u < 0.6) g = b === 'canyon' || b === 'haute' || u < 0.3 ? 'suspendu' : 'haubans'; else if (haut > 20 && L >= 150) g = 'viaduc'; else if (mer > 200) g = 'chaussee';
       else if (littoral && eau >= 24 && L < 130 && haut < 14 && u < 0.6) g = 'levant'; else if (sec) g = L > 34 ? 'treillis' : b === 'delta' || b === 'toundra' ? 'bois' : 'beton'; else if (vieux && rt.classe < 3 && L <= 120 && haut < 24) g = 'pierre'; else g = L > 90 && u < 0.4 ? 'treillis' : 'beton';
       const [pas, ep, mat] = EP[g]!, grand = g === 'suspendu' || g === 'haubans', repere = grand || (g === 'viaduc' && (L > 520 || haut > 52)) || (g === 'chaussee' && L > 600), o = neuf(rt, g, de, a, { hauteur: haut, tirant: eau ? tirant - ep - 0.35 : null, epaisseur: ep, materiau: g === 'treillis' && b === 'canyon' ? 'rouge' : mat, gabarit: g === 'treillis' && L > 60 ? 5.8 : grand ? 7 : g === 'levant' ? 6.2 : null, repere });
+      if (g === 'ponceau' && w0 >= 0 && DESSINES.has(g)) o.eaux = [w0, w1];
       if (repere) o.nom = `${{ viaduc: 'Viaduc', suspendu: 'Pont suspendu', haubans: 'Grand pont', chaussee: 'Chaussée' }[g as 'viaduc']} de ${court(c.pole.nom)}`;
       for (const [k, sg] of [[de, 1], [a, -1]] as const) { const q = s[k]!; o.culees.push({ ...P(q), tx: q.tx * sg, tz: q.tz * sg, sol: nat(q.x, q.z) }); }
       // appuis : pas régulier, décalés de quelques mètres s'ils gênent une route ; hauteurs lues sur le vrai sol
@@ -77,7 +80,8 @@ export function ouvragesDe(R: Reseau, c: Canton): Ouvrage[] {
 }
 
 /** Géométrie simple d'un ouvrage, utilisable pour le rendu provisoire et les collisions. Le ruban de chaussée reste celui de la route. */
-export function boitesOuvrage(o: Ouvrage): Box[] {
+export function boitesOuvrage(o: Ouvrage): (Box & { nu?: true })[] {
+  if (DESSINES.has(o.genre)) return o.genre === 'pierre' || o.genre === 'ponceau' ? solidesPierre(o) : o.genre === 'treillis' || o.genre === 'bois' ? solidesCharpente(o) : solidesBeton(o); // dessinés par le client
   const B: Box[] = [], seg = (f: (x: number, y: number, z: number, yaw: number, l: number, tx: number, tz: number, k: number) => void) => { for (let k = 1; k < o.axe.length; k++) { const a = o.axe[k - 1]!, b = o.axe[k]!, dx = b.x - a.x, dz = b.z - a.z, l = Math.sqrt(dx * dx + dz * dz); if (l > 0.2) f((a.x + b.x) / 2, Math.min(a.y, b.y), (a.z + b.z) / 2, atan2D(dx, dz), l, dx / l, dz / l, k); } };
   const bx = (x: number, y0: number, z: number, w: number, h: number, d: number, yaw: number, mat: Mat, ghost = false) => { if (h > 0.02) B.push({ x, y: y0 + h / 2, z, hx: w / 2, hy: h / 2, hz: d / 2, yaw, mat, ghost }); };
   for (const m of o.murs) bx(m.x, m.y0, m.z, 0.5, m.y1 - m.y0, m.long, m.yaw, o.materiau); for (const p of o.piles) bx(p.x, p.y0, p.z, p.w, p.y1 - p.y0, p.d, p.yaw, o.genre === 'galerie' ? 'beton' : o.materiau === 'rouge' ? 'metal' : o.materiau);

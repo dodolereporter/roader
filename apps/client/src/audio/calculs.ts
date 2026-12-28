@@ -84,9 +84,11 @@ export function roulement(s: Pick<EtatSon, 'speed' | 'surface' | 'rain' | 'humid
 }
 
 /** Ce que la synthèse d'origine doit encore jouer : tout ce dont le paquet n'est pas arrivé, et rien d'autre. */
+/** Réception de la radio de bord : perdue sous terre, hachée par l'orage, affaiblie en haute montagne, au volcan et sous les falaises. */
+export const receptionDe = (tunnel: boolean, orage: number, biome?: string) => tunnel ? 0.05 : clamp(1 - orage * 0.55 - (biome === 'haute' || biome === 'volcan' || biome === 'falaises' ? 0.3 : 0), 0.2, 1);
 export function pourRepli(s: EtatSon, a: { base: boolean; moteur: boolean; meteo: boolean; monde: boolean; voisins: boolean }): SoundState {
   return { volume: s.volume, engine: a.moteur ? 0 : s.engine, running: a.moteur ? false : s.running, rpm: s.rpm, load: s.load, wear: s.wear, speed: a.base ? 0 : s.speed, slip: a.base ? 0 : s.slip, surface: a.base ? 'asphalte' : s.surface, rain: a.meteo ? 0 : s.rain, inside: s.inside, tunnel: s.tunnel,
-    water: a.monde ? 0 : s.water, night: s.night, walk: a.base ? 0 : s.walk, hitch: a.base ? 0 : s.hitch, listener: s.listener, others: a.voisins ? [] : s.others.map(({ id, p, speed, wear }) => ({ id, p, speed, wear })) };
+    water: a.monde ? 0 : s.water, night: s.night, walk: a.base ? 0 : s.walk, hitch: a.base ? 0 : s.hitch, listener: s.listener, reception: receptionDe(s.tunnel, s.orage ?? 0, s.biome), others: a.voisins ? [] : s.others.map(({ id, p, speed, wear }) => ({ id, p, speed, wear })) };
 }
 /** Une voix peut-elle entrer ? Rend l'index à sacrifier, -1 s'il reste de la place, null si elle est refusée. */
 export function placeVoix(voix: readonly { priorite: number; debut: number }[], max: number, priorite: number): number | null {

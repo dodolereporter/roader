@@ -1,5 +1,5 @@
 /** Échanges entre joueurs : deux offres, deux verrous, deux confirmations, une seule exécution. */
-import { estFixe, isCar, itemDef, MAX_TRAILERS, type ItemEnt } from '@roader/content';
+import { estFixe, isCar, itemDef, MAX_TRAILERS, PLAFOND_DECOR, type ItemEnt } from '@roader/content';
 import type { Receipt, Trade, TradeOffer } from '@roader/protocol';
 import { nouvelId, type Module } from './etat.ts';
 import { descendre, nomDe } from './objets.ts';
@@ -63,7 +63,7 @@ export class Trocs {
     const p = this.p, { a, b } = e.t, sa = p.sessions.get(a), sb = p.sessions.get(b); if (!sa?.liaison || !sb?.liaison) return refuser('L’autre joueur est absent'); if (!this.rapprocher(sa, sb)) refuser('Rapprochez-vous pour conclure');
     const oa = e.t.offers[a]!, ob = e.t.offers[b]!; if (![oa, ob].some((o) => o.items.length || o.modules.length || o.credits)) refuser('Les deux offres sont vides');
     // tout est vérifié avant la première écriture : ensuite plus rien ne peut échouer
-    const ba = this.verifier(a, oa), bb = this.verifier(b, ob); for (const j of [a, b]) if (this.empreinte(e.t.offers[j]!) !== e.vu[j]) refuser('Un bien a changé depuis l’accord. Relisez l’échange');
+    const ba = this.verifier(a, oa), bb = this.verifier(b, ob); for (const [j, recoit, donne] of [[a, bb, ba], [b, ba, bb]] as const) { const r = recoit.items.filter((i) => i.ramasse).length; if (!r) continue; let n = r - donne.items.filter((i) => i.ramasse).length; for (const i of this.p.etat.objets.values()) if (i.ramasse && i.owner === j) n++; if (n > PLAFOND_DECOR) refuser(`${nomDe(this.p, j)} aurait trop d’objets pris dans le décor`); } for (const j of [a, b]) if (this.empreinte(e.t.offers[j]!) !== e.vu[j]) refuser('Un bien a changé depuis l’accord. Relisez l’échange');
     for (const m of [...ba.modules, ...bb.modules]) if (p.aBord(m.e.id).length) refuser(`Il y a encore quelqu’un dans ${m.e.name}`);
     for (const [j, plus, moins] of [[a, bb, ba], [b, ba, bb]] as const) for (const auto of [true, false]) {
       const n = (l: Module[]) => l.filter((m) => isCar(m.e.spec.kind) === auto).length; if (n(plus.modules) && n(p.etat.possede(j).filter((m) => !m.e.travail)) + n(plus.modules) - n(moins.modules) > (auto ? 3 : MAX_TRAILERS)) refuser(`${nomDe(p, j)} n’a plus de place pour ce module`);
@@ -76,7 +76,7 @@ export class Trocs {
         const s = p.etat.suivant(m.e.id); if (m.e.tow) { p.sim.unhitch(m.e.id); m.e.tow = null; } if (s) { p.sim.unhitch(s.e.id); s.e.tow = null; p.majModule(s); }
         // ce qui n'est pas dans l'offre retourne au dépôt à son propriétaire
         for (const i of p.etat.objetsDe(m.e.id)) if (!donnes.has(i.id) && i.owner && i.owner !== vers) { descendre(p, i); p.deplacer(i, { at: 'consigne', player: i.owner }); }
-        m.e.owner = vers; m.e.access = 'amis'; p.corps(m.e.id)!.owner = vers; p.dernierPilote.delete(m.e.id); p.majModule(m, true); p.etat.mouvement({ genre: 'echange', bien: m.e.id, de, vers, reference: e.t.id });
+        m.e.owner = vers; m.e.access = 'amis'; delete m.e.conduite; p.corps(m.e.id)!.owner = vers; p.dernierPilote.delete(m.e.id); p.majModule(m, true); p.etat.mouvement({ genre: 'echange', bien: m.e.id, de, vers, reference: e.t.id });
       }
       for (const i of l.items) {
         i.owner = vers; p.etat.mouvement({ genre: 'echange', bien: i.id, de, vers, reference: e.t.id });

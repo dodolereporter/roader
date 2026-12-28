@@ -2,7 +2,7 @@
 /** d, f : début et fin en secondes ; b : points de boucle ; g : gain ; r : régime réel en tr/min. */
 export interface SonDef { d: number; f: number; b?: [number, number]; g?: number; r?: number }
 export interface Paquet { version: string; octets: { ogg: number; m4a: number }; secondes: number; sons: Record<string, SonDef[]> }
-export type PaquetId = 'base' | 'habitacle' | 'meteo' | 'monde' | 'camion' | 'essence' | 'diesel' | 'six' | 'bicylindre' | 'eau' | 'pont' | 'electrique';
+export type PaquetId = 'base' | 'habitacle' | 'meteo' | 'monde' | 'camion' | 'essence' | 'diesel' | 'six' | 'bicylindre' | 'eau' | 'pont' | 'electrique' | 'recolte';
 export const PAQUETS: Record<PaquetId, Paquet> = {
   "base": { version: '0221f025', octets: {"ogg": 653691, "m4a": 597798}, secondes: 75.259, sons: {
     "roule-asphalte": [{"d": 0.15, "f": 7.098458, "b": [0.15, 7.098458]}],
@@ -138,5 +138,15 @@ export const PAQUETS: Record<PaquetId, Paquet> = {
   "electrique": { version: '3d85a242', octets: {"ogg": 23957, "m4a": 24899}, secondes: 3.419, sons: {
     "charge": [{"d": 0.15, "f": 2.858687, "b": [0.15, 2.858687], "r": 4000}],
     "demarrage": [{"d": 3.018687, "f": 3.358687}],
+  } },
+  "recolte": { version: 'f2b2138f', octets: {"ogg": 135572, "m4a": 133038}, secondes: 18.647, sons: {
+    "ramasser": [{"d": 0.15, "f": 2.073479, "b": [0.15, 2.073479]}],
+    "remuer": [{"d": 2.333479, "f": 4.110167, "b": [2.333479, 4.110167]}],
+    "scier": [{"d": 4.370167, "f": 8.857271, "b": [4.370167, 8.857271]}],
+    "demonter": [{"d": 9.117271, "f": 15.117271, "b": [9.117271, 15.117271]}],
+    "gain-ferraille": [{"d": 15.277271, "f": 15.847271}],
+    "gain-bois": [{"d": 15.907271, "f": 16.607271}, {"d": 16.667271, "f": 17.367271}],
+    "gain-cuivre": [{"d": 17.427271, "f": 18.007271}],
+    "gain-tissu": [{"d": 18.067271, "f": 18.587271}],
   } },
 };

@@ -1,10 +1,10 @@
 /** Guidage : un seul itinéraire pour toute l'interface (GPS, carte, téléphone) et l'étape en cours. Publié deux fois par seconde, recalculé seulement s'il le faut. */
 import { useSyncExternalStore } from 'react';
-import { isCar } from '@roader/content';
-import { FLATS, halle, PONTS, surMur } from '@roader/world';
+import { CASE_CARTE, isCar } from '@roader/content';
+import { actif, FLATS, halle, PONTS, surMur } from '@roader/world';
 import { settings, ui, type GameApi } from './store.ts';
 import { keyName } from './touches.ts';
-import { danslaRegion, route, type Route } from './topo.ts';
+import { danslaRegion, isSeen, route, type Route } from './topo.ts';
 import { TrajetLong } from './trajet-long.ts';
 
 export interface Virage { sens: 'gauche' | 'droite' | 'bac' | 'demi-tour'; /** mètres restants jusqu'à lui */ m: number }
@@ -52,9 +52,17 @@ const enCours = (): Omit<Etape & { fait: boolean }, 'rang'>[] => {
 /** Vrai nom d'un lieu dans le monde en service : Garage des Rives ici, Garage de Dourmorac ailleurs. */
 export const nomLieu = (id: string) => FLATS.find((q) => q.id === id)?.label ?? '';
 /** Nom du lieu le plus proche d'un repère, s'il est posé dessus. */
-export const nomDe = (p: [number, number]) => FLATS.find((f) => Math.hypot(f.x - p[0], f.z - p[1]) < Math.max(25, f.r))?.label ?? null;
+/** Le dernier repère choisi par son nom sur la carte : il le garde, même loin de lui. */ let choisi: { p: [number, number]; nom: string } | null = null;
+export const nommer = (p: [number, number], nom: string) => { choisi = { p, nom }; };
+export const nomDe = (p: [number, number]) => { if (choisi && choisi.p[0] === p[0] && choisi.p[1] === p[1]) return choisi.nom; const f = FLATS.find((q) => Math.hypot(q.x - p[0], q.z - p[1]) < Math.max(25, q.r)); return f && lieuConnu(f) ? f.label : null; };
+/** Case de carte déjà dévoilée ; sans voile, tout l'est. */
+export const dansVue = (x: number, z: number) => { const v = ui.get().carteVue; return !v || v.has(Math.floor((x + (actif?.ox ?? 0)) / CASE_CARTE) + ',' + Math.floor((z + (actif?.oz ?? 0)) / CASE_CARTE)); };
+/** Un lieu a un nom une fois vu, ou quand une étape ou une annonce en poche l'a donné. */
+export const lieuConnu = (f: { id: string; x: number; z: number; r: number }) => dansVue(f.x, f.z) || isSeen('lieu:' + f.id) || etapes().some((e) => e.ou === f.id || !!e.p && Math.hypot(e.p[0] - f.x, e.p[1] - f.z) < Math.max(25, f.r));
 /** Le tableau du garage de départ, dès que sa halle est connue : le repère se pose dessus, pas au milieu de la cour. */
 const tableau = (): { p?: [number, number] } => { const k = PONTS[0], H = k && halle(k); if (!H) return {}; const q = surMur(k, H, 'dedans', 1).p; return { p: [q[0], q[2]] }; };
+/** Véhicule d'un autre posé sur le pont du garage. */
+const autrui = (s: ReturnType<typeof ui.get>) => { const m = s.pont?.module ? s.modules.find((q) => q.id === s.pont!.module) : null; return m && m.owner !== s.me?.id ? m.name : null; };
 /** Premières choses à faire, dans l'ordre. Titres courts : ils doivent se lire d'un coup d'œil sur le GPS. */
 export function etapes(): (Etape & { fait: boolean })[] {
   const s = ui.get(), me = s.me, fait = (k: string) => !!me?.journal.some((j) => j.key === k && j.done), porte = s.held?.def === 'demibatterie', n = s.bac?.slots.filter(Boolean).length ?? 0;
@@ -62,7 +70,7 @@ export function etapes(): (Etape & { fait: boolean })[] {
   return [
     ...courses.filter((e) => !loin(e)),
     { id: 'epave', fait: fait('premiere-epave'), titre: 'Fouiller une épave', lieu: nomLieu('garage'), aide: 'À pied, dans la cour. Une pièce vous y attend.', ou: 'garage' },
-    { id: 'retape', fait: fait('retape'), titre: 'Retaper le fourgon', lieu: nomLieu('garage'), aide: `${s.convoy.length > 1 ? 'Dételez dans le cadre peint « Remorque », puis avancez' : 'Avancez-le'} sur le pont élévateur du garage, puis montez une pièce ou restaurez-en une, touche ${keyName(settings.keys.garage!)}.`, ou: 'garage' },
+    { id: 'retape', fait: fait('retape'), titre: 'Retaper le fourgon', lieu: nomLieu('garage'), aide: s.pont && autrui(s) ? `Le pont est pris par ${autrui(s)}. Garez-vous dans la cour, descendez et restez à côté du fourgon : il se répare au sol, touche ${keyName(settings.keys.garage!)}.` : `${s.convoy.length > 1 ? 'Dételez dans le cadre peint « Remorque », puis avancez' : 'Avancez-le'} sur le pont élévateur du garage, puis montez une pièce ou restaurez-en une, touche ${keyName(settings.keys.garage!)}.`, ou: 'garage' },
     { id: 'annonce', fait: choisie, titre: 'Décrocher une annonce', lieu: nomLieu('garage'), aide: 'Des papiers sont épinglés au mur de la halle. Le premier tient dans les bras.', ou: 'garage', ...tableau() },
     ...courses.filter(loin),
     // déjà réparé par d'autres : chaque nouveau venu a sa propre part, au même salaire
@@ -83,7 +91,7 @@ export function demarrerSuivi(api: GameApi): () => void {
   };
   const pas = () => {
     timer = 0; quand = performance.now(); const s = ui.get(); if (!s.pos[0] && !s.pos[1] && !s.pos[2]) return; /* place du joueur pas encore connue : un trajet parti d'ici resterait faux */ oubli(); let etape: Etape | null = null, total = 4;
-    if (s.me && s.bac) { const l = etapes(); total = l.length; const e = l.find((q) => !q.fait); etape = e ? (g.etape && g.etape.id === e.id && g.etape.titre === e.titre && g.etape.lieu === e.lieu ? g.etape : e) : null; const but = e ? (e.p ? e.id + e.ou : e.ou) : null; if (e && but !== signale) { signale = but; api.waypoint(lieuDe(e)); } }
+    if (s.me && s.bac) { const l = etapes(); total = l.length; const e = l.find((q) => !q.fait); etape = e ? (g.etape && g.etape.id === e.id && g.etape.titre === e.titre && g.etape.lieu === e.lieu && g.etape.aide === e.aide ? g.etape : e) : null; const but = e ? (e.p ? e.id + e.ou : e.ou) : null; if (e && but !== signale) { signale = but; api.waypoint(lieuDe(e)); } }
     if (ami) {
       const p = s.players.find((q) => q.id === ami!.id && q.online), w = ui.get().waypoint; if (w !== ami.wp) ami = null; else if (p?.pos) { const loin = Math.hypot(p.pos[0] - s.pos[0], p.pos[2] - s.pos[2]);
         if (loin < 30) { ui.toast(`${p.name} est là.`); ami = null; signale = null; api.waypoint(null); } // la mission reprend sa place

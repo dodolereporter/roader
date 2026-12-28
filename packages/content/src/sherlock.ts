@@ -4,7 +4,7 @@ import type { ModuleSpec, Vec3 } from './index.ts';
 
 export const TENUES = ['base', 'hiver', 'valise', 'lanterne', 'parapluie'] as const;
 export type Tenue = (typeof TENUES)[number];
-export const TENUE_LABEL: Record<Tenue, string> = { base: 'À la loupe', hiver: 'Écharpe de laine', valise: 'Grand voyageur', lanterne: 'Veilleur de nuit', parapluie: 'Jour d’averse' };
+export const TENUE_LABEL: Record<Tenue, string> = { base: 'À la loupe', hiver: 'Petite luge', valise: 'Grand voyageur', lanterne: 'Veilleur de nuit', parapluie: 'Jour d’averse' };
 /** `vus` : cachettes déjà vidées par ce joueur ; `tenues` : exemplaires reçus. Absent tant que rien n'est trouvé. */
 export interface CollectionSherlock { vus: string[]; tenues: Tenue[] }
 /** Tenue qui attend ce joueur dans une cachette. `null` : il les a toutes. Même réponse des deux côtés, et pour chacun la sienne. */

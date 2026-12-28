@@ -102,16 +102,27 @@ def _(p, o):
     garni(p, P, .385, 'cuir', .034, plis(.0385, .010), .026, .022, lambda t: 1 - .20 * max(0, (t - .62) / .38) ** 1.7, 42, 20, t0=.05, t1=.93)
 
 
-@fiche('siege_harnais', 'Baquet moderne à harnais', (.54, .98, .60), 11, 140, 'sport', 'rare', (), 'ras', ETOFFES, seat=True)
+@fiche('siege_harnais', 'Baquet moderne à harnais', (.54, .98, .60), 11, 140, 'sport', 'épique', (), 'ras', ETOFFES, seat=True)
 def _(p, o):
     o.monte('siege', creux(o)); pieds(p, .38, .38, .16); P = [(.260, .215), (.20, .255), (.05, .228), (-.10, .200), (-.180, .230), (-.225, .34), (-.262, .52), (-.300, .72), (-.318, .93)]; f = fil(P); lar = lambda t: 1 - .34 * max(0, min(1, (t - .80) / .12)) ** 1.5
     def coque(u, v): x = 1 - 2 * u; q, n = f(v); a = .150 * abs(x) ** 3.4 * (.62 + .38 * math.exp(-((v - .58) / .16) ** 2)) * (1 - .55 * max(0, (v - .78) / .22)) - .006; W = .262 * lar(v) * coin(v, f.long, .40, .07, .06); return (x * W, q[1] + n[1] * a, q[2] + n[2] * a)
     p.nappe(coque, 22, 28, 'noir', ep=.010); garni(p, P, .46, 'ras', .030, plis(.060, .007, False), .024, .085, lar, 26, 52, t0=.03, t1=.97)
-    for k in (-1, 1):  # sangles posées sur le dossier et l'assise
-        C = [tuple(v) for v in courbe([(k * (.072 + .010 * i / 6), q[1] + n[1] * (.040 + .003 * sin(i)), q[2] + n[2] * (.040 + .003 * sin(i))) for i, (q, n) in enumerate(f(t) for t in (.86, .80, .72, .62, .52, .44, .39))], 3)]
-        p.nappe(lambda u, v, C=C: (lambda q: (q[0] + (.5 - u) * .046, q[1], q[2]))(C[round(v * (len(C) - 1))]), 1, len(C) - 1, 'rouge', ep=.002); q = C[10]; p.boite((.056, .008, .040), (q[0], q[1] + .004, q[2]), 'chrome', .002); q = C[0]; p.boite((.062, .022, .030), (q[0], q[1] - .002, q[2] + .004), 'noir', .006, 2)
-        p.lisse([(k * .225, -.05, .33), (k * .15, .0, .300), (k * .05, .035, .292)], .008, 'rouge', 4, 5)
-    p.cyl(.030, .016, (0, .045, .298), 'alu', 20, b=.003); p.boite((.016, .040, .006), (0, .045, .309), 'rouge', .002)
+    def sur(x, t, h): q, n = f(t); return (x, q[1] + n[1] * h, q[2] + n[2] * h)  # point à h au-dessus de la coque
+    def sangle(P_, l=.046):  # ruban à plat sur le garnissage, un peu vrillé
+        C = courbe(P_, 4); N = len(C) - 1
+        def g(u, v):
+            i = round(v * N); d = (C[min(N, i + 1)] - C[max(0, i - 1)]).normalized(); n = Vector((0, .75, .66)) if abs(d.x) > .6 else Vector((0, -d.z, d.y)) * (-1 if d.z > 0 else 1); c = d.cross(n).normalized(); return tuple(C[i] + c * (u - .5) * l)
+        p.nappe(g, 1, N, 'rouge', ep=.0022); return C
+    tb = .235; bo = sur(0, tb, .052)
+    for k in (-1, 1):
+        # épaules : sortent des fentes du dossier, descendent en se resserrant jusqu'à la boucle
+        C = sangle([sur(k * .088, .835, -.004), sur(k * .088, .822, .034), sur(k * .087, .78, .043), sur(k * .080, .66, .043), sur(k * .070, .54, .043), sur(k * .058, .44, .046), sur(k * .044, .36, .054), sur(k * .030, .29, .054), sur(k * .016, tb + .012, .051)])
+        q, n = f(.832); p.boite((.074, .020, .030), (k * .088, q[1] + n[1] * .031, q[2] + n[2] * .031), 'noir', .005, 2)
+        q, n = f(.62); p.boite((.058, .008, .034), (k * .077, q[1] + n[1] * .047, q[2] + n[2] * .047), 'chrome', .002); p.boite((.050, .012, .010), (k * .077, q[1] + n[1] * .050, q[2] + n[2] * .050), 'noir', .002)
+        # ventrales : passent sous la joue, au creux de l'assise
+        sangle([sur(k * .222, .345, .060), sur(k * .200, .335, .100), sur(k * .150, .310, .072), sur(k * .090, .275, .056), sur(k * .022, tb, .051)], .042); q = sur(k * .105, .283, .061); p.boite((.030, .036, .008), q, 'chrome', .002)
+    sangle([sur(0, .045, .030), sur(0, .075, .040), sur(0, .15, .044), sur(0, tb - .012, .050)], .040)
+    p.cyl(.032, .016, bo, 'alu', 22, b=.003); p.cyl(.020, .006, (bo[0], bo[1], bo[2] + .010), 'noir', 16, b=.002); p.boite((.012, .044, .006), (0, bo[1], bo[2] + .014), 'rouge', .002)
 
 
 @fiche('siege_routier', 'Siège suspendu de routier', (.60, 1.24, .62), 34, 160, 'grande route', 'rare', (), 'tweed', ETOFFES, seat=True)
@@ -182,7 +193,7 @@ def _(p, o):
     o.monte('siege', creux(o)); pieds(p, .36, .36, .14, 'noyer'); P = [(.250, .235), (.20, .245), (.04, .225), (-.10, .215), (-.180, .255), (-.222, .38), (-.262, .56), (-.300, .74), (-.315, .84)]; f = fil(P); lar = lambda v: coin(v, f.long, .516, .235, .05)
     def coque(u, v): x = 1 - 2 * u; q, n = f(v); a = .085 * abs(x) ** 2.4 * sin(pi * min(1, .18 + v * .85)); return (x * .258 * lar(v), q[1] + n[1] * a, q[2] + n[2] * a)
     p.nappe(lambda u, v: coque(u, .72 * v / .6 if v < .6 else .72 + .28 * sin(pi / 2 * (v - .6) / .4)), 18, 30, 'rotin', ep=.009); S = [i / 14 * .72 for i in range(14)] + [.72 + .28 * sin(pi / 2 * i / 10) for i in range(10)] + [.9985]; K = [coque(0, v) for v in S] + [coque(1, v) for v in S[::-1]] + [coque(1 - i / 8, 0) for i in range(1, 8)]
-    p.tube(K, .0125, 'rotin', 8, ferme=True); [p.tube([tuple(Vector(coque(.5 + k * .28, v / 14)) - f(v / 14)[1] * .014) for v in range(15)], .009, 'rotin', 7) for k in (-1, 0, 1)]
+    p.tube(K, .0125, 'bois_clair', 8, ferme=True); [p.tube([tuple(Vector(coque(.5 + k * .28, v / 14)) - f(v / 14)[1] * .014) for v in range(15)], .009, 'rotin', 7) for k in (-1, 0, 1)]
     p.boite((.34, .34, .020), (0, .02, .180), 'noyer', .003); [p.cyl(.012, .06, (k * .13, y, .150), 'noyer', 8) for k in (-1, 1) for y in (-.10, .14)]; [p.boite((.37, .024, .018), (0, y, .135), 'noyer', .003) for y in (-.10, .14)]; p.boite((.30, .05, .05), (0, .02, .205), 'noyer', .004)
     garni(p, P, .40, 'fleuri', .052, None, .038, .004, None, 18, 16, dos='fleuri', passe='creme_tissu', t0=.05, t1=.44); garni(p, P, .34, 'fleuri', .046, None, .038, .004, lambda t: 1 - .25 * max(0, (t - .78) / .2), 16, 18, dos='fleuri', passe='creme_tissu', t0=.52, t1=.88)
 
@@ -208,7 +219,7 @@ def longue(nom, titre, val, m, relief, passe, hauteur=.76, rare='commun', style=
 
 
 longue('banquette_avant', 'Banquette avant à tuyaux', 90, 'skai', plis(.0825, .012, True, .60), 'cuir_blanc')
-longue('banquette_capitonnee', 'Banquette capitonnée de salon roulant', 165, 'cuir', losanges(.165, .022), None, .88, 'rare', 'grande route', None, 78, 40, 1)
+longue('banquette_capitonnee', 'Banquette capitonnée de salon roulant', 165, 'cuir', losanges(.165, .022), None, .88, 'épique', 'grande route', None, 78, 40, 1)
 longue('banquette_rayures', 'Banquette à bandes contrastées', 98, 'tissu', lambda x, s: -.010 * math.exp(-((abs(abs(x) - .31) - .13) / .008) ** 2), 'orange_tissu', .76, 'peu commun', 'années 70', lambda u, v: 'orange_tissu' if abs(abs((1 - 2 * u) * .62) - .31) < .065 else ('velours_vert' if abs(abs((1 - 2 * u) * .62) - .31) < .13 else 'tissu'), 76, 20)
 
 construit('sellerie', 'Sièges et banquettes de véhicule')

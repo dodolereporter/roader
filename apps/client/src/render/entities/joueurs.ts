@@ -20,7 +20,7 @@ export class Joueurs {
   proche(p: Vec3, rayon: number, geste: 'capot' | 'pont' | 'reparer' | 'porte' | 'pousser_porte' | 'bouton') {
     let v: PlayerView | null = null, b = rayon; for (const [id, q] of this.peds) { const o = this.debouts.get(id); if (!o) continue; const d = Math.hypot(o[0] - p[0], o[2] - p[2]); if (d < b && Math.abs(o[1] - p[1]) < 2.4) { b = d; v = q.v; } } if (!v) return; if (geste === 'porte' || geste === 'pousser_porte' || geste === 'bouton') v.jouer(geste, p); else v.tenir(geste, geste === 'reparer' ? 2.6 : 1.8, geste === 'reparer' ? null : p);
   }
-  /** le joueur local pousse déjà une commande */ presse = false;
+  /** le joueur local pousse déjà une commande */ presse = false; /** hauteur du sol sous un point, donnée par la physique locale */ sol: ((x: number, y: number, z: number) => number | null) | null = null;
   /** pieds des joueurs debout */ readonly debouts = new Map<string, Vec3>();
   /** Prendre et poser se voient : la main va jusqu'à l'objet, ou jusqu'à l'endroit où il est posé. */
   objet(e: ItemEnt) {
@@ -33,7 +33,7 @@ export class Joueurs {
     const mains = new Map<string, { taille: Vec3; moteur: boolean; largeur: number; deux: boolean; v: ItemView }>(); for (const v of this.items.values()) if (v.ent.loc.at === 'main') mains.set(v.ent.loc.player, { taille: itemDef(v.ent.def).size, moteur: pieceMeca(v.ent.def)?.genre === 'moteur', largeur: deuxMains(v.ent.def) ? Math.hypot(v.prises.d[0] - v.prises.g[0], v.prises.d[2] - v.prises.g[2]) * v.root.scaling.x : 0, deux: deuxMains(v.ent.def), v });
     for (const [id, p] of this.peds) {
       const soi = id === moi, pose = p.v.position; let m: ModuleView | null = null, ambiance = 1; if (soi && siege) m = this.mods.get(siege.module) ?? null; else if (id !== 'presentoir') { const q: Vec3 = soi && !p.v.dehors ? [oeil[0], oeil[1] - 0.6, oeil[2]] : [pose[0], pose[1] + 0.3, pose[2]]; for (const x of this.mods.values()) { const r = x.root.position; if ((r.x - q[0]) ** 2 + (r.z - q[2]) ** 2 < 40 && dans(x, q)) { m = x; break; } } }
-      if (m) ambiance = dedans.get(m.ent.id) ?? 1; const o = mains.get(id) ?? null; p.v.tick(dt, { oeil, camera, soi, ambiance, exposition, module: m, siege: soi && siege ? siege.seat : -1, presse: this.presse, objet: o, tenu: soi && o && !o.moteur ? this.coin(o.v, o.taille) : null, flancs: soi && o && !o.moteur ? this.flancs(o.v) : null, haut: soi && o && !o.moteur ? o.v.root.getDirection(Vector3.UpReadOnly) : null });
+      if (m) ambiance = dedans.get(m.ent.id) ?? 1; const o = mains.get(id) ?? null; p.v.tick(dt, { oeil, camera, soi, ambiance, exposition, module: m, siege: soi && siege ? siege.seat : -1, sol: this.sol, presse: this.presse, objet: o, tenu: soi && o && !o.moteur ? this.coin(o.v, o.taille) : null, flancs: soi && o && !o.moteur ? this.flancs(o.v) : null, haut: soi && o && !o.moteur ? o.v.root.getDirection(Vector3.UpReadOnly) : null });
     }
     animerJoueurs(this.c.scene, dt, camera); for (const p of this.peds.values()) p.v.apres();
   }

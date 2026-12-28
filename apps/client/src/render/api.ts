@@ -27,6 +27,7 @@ export interface WorldView {
   poussieres?: Poussieres; traces?: Traces; assises?: Assises; /** ombres dans les recoins, selon le réglage */ recoins?(oui: boolean): void;
   /** Mobilier léger heurté en (x, z) à la vitesse (vx, vz) : il part et reste couché. */
   renverser?: (x: number, z: number, vx: number, vz: number) => boolean;
+  /** décor que l'on emporte : retirer ou remettre, viser */ decor?: { retirer(l: readonly string[], la: boolean): void; toutRendre(): void; viser(o: readonly number[], d: readonly number[], max: number): { lieu: string; cle: string; x: number; y: number; z: number; t: number; p: [number, number, number] } | null };
   /** Panneaux d'affichage du décor chargé : pied et lacet de la face. */ panneaux?(): readonly { x: number; y: number; z: number; yaw: number }[]; /** Armoires électriques des postes chargés. */ coffrets?(): readonly { x: number; y: number; z: number; yaw: number }[];
   /** Morceaux de la zone de départ déjà posés ; null si le monde ne les compte pas. */
   avancement?(): { fait: number; total: number; quoi: string } | null;
@@ -47,7 +48,7 @@ export interface EntityView {
   setItem(e: ItemEnt): void; removeItem(id: string): void;
   setPlayer(id: string, avatar: DonneesHumain, name: string): void; removePlayer(id: string): void;
   /** corps complet et affiché */ corpsParu(id: string): boolean;
-  posePlayer(id: string, s: { p: Vec3; yaw: number; /** lacet de la tête par rapport au buste */ tete?: number; pitch: number; /** allongé dans un hamac */ creux?: boolean; speed: number; crouch: boolean; seated: boolean; driver: boolean; emote: string | null; ragdoll: null | { t: number; flat: boolean; v: Vec3 }; holding: boolean; visible: boolean; /** allongé : `p` sur le matelas, `yaw` vers les pieds */ couche?: boolean; /** en l'air */ saut?: boolean; /** profondeur des pieds sous la surface */ eau?: number; nage?: boolean; vy?: number }): void;
+  posePlayer(id: string, s: { p: Vec3; yaw: number; /** lacet de la tête par rapport au buste */ tete?: number; /** portrait : regarde droit devant */ droit?: boolean; pitch: number; /** allongé dans un hamac */ creux?: boolean; speed: number; crouch: boolean; seated: boolean; driver: boolean; emote: string | null; ragdoll: null | { t: number; flat: boolean; v: Vec3 }; holding: boolean; visible: boolean; /** allongé : `p` sur le matelas, `yaw` vers les pieds */ couche?: boolean; /** en l'air */ saut?: boolean; /** profondeur des pieds sous la surface */ eau?: number; nage?: boolean; vy?: number }): void;
   /** Fait jouer un geste au joueur le plus proche de ce point, s'il y en a un à portée. */
   gesteProche?(p: Vec3, rayon: number, geste: 'capot' | 'pont' | 'reparer' | 'porte' | 'pousser_porte' | 'bouton'): void;
   /** Bras et mains du conducteur local, aiguilles, rétroviseurs. `module` null = à pied. */

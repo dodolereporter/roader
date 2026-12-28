@@ -1,5 +1,5 @@
 /** Ce que chaque roue fait au sol, et ce que chaque pot rejette : décide des poussières, embruns, traces, gravillons et fumées que le décor affiche. */
-import { fumeeDe, layoutOf, mecaDe, isCar, bruitEchappement, type ModuleEnt, type Pose, type Vec3 } from '@roader/content';
+import { sortieEchappement, fumeeDe, layoutOf, mecaDe, isCar, bruitEchappement, type ModuleEnt, type Pose, type Vec3 } from '@roader/content';
 import { toWorld } from '@roader/physics';
 import type { Poussieres } from '../render/world/poussieres.ts';
 import type { Traces } from '../render/world/traces.ts';
@@ -45,11 +45,11 @@ export class Roulage {
     }
     if (q.tourne && isCar(q.e.spec.kind)) this.fumer(q, dt, dehors, av);
   }
-  /** Sortie du pot : à l'arrière, ou sous le plancher si la ligne est démontée. */
+  /** Sortie du pot, au bout de la vraie ligne de chaque modèle, ou sous le plancher si la ligne est démontée. */
   private fumer(q: Vehicule, dt: number, dehors: number, av: Vec3) {
-    const m = mecaDe(q.e), s = q.e.spec, f = fumeeDe(m, q.e.parts.moteur?.cond ?? 0.7, q.charge, dehors), libre = bruitEchappement(m), n0 = (this.pots.get(q.id) ?? 0) + dt * (8 + q.charge * 14), R = Math.random, fort = Math.max(f.noire, f.bleue, f.blanche); this.pots.set(q.id, n0 % 1); if (fort < 0.03) return;
-    const sorties: Vec3[] = libre >= 1 ? [[0.12, 0.25, s.len * 0.12]] : [[-s.wid * 0.3, 0.3, -s.len / 2 - 0.05], ...(libre > 0.35 ? [[-s.wid * 0.2, 0.25, -s.len * 0.12] as Vec3] : [])], t = f.noire + f.bleue + f.blanche, mix = (k: 0 | 1 | 2) => (0.09 * f.noire + [0.48, 0.55, 0.68][k]! * f.bleue + 0.9 * f.blanche) / t, c: RVB = [mix(0), mix(1), mix(2)];
-    for (let n = this.po.combien(Math.floor(n0)); n > 0; n--) { const p = toWorld(q.pose, sorties[Math.floor(R() * sorties.length)]!); this.po.grain({ p, v: [av[0] * (q.v - 1.6) + (R() - 0.5) * 0.3, 0.12 + R() * 0.25, av[2] * (q.v - 1.6) + (R() - 0.5) * 0.3], vie: 1.1 + R() * 1.8 * (0.5 + fort), taille: 0.07, etale: 0.55 + R() * 1.1 * (0.4 + fort), frein: 2.2, teinte: c, alpha: 0.08 + 0.42 * fort }); }
+    const m = mecaDe(q.e), s = q.e.spec, f = fumeeDe(m, q.e.parts.moteur?.cond ?? 0.7, q.charge, dehors), libre = bruitEchappement(m), n0 = (this.pots.get(q.id) ?? 0) + dt * (8 + q.charge * 14 + f.noire * 16), R = Math.random, fort = Math.max(f.noire, f.bleue, f.blanche), noir = f.noire / Math.max(0.01, f.noire + f.bleue + f.blanche); this.pots.set(q.id, n0 % 1); if (fort < 0.03) return;
+    const bout = sortieEchappement(s), haut = libre < 1 && bout[1] > 1.5 /* pot vertical d'un camion */, sorties: Vec3[] = libre >= 1 ? [[0.12, 0.25, s.len * 0.12]] : [bout, ...(libre > 0.35 ? [[-s.wid * 0.2, 0.25, -s.len * 0.12] as Vec3] : [])], t = f.noire + f.bleue + f.blanche, mix = (k: 0 | 1 | 2) => (0.09 * f.noire + [0.48, 0.55, 0.68][k]! * f.bleue + 0.9 * f.blanche) / t, c: RVB = [mix(0), mix(1), mix(2)];
+    for (let n = this.po.combien(Math.floor(n0)); n > 0; n--) { const p = toWorld(q.pose, sorties[Math.floor(R() * sorties.length)]!); this.po.grain({ p, v: [av[0] * (q.v - (haut ? 0 : 1.6)) + (R() - 0.5) * 0.3, (haut ? 1.8 + q.charge * 1.4 : 0) + 0.12 + R() * 0.25 + noir * (0.45 + R() * 0.5), av[2] * (q.v - (haut ? 0 : 1.6)) + (R() - 0.5) * 0.3], vie: 1.1 + R() * 1.8 * (0.5 + fort), taille: 0.07, etale: 0.55 + R() * 1.1 * (0.4 + fort), frein: 2.2, teinte: c, alpha: 0.08 + (0.42 + 0.34 * noir) * fort }); }
   }
   /** Vapeur du radiateur qui bout, au nez du véhicule. */
   bouillir(q: Vehicule, dt: number, t: number) { if (t < 104) return; const k = Math.min(1, (t - 104) / 16); for (let n = this.po.combien(dt * (4 + 16 * k)); n > 0; n--) { const R = Math.random; this.po.grain({ p: toWorld(q.pose, [(R() - 0.5) * q.e.spec.wid * 0.6, 0.95, q.e.spec.len / 2 - 0.35]), v: [(R() - 0.5) * 0.5, 0.9 + R() * 1.1, (R() - 0.5) * 0.5], vie: 1.4 + R() * 1.6, taille: 0.1, etale: 0.7 + R() * 0.9, frein: 0.9, teinte: [0.92, 0.94, 0.96], alpha: 0.1 + 0.16 * k }); } }

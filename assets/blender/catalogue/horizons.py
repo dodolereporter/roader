@@ -20,7 +20,7 @@ def buche(p, a, b, r, m='vieux_bois', seg=14, graine=0):
 
 
 # ------------------------------------------------------------------ bohème
-@fiche('fauteuil_paon', 'Fauteuil paon en rotin', (.86, 1.24, .66), 8.5, 86, BOHEME, 'rare', ('mediterranee', 'plages', 'dunes'), 'rotin', ['rotin', 'bois_clair', 'noyer', 'vinyl_blanc'], seat=True)
+@fiche('fauteuil_paon', 'Fauteuil paon en rotin', (.86, 1.24, .66), 8.5, 86, BOHEME, 'épique', ('mediterranee', 'plages', 'dunes'), 'rotin', ['rotin', 'bois_clair', 'noyer', 'vinyl_blanc'], seat=True)
 def _(p, o):
     p.tour([(0, .0), (.215, 0), (.222, .012), (.205, .06), (.150, .19), (.160, .30), (.235, .385), (.240, .400), (0, .400)], 'rotin', 32)
     for z, r in ((.012, .224), (.19, .154), (.395, .243)): p.tube(cercle(r, (0, 0, z), 32), .0115, 'rotin', 8, ferme=True)

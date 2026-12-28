@@ -2,7 +2,9 @@
  * Habillage des lieux à l'écran. Près de l'œil, instances fines par modèle et par niveau de détail ; plus loin, un maillage fondu par
  * cellule ; au-delà, rien. Les données viennent d'une source par région : rien n'est supposé du monde entier.
  */
+import { lieuDecor, piedDecor, prenable } from '@roader/content';
 import type { HabillageLieu, Objet, Rect } from '../../../../../packages/world/src/habillage.ts';
+import { centreDecor, cleDecor } from '../../../../../packages/world/src/decor-pris.ts';
 import { Buffer, VertexBuffer } from '@babylonjs/core/Buffers/buffer';
 import { BoundingInfo } from '@babylonjs/core/Culling/boundingInfo';
 import { Matrix, Quaternion, Vector3 } from '@babylonjs/core/Maths/math.vector';
@@ -21,7 +23,9 @@ export interface SourceHabillage { autour(x: number, z: number, rayon: number): 
 /** portee : où un lieu existe ; pres : où ses objets sont détaillés un par un ; fin : gain du niveau le plus fin ; menu : portée des petits objets. */
 const REGLAGES: Record<Quality, { portee: number; pres: number; fin: number; menu: number; ombre: number; /** on ne dessine plus le mobilier d'une pièce au-delà : murs et rideaux le cachent */ dedans: number; /** on prépare un lieu dès `portee`, on ne le dessine qu'en deçà de `vue` : il est prêt quand il paraît */ vue: number }> = { haut: { portee: 260, pres: 40, fin: 1, menu: 30, ombre: 48, dedans: 60, vue: 1e9 }, moyen: { portee: 200, pres: 30, fin: 0.6, menu: 20, ombre: 32, dedans: 32, vue: 1e9 }, bas: { portee: 105, pres: 8, fin: 0, menu: 6, ombre: 16, dedans: 6, vue: 80 } };
 const PAS = 36, BAS = /^(lierre|herbe|fleurs|ortie|fougere)/, CELLULE = 24, TRACES: Record<string, number> = { contact: 0, huile: 1, roues: 2, feuilles: 3, boue: 4, peinture: 5, cendres: 6, herbes: 7 };
-interface Pose { cle: string; m: Float32Array; t: [number, number, number, number]; x: number; y: number; z: number; r: number; h: number }
+interface Pose { cle: string; m: Float32Array; t: [number, number, number, number]; x: number; y: number; z: number; r: number; h: number; /** objet que l'on peut emporter : sa clé et le milieu de son emprise, avant tout choc */ k?: string; c?: readonly [number, number, number] }
+/** Objet de décor sous le regard. */
+export interface DecorVu { lieu: string; cle: string; x: number; y: number; z: number; t: number; p: [number, number, number] }
 const placeDe = (x: number, z: number) => `${Math.round(x * 10)},${Math.round(z * 10)}`;
 /** Objet que l'on vient de renverser : boîte du modèle, matrice d'origine, départ et arrivée. */
 interface Chute { p: Pose; c: Cellule; m0: Float32Array; a: [number, number, number]; b: [number, number, number]; vx: number; vz: number; d: number; tour: number; saut: number; ecrase: boolean; t0: number; T: number }
@@ -67,20 +71,24 @@ export class Habillage {
       const H = await this.source.lieu(id); if (this.morte || ep !== this.epoque) return; if (!H) { this.lieux.set(id, { cellules: [], plantes: [], traces: null, x, z, r }); return; }
       const fam = new Set<string>(); for (const o of H.objets) if (o.src === 'habillage') { const f = this.bib.fiche(o.cle); if (f) fam.add(f.famille); }
       await Promise.all([this.bib.charger(fam), this.verdure.charger(new Set(H.objets.filter((o) => o.src === 'vegetation').map((o) => o.cle)))]); if (this.morte || ep !== this.epoque) return;
+      const pris = this.retires.size ? H.objets.filter((o) => o.src === 'habillage' && !!prenable(o.cle) && this.retires.has(cleDecor(o)!)) : [], absents = new Set(pris);
       const cel = new Map<string, Cellule>(), v: LieuVu = { cellules: [], plantes: [], traces: null, x, z, r, panneaux: H.objets.filter((o) => o.cle === 'panneau_affichage') };
-      for (const o of H.objets) { if (o.src === 'vegetation') { v.plantes.push(this.pose(o, 8, 14)); continue; } const f = this.bib.fiche(o.cle); if (!f || !this.bib.prete(o.cle)) continue; const [a, b] = f.boite, e = o.ech, rr = Math.hypot((b[0] - a[0]) * e[0], (b[1] - a[1]) * e[1], (b[2] - a[2]) * e[2]) / 2, dedans = o.depot === 4 || !!o.coin, k = dedans ? 'd' + o.scene : `${Math.floor(o.x / CELLULE)},${Math.floor(o.z / CELLULE)}`; let c = cel.get(k); if (!c) cel.set(k, c = { x: 0, z: 0, y: 0, r: 0, poses: [], loin: null, fait: false, dedans, piece: o.depot === 4 }); c.poses.push(this.pose(o, rr, (b[1] - a[1]) * e[1])); }
+      for (const o of H.objets) { if (absents.size && absents.has(o)) continue; if (o.src === 'vegetation') { v.plantes.push(this.pose(o, 8, 14)); continue; } const f = this.bib.fiche(o.cle); if (!f || !this.bib.prete(o.cle)) continue; const [a, b] = f.boite, e = o.ech, rr = Math.hypot((b[0] - a[0]) * e[0], (b[1] - a[1]) * e[1], (b[2] - a[2]) * e[2]) / 2, dedans = o.depot === 4 || !!o.coin, k = dedans ? 'd' + o.scene : `${Math.floor(o.x / CELLULE)},${Math.floor(o.z / CELLULE)}`; let c = cel.get(k); if (!c) cel.set(k, c = { x: 0, z: 0, y: 0, r: 0, poses: [], loin: null, fait: false, dedans, piece: o.depot === 4 }); c.poses.push(this.pose(o, rr, (b[1] - a[1]) * e[1])); }
       for (const c of cel.values()) { const n = c.poses.length; for (const p of c.poses) { c.x += p.x / n; c.y += p.y / n; c.z += p.z / n; } for (const p of c.poses) c.r = Math.max(c.r, Math.hypot(p.x - c.x, p.z - c.z)); v.cellules.push(c); }
-      const vu = () => !this.morte && ep === this.epoque; await souffle(); if (!vu()) return; v.traces = this.traces(H); await souffle(); if (vu() && H.cour) { v.solDe = H; v.assise = this.assise(H); v.cour = this.cour(H); } if (!vu()) { v.traces?.dispose(); return; } this.lieux.set(id, v); this.sale = true; if (this.couches.size) for (const c of v.cellules) for (const p of c.poses) { const q = this.couches.get(placeDe(p.x, p.z)); if (q) this.chuter(p, c, q[2], q[3], -1e9); } const pi = H.scenes.flatMap((s) => s.pied ? [s.pied] : []); if (pi.length) { this.pieds.set(id, pi); this.surPieds?.([...this.pieds.values()].flat()); }
+      const vu = () => !this.morte && ep === this.epoque; await souffle(); if (!vu()) return; v.traces = this.traces(H, absents); await souffle(); if (vu() && H.cour) { v.solDe = H; v.assise = this.assise(H); v.cour = this.cour(H); } if (!vu()) { v.traces?.dispose(); return; } this.lieux.set(id, v); this.sale = true; if (this.couches.size) for (const c of v.cellules) for (const p of c.poses) { const q = this.couches.get(placeDe(p.x, p.z)); if (q) this.chuter(p, c, q[2], q[3], -1e9); } const pi = H.scenes.flatMap((s) => s.pied ? [s.pied] : []); if (pi.length) { this.pieds.set(id, pi); this.surPieds?.([...this.pieds.values()].flat()); }
     } catch (e) { console.warn('Habillage du lieu impossible :', id, e); if (ep === this.epoque) this.lieux.set(id, { cellules: [], plantes: [], traces: null, x, z, r }); } finally { this.attente.delete(id); }
   }
   private pose(o: Objet, r: number, h: number): Pose {
-    const m = new Float32Array(16); Matrix.Compose(new Vector3(...o.ech), Quaternion.RotationYawPitchRoll(o.yaw, o.tangage ?? 0, 0), new Vector3(o.x, o.y, o.z)).copyToArray(m);
-    return { cle: o.cle, m, t: o.teinte ? [lin(o.teinte, 0), lin(o.teinte, 1), lin(o.teinte, 2), o.depot + o.usure * 0.98] : [-1, 0, 0, o.depot + o.usure * 0.98], x: o.x, y: o.y, z: o.z, r, h };
+    const m = new Float32Array(16); Matrix.Compose(new Vector3(...o.ech), Quaternion.RotationYawPitchRoll(o.yaw, o.tangage ?? 0, o.roulis ?? 0), new Vector3(o.x, o.y, o.z)).copyToArray(m);
+    const q = o.src === 'habillage' && prenable(o.cle) ? centreDecor(o) : null;
+    return { ...(q ? { k: cleDecor(o)!, c: q } : {}), cle: o.cle, m, t: o.teinte ? [lin(o.teinte, 0), lin(o.teinte, 1), lin(o.teinte, 2), o.depot + o.usure * 0.98] : [/^panneau_garage_/.test(o.cle) ? -2 : -1 /* panneau de route : lisible sous les phares */, 0, 0, o.depot + o.usure * 0.98], x: o.x, y: o.y, z: o.z, r, h };
   }
   private quad() { const m = new Mesh('habillage trace', this.scene), v = new VertexData(); v.positions = [-0.5, 0, -0.5, 0.5, 0, -0.5, 0.5, 0, 0.5, -0.5, 0, 0.5]; v.normals = [0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0]; v.uvs = [0, 0, 1, 0, 1, 1, 0, 1]; v.indices = [0, 1, 2, 0, 2, 3]; v.applyToMesh(m); m.setEnabled(false); return m; }
   /** Traces au sol d'un lieu : un seul dessin, chaque plan couché sur la pente. */
-  private traces(H: HabillageLieu): Mesh | null {
-    if (!H.traces.length) return null; const l = [...H.traces].sort((a, b) => (a.genre === 'contact' ? 1 : 0) - (b.genre === 'contact' ? 1 : 0)), n = l.length, M = new Float32Array(n * 16), T = new Float32Array(n * 4), lo = new Vector3(1e9, 1e9, 1e9), hi = new Vector3(-1e9, -1e9, -1e9);
+  private traces(H: HabillageLieu, absents?: ReadonlySet<Objet>): Mesh | null {
+    // l'ombre de contact d'un objet emporté part avec lui
+    const T0 = absents?.size ? H.traces.filter((t) => t.genre !== 'contact' || ![...absents].some((o) => Math.hypot(o.x - t.x, o.z - t.z) < 0.3)) : H.traces;
+    if (!T0.length) return null; const l = [...T0].sort((a, b) => (a.genre === 'contact' ? 1 : 0) - (b.genre === 'contact' ? 1 : 0)), n = l.length, M = new Float32Array(n * 16), T = new Float32Array(n * 4), lo = new Vector3(1e9, 1e9, 1e9), hi = new Vector3(-1e9, -1e9, -1e9);
     l.forEach((t, i) => { const e = 0.6, S = this.source, plat = t.genre === 'contact', nx = plat ? 0 : (S.sol(t.x - e, t.z) - S.sol(t.x + e, t.z)) / (2 * e), nz = plat ? 0 : (S.sol(t.x, t.z - e) - S.sol(t.x, t.z + e)) / (2 * e), up = new Vector3(nx, 1, nz).normalize(), f = new Vector3(Math.sin(t.yaw), 0, Math.cos(t.yaw)), d = Vector3.Cross(up, f).normalize(), g = Vector3.Cross(d, up), o = i * 16;
       M.set([d.x * t.w, d.y * t.w, d.z * t.w, 0, up.x, up.y, up.z, 0, g.x * t.l, g.y * t.l, g.z * t.l, 0, t.x, t.y + 0.006 + (i % 5) * 0.0012, t.z, 1], o); T.set([TRACES[t.genre] ?? 0, t.g, t.w, t.l], i * 4); const r = Math.hypot(t.w, t.l) / 2; lo.minimizeInPlaceFromFloats(t.x - r, t.y - 1, t.z - r); hi.maximizeInPlaceFromFloats(t.x + r, t.y + 1, t.z + r); });
     const m = this.plan.clone('habillage traces ' + H.id, null, true); m.makeGeometryUnique(); m.material = this.mats.trace; m.receiveShadows = true; m.isPickable = false; m.layerMask |= WORLD_LAYER; m.doNotSyncBoundingInfo = true; m.thinInstanceSetBuffer('matrix', M, 16, true); m.thinInstanceSetBuffer('hinst', T, 4, true); m.setBoundingInfo(new BoundingInfo(lo, hi)); m.alphaIndex = -5; m.setEnabled(true); return m;
@@ -137,10 +145,10 @@ export class Habillage {
   }
 
   // --------------------------------------------------------------- mobilier renversé
-  private chutes: Chute[] = []; /** places d'origine des objets couchés, pour les retrouver couchés quand le lieu se rouvre */ private couches = new Map<string, [number, number, number, number]>();
+  private chutes: Chute[] = []; /** places d'origine des objets couchés, pour les retrouver couchés quand le lieu se rouvre */ private couches = new Map<string, [number, number, number, number, number]>();
   /** Un véhicule vient de heurter l'objet posé en (x, z) : il part, bascule et reste couché. Vrai si l'objet a été trouvé. */
   renverser(x: number, z: number, vx: number, vz: number): boolean {
-    const place = placeDe(x, z); if (this.couches.has(place)) return false; this.couches.set(place, [x, z, vx, vz]);
+    const place = placeDe(x, z); if (this.couches.has(place)) return false; this.couches.set(place, [x, z, vx, vz, this.tic]);
     let p: Pose | null = null, c: Cellule | null = null, bd = 0.09; for (const v of this.lieux.values()) for (const e of v.cellules) { if (Math.hypot(e.x - x, e.z - z) > e.r + 1) continue; for (const q of e.poses) { const d = (q.x - x) ** 2 + (q.z - z) ** 2; if (d < bd) { bd = d; p = q; c = e; } } }
     return !!p && !!c && this.chuter(p, c, vx, vz, performance.now());
   }
@@ -158,20 +166,48 @@ export class Habillage {
       this.sale = true; if (u >= 1 && k.c.loin) { this.ombre(k.c.loin, false); k.c.loin.dispose(); k.c.loin = null; k.c.fait = false; } return u < 1; });
   }
 
+  // --------------------------------------------------------------- décor emporté
+  private retires = new Set<string>();
+  /** Des objets partent, ou reviennent. Seules leur cellule et les traces de leur lieu sont refaites, et seulement si le lieu est ouvert. */
+  retirer(l: readonly string[], la: boolean) {
+    const neufs = new Set(l.filter((k) => (la ? !this.retires.has(k) && !!this.retires.add(k) : this.retires.delete(k)))); if (!neufs.size) return;
+    if (!la) { for (const [id, v] of [...this.lieux]) if ([...neufs].some((k) => { const [x, , z] = lieuDecor(k); return Math.hypot(x - v.x, z - v.z) < v.r + 6; })) this.fermer(id); return; }
+    for (const [id, v] of this.lieux) { let touche = false; for (const c of v.cellules) { const n = c.poses.length; c.poses = c.poses.filter((p) => !p.k || !neufs.has(p.k)); if (c.poses.length === n) continue; touche = true; if (c.loin) { this.ombre(c.loin, false); c.loin.dispose(); c.loin = null; } c.fait = false; }
+      this.chutes = this.chutes.filter((k) => !k.p.k || !neufs.has(k.p.k)); if (touche) { this.sale = true; void this.retracer(id, v); } }
+  }
+  toutRendre() { this.retirer([...this.retires], false); }
+  private async retracer(id: string, v: LieuVu) { const H = await this.source.lieu(id); if (!H || this.morte || this.lieux.get(id) !== v) return; const absents = new Set(H.objets.filter((o) => o.src === 'habillage' && !!prenable(o.cle) && this.retires.has(cleDecor(o)!))), on = v.traces?.isEnabled() ?? true; v.traces?.dispose(); v.traces = this.traces(H, absents); v.traces?.setEnabled(on); }
+  /** L'objet que l'on regarde, dans sa boîte tournée : quelques dizaines d'objets proches, sans toucher aux maillages. */
+  viser(o: readonly number[], d: readonly number[], max: number): DecorVu | null {
+    let best: DecorVu | null = null, bt = max; const I = new Matrix(), a = new Vector3(), v = new Vector3(), O = new Vector3(o[0], o[1], o[2]), D = new Vector3(d[0], d[1], d[2]);
+    for (const [lieu, l] of this.lieux) { if (Math.hypot(l.x - o[0]!, l.z - o[2]!) > l.r + 12) continue; for (const c of l.cellules) { if (Math.hypot(c.x - o[0]!, c.z - o[2]!) > c.r + max + 4) continue; for (const p of c.poses) {
+      if (!p.k || Math.hypot(p.x - o[0]!, p.y + p.h / 2 - o[1]!, p.z - o[2]!) > max + p.r + 1) continue; const f = this.bib.fiche(p.cle); if (!f) continue; Matrix.FromArrayToRef(p.m, 0, I); I.invertToRef(I); Vector3.TransformCoordinatesToRef(O, I, a); Vector3.TransformNormalToRef(D, I, v);
+      // un objet minuscule se vise à quatre centimètres près
+      let t0 = 0, t1 = bt; for (const [e, w, lo, hi] of [[a.x, v.x, f.boite[0][0], f.boite[1][0]], [a.y, v.y, f.boite[0][1], f.boite[1][1]], [a.z, v.z, f.boite[0][2], f.boite[1][2]]] as const) { const m = Math.max(0.02, (0.12 - (hi - lo)) / 2), A = (lo - m - e) / (w || 1e-9), B = (hi + m - e) / (w || 1e-9); t0 = Math.max(t0, Math.min(A, B)); t1 = Math.min(t1, Math.max(A, B)); }
+      if (t0 > t1 || t0 >= bt) continue; bt = t0; best = { lieu, cle: p.cle, x: p.c![0], y: p.c![1], z: p.c![2], t: t0, p: [p.x, p.y, p.z] }; } } }
+    return best;
+  }
+  /** Un exemplaire à part, pour la main, la remorque ou le salon : même modèle et même matière que le décor, posé sur son dessous. */
+  async exemplaire(cle: string, teinte: string | null, dedans: boolean): Promise<Mesh | null> {
+    const f = this.bib.fiche(cle); if (!f) return null; await this.bib.charger([f.famille]); if (this.morte) return null; const g = this.bib.lire(cle, this.q === 'bas' ? 1 : 0); if (!g) return null; const m = this.maillage('décor pris ' + cle, g), [a, b] = f.boite, y0 = piedDecor([...a, ...b]), M = new Float32Array(16);
+    Matrix.Translation(-(a[0] + b[0]) / 2, -y0, -(a[2] + b[2]) / 2).copyToArray(M); m.thinInstanceSetBuffer('matrix', M, 16, true); m.thinInstanceSetBuffer('hinst', new Float32Array(teinte ? [lin(teinte, 0), lin(teinte, 1), lin(teinte, 2), (dedans ? 4 : 0) + 0.3] : [-1, 0, 0, (dedans ? 4 : 0) + 0.3]), 4, true);
+    const w = (b[0] - a[0]) / 2, h = b[1] - y0, l = (b[2] - a[2]) / 2; m.setBoundingInfo(new BoundingInfo(new Vector3(-w, 0, -l), new Vector3(w, h, l))); m.isPickable = true; return m;
+  }
+
   // --------------------------------------------------------------- image par image
   update(x: number, y: number, z: number) {
-    const R = this.R; if (++this.tic % 15 === 1) { const l = this.source.autour(x, z, R.portee); for (const e of l) if (!this.lieux.has(e.id) && !this.attente.has(e.id) && this.attente.size < 2) void this.ouvrir(e.id, e.x, e.z, e.r); for (const [id, v] of this.lieux) if (Math.hypot(v.x - x, v.z - z) - v.r > R.portee * 1.25) this.fermer(id); for (const [k, q] of this.couches) if (Math.hypot(q[0] - x, q[1] - z) > 400) this.couches.delete(k); }
+    const R = this.R; if (++this.tic % 15 === 1) { const l = this.source.autour(x, z, R.portee); for (const e of l) if (!this.lieux.has(e.id) && !this.attente.has(e.id) && this.attente.size < 2) void this.ouvrir(e.id, e.x, e.z, e.r); for (const [id, v] of this.lieux) if (Math.hypot(v.x - x, v.z - z) - v.r > R.portee * 1.25) this.fermer(id); /* l'annonce peut devancer la vue de qui arrive de loin : rien n'est oublié avant une dizaine de secondes */ for (const [k, q] of this.couches) if (this.tic - q[4] > 600 && Math.hypot(q[0] - x, q[1] - z) > 400) this.couches.delete(k); }
     if (this.tic % 10 === 5) this.reposer(x, z); if (this.temoins.length) this.veiller(x, y, z); if (this.chutes.length) this.tomber();
     if (!this.sale && Math.hypot(x - this.oeil[0]!, y - this.oeil[1]!, z - this.oeil[2]!) < 1.5) return; this.oeil = [x, y, z]; this.sale = false; this.ranger(x, y, z);
   }
   private ranger(x: number, y: number, z: number) {
     const R = this.R; this.envoye = 0; this.faits = 0; this.debut = performance.now(); for (const e of this.modeles.values()) e.lot.n = 0; for (const l of this.plantes.values()) l.n = 0; let fondues = 0;
-    for (const v of this.lieux.values()) {
+    for (const [id, v] of this.lieux) { const vueDe = id.startsWith('panneau:') ? 190 : R.vue; // un panneau de route se lit de loin, dans toutes les qualités
       const dl = Math.max(0, Math.hypot(v.x - x, v.z - z) - v.r); v.traces?.setEnabled(this.visible && dl < 70); v.cour?.setEnabled(this.visible && dl < R.vue);
       for (const c of v.cellules) { const d = Math.hypot(c.x - x, c.y - y, c.z - z); if (c.dedans && d - c.r > R.dedans) { if (c.loin) { c.loin.setEnabled(false); this.ombre(c.loin, false); } continue; }
         const pres = d - c.r < R.pres && this.visible && !(c.dedans && this.q === 'bas'); // en « bas », une pièce entière se dessine d'un seul appel
         // une cellule par passage au plus : fondre coûte quelques millisecondes
-        if (!pres && !c.fait) { if (fondues || this.plein) this.sale = true; else { fondues++; this.fondre(c); } } if (c.loin) { const on = !pres && this.visible && d - c.r < R.vue; c.loin.setEnabled(on); this.ombre(c.loin, on && d - c.r < R.ombre * 1.6); }
+        if (!pres && !c.fait) { if (fondues || this.plein) this.sale = true; else { fondues++; this.fondre(c); } } if (c.loin) { const on = !pres && this.visible && d - c.r < vueDe; c.loin.setEnabled(on); this.ombre(c.loin, on && d - c.r < R.ombre * 1.6); }
         if (!pres) continue; for (const p of c.poses) { const e = Math.hypot(p.x - x, p.y + p.h / 2 - y, p.z - z) - p.r; if (p.r < 0.33 && e > R.menu * (0.4 + p.r * 2)) continue; const n = e < (2.2 + p.r * 5) * R.fin ? 0 : e < 9 + p.r * 11 ? 1 : 2; this.aPoser(p.cle, n)?.lot.ajoute(p); } }
       if (this.visible && dl < R.vue) for (const p of v.plantes) { const d = Math.hypot(p.x - x, p.z - z), bas = BAS.test(p.cle); if (bas && d > (p.cle.startsWith('lierre') ? 80 : 34)) continue; const k = `${p.cle}|${d < (bas ? 16 : 38) * (0.4 + 0.6 * R.fin) ? 'proche' : 'moyen'}`; let l = this.plantes.get(k); if (!l) this.plantes.set(k, l = new Lot()); l.ajoute(p); }
     }

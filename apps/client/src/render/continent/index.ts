@@ -14,6 +14,7 @@ import { signs } from '../world/bati.ts';
 import { Builder } from '../world/build.ts';
 import { service, Trajets } from './trajets.ts';
 import { BacsVue, loadPieces } from '../world/decor.ts';
+import { atelierDecor } from '../habillage/pris.ts';
 import { voute, World, type Pays, type Parties } from '../world/index.ts';
 import { Rain } from '../world/pluie.ts';
 import { PontVue } from '../world/pont.ts';
@@ -29,6 +30,7 @@ import type { Init } from './continent.worker.ts';
 import { Relief } from './terrain.ts';
 import { Habillage } from '../habillage/index.ts';
 import { SourceContinent } from './habiller.ts';
+import { Peaux } from './peaux.ts';
 
 /** L'atlas voyage compressé ; certains serveurs le décompressent déjà en route. */
 export async function lireAtlas(): Promise<Uint8Array> { const r = await fetch(atlasUrl); if (!r.ok) throw new Error('Atlas du continent introuvable'); const b = new Uint8Array(await r.arrayBuffer()); if (b[0] !== 0x1f || b[1] !== 0x8b) return b; return new Uint8Array(await new Response(new Blob([b]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer()); }
@@ -46,13 +48,13 @@ class Cases {
     const d = (c: number, a: number, b: number) => Math.hypot(Math.max(a * c - x, 0, x - (a + 1) * c), Math.max(b * c - z, 0, z - (b + 1) * c)), G = CASE_BATI * 4;
     // une grande case cède la place à ses seize petites dès qu'elle approche
     for (let a = Math.floor((x - loin) / G); a <= Math.floor((x + loin) / G); a++) for (let b = Math.floor((z - loin) / G); b <= Math.floor((z + loin) / G); b++) { if (d(G, a, b) > loin) continue; if (d(G, a, b) >= pres) { this.voir(a, b, false, vus); continue; } for (let i = 0; i < 4; i++) for (let j = 0; j < 4; j++) this.voir(a * 4 + i, b * 4 + j, true, vus); }
-    this.echanger();
+    this.echanger(); if (this.q !== 'bas') (this.peaux ??= new Peaux(this.scene, this.mat, this.pool, this.ombre)).suivre(x, z, vite);
   }
   /** Cases posées et attendues à moins de `r` mètres. */
   avancement(r: number): [number, number] { let f = 0, t = 0; for (const c of this.cases.values()) { const s = c.fin ? CASE_BATI : CASE_BATI * 4; if (Math.hypot(Math.max(c.cx * s - this.at[0]!, 0, this.at[0]! - (c.cx + 1) * s), Math.max(c.cz * s - this.at[1]!, 0, this.at[1]! - (c.cz + 1) * s)) > r) continue; t++; if (c.la) f++; } return [f, Math.max(1, t)]; }
   /** volumes couverts des cases affichées */
   toits(): Roof[] { const o: Roof[] = []; for (const c of this.cases.values()) if (c.toits.length) o.push(...c.toits); return o; }
-  private vus = new Set<string>(); private vite = false; /** dernier instant à allure ordinaire, en ms */ private lent = performance.now();
+  private vus = new Set<string>(); private vite = false; /** dernier instant à allure ordinaire, en ms */ private lent = performance.now(); private peaux: Peaux | null = null;
   private voir(cx: number, cz: number, fin: boolean, vus: Set<string>) {
     const k = `${fin ? 'f' : 's'} ${cx} ${cz}`; vus.add(k); if (this.cases.has(k)) return; const c: Case = { cx, cz, fin, mailles: [], glows: [], plans: [], toits: [], coffrets: [], la: false }, t = fin ? CASE_BATI : CASE_BATI * 4; this.cases.set(k, c); this.attente++;
     this.pool.ask(versFile({ t: 'bati', cx, cz, fin } as Omit<Demande, 'id'>), () => !this.vus.has(k) && this.vus.size ? Infinity : 0.3 + Math.hypot((cx + 0.5) * t - this.at[0]!, (cz + 0.5) * t - this.at[1]!) / 420, (r) => { this.attente--; if (this.cases.get(k) !== c) return; c.r = depuisFile(r) as Extract<Rendu, { t: 'bati' }>; this.echanger(); }, () => { this.attente--; if (this.cases.get(k) === c) this.cases.delete(k); });
@@ -61,7 +63,7 @@ class Cases {
     if (this.cases.get(k) !== c) return; c.la = true; if (r.geo) { const b = new Builder(); Object.assign(b, { pos: r.geo.pos, nor: r.geo.nor, uv: r.geo.uv, tint: r.geo.tint, data: r.geo.data, idx: r.geo.idx }); const m = b.mesh('bati ' + k, this.scene, this.mat); m.freezeWorldMatrix(); m.doNotSyncBoundingInfo = true; m.isPickable = c.fin; c.mailles.push(m); if (c.fin) this.ombre(m, true); }
     // une toile de seize panneaux pesait 8 Mo d'un coup : deux par étape, un demi-mégaoctet
     for (let i = 0; i < r.panneaux.length; i += 2) this.bat.envois.ajouter(5.3e5, () => { if (this.cases.get(k) !== c) return; const l = r.panneaux.slice(i, i + 2), b = new Builder(), m = signs(this.scene, this.air, b, l, 128 * l.length, 256); if (b.idx.length) { const s = b.mesh('mats ' + k, this.scene, this.mat); s.freezeWorldMatrix(); s.doNotSyncBoundingInfo = true; s.isPickable = false; c.mailles.push(s); this.ombre(s, true); } m.freezeWorldMatrix(); m.doNotSyncBoundingInfo = true; c.mailles.push(m); }, 1, () => this.cases.get(k) === c);
-    r.plans.forEach((p, i) => { c.plans.push(p.id); this.bat.ajouter(p, this.sol, [], r.coques[i]); }); c.toits = r.toits; c.coffrets = r.plans.flatMap((p) => p.objets.filter((o) => o.modele === 'armoire_electrique')); c.glows = r.glows; this.glows = [...this.cases.values()].flatMap((e) => e.glows);
+    r.plans.forEach((p, i) => { c.plans.push(p.id); this.bat.ajouter(p, this.sol, [], r.coques[i]); }); if (r.ouvrages.length) this.peaux?.ouvrir(k, r.ouvrages); c.toits = r.toits; c.coffrets = r.plans.flatMap((p) => p.objets.filter((o) => o.modele === 'armoire_electrique')); c.glows = r.glows; this.glows = [...this.cases.values()].flatMap((e) => e.glows);
   }
   /** Volumes lointains et bâtiments détaillés ne sont jamais montrés ensemble : murs confondus, donc scintillement. L'échange se fait d'un bloc. */
   private echanger() {
@@ -79,7 +81,7 @@ class Cases {
     if (change) this.glows = [...this.cases.values()].flatMap((e) => e.glows);
   }
   coffrets() { return [...this.cases.values()].flatMap((c) => c.coffrets); }
-  private enlever(k: string, c: Case) { for (const m of c.mailles) { this.ombre(m, false); const t = m.name === 'panneaux' ? m.material : null; m.dispose(); t?.dispose(false, true); } for (const p of c.plans) this.bat.retirer(p); this.cases.delete(k); }
+  private enlever(k: string, c: Case) { this.peaux?.fermer(k); for (const m of c.mailles) { this.ombre(m, false); const t = m.name === 'panneaux' ? m.material : null; m.dispose(); t?.dispose(false, true); } for (const p of c.plans) this.bat.retirer(p); this.cases.delete(k); }
 }
 
 /** Part des arbres d'un bloc dessinée à une distance donnée ; au-delà, la canopée peinte prend le relais. */
@@ -114,6 +116,6 @@ export async function creerContinent(scene: Scene, q: Quality, octets: Uint8Arra
   const neant: Pick<Parties, 'lake' | 'ferry'> = { lake: { update: (y) => { const e = scene.getEngine(); air.screen = [e.getRenderWidth(), e.getRenderHeight(), 0, 0]; const c = scene.activeCamera, n = actif && c ? actif.niveau(c.globalPosition.x, c.globalPosition.z) : null; if (n !== null) air.screen[3] = Math.max(0, n - y); }, setQuality() {}, dispose() {}, loaded: true }, ferry: bacVu }, ponts = await PontVue.create(scene, struct, PONTS, air, q === 'bas'), layers = await couches; air.alb = layers.alb; air.nrm = layers.nrm;
   const veg = new Vegetation(scene, air, pool, q); veg.partDe = partSemee; w = new World(scene, q, air, sky, pool, relief, veg, neant.lake, new Rain(scene, air, q), new Post(scene, q), neant.ferry, ponts, voute(scene, air), pays);
   for (const m of [...veg.casters, ...ponts.meshes]) w.cast(m, true); bat.surOmbre = (m, on) => w!.cast(m, on); ponts.surOmbre = bacVu.surOmbre = bat.surOmbre; const monde = w; monde.coffrets = () => cases.coffrets();
-  if (habillage) { habillage.surPieds = (l) => veg.fouler(l); monde.renverser = (x, z, vx, vz) => habillage.renverser(x, z, vx, vz); monde.panneaux = () => habillage.panneaux(); const regler = monde.setQuality.bind(monde); monde.setQuality = (n) => { regler(n); habillage.setQuality(n); }; }
+  if (habillage) { habillage.surPieds = (l) => veg.fouler(l); monde.renverser = (x, z, vx, vz) => habillage.renverser(x, z, vx, vz); monde.decor = { retirer: (l, la) => habillage.retirer(l, la), viser: (o, d, max) => habillage.viser(o, d, max), toutRendre: () => habillage.toutRendre() }; atelierDecor.faire = (cle, teinte, dedans) => habillage.exemplaire(cle, teinte, dedans); monde.panneaux = () => habillage.panneaux(); const regler = monde.setQuality.bind(monde); monde.setQuality = (n) => { regler(n); habillage.setQuality(n); }; }
   return { monde, relief, hauteur, pret: () => pool.pending === 0 && cases.attente === 0 && bat.pret && (!habillage || (lieux.pret && habillage.pret)), stats: () => ({ ...Object.fromEntries(Object.entries(pool.temps).flatMap(([k, v]) => [[k + ' n', v.n], [k + ' calcul ms', Math.round(v.calcul)], [k + ' envoi ms', Math.round(v.envoi)], [k + ' pire envoi', Math.round(v.pire * 10) / 10]])), tuiles: relief.tiles, file: pool.pending, blocs: forets.size, arbres: [...forets.keys()].reduce((s, m) => s + (m.isEnabled() ? m.thinInstanceCount : 0), 0), triangles: Math.round(scene.getActiveIndices() / 3), dessins: scene.getActiveMeshes().length, maisonsTri: bat.stats().tri, ...Object.fromEntries(Object.entries(habillage?.stats() ?? {}).map(([k, v]) => ['habillage ' + k, Math.round(v)])) }) };
 }

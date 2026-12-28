@@ -2,11 +2,11 @@
 import express, { type Application, type NextFunction, type Request, type Response } from 'express';
 import { PHOTO_MAX } from '@roader/protocol';
 import type { Communication } from './communication.ts';
-import type { Etat } from './etat.ts';
+import type { Comptes } from './comptes.ts';
 import { verifierPhoto } from './jpeg.ts';
 
-export function routesPhotos(app: Application, etat: Etat, com: Communication) {
-  const joueur = (q: Request) => { const j = /^Bearer ([\w-]{20,100})$/.exec(q.headers.authorization ?? '')?.[1]; return j ? etat.parJeton(j) : null; }, non = (r: Response, c: number, erreur: string) => { r.status(c).json({ erreur }); };
+export function routesPhotos(app: Application, comptes: Comptes, com: Communication) {
+  const joueur = (q: Request) => { const j = /^Bearer ([\w-]{20,100})$/.exec(q.headers.authorization ?? '')?.[1]; return j ? comptes.joueurDe(j) : null; }, non = (r: Response, c: number, erreur: string) => { r.status(c).json({ erreur }); };
   // le droit de déposer est vérifié avant de lire le corps
   app.post('/api/photo', (q, r, suite) => { const f = joueur(q); if (!f) return non(r, 401, 'Profil inconnu'); if (q.headers['content-type'] !== 'image/jpeg') return non(r, 415, 'Seules les photos du jeu passent'); if (Number(q.headers['content-length'] ?? 0) > PHOTO_MAX.octets) return non(r, 413, 'Photo trop lourde'); if (!com.peutDeposer(f.id)) return non(r, 429, 'Trop de photos d’un coup, patientez'); r.locals.joueur = f.id; suite(); },
     express.raw({ type: 'image/jpeg', limit: PHOTO_MAX.octets, inflate: false }), (q, r) => {

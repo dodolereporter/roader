@@ -26,7 +26,7 @@ test('partie en cours : tout est au même endroit après la 011, et le jeu repre
   const avant = await tout(g); expect(avant).toEqual(lus); const change = `update objets set lieu = 'meuble', module = null, porteur = null where id = '${poses[2]}'`; await expect(g.lot([{ sql: change }]), 'l’ancienne base refuse encore un objet dans un meuble').rejects.toThrow(/objets_lieu_check/);
 
   // 3. la migration elle-même, par le code du serveur : mêmes lignes, au caractère près ; la relancer ne fait rien
-  expect(await migrer(g)).toEqual(['011_rangement.sql']); expect(await tout(g)).toEqual(avant); expect(await migrer(g)).toEqual([]);
+  expect((await migrer(g))[0], 'puis celles d’après').toBe('011_rangement.sql'); expect(await tout(g)).toEqual(avant); expect(await migrer(g)).toEqual([]);
   await expect(g.lot([{ sql: `update objets set lieu = 'poubelle' where id = '${poses[2]}'` }]), 'les lieux inconnus restent refusés').rejects.toThrow(/objets_lieu_check/); expect(await tout(g)).toEqual(avant); await g.fermer();
 
   // 4. le serveur rouvre cette base, le joueur retrouve tout, puis range

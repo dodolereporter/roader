@@ -1,5 +1,5 @@
 /** Validation de tout ce qui vient du réseau : types, bornes, tailles. Rien n'entre dans le jeu sans passer ici. */
-import { FRESQUES, MOTIFS_BANDE, estGarniture, estRevetement, ZONE_LABEL, MODELES, MOTS, PLACE_LABEL, POSTE_LABEL, ORGANES, TOUS_OBJETS, KIND_LABEL, SLOT_LABEL, type Access, type DonneesHumain, type ItemKey, type ModuleKind, type ModuleSpec, type Opening, type Paint, type Slot, type Stripe, type Vec3, validerHumain , RECETTES } from '@roader/content';
+import { PANNEAUX, AUTOCOLLANTS, MAX_AUTOCOLLANTS, TAILLE_AUTOCOLLANT, type Autocollant, CARROSSERIE, type Carrosserie, type PlaceCarrosserie, ROUES, type Roues, FRESQUES, MOTIFS_BANDE, estGarniture, estRevetement, ZONE_LABEL, MODELES, MOTS, PLACE_LABEL, POSTE_LABEL, ORGANES, TOUS_OBJETS, KIND_LABEL, SLOT_LABEL, type Access, type DonneesHumain, type ItemKey, type ModuleKind, type ModuleSpec, type Opening, type Paint, type Slot, type Stripe, type Vec3, validerHumain , RECETTES } from '@roader/content';
 import { APPEL, EMOTES, RADIO, type Act, type ActMsg, type Cmd, type InputMsg, type JoinOptions, type TradeOffer } from '@roader/protocol';
 
 export class Refus extends Error {}
@@ -31,14 +31,17 @@ const MOTIFS = cles(FRESQUES);
 const trois = (v: unknown) => { const c = liste(v, 3, hex); return c.length === 3 ? c as [string, string, string] : refuser('Trois couleurs attendues'); };
 function peinture(v: unknown): Paint {
   const o = obj(v), m = o.mural == null ? null : obj(o.mural);
-  return { base: hex(o.base), roof: hex(o.roof), finish: parmi(o.finish, ['email', 'nacre', 'alu', 'satin']), text: texte(o.text ?? '', 24, true),
+  return { base: hex(o.base), roof: hex(o.roof), finish: parmi(o.finish, ['email', 'nacre', 'alu', 'satin', 'mat']), text: texte(o.text ?? '', 24, true),
     stripes: liste(o.stripes, 6, (s): Stripe => { const q = obj(s); return { y: nb(q.y, 0, 3), h: nb(q.h, 0.005, 1), color: hex(q.color), ...(q.motif == null ? {} : { motif: parmi(q.motif, cles(MOTIFS_BANDE)), ...(q.color2 == null ? {} : { color2: hex(q.color2) }) }) }; }),
-    mural: m && { motif: parmi(m.motif, MOTIFS), colors: trois(m.colors), phase: nb(m.phase, 0, 200), total: nb(m.total, 0.1, 200) } };
+    mural: m && { motif: parmi(m.motif, MOTIFS), colors: trois(m.colors), phase: nb(m.phase, 0, 200), total: nb(m.total, 0.1, 200) },
+    ...(o.autocollants === undefined ? {} : { autocollants: liste(o.autocollants, MAX_AUTOCOLLANTS, (e): Autocollant => { const q = obj(e); return { motif: parmi(q.motif, cles(AUTOCOLLANTS)), cote: parmi(q.cote, ['gauche', 'droite', 'avant', 'arriere']), at: nb(q.at, -5, 5), y: nb(q.y, 0, 4), s: nb(q.s, ...TAILLE_AUTOCOLLANT), r: nb(q.r, -360, 360), color: hex(q.color), color2: hex(q.color2) }; }) }) };
 }
+const roues = (v: unknown): Roues => { const o = obj(v); return { cle: parmi(o.cle, cles(ROUES), 'Roues inconnues'), ...(o.jante === undefined ? {} : { jante: hex(o.jante) }) }; };
+const carrosserie = (v: unknown): Carrosserie => { const o = obj(v), r: Carrosserie = {}; for (const p of Object.keys(CARROSSERIE) as PlaceCarrosserie[]) if (o[p] !== undefined) r[p] = parmi(o[p], Object.keys(CARROSSERIE[p]), 'Pièce inconnue'); return r; };
 export function plan(v: unknown): ModuleSpec {
   const o = obj(v), vus = new Set<string>();
   return { kind: parmi(o.kind, cles(KIND_LABEL), 'Modèle inconnu'), ...(o.modele === undefined ? {} : { modele: parmi(o.modele, cles(MODELES), 'Modèle inconnu') }), len: nb(o.len, 0, 9), wid: nb(o.wid, 0, 9), hei: nb(o.hei, 0, 9), roof: nb(o.roof, 0, 1), fender: nb(o.fender, 0, 1), nose: nb(o.nose, 0, 1), wheelR: nb(o.wheelR, 0, 1),
-    lights: parmi(o.lights, ['rondes', 'carrees', 'escamotables']), rack: bool(o.rack), paint: peinture(o.paint),
+    lights: parmi(o.lights, ['rondes', 'carrees', 'escamotables']), rack: bool(o.rack), paint: peinture(o.paint), ...(o.roues === undefined ? {} : { roues: roues(o.roues) }), ...(o.carrosserie === undefined ? {} : { carrosserie: carrosserie(o.carrosserie) }),
     openings: liste(o.openings, 8, (e): Opening => { const q = obj(e), k = id(q.id); if (vus.has(k)) refuser('Deux baies portent le même nom'); vus.add(k); return { id: k, side: parmi(q.side, ['gauche', 'droite']), z: nb(q.z, -5, 5), y: nb(q.y, 0, 4), w: nb(q.w, 0.2, 5), h: nb(q.h, 0.2, 3) }; }) };
 }
 /** Apparence : bornée et nettoyée par la même fonction que l'affichage. Une page restée ouverte sur l'ancienne version ne peut rien effacer. */
@@ -63,6 +66,7 @@ export function acte(v: unknown): Act {
     case 'module': return { k, module: id(o.module), set: reglages(o.set, ['curtain', 'deployed', 'lamp', 'vitreG', 'vitreD']) };
     case 'prendre': case 'consigne': case 'sortir': case 'signer': case 'batterie': return { k, item: id(o.item) };
     case 'ranger': return { k, item: id(o.item), meuble: id(o.meuble) };
+    case 'embarquer': return { k, item: id(o.item), module: id(o.module) };
     case 'poser': return { k, item: id(o.item), module: o.module == null ? null : id(o.module), p: vec(o.p), yaw: lacet(o.yaw), on: o.on == null ? null : id(o.on) };
     case 'utiliser': return { k, item: id(o.item), set: reglages(o.set, ['on', 'open', 'feet']) };
     case 'teinter': return { k, item: id(o.item), color: hex(o.color) };
@@ -73,10 +77,11 @@ export function acte(v: unknown): Act {
     case 'pont': return { k, pont: idPont(o.pont), ordre: parmi(o.ordre, ['monter', 'baisser', 'arreter']) };
     case 'amener': return { k, pont: idPont(o.pont), module: id(o.module) };
     case 'construire': return { k, kind: parmi(o.kind, cles(KIND_LABEL), 'Modèle inconnu') as ModuleKind, name: texte(o.name, 28), color: hex(o.color), ...(o.modele === undefined ? {} : { modele: parmi(o.modele, cles(MODELES), 'Modèle inconnu') }) };
-    case 'acces': return { k, module: id(o.module), access: parmi<Access>(o.access, ['moi', 'amis', 'tous']) };
+    case 'acces': return { k, module: id(o.module), access: parmi<Access>(o.access, ['moi', 'amis', 'tous']), ...(o.conduite === undefined ? {} : { conduite: parmi<Access>(o.conduite, ['moi', 'amis', 'tous']) }) };
     case 'nommer': return { k, module: id(o.module), name: texte(o.name, 28) };
     case 'restaurer': return { k, module: id(o.module), slot: piece(o.slot) };
     case 'monter': return { k, module: id(o.module), slot: piece(o.slot), item: id(o.item) };
+    case 'ramasser': return { k, lieu: typeof o.lieu === 'string' && /^[\w:,.~-]{3,120}$/.test(o.lieu) ? o.lieu : refuser('Identifiant invalide'), cle: typeof o.cle === 'string' && /^\w{2,40}$/.test(o.cle) ? o.cle : refuser('Identifiant invalide'), x: nb(o.x, -2e6, 2e6), y: nb(o.y, -2e3, 1e4), z: nb(o.z, -2e6, 2e6) };
     case 'fouiller': return { k, spot: typeof o.spot === 'string' && /^(?:epave|tas:)[\w:,.-]{1,100}$/.test(o.spot) ? o.spot : refuser('Identifiant invalide') };
     case 'reparer': return { k, module: id(o.module), mark: o.mark == null ? null : ent(o.mark, 0, 2 ** 31) };
     case 'garder': return { k, module: id(o.module), mark: ent(o.mark, 0, 2 ** 31) };
@@ -102,6 +107,7 @@ export function acte(v: unknown): Act {
     case 'deposer': return { k, module: id(o.module), quoi: parmi(o.quoi, ['moteur', 'boite', 'echappement', ...ORGANES] as const, 'Pièce inconnue') };
     case 'reposer': return { k, module: id(o.module), item: id(o.item) };
     case 'equiper': return { k, module: id(o.module), place: parmi(o.place, cles(PLACE_LABEL), 'Place inconnue'), item: o.item == null ? null : id(o.item) };
+    case 'teindre': return { k, module: id(o.module), slot: parmi(o.slot, PANNEAUX, 'Ce panneau ne se peint pas à part'), color: o.color == null ? null : hex(o.color) };
     case 'garnir': return { k, module: id(o.module), poste: parmi(o.poste, cles(POSTE_LABEL), 'Garniture inconnue'), cle: o.cle == null ? null : estGarniture(o.cle) ? o.cle : refuser('Garniture inconnue') };
     case 'revetir': return { k, module: id(o.module), zone: parmi(o.zone, cles(ZONE_LABEL), 'Revêtement inconnu'), cle: o.cle == null ? null : estRevetement(o.cle) ? o.cle : refuser('Revêtement inconnu') };
     case 'eau': return { k, module: id(o.module) };

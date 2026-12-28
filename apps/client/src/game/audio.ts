@@ -5,7 +5,7 @@ import { clamp, lerp } from './sync.ts';
 export interface SoundState {
   volume: number; engine: number; /** moteur entendu : 0 coupé */ running: boolean; rpm: number; load: number; wear: number;
   speed: number; slip: number; surface: string; rain: number; inside: boolean; tunnel: boolean; water: number; night: number; walk: number; hitch: number;
-  listener: { p: Vec3; f: Vec3 }; others: { id: string; p: Vec3; speed: number; wear: number }[];
+  listener: { p: Vec3; f: Vec3 }; others: { id: string; p: Vec3; speed: number; wear: number }[]; /** réception de la radio : 1 nette, 0 perdue */ reception?: number;
 }
 type Osc = { o: OscillatorNode; g: GainNode };
 
@@ -60,7 +60,7 @@ export class Sound {
     const L = c.listener, [px, py, pz] = s.listener.p, [fx, fy, fz] = s.listener.f;
     if (L.positionX) { set(L.positionX, px, 0.03); set(L.positionY, py, 0.03); set(L.positionZ, -pz, 0.03); set(L.forwardX, fx, 0.03); set(L.forwardY, fy, 0.03); set(L.forwardZ, -fz, 0.03); }
     else { L.setPosition(px, py, -pz); L.setOrientation(fx, fy, -fz, 0, 1, 0); }
-    this.others(s.others, t); this.tune(t, s.inside);
+    this.others(s.others, t); this.capte += ((s.reception ?? 1) - this.capte) * (1 - Math.exp(-dt * 3)); this.tune(t, s.inside);
   }
   /** Moteurs des quatre voisins les plus proches. */
   private others(list: SoundState['others'], t: number) {
@@ -112,8 +112,9 @@ export class Sound {
   klaxonAt(p: Vec3) { this.tone(349, 0.45, 0.4, 'sawtooth', 0, 0, p); this.tone(440, 0.45, 0.3, 'sawtooth', 0, 0, p); }
   /** Radio de bord : une petite valse de route jouée note à note, filtrée comme un vieux haut-parleur. */
   setRadio(on: boolean) { this.radioOn = on; if (!this.c) return; this.hit(2600, 0.25, 0.06); if (on && !this.radio) { const g = this.c.createGain(); g.gain.value = 0.5; const a = this.c.createBiquadFilter(), b = this.c.createBiquadFilter(); a.type = 'highpass'; a.frequency.value = 330; b.type = 'lowpass'; b.frequency.value = 2500; g.connect(a); a.connect(b); b.connect(this.dry); this.radio = { g, next: this.c.currentTime + 0.3, i: 0 }; } }
+  private capte = 1; private friture = 0;
   private tune(t: number, inside: boolean) {
-    const r = this.radio, c = this.c!; if (!r) return; r.g.gain.setTargetAtTime(this.radioOn ? inside ? 0.5 : 0.16 : 0, t, 0.1); if (!this.radioOn) { r.next = t + 0.1; return; }
+    const r = this.radio, c = this.c!; if (!r) return; const q = this.capte; r.g.gain.setTargetAtTime(this.radioOn ? (inside ? 0.5 : 0.16) * (0.08 + 0.92 * q) : 0, t, 0.1); if (this.radioOn && q < 0.85 && t > this.friture) { this.friture = t + 0.12 + Math.random() * (0.1 + q * 1.2); this.hit(1600 + Math.random() * 1400, 0.22, (inside ? 0.05 : 0.016) * (1 - q) * (0.5 + Math.random() * 0.5)); } if (!this.radioOn) { r.next = t + 0.1; return; }
     const chords = [[57, 60, 64, 67], [50, 57, 60, 65], [55, 59, 62, 65], [48, 55, 59, 64], [53, 57, 60, 64], [47, 53, 57, 62], [52, 56, 59, 62], [45, 52, 57, 60]], mel = [0, 3, 2, 1, 3, 2, 0, 2, 1, 3, 1, 2], beat = 0.31;
     while (r.next < t + 0.25) {
       const bar = Math.floor(r.i / 6) % 8, k = r.i % 6, ch = chords[bar]!, note = (m: number, d: number, v: number, type: OscillatorType) => { const o = c.createOscillator(), g = c.createGain(); o.type = type; o.frequency.value = 440 * 2 ** ((m - 69) / 12); g.gain.setValueAtTime(0, r.next); g.gain.linearRampToValueAtTime(v, r.next + 0.012); g.gain.exponentialRampToValueAtTime(0.0001, r.next + d); o.connect(g); g.connect(r.g); o.start(r.next); o.stop(r.next + d + 0.03); };

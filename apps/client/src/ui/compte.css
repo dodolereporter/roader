@@ -1,0 +1,17 @@
+/* Compte : même papier et mêmes boutons que le reste, seulement la mise en place. */
+.compte-etat { display: grid; gap: 4px; padding-bottom: 12px !important; border-bottom: 1.5px dotted rgba(90, 66, 24, .5); }
+.compte-etat b { font: 800 24px/1.15 var(--titre); }
+.compte-liste { display: grid; gap: 0; }
+.compte-liste li { display: flex; flex-wrap: wrap; gap: 6px 14px; align-items: center; justify-content: space-between; min-height: 56px; padding: 4px 0; border-bottom: 1.5px dotted rgba(90, 66, 24, .4); }
+.compte-liste li > span { display: grid; flex: 1 1 200px; font: 600 19px/1.2 var(--titre); }
+.compte-liste small { color: var(--sourd); font: 400 15px/1.35 system-ui, sans-serif; }
+.compte details > summary { min-height: 44px; display: flex; align-items: center; cursor: pointer; font: 700 19px/1.2 var(--titre); text-decoration: underline; text-underline-offset: 4px; }
+.compte details > div { display: grid; gap: 10px; padding: 4px 0 8px; }
+.compte-voile { position: absolute; inset: 0; z-index: 30; pointer-events: auto; background: #112e2c url('./matiere/toile.webp'); overflow: auto; }
+.compte-voile .corps { gap: 14px; }
+.compte-parties { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+.compte-parties > section { display: grid; gap: 8px; align-content: space-between; padding: 14px; border: 1.5px solid var(--trait); border-radius: 6px; background: rgba(255, 252, 236, .45); }
+.compte-parties dl { display: grid; grid-template-columns: auto 1fr; gap: 4px 14px; margin: 0; font-size: 16px; } .compte-parties dt { color: var(--sourd); } .compte-parties dd { margin: 0; font-weight: 700; text-align: right; }
+.compte-mot { position: absolute; z-index: 25; top: var(--hh); left: 50%; transform: translateX(-50%); width: max-content; max-width: min(620px, calc(100vw - 32px)); display: flex; gap: 14px; align-items: center; padding: 8px 10px 8px 18px; background: var(--papier); color: var(--encre); border-left: 5px solid var(--jaune); border-radius: 3px; box-shadow: 0 4px 14px rgba(0, 0, 0, .4); font: 600 18px/1.25 var(--titre); pointer-events: auto; }
+.compte-mot button { min-height: 44px; padding: 0 12px; font-weight: 800; text-decoration: underline; }
+@media (max-width: 620px) { .compte-parties { grid-template-columns: 1fr; } }

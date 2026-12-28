@@ -14,7 +14,7 @@ import type { Matieres } from './matiere.ts';
 
 export interface Coques { /** niveau le plus simple, à fondre avec les maisons voisines */ loin: Loin; /** vrai quand tous les corps sont au niveau le plus simple */ simple(): boolean; /** tous ses tampons sont sur la carte */ la(): boolean; /** un corps au moins est au niveau le plus fin : lui seul projette sa propre ombre */ pres(): boolean; meshes: Mesh[]; niveau(x: number, y: number, z: number): void; triangles(): number }
 /** Tuiles et chevrons en relief en deçà du premier ; au-delà du second, fenêtres et volets sont peints dans le mur. */
-const SEUIL: Record<Quality, readonly [number, number]> = { haut: [26, 75], moyen: [12, 48], bas: [9, 30] };
+const SEUIL: Record<Quality, readonly [number, number]> = { haut: [26, 62], moyen: [12, 48], bas: [9, 30] };
 /** Ce corps en est à son niveau simple : ses fenêtres, volets et portes, déjà peints dans le mur, seraient dessinés deux fois. */
 export const simplifie = (c: Plan['corps'][number], x: number, y: number, z: number, q: Quality) => Math.hypot(c.x - x, c.y - y, c.z - z) - Math.hypot(c.w, c.d) / 2 >= SEUIL[q][1];
 export function coques(scene: Scene, plan: Plan, mats: Matieres, envois: Voie, fini: () => void, G: GeoCoque = formerCoque(plan), q: Quality = 'haut'): Coques {

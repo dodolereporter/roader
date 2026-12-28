@@ -120,7 +120,7 @@ def _(p, o):
     p.tube([(.082, .066, .02), (.082, .066, .29)], .0045, 'bois', 10); p.boite((.06, .008, .035), (.082, .066, .30), 'bois_clair', .003); p.lisse([(-.074, .072, .165), (-.074, .080, .20)], .0014, 'laiton', 5, 1); p.cyl(.016, .030, (-.074, .078, .128), 'lampe', 14, b=.004); [p.cyl(.018, .005, (-.074, .078, z), 'laiton', 16, b=.001) for z in (.111, .146)]
 
 
-@fiche('accordeon', 'Accordéon chromatique', (.40, .34, .20), 8, 85, 'fête', 'rare', ('bocage', 'delta', 'mediterranee'), 'rouge', ['rouge', 'noir', 'vert', 'creme', 'bleu'])
+@fiche('accordeon', 'Accordéon chromatique', (.40, .34, .20), 8, 85, 'fête', 'épique', ('bocage', 'delta', 'mediterranee'), 'rouge', ['rouge', 'noir', 'vert', 'creme', 'bleu'])
 def _(p, o):
     n = 13
     for i in range(n):
@@ -155,7 +155,7 @@ def _(p, o):
     pc('cavalier', 5, 2, 'bois_clair'); pc('cavalier', 2, 5, 'bois')
 
 
-@fiche('telescope', 'Lunette d’observation', (.62, 1.42, .82), 5.5, 95, 'voyageur', 'rare', ('haute', 'dunes', 'saline', 'volcan'), 'creme', ['creme', 'laiton', 'vert', 'bleu', 'noir'])
+@fiche('telescope', 'Lunette d’observation', (.62, 1.42, .82), 5.5, 95, 'voyageur', 'épique', ('haute', 'dunes', 'saline', 'volcan'), 'creme', ['creme', 'laiton', 'vert', 'bleu', 'noir'])
 def _(p, o):
     for i in range(3): a = -pi / 2 + 2 * pi * i / 3; f = lambda r, z: (r * cos(a), r * sin(a), z); p.tube([f(.045, 1.02), f(.215, .42)], .0155, 'bois_clair', 10); [p.tube([Vector(f(.13, .72)) + Vector((-sin(a), cos(a), 0)) * s * .020, Vector(f(.345, .01)) + Vector((-sin(a), cos(a), 0)) * s * .007], .0095, 'bois_clair', 9) for s in (-1, 1)]; p.boule(.014, f(.348, .012), 'caoutchouc', 10, 8); p.boite((.03, .03, .035), f(.17, .575), 'laiton', .005); p.tube([(0, 0, .60), f(.165, .59)], .0035, 'laiton', 7)
     p.tour([(0, .59), (.075, .59), (.078, .596), (0, .60)], 'laiton', 30); p.tour([(0, .99), (.055, .99), (.060, 1.0), (.055, 1.04), (.025, 1.055), (.022, 1.10), (0, 1.10)], 'laiton', 28); [p.boite((.008, .05, .09), (k * .046, 0, 1.13), 'laiton', .004) for k in (-1, 1)]; p.cyl(.012, .11, (0, 0, 1.155), 'laiton', 16, 'X', b=.003)

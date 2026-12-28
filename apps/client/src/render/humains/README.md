@@ -387,6 +387,8 @@ Fleurs, avant-bras gauche `bras_fleurs_G`, Vagues, avant-bras gauche `bras_vague
 - **Nage** : la nage se choisit seule. Sur place sous 0,05 m/s, brasse vers 1,2 m/s, crawl au-dessus de 1,5 m/s. Plus profond que 2 m, le corps s'incline selon `vy`. L'entrée dans l'eau et la sortie sur la berge se jouent quand `nage` change. Avec `eau` entre 0,35 et 1,2 m et `nage` faux, le personnage marche bras levés, buste qui tourne ; la vitesse réduite vient de la physique. Avec `packages/physics/src/walker.ts` : `nage = eau > NAGE`, origine du personnage aux pieds, donc 1,42 m sous la surface au repos.
 - **Objet en main** : attacher l'objet à `h.prise('d')` ou `h.prise('g')`.
 - **Pieds** : une pointe posée reste fixe dans le monde. Il faut donc que `vitesse` et `lateral` soient la vraie vitesse du personnage, et que `placer` soit appelé avant `humains.animer`.
+- **Allures** : `pas_*` (0,8 m/s), `trot_*` (1,5), `jog_av` (3,7) et `course_av` (4,9) se mélangent d'eux-mêmes selon la vitesse et la direction réelles ; un changement d'état (saut, accroupi, demi-tour) se raccorde par inertie, vitesse des articulations comprise. Ne pas ajouter de fondu par-dessus.
+- **Essai de fluidité** : `tests/fluidite.test.ts` rejoue 21 trajets, vus de soi et par le réseau, et refuse tout saut de pose. `FLUIDE=fichier` écrit le relevé complet, y compris à 25 images/s.
 - `h.chuter([vx, vy, vz], plat, sol)` lance la chute décorative, `h.relever()` y met fin. `h.exprimer({ jawOpen: 0.4 })` force une expression, `null` la rend à l'humeur.
 
 **Première personne** : `humains.creer(d, { premierePersonne: true })` masque la tête et garde corps, manches et mains, avec les mêmes animations. Caméra sur `h.yeux()`.

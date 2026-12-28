@@ -78,6 +78,13 @@ const REST = 0.27, SAG = 0.09;
 export interface Obstacle { /** un volume par tuile chargée où il se trouve */ cols: RAPIER.Collider[]; cle: string; x: number; y: number; z: number; hx: number; hy: number; hz: number; yaw: number; lourd: boolean }
 /** Petit mobilier du décor : arrête un marcheur, se renverse sous un véhicule. `ox`, `oz` : l'objet affiché. */
 interface Leger extends Obstacle { kg: number; ox: number; oz: number }
+/** `y` : bas du volume. Sans volume connu, l'objet n'en avait pas, ou sa tuile n'est pas encore venue. */
+interface Retire { x: number; y: number; z: number; vols: Volume[] }
+/** Tuiles où peut être rangé un volume, une clé arrondie pouvant tomber de l'autre côté d'un bord. */
+const tuilesDe = (r: { x: number; z: number }) => [...new Set([-0.05, 0.05].flatMap((a) => [-0.05, 0.05].map((b) => Math.floor((r.x + a) / TILE) + ',' + Math.floor((r.z + b) / TILE))))];
+const memePlace = (r: { x: number; y: number; z: number }, x: number, bas: number, z: number) => Math.abs(r.x - x) < 0.05 && Math.abs(r.z - z) < 0.05 && Math.abs(r.y - bas) < 0.05;
+/** Volume de décor retiré, en coordonnées du monde, avec de quoi le refaire. */
+interface Volume { x: number; y: number; z: number; yaw: number; hx: number; hy: number; hz: number; leger: { kg: number; ox: number; oz: number } | null }
 export interface Renverse { x: number; z: number; /** vitesse donnée */ vx: number; vz: number; kg: number }
 /** Sous une toile tendue on passe : seul le mât arrête. Un tapis, une assiette ou un livre se franchissent. */
 function volume(i: ItemEnt): Vec3 | null {
@@ -109,6 +116,7 @@ export class Sim {
   /** objets posés dans le monde, pleins pour les marcheurs */ obstacles = new Map<string, Obstacle>(); private parCol = new Map<number, Obstacle>();
   /** objets posés, par tuile */ private poses = new Map<string, Set<Obstacle>>(); /** ce qui vient d'être renversé, à vider par qui l'affiche */ renverses: Renverse[] = [];
   /** mobilier léger couché, par place d'origine : une tuile rechargée ne le redresse pas. Oublié quand plus personne n'est à 400 m ; au-delà de 400, le plus ancien d'abord. */ readonly couches = new Map<string, Renverse>(); private menage = 0;
+  /** Décor emporté par un joueur, par clé donnée par le serveur : son volume n'existe plus, et une tuile rechargée ne le recrée pas. */ private retires = new Map<string, Retire>();
   world: RAPIER.World; mods = new Map<string, Mod>(); wetness = 0;
   /** groupes vivants ; dans Rives un seul, sans décalage */ private groupes: Groupe[] = []; private morts: Groupe[] = []; private seul: Groupe | null = null; private sale = false; private surf = new Map<number, Surface>(); private byCollider = new Map<number, string>();
   /** ponts des bacs en service */ bacs = new Map<string, { b: FicheBac; corps: RAPIER.RigidBody; x: number; z: number; g: Groupe | null }>(); private vBacs = -1; events = new RAPIER.EventQueue(true);
@@ -314,9 +322,10 @@ export class Sim {
   private tuileContinent(G: Groupe, k: string, i: number, j: number, toutDeSuite: boolean): boolean {
     const t = actif!.tuile(i, j, toutDeSuite); if (!t) return false; const X = i * TILE, Z = j * TILE, b = this.world.createRigidBody(RAPIER.RigidBodyDesc.fixed().setTranslation(X - G.dx, -G.dy, Z - G.dz)), g = groups(HW, 0xffff), T0: Tuile = { k, i, j, b, legers: new Map() };
     const maille = (m: { pos: Float32Array; idx: Uint32Array } | null, s: Surface, f: number) => { if (m?.idx.length) this.surf.set(this.world.createCollider(RAPIER.ColliderDesc.trimesh(m.pos, m.idx).setCollisionGroups(g).setFriction(f), b).handle, s); }; maille(t.sol, 'herbe', 0.7); maille(t.dur, 'asphalte', 0.6); maille(t.meuble, 'gravier', 0.6);
-    const S = t.solides; for (let e = 0; e < S.length; e += 7) { const w = S[e + 3]! / 2; this.surf.set(this.world.createCollider(RAPIER.ColliderDesc.cuboid(S[e + 4]!, S[e + 5]!, S[e + 6]!).setTranslation(S[e]!, S[e + 1]!, S[e + 2]!).setRotation({ x: 0, y: Math.sin(w), z: 0, w: Math.cos(w) }).setCollisionGroups(g).setFriction(0.3), b).handle, 'dur'); }
+    const R = this.retires.size ? [...this.retires.values()].filter((r) => tuilesDe(r).includes(k)) : null;
+    const S = t.solides; for (let e = 0; e < S.length; e += 7) { if (R?.length && this.manque(R, { x: X + S[e]!, y: S[e + 1]!, z: Z + S[e + 2]!, yaw: S[e + 3]!, hx: S[e + 4]!, hy: S[e + 5]!, hz: S[e + 6]!, leger: null })) continue; const w = S[e + 3]! / 2; this.surf.set(this.world.createCollider(RAPIER.ColliderDesc.cuboid(S[e + 4]!, S[e + 5]!, S[e + 6]!).setTranslation(S[e]!, S[e + 1]!, S[e + 2]!).setRotation({ x: 0, y: Math.sin(w), z: 0, w: Math.cos(w) }).setCollisionGroups(g).setFriction(0.3), b).handle, 'dur'); }
     const T = t.troncs; for (let e = 0; e < T.length; e += 4) this.world.createCollider(RAPIER.ColliderDesc.cylinder(1.6, T[e + 3]!).setTranslation(T[e]!, T[e + 1]! + 1.4, T[e + 2]!).setCollisionGroups(g).setFriction(0.2), b);
-    const L = t.legers; for (let e = 0; e < L.length; e += 10) { const [x, cy, z, yaw, hx, hy, hz, kg, ox, oz] = L.subarray(e, e + 10) as unknown as [number, number, number, number, number, number, number, number, number, number]; if (this.couches.has(placeDe(X + ox, Z + oz))) continue; const c = `${Math.floor((X + x) / 16)},${Math.floor((Z + z) / 16)}`;
+    const L = t.legers; for (let e = 0; e < L.length; e += 10) { const [x, cy, z, yaw, hx, hy, hz, kg, ox, oz] = L.subarray(e, e + 10) as unknown as [number, number, number, number, number, number, number, number, number, number]; if (R?.length && this.manque(R, { x: X + x, y: cy, z: Z + z, yaw, hx, hy, hz, leger: { kg, ox: X + ox, oz: Z + oz } })) continue; if (this.couches.has(placeDe(X + ox, Z + oz))) continue; const c = `${Math.floor((X + x) / 16)},${Math.floor((Z + z) / 16)}`;
       const col = this.world.createCollider(RAPIER.ColliderDesc.cuboid(hx, hy, hz).setTranslation(x, cy, z).setRotation({ x: 0, y: Math.sin(yaw / 2), z: 0, w: Math.cos(yaw / 2) }).setCollisionGroups(groups(OBJ, WALK)).setFriction(0.4), b), o: Leger = { cols: [col], cle: '', x: X + x, y: cy - hy, z: Z + z, hx, hy, hz, yaw, lourd: false, kg, ox: X + ox, oz: Z + oz }; this.parCol.set(col.handle, o); const l = T0.legers.get(c); if (l) l.push(o); else T0.legers.set(c, [o]); }
     G.tuiles.set(k, T0); for (const o of this.poses.get(k) ?? []) this.volumeSur(o, T0); if (this.pleins) this.garnir(T0); return true;
   }
@@ -326,6 +335,27 @@ export class Sim {
     const p = placeDe(r.x, r.z); if (this.couches.has(p)) return; this.retenir(r);
     for (const g of this.groupes) for (const t of g.tuiles.values()) for (const [k, L] of t.legers) { const i = L.findIndex((o) => placeDe(o.ox, o.oz) === p); if (i < 0) continue; for (const c of L[i]!.cols) { this.parCol.delete(c.handle); this.world.removeCollider(c, false); } L.splice(i, 1); if (!L.length) t.legers.delete(k); }
   }
+  /** Ce volume est-il celui d'un objet emporté ? On garde alors de quoi le remettre. */
+  private manque(R: Retire[], v: Volume) { const r = R.find((q) => memePlace(q, v.x, v.y - v.hy, v.z)); if (r && !r.vols.some((o) => Math.abs(o.x - v.x) + Math.abs(o.y - v.y) + Math.abs(o.z - v.z) < 1e-3)) r.vols.push(v); return !!r; }
+  /** Un joueur emporte l'objet de décor dont le milieu est en (x, z) et le bas en y : son volume disparaît, ici et à chaque retour de la tuile. */
+  retirer(cle: string, x: number, y: number, z: number) {
+    if (this.retires.has(cle)) return; const r: Retire = { x, y, z, vols: [] }, R = [r]; this.retires.set(cle, r);
+    for (const g of [...this.groupes, ...this.morts]) for (const k of tuilesDe(r)) { const t = g.tuiles.get(k); if (!t) continue;
+      for (const [c, L] of [...t.legers]) { for (let i = L.length - 1; i >= 0; i--) { const o = L[i]!; if (!this.manque(R, { x: o.x, y: o.y + o.hy, z: o.z, yaw: o.yaw, hx: o.hx, hy: o.hy, hz: o.hz, leger: { kg: o.kg, ox: o.ox, oz: o.oz } })) continue; for (const q of o.cols) { this.parCol.delete(q.handle); this.world.removeCollider(q, true); } L.splice(i, 1); } if (!L.length) t.legers.delete(c); }
+      const X = t.i * TILE, Z = t.j * TILE; for (let n = t.b.numColliders() - 1; n >= 0; n--) { const c = t.b.collider(n), s = c.shape, p = c.translationWrtParent(); if (this.surf.get(c.handle) !== 'dur' || !(s instanceof RAPIER.Cuboid) || !p || !memePlace(r, X + p.x, p.y - s.halfExtents.y, Z + p.z) || t.gis?.some((q) => q.handle === c.handle)) continue;
+        const q = c.rotationWrtParent()!, h = s.halfExtents; this.manque(R, { x: X + p.x, y: p.y, z: Z + p.z, yaw: 2 * Math.atan2(q.y, q.w), hx: h.x, hy: h.y, hz: h.z, leger: null }); this.surf.delete(c.handle); this.world.removeCollider(c, true); } }
+  }
+  /** L'objet est revenu à sa place, debout. À l'appelant de vérifier d'abord qu'elle est libre. */
+  remettre(cle: string) {
+    const r = this.retires.get(cle); if (!r) return; this.retires.delete(cle);
+    for (const g of [...this.groupes, ...this.morts]) for (const k of tuilesDe(r)) { const t = g.tuiles.get(k); if (!t) continue; const X = t.i * TILE, Z = t.j * TILE;
+      // couché avant d'être pris : son volume n'existait plus, on le relit dans la tuile
+      if (!r.vols.length) { const d = actif?.tuile(t.i, t.j, true); if (d) { const S = d.solides, L = d.legers; for (let e = 0; e < S.length; e += 7) this.manque([r], { x: X + S[e]!, y: S[e + 1]!, z: Z + S[e + 2]!, yaw: S[e + 3]!, hx: S[e + 4]!, hy: S[e + 5]!, hz: S[e + 6]!, leger: null }); for (let e = 0; e < L.length; e += 10) this.manque([r], { x: X + L[e]!, y: L[e + 1]!, z: Z + L[e + 2]!, yaw: L[e + 3]!, hx: L[e + 4]!, hy: L[e + 5]!, hz: L[e + 6]!, leger: { kg: L[e + 7]!, ox: X + L[e + 8]!, oz: Z + L[e + 9]! } }); } }
+      for (const v of r.vols) { if (Math.floor(v.x / TILE) !== t.i || Math.floor(v.z / TILE) !== t.j) continue; const D = RAPIER.ColliderDesc.cuboid(v.hx, v.hy, v.hz).setTranslation(v.x - X, v.y, v.z - Z).setRotation({ x: 0, y: Math.sin(v.yaw / 2), z: 0, w: Math.cos(v.yaw / 2) }); if (!v.leger) { this.surf.set(this.world.createCollider(D.setCollisionGroups(groups(HW, 0xffff)).setFriction(0.3), t.b).handle, 'dur'); continue; }
+        this.couches.delete(placeDe(v.leger.ox, v.leger.oz)); const col = this.world.createCollider(D.setCollisionGroups(groups(OBJ, WALK)).setFriction(0.4), t.b), o: Leger = { cols: [col], cle: '', x: v.x, y: v.y - v.hy, z: v.z, hx: v.hx, hy: v.hy, hz: v.hz, yaw: v.yaw, lourd: false, ...v.leger }, c = `${Math.floor(v.x / 16)},${Math.floor(v.z / 16)}`, l = t.legers.get(c); this.parCol.set(col.handle, o); if (l) l.push(o); else t.legers.set(c, [o]); } }
+  }
+  /** Refait la liste entière, à chaque nouvelle liaison. */
+  retiresSeuls(l: readonly string[]) { const s = new Set(l); for (const k of [...this.retires.keys()]) if (!s.has(k)) this.remettre(k); }
   /** Un véhicule qui avance couche le mobilier léger sur son passage et y laisse un peu d'élan. */
   private renverser() {
     for (const m of this.mods.values()) {

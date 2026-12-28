@@ -21,7 +21,7 @@ ENTETE = '''/**
 import type { ItemDef, Vec3 } from './index.ts';
 
 export type FamilleCatalogue = %s;
-export type Rarete = 'commun' | 'peu commun' | 'rare' | 'légendaire';
+export type Rarete = 'commun' | 'peu commun' | 'rare' | 'épique' | 'légendaire';
 export type BiomeCatalogue = 'haute' | 'montagne' | 'bocage' | 'plaine' | 'foret' | 'dunes' | 'canyon' | 'saline' | 'steppe' | 'mediterranee' | 'falaises' | 'plages' | 'delta' | 'volcan' | 'toundra';
 /** Partie mobile : nœud du GLB placé à sa charnière. Repère du jeu (x, haut, avant). `angle` en radians, au sens de Babylon ; `course` en mètres. Un angle d'un tour est une rotation continue. */
 export interface Mobile { noeud: string; pivot: Vec3; axe: Vec3; angle?: number; course?: number; /** partie coulissante qui l'entraîne */ parent?: string }

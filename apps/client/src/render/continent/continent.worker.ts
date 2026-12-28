@@ -20,6 +20,7 @@ self.onmessage = (ev: MessageEvent<Init | Req | Demande>) => {
     case 'herbe': { const d = S.herbe(q.cx + ox / q.size, q.cz + oz / q.size, q.size); rendre({ t: 'herbe', id: q.id, d }, [d.buffer]); break; }
     case 'rochers': { const d = Float32Array.from(S.rochers(q.cx + ox / 128, q.cz + oz / 128)); for (let i = 0; i < d.length; i += 6) { d[i]! -= ox; d[i + 2]! -= oz; } rendre({ t: 'rochers', id: q.id, d }, [d.buffer]); break; }
     case 'bati': { const c = q.fin ? CASE_BATI : CASE_BATI * 4, r = S.bati(q.cx + ox / c, q.cz + oz / c, c, q.fin); rendre({ t: 'bati', id: q.id, ...r } satisfies Rendu, [...(r.geo ? Object.values(r.geo).map((a) => a.buffer) : []), ...r.coques.flatMap((g) => (g ? tamponsCoque(g) : []))]); break; }
+    case 'peau': { const g = S.peau(q.cx + ox / q.size, q.cz + oz / q.size); rendre({ t: 'peau', id: q.id, geo: g } satisfies Rendu, g ? Object.values(g).map((a) => a.buffer) : []); break; }
     case 'collisions': { const c = G.collisions(m, q.i, q.j, ox, oz); rendre({ t: 'collisions', id: q.id, c } satisfies Rendu, G.tamponsCollisions(c)); break; }
     case 'canton': { const c = G.emballer(m, q.i, q.j); rendre({ t: 'canton', id: q.id, c } satisfies Rendu, [c.points.buffer]); break; }
     case 'reperes': rendre({ t: 'reperes', id: q.id, l: H!.autour(q.x, q.z, q.r) } satisfies Rendu, []); break;

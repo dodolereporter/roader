@@ -2,11 +2,11 @@
 import { settings } from '../ui/store.ts';
 import { clamp } from './sync.ts';
 
-export type Key = 'agir' | 'secondaire' | 'klaxon' | 'klaxon-fin' | 'main' | 'menu' | 'carte' | 'carnet' | 'garage' | 'radio' | 'photo' | 'geste' | 'vol';
+export type Key = 'agir' | 'secondaire' | 'klaxon' | 'klaxon-fin' | 'main' | 'menu' | 'carte' | 'carnet' | 'garage' | 'radio' | 'photo' | 'geste' | 'geste-fin' | 'vol';
 export interface Touch { steer: number; throttle: number; brake: number; hand: boolean; fwd: number; side: number; run: boolean; jump: boolean; crouch: boolean }
 export interface Axes { throttle: number; brake: number; steer: number; fwd: number; side: number; run: boolean; jump: boolean; crouch: boolean }
 const NONE: Touch = { steer: 0, throttle: 0, brake: 0, hand: false, fwd: 0, side: 0, run: false, jump: false, crouch: false };
-const PRESS: Partial<Record<string, Key>> = { agir: 'agir', secondaire: 'secondaire', klaxon: 'klaxon', main: 'main', menu: 'menu', carte: 'carte', carnet: 'carnet', garage: 'garage', radio: 'radio' };
+const PRESS: Partial<Record<string, Key>> = { agir: 'agir', secondaire: 'secondaire', klaxon: 'klaxon', main: 'main', menu: 'menu', carte: 'carte', carnet: 'carnet', garage: 'garage', radio: 'radio', geste: 'geste' };
 const dead = (v: number) => Math.abs(v) < 0.14 ? 0 : (v - Math.sign(v) * 0.14) / 0.86;
 
 export class Input {
@@ -14,6 +14,8 @@ export class Input {
   touch: Touch = { ...NONE }; touchHand: boolean | null = null; zoom = false; steer = 0; private padAx = { sx: 0, sy: 0, gas: 0, rev: 0, run: false };
   /** Vrai tant qu'un panneau est ouvert : le jeu n'écoute plus que la touche de fermeture. */
   blocked = false; used = false;
+  /** Roue ouverte : la souris, la molette et le manche droit la servent ; marcher et parler continuent. */
+  detour: { glisse(dx: number, dy: number): void; tourner(d: number): void; manche(x: number, y: number): void } | null = null;
   constructor(private canvas: HTMLCanvasElement, private press: (k: Key) => void, private first: () => void) {
     const go = () => { if (!this.used) { this.used = true; this.first(); } };
     window.addEventListener('keydown', (e) => {
@@ -23,24 +25,24 @@ export class Input {
       if (e.code === 'Space' || e.code.startsWith('Arrow') || e.code === 'Tab') { if (!this.blocked) e.preventDefault(); }
       if (e.repeat) return; this.down.add(e.code);
       for (const [name, code] of Object.entries(settings.keys)) if (code === e.code) { const k = PRESS[name]; if (k && (!this.blocked || k === 'menu' || k === 'carte' || k === 'carnet')) this.press(k); }
-      if (!this.blocked) { if (e.code === 'KeyP') this.press('photo'); if (e.code === 'KeyV') this.press('geste'); if (e.code === 'KeyL') this.press('vol'); }
+      if (!this.blocked) { if (e.code === 'KeyP') this.press('photo'); if (e.code === 'KeyL') this.press('vol'); }
     });
-    window.addEventListener('keyup', (e) => { this.down.delete(e.code); if (e.code === settings.keys.klaxon) this.press('klaxon-fin'); });
+    window.addEventListener('keyup', (e) => { this.down.delete(e.code); if (e.code === settings.keys.klaxon) this.press('klaxon-fin'); if (e.code === settings.keys.geste) this.press('geste-fin'); });
     window.addEventListener('blur', () => this.release());
     document.addEventListener('visibilitychange', () => { if (document.hidden) this.release(); });
     canvas.addEventListener('pointerdown', (e) => {
       go(); if (e.pointerType !== 'mouse' || this.blocked) return;
       if (document.pointerLockElement !== canvas) { const libre = this.libre; this.lock(); if (!libre) return; }
-      if (e.button === 0) this.press('agir'); if (e.button === 2) this.zoom = true;
+      if (this.detour) { if (e.button === 0) this.press('geste-fin'); return; } if (e.button === 0) this.press('agir'); if (e.button === 2) this.zoom = true;
     });
     window.addEventListener('pointerup', (e) => { if (e.button === 2) this.zoom = false; });
     window.addEventListener('pointerdown', go);
     canvas.addEventListener('contextmenu', (e) => e.preventDefault());
-    document.addEventListener('mousemove', (e) => { this.souris = [e.clientX / innerWidth, e.clientY / innerHeight]; if ((document.pointerLockElement === canvas || this.libre) && !this.blocked) this.look(e.movementX, e.movementY); });
+    document.addEventListener('mousemove', (e) => { this.souris = [e.clientX / innerWidth, e.clientY / innerHeight]; if ((document.pointerLockElement === canvas || this.libre) && !this.blocked) { if (this.detour) this.detour.glisse(e.movementX, e.movementY); else this.look(e.movementX, e.movementY); } });
     document.addEventListener('mouseleave', () => { this.souris = [0.5, 0.5]; });
     // Échap libère la souris sans prévenir le jeu : on ouvre alors le menu, pour ne jamais laisser une souris libre en pleine partie
     document.addEventListener('pointerlockchange', () => { if (document.pointerLockElement === canvas) { this.libre = false; this.rendu = false; } else if (!this.blocked && !this.rendu && document.hasFocus()) this.press('menu'); });
-    canvas.addEventListener('wheel', (e) => { e.preventDefault(); if (!this.blocked) this.wheel += Math.sign(e.deltaY) * (e.shiftKey ? 1 : 3); }, { passive: false });
+    canvas.addEventListener('wheel', (e) => { e.preventDefault(); if (this.detour) this.detour.tourner(e.deltaY); else if (!this.blocked) this.wheel += Math.sign(e.deltaY) * (e.shiftKey ? 1 : 3); }, { passive: false });
   }
   /** Capture refusée par le navigateur : la souris tourne quand même la tête, curseur caché, et continue de tourner aux bords. */
   private libre = false; private souris: [number, number] = [0.5, 0.5]; private rendu = false;
@@ -49,21 +51,24 @@ export class Input {
     try { const p = this.canvas.requestPointerLock() as unknown as Promise<void> | undefined; if (p?.catch) p.catch(refus); else setTimeout(refus, 400); } catch { refus(); }
   }
   unlock() { this.libre = false; this.canvas.style.cursor = ''; if (document.pointerLockElement) { this.rendu = true; document.exitPointerLock(); } }
-  release() { this.down.clear(); this.touch = { ...NONE }; this.zoom = false; this.press('klaxon-fin'); }
+  release() { this.detour = null; this.down.clear(); this.touch = { ...NONE }; this.zoom = false; this.press('klaxon-fin'); }
   look(dx: number, dy: number) { const k = 0.0021 * settings.sens * (this.zoom ? 0.45 : 1); this.lookX += dx * k; this.lookY += dy * k * (settings.invertY ? -1 : 1); }
   rotate(d: number) { this.wheel += d; }
   takeLook(): [number, number] { const r: [number, number] = [this.lookX, this.lookY]; this.lookX = this.lookY = 0; return r; }
   takeWheel() { const w = this.wheel; this.wheel = 0; return w; }
   private is(name: string) { const c = settings.keys[name]; return !!c && this.down.has(c); }
 
+  private croix = false;
   /** Lit la manette une fois par image. */
   poll(dt: number) {
-    if (this.libre && !this.blocked) { const [x, y] = this.souris, b = (v: number) => v < 0.04 ? -1 : v > 0.96 ? 1 : 0; this.look(b(x) * 900 * dt, b(y) * 500 * dt); }
+    if (this.libre && !this.blocked && !this.detour) { const [x, y] = this.souris, b = (v: number) => v < 0.04 ? -1 : v > 0.96 ? 1 : 0; this.look(b(x) * 900 * dt, b(y) * 500 * dt); }
     const g = navigator.getGamepads?.().find((p) => p && p.connected && p.mapping === 'standard'); if (!g) { this.padAx = { sx: 0, sy: 0, gas: 0, rev: 0, run: false }; this.pad = []; return; }
     const b = g.buttons.map((q) => q.pressed), hit = (i: number) => b[i] && !this.pad[i], up = (i: number) => !b[i] && this.pad[i];
     this.padAx = { sx: dead(g.axes[0] ?? 0), sy: dead(g.axes[1] ?? 0), gas: g.buttons[7]?.value ?? 0, rev: g.buttons[6]?.value ?? 0, run: !!b[10] };
     if (!this.blocked) {
-      const k = 1150 * dt; this.look(dead(g.axes[2] ?? 0) * k, dead(g.axes[3] ?? 0) * k * 0.7);
+      const k = 1150 * dt; if (hit(14)) { this.press('geste'); this.croix = true; } if (up(14)) { this.press('geste-fin'); this.croix = false; }
+      if (this.detour) { if (this.croix) this.detour.manche(g.axes[2] ?? 0, g.axes[3] ?? 0); if (hit(4)) this.detour.tourner(-1); if (hit(5)) this.detour.tourner(1); this.pad = b; return; }
+      this.look(dead(g.axes[2] ?? 0) * k, dead(g.axes[3] ?? 0) * k * 0.7);
       if (hit(0)) this.press('agir'); if (hit(2)) this.press('secondaire'); if (hit(3)) this.press('klaxon'); if (up(3)) this.press('klaxon-fin'); if (hit(12)) this.press('radio'); if (hit(8)) this.press('carte');
       if (b[4]) this.wheel -= dt * 30; if (b[5]) this.wheel += dt * 30; if (hit(1)) this.press('main');
     }

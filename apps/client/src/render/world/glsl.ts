@@ -221,7 +221,7 @@ uniform sampler2DArray tAlb; uniform sampler2DArray tNrm;
 #if defined(RW_WATER)&&!defined(RW_EAU)
 uniform sampler2D tDepth; uniform sampler2D tMirror;
 #endif
-float gRough, gAO, gMetal, gIndoor; vec3 gGlow;
+float gRough, gAO, gMetal, gIndoor, gSol; vec3 gGlow;
 ${SKY_GLSL}
 ${GRAIN_LEGER}
 float h21(vec2 p){ p=fract(p*vec2(123.34,456.21)); p+=dot(p,p+45.32); return fract(p.x*p.y); }
@@ -282,7 +282,7 @@ vec3 miroirEau(vec2 p,vec3 v,vec2 b){
 
 /** Après l'albédo : matière, normale, humidité. */
 export const FRAG_SURFACE = `
-gRough=.8; gAO=1.; gMetal=0.; gIndoor=0.; gGlow=vec3(0.);
+gRough=.8; gAO=1.; gMetal=0.; gIndoor=0.; gSol=0.; gGlow=vec3(0.);
 #if !defined(RW_SKY)&&!defined(RW_RAIN)&&!defined(RW_WATER)
 float wet=uState.z, eyeD=distance(vEyePosition.xyz,vPositionW);
 #endif
@@ -457,6 +457,8 @@ export const FRAG_LIT = `
   finalSpecularScaled*=(1.-gIndoor)*gAO;
   #if defined(RW_FOLIAGE)||defined(RW_BILLBOARD)
   finalSpecularScaled*=.14;
+  #elif defined(RW_VOIE)
+  finalSpecularScaled*=mix(1.,mix(.3,.8,uState.z)*(1.-.9*smoothstep(50.,260.,distance(vEyePosition.xyz,vPositionW))),gSol); // l'accotement luit comme le sol qu'il touche
   #elif defined(RW_TERRAIN)||defined(RW_SOL)
   finalSpecularScaled*=mix(.3,.8,uState.z)*(1.-.9*smoothstep(50.,260.,distance(vEyePosition.xyz,vPositionW)));
   #endif
@@ -487,7 +489,7 @@ finalColor=vec4(skyFull(normalize(vPositionW-vEyePosition.xyz),1.),1.);
   // la coque des véhicules à flot garde l'intérieur au sec, et l'écume la borde
   float bord=0.; for(int i=0;i<${SHELTERS_MAX};i++){ vec3 q=abs((uShelter[i]*vec4(p,1.)).xyz); float m=max(q.x,max(q.y,q.z)); if(m<.985) discard; bord=max(bord,smoothstep(1.22,1.,m)); }
   #ifdef RW_EAU
-  float dep=vT.x;
+  float dep=vT.x; { vec4 r1=texture(tNoise,p.xz*430./4096.), r2=texture(tNoise,p.xz*1630./4096.); dep-=(.03+.20*smoothstep(.30,.72,r1.r*.6+r2.g*.4))*smoothstep(.55,.0,dep); } // rive découpée : l'eau s'arrête avant l'arête de la maille
   #else
   float dep=-texture(tDepth,(m-uDepth.xy)*uDepth.zw).r; // profondeur en mètres
   #endif
@@ -524,7 +526,7 @@ finalColor=vec4(skyFull(normalize(vPositionW-vEyePosition.xyz),1.),1.);
   // liseré d'écume qui va et vient sur la rive, moutons par grand vent
   float va=dep-.035-.03*sin(t*.8+b.r*14.), g1=texture(tNoise,m*4935./4096.+t*.02).r, g2=texture(tNoise,m*13213./4096.-t*.03).g, maille=1.-smoothstep(.0,.10,abs(g1-.5)*.7+abs(g2-.5)*.5), dentelle=maille*smoothstep(.35,.65,b.g*.5+c.b*.5), ecume=smoothstep(.035,.0,abs(va))*dentelle*.30+smoothstep(.98,1.12,vent)*smoothstep(.60,.80,b.b)*dentelle*.4*exp(-px*14.);
   ecume=max(ecume,bord*(.25+.75*dentelle)*.6); ecume=max(ecume,min(rem.z,1.)*(.18+.82*smoothstep(.40,.72,g1*.55+g2*.45))*.75);
-  float al=1.-exp(-chemin*vec3(.62).x); al=max(al,F)*smoothstep(.0,.05,dep);
+  float al=1.-exp(-chemin*vec3(.62).x); al=max(al,F)*smoothstep(.0,.07,dep);
   // l'éclat du soleil et l'écume se posent par-dessus, sans se laisser diluer par la transparence
   col=mix(col*al,irr*.72,ecume)+spec*smoothstep(0.,.05,dep); al=max(al,ecume); 
   finalColor=vec4(voile(col/max(al,.02),p,vEyePosition.xyz),clamp(al,0.,1.));

@@ -32,9 +32,9 @@ export { Sherlock, SherlockPoses, SherlockCaches } from './sherlock.ts';
 export interface EntityViewPlus extends EntityView {
   /** capot levé pour ce joueur seulement, le temps que l’atelier regarde le moteur */ montrerMoteur(id: string | null): void; /** véhicule levé sous lequel ce joueur se tient : sa boîte de vitesses se voit */ travaillerSous(id: string | null): void;
   /** construit d'un trait tout ce qui était étalé */ finir(): void; /** le même travail par tranches ; faux quand il n'en reste plus */ avancer(ms: number): boolean; /** bâtit tout de suite le corps du joueur local, au lieu d'attendre la première image */ incarner(id: string): void; readonly occupe: boolean;
-  portiere(module: string, place: number, qui: string, entre: boolean): void; presser(oui: boolean): void;
+  portiere(module: string, place: number, qui: string, entre: boolean): void; presser(oui: boolean): void; /** hauteur du sol sous un point, pour y poser chaque pied */ solDesPieds?(f: (x: number, y: number, z: number) => number | null): void;
   /** couche un objet au sol selon la pente du terrain */ coucher(id: string, px: number, pz: number): void;
-  setQuality(q: Quality): void; dispose(): void; node(id: string): TransformNode | null; vehicule(id: string): ModuleView | null; readonly sherlock: SherlockPoses; /** vraie place d'un point de la planche de bord, selon la carrosserie ; null ailleurs */ bord(module: string, p: Vec3, def?: string): Vec3 | null; /** Trouvaille à proximité : un Sherlock posé sort sa loupe. */ indice(on: boolean): void; ecranGps(e: EcranGps | null): void; /** Lampe du présentoir, servie par une des lampes du jeu. */ studio: Lampe | null; readonly ctx: Ctx; stats(): { files: Record<string, number>; missing: string[]; modules: number; items: number; meshes: number };
+  setQuality(q: Quality): void; dispose(): void; node(id: string): TransformNode | null; vehicule(id: string): ModuleView | null; readonly sherlock: SherlockPoses; /** vraie place d'un point de la planche de bord, selon la carrosserie ; null ailleurs */ bord(module: string, p: Vec3, def?: string): Vec3 | null; /** Trouvaille à proximité : un Sherlock posé sort sa loupe. */ indice(on: boolean): void; ecranGps(e: EcranGps | null): void; /** Lampe du présentoir, servie par une des lampes du jeu. */ studio: Lampe | Lampe[] | null; readonly ctx: Ctx; stats(): { files: Record<string, number>; missing: string[]; modules: number; items: number; meshes: number };
 }
 const same = (a: Pick, b: Pick | undefined) => { if (!b || a.t !== b.t) return false; const x = a as Record<string, unknown>, y = b as Record<string, unknown>; return Object.keys(x).every((k) => x[k] === y[k]); };
 const POOL: Record<Quality, number> = { haut: 3, moyen: 2, bas: 1 };
@@ -110,7 +110,7 @@ class Entities implements EntityViewPlus {
   removePlayer(id: string) { for (const i of this.items.values()) if (i.ent.loc.at === 'main' && i.ent.loc.player === id) { i.root.parent = null; i.root.setEnabled(false); } this.peds.get(id)?.v.dispose(); this.peds.delete(id); this.vie.debouts.delete(id); this.pieds.delete(id); }
   /** Quelqu'un vient de prendre ou de quitter une place. */
   portiere(module: string, place: number, qui: string, entre: boolean) { const m = this.mods.get(module); if (!m) return; m.portiere(place); this.peds.get(qui)?.v.passer(m, place, entre); }
-  /** Le joueur local veut déjà partir. */ presser(oui: boolean) { this.vie.presse = oui; }
+  /** Le joueur local veut déjà partir. */ presser(oui: boolean) { this.vie.presse = oui; } /** Où est le sol, pour que chaque pied s'y pose. */ solDesPieds(f: (x: number, y: number, z: number) => number | null) { this.vie.sol = f; }
   /** Le corps de ce joueur est complet et affiché. */ corpsParu(id: string) { return this.peds.get(id)?.v.paru ?? false; }
   posePlayer(id: string, s: PlayerPose) { this.pieds.set(id, { p: s.p, yaw: s.yaw }); this.vie.pose(id, s); if (!s.visible) this.soif = s.emote === 'boire'; if (!s.visible && this.localId !== id) { this.localId = id; for (const i of this.items.values()) if (i.ent.loc.at === 'main') this.carry(i, i.ent.loc.player); } this.peds.get(id)?.v.poser(s); }
   // -------------------------------------------------------------- cabine
@@ -156,7 +156,7 @@ class Entities implements EntityViewPlus {
     this.vie.animer({ dt, oeil: e, camera, exposition: ex, dedans: inside, moi: this.localId, siege: this.seat, dans: (m, p) => this.within(m, p) });
     if (this.seat) { const m = this.mods.get(this.seat.module); if (m) { const v = this.drive.speed; this.acc += ((dt > 0 ? (v - this.lastV) / dt : 0) - this.acc) * (1 - Math.exp(-dt * 9)); this.lastV = v; } } else { this.lastV = this.acc = 0; }
     { const m = this.seat ? this.mods.get(this.seat.module) : null; this.sherlock.update(dt, [...this.items.values()].filter((v) => v.ent.def === 'sherlock'), { speed: m ? this.drive.speed : 0, accel: this.acc, steer: m ? this.drive.steer : 0, pente: m ? m.root.getWorldMatrix().m[9]! : 0, eye: e, quality: this.q, indice: this.clue }, this.seat?.module ?? null, (id, p) => this.bord(id, p), (id) => inside.get(id) ?? 1); this.poserBord(dt); }
-    if (this.studio) req.push(this.studio); this.lamps(req, e, gain, env, near); const pulse = 0.55 + 0.2 * Math.sin(env.time * 4.2); for (const m of this.lit) { const h = metaOf(m).hab; if (h) h.glow = pulse * gain * 0.5; } if (this.sil) { const k = gain * 0.55; this.c.mats.ghostOk.emissiveColor.set(0.08 * k, 0.72 * k, 0.24 * k); this.c.mats.ghostNo.emissiveColor.set(0.85 * k, 0.07 * k, 0.03 * k); }
+    if (this.studio) { if (Array.isArray(this.studio)) { req.length = 0; req.push(...this.studio); } else req.push(this.studio); } this.lamps(req, e, gain, env, near); const pulse = 0.55 + 0.2 * Math.sin(env.time * 4.2); for (const m of this.lit) { const h = metaOf(m).hab; if (h) h.glow = pulse * gain * 0.5; } if (this.sil) { const k = gain * 0.55; this.c.mats.ghostOk.emissiveColor.set(0.08 * k, 0.72 * k, 0.24 * k); this.c.mats.ghostNo.emissiveColor.set(0.85 * k, 0.07 * k, 0.03 * k); }
   }
   private within(m: ModuleView, p: Vec3) { const l = Vector3.TransformCoordinates(new Vector3(...p), Matrix.Invert(m.root.getWorldMatrix())), s = m.ent.spec; return Math.abs(l.x) < s.wid / 2 && Math.abs(l.z) < s.len / 2 && l.y > 0.2 && l.y < s.hei; }
   private lamps(req: Lampe[], e: Vec3, gain: number, env: Env, near: ModuleView | null) {
@@ -165,7 +165,7 @@ class Entities implements EntityViewPlus {
     let proche = 26; for (const m of this.mods.values()) if (m !== near) { const v = m.root.getAbsolutePosition().subtract(this.spot.position), f = Vector3.Dot(v, this.spot.direction), r = m.ent.spec.len / 2; if (f > 0 && Math.sqrt(Math.max(0, v.lengthSquared() - f * f)) < 1.6 + f * 0.5) proche = Math.min(proche, Math.max(0.5, f - r)); }
     this.spot.intensity = on * gain * (this.q === 'bas' ? 60 : 160) * Math.max(0.05, Math.pow(proche / 26, 1.4)); // l'œil se ferme devant une carrosserie proche, sinon elle brûle en blanc. // au-delà, rochers et feuillages proches brûlent en blanc
   }
-  studio: Lampe | null = null; get ctx() { return this.c; }
+  studio: Lampe | Lampe[] | null = null; get ctx() { return this.c; }
   meshesOf(id: string): AbstractMesh[] { return this.mods.get(id)?.meshes ?? this.items.get(id)?.meshes ?? this.peds.get(id)?.v.all() ?? []; }
   vehicule(id: string) { return this.mods.get(id) ?? null; }
   node(id: string) { return this.mods.get(id)?.root ?? this.items.get(id)?.root ?? this.peds.get(id)?.v.root ?? null; }

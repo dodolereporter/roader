@@ -14,6 +14,7 @@ export * from './tuiles.ts';
 export * from './monde.ts';
 export * from './trajet.ts';
 export * from './ouvrages.ts';
+export * from './voutes.ts';
 export * from './voirie.ts';
 export * from './quetes.ts';
 export { Cache, Empreinte } from './maths.ts';

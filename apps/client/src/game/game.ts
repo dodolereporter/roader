@@ -8,28 +8,31 @@ import '@babylonjs/core/Culling/ray';
 import type { AbstractEngine } from '@babylonjs/core/Engines/abstractEngine';
 import type { AbstractMesh } from '@babylonjs/core/Meshes/abstractMesh';
 import { Color4 } from '@babylonjs/core/Maths/math.color';
+import { viser } from '../render/cadres.ts';
 import { Quaternion, Vector3 } from '@babylonjs/core/Maths/math.vector';
 import { Scene } from '@babylonjs/core/scene';
-import { MATIERE, aPorte, basse, bruitEchappement, estFixe, isBox, isCar, layoutOf, muet, overall, placePlanche, surPlanche, rapportDe, regimeDe, type ItemEnt, type ModuleEnt, type Pose, type Slot, type Vec3 } from '@roader/content';
+import { MATIERE, aPorte, basse, bruitEchappement, estFixe, isBox, isCar, layoutOf, lieuDecor, muet, overall, placePlanche, surPlanche, rapportDe, regimeDe, type ItemEnt, type ModuleEnt, type Pose, type Slot, type Vec3, type Flanc } from '@roader/content';
 import { BTN, DAY_MS, fixerCiel, hourAt, rainAt, REACH, wetnessAt, type Act, type Bac, type Cmd, type Emote, type Ev, type FerryPhase, type Hello, type Player, type PontPhase, type PublicPlayer, type SelfState, type Snap } from '@roader/protocol';
-import { checkPlace, courseDe, toLocal, DT, EYE, EYE_LOW, ferryAt, initPhysics, pontA, sousPont, surPont, toWorld, wrap, yawOf } from '@roader/physics';
+import { checkPlace, placeABord, courseDe, toLocal, DT, EYE, EYE_LOW, ferryAt, initPhysics, pontA, sousPont, surPont, toWorld, wrap, yawOf } from '@roader/physics';
 import { actif, BACS, carcasses, carcasseVisee, distCarcasse, FOUILLABLES, meubleVise, litVise, FLATS, garageProche, nearestRoad, PONT, pontLocal, pontMonde, pontProche, PONTS, suivreBacs, suivrePonts, WATER_Y, lakeDistance } from '@roader/world';
 import type { Env, Pick, Quality, WorldView } from '../render/api.ts';
 import type { EntityViewPlus } from '../render/entities/index.ts';
 import type { Humeur } from '../render/entities/sherlock.ts';
 import { ecranGps } from '../ui/gps.ts';
-import { setSettings, settings, ui, type GameApi, type Panel, type PontVu, type Settings, type UiState, type Vise } from '../ui/store.ts';
+import { gestes } from '../ui/gestes.ts';
+import { setSettings, settings, ui, type GameApi, type Touche, type Panel, type PontVu, type Settings, type UiState, type Vise } from '../ui/store.ts';
 import { Son } from '../audio/index.ts';
 import { isolationDe, tonDe } from '../audio/calculs.ts';
 import { Reperes } from '../audio/lieu.ts';
 import { Communication } from './communication.ts';
 import { Rig, type Eye } from './camera.ts';
 import { type Axes, Input, type Key } from './input.ts';
-import { choose, type Choice } from './interact.ts';
+import { choose, tientPorte, versLeBord, type Choice } from './interact.ts';
+import { decorVise } from './decor.ts';
 import { Places } from './lieux.ts';
 import { Annonces } from './annonces.ts';
 import { Recoltes } from './recolte.ts';
-import { Presentoir } from '../render/presentoir.ts';
+import { Presentoir, versEcran } from '../render/presentoir.ts';
 import { debit } from '../render/debit.ts';
 import { Nuanceurs } from '../render/nuanceurs.ts';
 import { Local, bacSous, type Bacs } from './local.ts';
@@ -70,7 +73,8 @@ export class Game {
       me: (p) => this.late(() => { if (JSON.stringify(this.meP?.avatar) !== JSON.stringify(p.avatar) || this.meP?.name !== p.name) this.ents.setPlayer(this.me, p.avatar, p.name); this.meP = p; ui.set({ me: p }); }), player: (p) => this.late(() => this.player(p)), bac: (b) => this.late(() => { const was = this.bac?.active; this.bac = b; this.places?.boards.setBac(b); ui.set({ bac: b }); if (was === false && b.active) { this.sound.play('reussite'); this.mood('reussite'); } }),
       gisement: (g) => this.late(() => this.recoltes?.etat(g.id, g.reste)), carte: (l) => this.late(() => ui.set({ carteVue: new Set([...ui.get().carteVue ?? [], ...l]) })),
       ferry: (f) => this.late(() => { if (f.id) { this.traversees.set(f.id, f); return; } this.ferry = f; ui.set({ ferry: f }); }), pont: (f) => this.late(() => { const po = PONTS.find((q) => q.id === f.id); if (po) { const l = f.vers - f.de; /* l'index va au bon bouton : monter à gauche, baisser à droite, arrêt dessous */ this.ents.gesteProche?.(pontMonde(po, PONT.cx - 0.09, PONT.cy - (Math.abs(l) < 0.02 ? 0.09 : 0), PONT.cz + (Math.abs(l) < 0.02 ? 0 : l > 0 ? 0.055 : -0.055)), 1.6, 'bouton'); } this.ponts.set(f.id, { avant: this.ponts.get(f.id)?.f ?? null, f }); }), travaux: (v) => this.late(() => { this.annonces?.recevoir(v); ui.set({ courses: v }); }), trade: (t) => this.late(() => { const had = ui.get().trade; ui.set({ trade: t }); if (t && !had) this.open('troc'); if (!t && had && ui.get().panel === 'troc') this.open(null); }), ev: (e) => this.late(() => this.event(e)),
-    }, (s, why) => { if (s === 'perime') { ui.set({ status: 'erreur', error: why }); return; } if (s === 'jeu') { if (this.entre) ui.set({ status: 'jeu', error: '' }); } else if (this.entre) ui.set({ status: 'coupure', error: why }); else ui.set({ status: 'chargement', progress: why ? `Le serveur se prépare (${why})` : 'Connexion' }); }, (ms) => { this.clock.rtt = ms; });
+    }, (s, why) => { if (s === 'ailleurs') { ui.set({ status: 'ailleurs', error: why }); return; } if (s === 'perime') { ui.set({ status: 'erreur', error: why }); return; } if (s === 'jeu') { if (this.entre) ui.set({ status: 'jeu', error: '' }); } else if (this.entre) ui.set({ status: 'coupure', error: why }); else ui.set({ status: 'chargement', progress: why ? `Le serveur se prépare (${why})` : 'Connexion' }); }, (ms) => { this.clock.rtt = ms; });
+    gestes.jouer = (emote) => { this.act({ k: 'emote', emote }); }; gestes.assis = () => !!this.self?.seat; gestes.prend = (on) => { this.input.detour = on ? gestes : null; };
     this.com = new Communication({ me: () => this.me, seat: () => this.self?.seat ?? null, bord: () => this.local?.walk?.aboard ?? null, eye: () => this.rig.eye.p, forward: () => this.rig.forward, ents: () => this.ents, camera: this.camera, modules: () => this.local?.ents ?? new Map(), pose: (id) => this.shown.get(id) ?? null, bloque: (on) => { this.input.blocked = on; if (on) { this.input.unlock(); this.input.release(); } }, open: (p) => this.open(p), resume: () => { this.open(null); if (!coarse()) this.input.lock(); }, token: () => this.net.session?.token, mur: (a, b) => { const d = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], l = Math.hypot(...d); return l > 0.6 && !!this.local.sim.rayon([a[0], a[1], a[2]], [d[0]! / l, d[1]! / l, d[2]! / l], l - 0.3); }, son: (n) => this.sound.play(n), held: () => this.held(), exposition: () => Math.max(0.02, this.scene.imageProcessingConfiguration.exposure), assis: (id) => (this.peds.get(id)?.last()?.v.seat ?? -1) >= 0 });
     this.net.surSalle = (r) => this.com.brancher(r);
     addEventListener('resize', () => this.resize()); document.addEventListener('visibilitychange', () => this.sound.suspend(document.hidden)); this.resize();
@@ -85,7 +89,7 @@ export class Game {
     this.world = await this.make.world(this.scene, this.quality); say('Véhicules et personnages', 0.3);
     // le décor se fabrique dans les fils de calcul pendant que les véhicules et la physique se préparent ici
     const decor = (async () => { await joined; while (!this.wantHello) await new Promise((r) => setTimeout(r, 15)); const h: Hello = this.wantHello, id = h.spawn.seat?.module ?? h.spawn.aboard; await this.world.ready(h.modules.find((m) => m.id === id)?.pose.p ?? h.spawn.p, (part, quoi) => say(quoi, 0.3 + part * 0.6)); })(); decor.catch(() => {});
-    this.ents = await this.make.entities(this.scene, this.world, this.quality); this.ents.ecranGps(ecranGps); this.places = new Places(this.scene); this.recoltes = new Recoltes(this.ents, (a, n) => this.act(a, n)); this.annonces = new Annonces(this.scene, (a, n) => this.act(a, n), () => this.open('carte'), () => this.world.panneaux?.() ?? [], () => this.world.coffrets?.() ?? []); this.presentoir = new Presentoir(this.ents, this.scene);
+    this.ents = await this.make.entities(this.scene, this.world, this.quality); this.ents.ecranGps(ecranGps); this.ents.solDesPieds?.((x, y, z) => { const h = this.local.sim.rayon([x, y + 0.6, z], [0, -1, 0], 1.25); return h ? y + 0.6 - h.t : null; }); this.places = new Places(this.scene); this.recoltes = new Recoltes(this.ents, (a, n) => this.act(a, n)); this.annonces = new Annonces(this.scene, (a, n) => this.act(a, n), () => this.open('carte'), () => this.world.panneaux?.() ?? [], () => this.world.coffrets?.() ?? []); this.presentoir = new Presentoir(this.ents, this.scene);
     await joined; while (!this.wantHello) await new Promise((r) => setTimeout(r, 30));
     const h = this.wantHello; this.wantHello = null; this.nuanceurs.ouvert = true; this.apply(h, true); this.ents.incarner(this.me); while (this.ents.avancer(12)) await new Promise((r) => setTimeout(r, 0)); const p = this.eyeStart(); await Promise.race([actif?.preparer(p[0], p[2], 700), new Promise((ok) => setTimeout(ok, 8000))]); suivreBacs([[p[0], p[2]]]);
     say('Sol sous les roues'); const chauffe = setInterval(() => this.scene.isReady(), 120); while (!this.local.sim.focus([[p[0], p[2], p[1]]], 150, 1)) await new Promise((r) => setTimeout(r, 0));
@@ -158,7 +162,7 @@ export class Game {
     l.predict([], () => null); for (const t of [...l.ents.keys()]) if (!h.modules.some((m) => m.id === t)) this.dropModule(t); for (const t of [...l.items.keys()]) if (!h.items.some((m) => m.id === t)) this.dropItem(t);
     for (const t of [...this.players.keys()]) if (!h.players.some((p) => p.id === t)) { this.players.delete(t); this.ents.removePlayer(t); this.peds.delete(t); }
     this.mods.clear(); this.peds.clear(); l.hist.resume(0); for (const m of h.modules) { l.ents.delete(m.id); l.sim.remove(m.id); } for (const i of h.items) this.item(i, false); for (const m of h.modules) this.module(m, false); if (!doux) this.ents.finir(); for (const p of h.players) this.player(p, false); this.ents.setPlayer(this.me, h.me.avatar, h.me.name);
-    this.mode(h.spawn); this.places?.boards.setBac(h.bac); this.publishLists(); this.annonces?.recevoir(h.travaux); this.local.sim.recolter(!!h.recolte); this.recoltes?.recevoir(!!h.recolte, h.gisements ?? {}); ui.set({ carteVue: h.recolte ? new Set(h.carte ?? []) : null, courses: h.travaux, me: h.me, bac: h.bac, ferry: h.ferry, invite: h.invite ? (/^https?:/.test(h.invite) ? h.invite : `${location.origin}/?i=${h.invite}`) : '' });
+    this.mode(h.spawn); this.places?.boards.setBac(h.bac); this.publishLists(); this.annonces?.recevoir(h.travaux); this.local.sim.recolter(!!h.recolte); this.prendDecor = !!h.recolte; this.local.sim.retiresSeuls([]); this.world.decor?.toutRendre(); this.recoltes?.recevoir(!!h.recolte, h.gisements ?? {}); ui.set({ carteVue: h.recolte ? new Set(h.carte ?? []) : null, courses: h.travaux, me: h.me, bac: h.bac, ferry: h.ferry, invite: h.invite ? (/^https?:/.test(h.invite) ? h.invite : `${location.origin}/?i=${h.invite}`) : '' });
   }
 
   // -------------------------------------------------------------- entités
@@ -210,13 +214,14 @@ export class Game {
         if (e.player === this.me) { const a = this.rig.eye.p; this.rising = false; this.rig.fall = { t: 0, dur, from: [...a], v: e.v, flat: e.flat, yaw: this.rig.yaw, ground: this.floorAt(e.p) }; } break; }
       case 'choc': this.sound.play('choc', this.local.convoy.includes(e.module) ? undefined : e.p, e.force); if (this.local.convoy.includes(e.module)) this.mood('alerte'); break;
       case 'radio': { if (this.com.radio(e)) break; const n = e.from === this.me ? 'Vous' : this.players.get(e.from)?.name ?? 'Un voyageur'; ui.toast(`${n} : ${e.text}`); if (e.voie === 'cb') this.sound.play('radio-ondes'); break; }
+      case 'retires': for (const k of e.l) if (e.la) this.local.sim.retirer(k, ...lieuDecor(k)); else this.local.sim.remettre(k); this.world.decor?.retirer(e.l, e.la); break;
       case 'couches': for (const [x, z, vx, vz] of e.l) { this.local.sim.coucher({ x, z, vx, vz, kg: 0 }); this.world.renverser?.(x, z, vx, vz); } break;
       case 'klaxon': if (e.on) this.avertit.set(e.module, now + 8000); else this.avertit.delete(e.module); break;
       case 'emote': this.emotes.set(e.player, { e: e.emote, until: now + (e.emote === 'dormir' ? 90_000 : 3500) }); break;
       case 'fantome': for (const m of this.local.sim.mods.values()) { const o = m.owner === e.a ? e.b : m.owner === e.b ? e.a : null; if (o) { if (e.on) m.ghost.add(o); else m.ghost.delete(o); } } break;
       case 'info': ui.toast(e.text); break;
-      case 'recolte': if (e.player === this.me) { this.recoltes?.commence(e.id, e.ms); this.sound.play('outil'); } this.recolter(e.id); break;
-      case 'recolte-fin': if (e.player === this.me) { this.recoltes?.finit(); if (e.ok && e.matiere) { this.sound.play('poser'); ui.toast(`${e.n} ${MATIERE[e.matiere].label.toLowerCase()} dans le sac`); } } break;
+      case 'recolte': { const moi = e.player === this.me, p = this.recoltes?.ou(e.id) ?? null; if (moi) this.recoltes?.commence(e.id, e.ms); if (moi || p) this.sound.recolter(e.player, e.geste, moi ? null : p, e.ms); this.recolter(e.id); break; }
+      case 'recolte-fin': { const moi = e.player === this.me, p = this.recoltes?.ou(e.id) ?? null; if (moi || p) this.sound.finRecolte(e.player, e.ok, e.ok ? e.matiere : null, moi ? null : p); if (moi) { this.recoltes?.finit(); if (e.ok && e.matiere) { ui.toast(`${e.n} ${MATIERE[e.matiere].label.toLowerCase()} dans le sac`); } } break; }
       case 'fret': this.annonces?.entendre(e.id, e.text, now + left(e.until) * 1000); ui.toast(e.text); this.sound.play('radio-ondes'); break;
       case 'recu': ui.set({ receipt: e.receipt }); this.sound.play('reussite'); break;
     }
@@ -242,7 +247,7 @@ export class Game {
       case 'menu': if (ui.get().viseur) ui.set({ viseur: false }); else this.open(p ? null : 'menu'); break;
       case 'carte': this.open(p === 'carte' ? null : 'carte'); break; case 'carnet': this.open(p === 'carnet' ? null : 'carnet'); break; case 'radio': this.open('radio'); break;
       case 'garage': if (this.nearGarage()) this.open('garage'); else if (this.roulant()) this.open('garage'); else { const e = this.rig.eye.p, f = garageProche(e); ui.toast(`${f.label} : à ${(Math.hypot(f.x - e[0], f.z - e[2]) / 1000).toFixed(1).replace('.', ',')} km d’ici`, { nom: 'M’y guider', faire: () => ui.set({ waypoint: [f.x, f.z] }) }); } break;
-      case 'photo': if (ui.get().viseur) void this.photo(); else ui.set({ viseur: true }); break; case 'geste': if (!this.self?.seat) this.act({ k: 'emote', emote: 'salut' }); break;
+      case 'photo': if (ui.get().viseur) void this.photo(); else ui.set({ viseur: true }); break; case 'geste': gestes.appui(); break; case 'geste-fin': gestes.relache(); break;
     }
   }
   private rise() { const f = this.rig.fall; if (f && f.t > 0.9) { this.rising = true; f.dur = Math.min(f.dur, f.t + 0.45); } }
@@ -269,31 +274,48 @@ export class Game {
   }
   private voirPont(now: number): PontVu | null {
     const e = this.rig.eye.p, p = pontProche(e, 60); if (!p) return null; const f: PontPhase = this.ponts.get(p.id)?.f ?? { id: p.id, de: 0, vers: 0, t0: 0, module: null }, q = pontA(f, now), c = f.module ? { module: f.module, approche: null } : surPont(p, q.h, [...this.local.sim.mods.values()].map((m) => ({ id: m.id, pose: this.shown.get(m.id) ?? this.local.sim.pose(m), lay: m.lay }))), s = c.module ? this.local.ents.get(c.module)?.spec : null;
-    return { id: p.id, pres: Math.hypot(e[0] - p.x, e[2] - p.z) < 13.5, module: c.module, approche: c.approche, cour: [...this.local.ents.values()].filter((m) => { const o = this.shown.get(m.id); return m.owner === this.me && o && Math.hypot(o.p[0] - p.x, o.p[2] - p.z) < 60; }).map((m) => m.id), leve: q.h > 0, haut: !!s && q.h >= courseDe(p, s) - 0.02, mouvement: q.fini ? 0 : f.vers > f.de ? 1 : -1, large: this.large(p, q.h, c.module) };
+    const pris = this.local.ents.get(c.module ?? c.approche?.id ?? ''); let sol: string | null = null, prox = 5; if (pris && pris.owner !== this.me && Math.abs(this.speed()) < 0.6) for (const m of this.local.ents.values()) { const o = m.owner === this.me && this.shown.get(m.id); if (!o || Math.hypot(o.p[0] - p.x, o.p[2] - p.z) > 58) continue; const d = this.self?.seat?.module === m.id ? 0 : this.ecart(m.id); if (d < prox) { prox = d; sol = m.id; } }
+    return { id: p.id, pres: Math.hypot(e[0] - p.x, e[2] - p.z) < 13.5, module: c.module, approche: c.approche, sol, cour: [...this.local.ents.values()].filter((m) => { const o = this.shown.get(m.id); return m.owner === this.me && o && Math.hypot(o.p[0] - p.x, o.p[2] - p.z) < 60; }).map((m) => m.id), leve: q.h > 0, haut: !!s && q.h >= courseDe(p, s) - 0.02, mouvement: q.fini ? 0 : f.vers > f.de ? 1 : -1, large: this.large(p, q.h, c.module) };
   }
   private roulant() { const e = this.rig.eye.p; for (const [id, m] of this.local.ents) { if (m.spec.kind !== 'atelier' || !(m.owner === this.me || m.access === 'tous' || m.access === 'amis' && this.meP?.friends.includes(m.owner))) continue; const p = this.shown.get(id); if (p && Math.hypot(p.p[0] - e[0], p.p[2] - e[2]) < 24) return true; } return false; }
   private travail(id: string) { return !!this.pontVu?.pres && this.pontVu.module === id || this.roulant(); }
+  /** Remettre en état ou monter une pièce : aussi au sol, quand un autre occupe le pont. */
+  private reparable(id: string) { return this.pontVu?.sol === id || this.travail(id); }
+  /** Du joueur à la caisse d'un véhicule, au sol. */
+  private ecart(id: string) { const q = this.shown.get(id), e = this.local.ents.get(id); if (!q || !e) return 99; const v = toLocal(q, this.rig.eye.p); return Math.hypot(Math.max(0, Math.abs(v[0]) - e.spec.wid / 2), Math.max(0, Math.abs(v[2]) - e.spec.len / 2)); }
   private sous: string | null = null;
   private dessous() { const k = this.pontVu, p = k?.leve ? PONTS.find((q) => q.id === k.id) : null, w = this.local.walk; return k?.module && p && w && !w.aboard && sousPont(p, this.hauteur(k.id, this.clock.now(performance.now())), w.p, 0) ? k.module : null; }
   /** Vue d'atelier : on tourne autour de l'élément travaillé, cadré dans la partie de l'écran que la tablette laisse libre. */
-  private vue: { t: number; a: number; but: number; flanc: string; h: number; bord: [number, number]; id: string; /** ce dont dépend l'angle de vue */ cle: string; /** pièce cadrée de près : hauteur, avancée et recul lissés */ y: number; z: number; r: number; vise: Vise | null } | null = null; private tour = [0, 0]; private recul = 1;
+  private vue: { t: number; /** champ de l'écran debout, en degrés */ fov?: number; a: number; but: number; flanc: string; h: number; bord: [number, number]; id: string; /** ce dont dépend l'angle de vue */ cle: string; /** pièce cadrée de près : hauteur, avancée et recul lissés */ y: number; z: number; r: number; vise: Vise | null; /** pièce d'un flanc : décalage vers lui */ x?: number; /** d'où part le glissement vers le dedans */ de?: Eye } | null = null; private tour = [0, 0]; private recul = 1;
   private cadrer(dt: number, e: Eye): Eye {
-    this.ents.travaillerSous(this.sous); const w = ui.get().panel === 'garage' ? ui.get().travaux : null, pose = w && this.shown.get(w.module), ent = w && this.local.ents.get(w.module); if (!w || !pose || !ent) { if (this.vue) this.ents.montrerMoteur(null); this.vue = null; this.world.lampe = this.choice.pick?.t === 'organe' ? 1.5 : 1; return e; }
+    this.ents.travaillerSous(this.sous); const w = ui.get().panel === 'garage' ? ui.get().travaux : null, pose = w && this.shown.get(w.module), ent = w && this.local.ents.get(w.module); if (!w || !pose || !ent) { if (this.vue) { this.ents.montrerMoteur(null); this.ents.studio = null; } this.vue = null; this.world.lampe = this.choice.pick?.t === 'organe' ? 1.5 : 1; return e; }
     const s = (this.previewed?.id === w.module ? this.previewed : ent).spec, v = this.vue ??= { t: this.self!.seat ? 1 : 0, a: 0, but: 0, flanc: '', h: s.hei, bord: [0, 0], id: '', cle: '', y: s.hei * 0.45, z: 0, r: 0, vise: null }, neuf = v.id !== w.module; v.id = w.module;
     if (v.flanc !== w.flanc || neuf) { v.flanc = w.flanc; this.tour = [0, 0]; }
-    const vue = w.vise ? viser(w.vise, s) : null; if (v.vise !== (w.vise ?? null)) { v.vise = w.vise ?? null; this.tour = [0, 0]; this.recul = 1; } this.ents.montrerMoteur(w.vise === 'moteur' ? w.module : null); this.world.lampe = w.vise === 'dessous' ? 2.8 : w.vise === 'moteur' ? 1.4 : 1;
+    if (w.dedans) return this.dedans(dt, e, v, pose, s, w.dedans);
+    const vue = w.vise ? viser(w.vise, s) : null; if (v.vise !== (w.vise ?? null)) { v.vise = w.vise ?? null; this.tour = [0, 0]; this.recul = 1; } this.ents.montrerMoteur(w.vise === 'moteur' ? w.module : null); this.world.lampe = w.vise === 'dessous' ? 2.8 : w.vise === 'moteur' ? 1.4 : w.clair ? 1.5 : 1;
     // angle d'où aucune colonne ne passe devant le véhicule, et d'où il tient dans la place laissée par le panneau
     const pt = this.pontVu?.module === w.module ? PONTS.find((q) => q.id === this.pontVu!.id) ?? null : null, k0 = `${w.flanc}|${w.vise}|${s.len}|${s.wid}|${innerWidth}x${innerHeight}|${v.bord.map((x) => x.toFixed(2))}|${!!pt}`;
-    if (v.cle !== k0) { const tv = Math.tan((innerWidth < innerHeight ? 78 : 52) * Math.PI / 360); v.cle = k0; v.but = yawOf(pose.q) + degager(pt && pontLocal(pt, pose.p), pt ? yawOf(pose.q) - pt.yaw : 0, s, w.flanc === 'droite' ? 1 : -1, vue?.a ?? 0.98, vue, tv * innerWidth / innerHeight * (1 - v.bord[0])); if (neuf) v.a = v.but; }
+    if (v.cle !== k0) { const tv = Math.tan((innerWidth < innerHeight ? 78 : 52) * Math.PI / 360); v.cle = k0; v.but = yawOf(pose.q) + degager(pt && pontLocal(pt, pose.p), pt ? yawOf(pose.q) - pt.yaw : 0, s, w.flanc === 'droite' ? 1 : -1, vue?.a ?? 0.98, vue && { ...vue, x: /^(aile|porte[GD]|roues)/.test(w.vise!) ? (w.flanc === 'droite' ? 1 : -1) * s.wid * 0.42 : 0 }, tv * innerWidth / innerHeight * (1 - v.bord[0])); if (neuf) v.a = v.but; }
     v.a += wrap(v.but + this.tour[0]! - v.a) * (1 - Math.exp(-dt * 6)); v.h = lerp(v.h, s.hei, 1 - Math.exp(-dt * 6)); v.t = Math.min(1, v.t + dt / 0.6);
     const lisse = 1 - Math.exp(-dt * 5), cap = yawOf(pose.q); v.y = lerp(v.y, vue?.y ?? v.h * 0.45, lisse); v.z = lerp(v.z, vue?.z ?? 0, lisse);
-    const r = document.querySelector('.sheet.tablette')?.getBoundingClientRect(); if (r && r.width) v.bord = r.width < innerWidth * 0.75 ? [Math.min(0.7, r.right / innerWidth), 0] : [0, Math.min(0.75, 1 - r.top / innerHeight)];
-    const tv = Math.tan(this.camera.fov / 2), th = tv * innerWidth / innerHeight, R = clamp((s.len + 1.6) / (2 * th * (1 - v.bord[0])), 5.6, 13), c: Vec3 = [pose.p[0] + Math.sin(cap) * v.z, pose.p[1] + v.y, pose.p[2] + Math.cos(cap) * v.z], dx = Math.sin(v.a), dz = Math.cos(v.a), up = clamp((vue ? vue.up : 1.25) + this.tour[1]!, -1.4, 3);
+    const r = document.querySelector('.sheet.tablette, .studio-bas')?.getBoundingClientRect(); if (r && r.width) v.bord = r.width < innerWidth * 0.75 ? [Math.min(0.7, r.right / innerWidth), 0] : [0, Math.min(0.75, 1 - r.top / innerHeight)];
+    const tv = Math.tan(this.camera.fov / 2), th = tv * innerWidth / innerHeight, R = clamp((s.len + 1.6) / (2 * (innerWidth < innerHeight ? 0.81 * innerWidth / innerHeight : th) * (1 - v.bord[0])), 5.6, 13), X = v.x = lerp(v.x ?? 0, w.vise && /^(aile|porte[GD]|roues)/.test(w.vise) ? (w.flanc === 'droite' ? 1 : -1) * s.wid * 0.42 : 0, lisse), c: Vec3 = [pose.p[0] + Math.sin(cap) * v.z + Math.cos(cap) * X, pose.p[1] + v.y, pose.p[2] + Math.cos(cap) * v.z - Math.sin(cap) * X], dx = Math.sin(v.a), dz = Math.cos(v.a), up = clamp((vue ? vue.up : 1.25) + this.tour[1]!, -1.4, 3);
     // l'œil reste dans la pièce : rayon tiré depuis l'extérieur des colonnes jusqu'au premier mur
     const dep = Math.min(3.9, 2.4 / Math.max(0.1, Math.abs(Math.sin(v.a - cap)))), hit = this.local.sim.rayon([c[0] + dx * dep, c[1] + up * 0.6, c[2] + dz * dep], [dx, 0, dz], Math.max(0.1, R - dep)), loin = hit ? Math.max(3.4, dep + hit.t - 0.35) : R, but = vue ? clamp(vue.r * this.recul, 1.5, loin) : clamp(loin * this.recul, 3, loin), d = v.r = v.r ? lerp(v.r, but, lisse) : but, pont = this.pontVu?.module === w.module ? PONTS.find((q) => q.id === this.pontVu!.id) : null;
     const p: Vec3 = [c[0] + dx * d, Math.max(pose.p[1] - (this.pontVu?.leve ? 1.2 : -0.5), Math.min(c[1] + up, pont ? pont.y + 3.7 : Infinity)), c[2] + dz * d], lx = c[0] - p[0], ly = c[1] - p[1], lz = c[2] - p[2];
-    const yaw = Math.atan2(lx, lz) - Math.atan(v.bord[0] * th), pitch = -Math.atan2(ly, Math.hypot(lx, lz)) + Math.atan(v.bord[1] * tv), q = mul([0, Math.sin(yaw / 2), 0, Math.cos(yaw / 2)], [Math.sin(pitch / 2), 0, 0, Math.cos(pitch / 2)]), u = v.t * v.t * (3 - 2 * v.t);
+    // deux projecteurs suivent l'œil : le premier par-dessus l'épaule, le second plus doux, de l'autre côté
+    if (w.clair) { const l = Math.hypot(lx, lz) || 1, ux = lz / l, uz = -lx / l, au = (cote: number, k: number, h: number): Vec3 => [c[0] - lx * k + ux * cote * l, c[1] + h, c[2] - lz * k + uz * cote * l]; this.ents.studio = [{ p: au(-0.45, 0.8, 0.9 + l * 0.32), color: [1, 0.94, 0.85], power: 2 * l * l, range: l * 5 }, { p: au(0.7, 0.55, 0.5 + l * 0.15), color: [0.86, 0.93, 1], power: 0.9 * l * l, range: l * 5 }]; } else this.ents.studio = null;
+    // de trois quarts, le bout le plus proche paraît plus grand : on vise le milieu de ce qui se voit, pas celui du véhicule
+    let milieu = 0; if (!vue) { const L = Math.hypot(lx, lz) || 1, fx = lx / L, fz = lz / L; let g = 9, r = -9; for (const kx of [-1, 1]) for (const kz of [-1, 1]) { const px = lx + Math.sin(cap) * kz * s.len / 2 + Math.cos(cap) * kx * s.wid / 2, pz = lz + Math.cos(cap) * kz * s.len / 2 - Math.sin(cap) * kx * s.wid / 2, k = Math.atan2(px * fz - pz * fx, Math.max(0.3, px * fx + pz * fz)); g = Math.min(g, k); r = Math.max(r, k); } milieu = (g + r) / 2; if (innerWidth < innerHeight) v.fov = lerp(v.fov ?? 78, clamp(2 * Math.atan(Math.tan((r - g) / 2 * 1.12 + 0.03) * innerHeight / innerWidth) * 180 / Math.PI, 66, 108), lisse); } else if (innerWidth < innerHeight) v.fov = lerp(v.fov ?? 78, 92, lisse);
+    const yaw = Math.atan2(lx, lz) + milieu - Math.atan(v.bord[0] * th), pitch = -Math.atan2(ly, Math.hypot(lx, lz)) + Math.atan(v.bord[1] * tv), q = mul([0, Math.sin(yaw / 2), 0, Math.cos(yaw / 2)], [Math.sin(pitch / 2), 0, 0, Math.cos(pitch / 2)]), u = v.t * v.t * (3 - 2 * v.t);
     return u >= 1 ? { p, q } : { p: [lerp(e.p[0], p[0], u), lerp(e.p[1], p[1], u), lerp(e.p[2], p[2], u)], q: slerp(e.q, q, u) };
+  }
+  /** L'œil entre dans le véhicule et se tourne vers ce qu'on garnit ; glisser fait tourner la tête. */
+  private dedans(dt: number, e: Eye, v: NonNullable<Game['vue']>, pose: Pose, s: ModuleEnt['spec'], ou: string): Eye {
+    if (v.cle !== 'dedans' + ou) { v.cle = 'dedans' + ou; this.tour = [0, 0]; this.recul = 1; v.t = 0; v.de = { p: this.rig.eye ? this.camera.position.asArray() as Vec3 : e.p, q: [...this.camera.rotationQuaternion!.asArray()] as Pose['q'] }; } v.t = Math.min(1, v.t + dt / 0.9);
+    const [o, c] = coinDedans(ou, s, ui.get().travaux?.vise !== 'siege' && !s.modele && (this.local.ents.get(v.id)?.parts.siege?.cond ?? 1) < 0.32), r = document.querySelector('.studio-bas')?.getBoundingClientRect(), bas = r ? clamp(1 - r.top / innerHeight, 0, 0.75) : 0, tv = Math.tan(this.camera.fov / 2), dx = c[0] - o[0], dy = c[1] - o[1], dz = c[2] - o[2], yaw = Math.atan2(dx, dz) - this.tour[0]! * 0.8, pitch = clamp(-Math.atan2(dy, Math.hypot(dx, dz)) + Math.atan(bas * tv) - this.tour[1]! * 0.5, -1.45, 1.45);
+    const l = mul([0, Math.sin(yaw / 2), 0, Math.cos(yaw / 2)], [Math.sin(pitch / 2), 0, 0, Math.cos(pitch / 2)]), au = (x: Vec3): Vec3 => { const p = new Vector3(...x).applyRotationQuaternion(new Quaternion(...pose.q)); return [pose.p[0] + p.x, pose.p[1] + p.y, pose.p[2] + p.z]; }, p = au(o), q = mul(pose.q, l), u = v.t * v.t * (3 - 2 * v.t), de = v.de ?? e;
+    this.world.lampe = 1.6; this.ents.studio = [{ p: au([o[0] * 0.5, o[1] + 0.12, o[2]]), color: [1, 0.94, 0.86], power: 1.1, range: 5 }]; return u >= 1 ? { p, q } : { p: [lerp(de.p[0], p[0], u), lerp(de.p[1], p[1], u), lerp(de.p[2], p[2], u)], q: slerp(de.q, q, u) };
   }
   /** Humeur passagère de Sherlock, sur le tableau de bord du véhicule occupé. */
   private mood(h: Humeur) { this.ents?.sherlock.mood(h); }
@@ -329,7 +351,7 @@ export class Game {
     const t = this.clock.received(now) - this.clock.delay(), f = this.bacsA(this.clock.now(now));
     this.remote(t, dt, f); this.acc = Math.min(this.acc + dt, 0.1); while (this.acc >= DT) { this.acc -= DT; this.step(); }
     const a = this.acc / DT; l.tick(dt); this.pose(a, dt); for (const [id, q] of f) this.world.setFerry(id, q, id !== 'bac' || !!this.bac?.active); this.lever(t);
-    const eye = this.vol ? this.planer(dt) : this.presentoir.oeil(this.cadrer(dt, this.look(dt, a)), dt); this.rig.apply(this.camera, eye, this.presentoir.actif ? 42 : this.vue ? innerWidth < innerHeight ? 78 : 52 /* écran debout : tout le véhicule tient en largeur */ : this.input.zoom ? settings.fov * 0.45 : settings.fov, dt);
+    const eye = this.vol ? this.planer(dt) : this.presentoir.oeil(this.cadrer(dt, this.look(dt, a)), dt); this.rig.apply(this.camera, eye, this.presentoir.actif ? 42 : this.vue ? innerWidth < innerHeight ? this.vue.fov ?? 78 : innerHeight <= 520 ? (this.vue.vise ? 60 : 72) : 52 /* écran debout ou très bas : tout le véhicule tient en largeur */ : this.input.zoom ? settings.fov * 0.45 : settings.fov + (settings.motion && this.self.seat && !this.vol ? Rig.large(this.speed()) : 0), dt);
     const [x, y, z] = eye.p, far = Math.abs(this.speed()) * 5, fw = this.rig.forward; const corps = this.vol ? this.self.seat ? this.shown.get(this.self.seat.module)?.p ?? eye.p : l.walk!.p : null; l.sim.focus(corps ? [[corps[0], corps[2], corps[1]], [x, z, y]] : [[x, z, y], [x + fw[0] * Math.min(90, far), z + fw[2] * Math.min(90, far), y]], 130, 1);
     const srv = this.clock.now(now), hour = hourAt(srv), env: Env = { hour, rain: rainAt(srv), wetness: wetnessAt(srv), day: clamp(Math.sin((hour - 6.2) / 24 * 2 * Math.PI) * 2.2 + 0.18, 0, 1), time: srv / 1000, camera: eye.p, quality: this.quality, froid: this.froid += ((settings.ciel && actif && actif.gen.atlas.temperature(eye.p[0] + actif.ox, eye.p[2] + actif.oz, eye.p[1]) < -1 ? 1 : 0) - this.froid) * (1 - Math.exp(-dt / 3)), lune: (Math.floor(srv / DAY_MS + 0.5) / 8 + 0.5) % 1, region: this.pays(eye.p) }; if (!settings.ciel) { env.froid = -1; env.lune = -0.5; } l.sim.wetness = env.wetness;
     this.people(t, now, a, f, dt); this.mouiller(dt); this.rouler(dt, env); this.cockpit(dt); this.gaze(); this.presentoir.placer(dt, this.camera);
@@ -360,7 +382,7 @@ export class Game {
   private eyeOf(module: string, seat: number): { p: Vec3; yaw: number } | null { const e = this.local.ents.get(module), s = e && layoutOf(e.spec).seats[seat]; return s ? { p: [s.x, s.y + 0.66 + settings.seat * 0.1, s.z + 0.06], yaw: s.yaw } : null; }
   private look(dt: number, a: number): Eye {
     const s = this.self!, l = this.local; if (this.rig.fall) { const f = this.rig.fall, e = this.rig.falling(dt, f, settings.motion); if (f.t >= f.dur) { this.rig.fall = null; this.rig.pitch = 0; if (!s.seat) l.stand(s); } return e; }
-    if (s.seat) { const e = this.eyeOf(s.seat.module, s.seat.seat), p = this.shown.get(s.seat.module); if (e && p) return this.rig.seat(dt, this.seatKey, p, e.p, e.yaw, settings.motion); return this.rig.eye; }
+    if (s.seat) { const e = this.eyeOf(s.seat.module, s.seat.seat), p = this.shown.get(s.seat.module); if (e && p) return this.rig.seat(dt, this.seatKey, p, e.p, e.yaw, settings.motion, this.surface, s.seat.seat < 2 ? this.ents.vehicule(s.seat.module)?.fenetre ?? 0 : 0); return this.rig.eye; }
     if (s.lit) { const m = l.walk?.aboard, { p, yaw, creux } = s.lit; return this.rig.allonge(dt, m ?? 'sol', m ? this.shown.get(m) ?? null : null, [p[0] - Math.sin(yaw) * 0.66, p[1] + (creux ? 0.36 : 0.2), p[2] - Math.cos(yaw) * 0.66], settings.motion); }
     const w = l.walk!, c = l.hist.pending().at(-1)?.c, moving = c ? Math.min(1, Math.hypot(c[1], c[2])) * (c[0] & BTN.run ? 5 : c[0] & BTN.crouch ? 1.3 : 2.7) : 0;
     return this.rig.walk(dt, w.aboard ?? 'sol', w.aboard ? this.shown.get(w.aboard) ?? null : null, l.viewWalk(a), w.aboard && basse(layoutOf(l.ents.get(w.aboard)!.spec)) ? 0.7 : w.crouch ? EYE_LOW : EYE, w.ground ? moving : 0, settings.motion);
@@ -429,17 +451,17 @@ export class Game {
     if (held && !aim) { const e = this.rig.eye.p, d = this.rig.forward, h = l.sim.rayon([e[0], e[1], e[2]], [d[0], d[1], d[2]], REACH); if (h && !aboard) aim = { p: [e[0] + d[0] * h.t, e[1] + d[1] * h.t, e[2] + d[2] * h.t], n: h.n, dist: h.t, pick: { t: 'sol' } }; }
     if (held && !s.seat && aim) {
       const k = aim.pick as Pick | null, it = k?.t === 'item' ? l.items.get(k.id) : null, id = aboard ?? (k && 'module' in k ? k.module : it?.loc.at === 'module' ? it.loc.module : null), e = id ? l.ents.get(id) : null, pose = id ? this.shown.get(id) : null;
-      this.spot = e && pose && layoutOf(e.spec).inside && (aboard || !aPorte(e.spec) || this.within(e, pose, aim.p)) ? placeInModule(e, pose, l.itemsOf(e.id), held, aim, this.worldYaw(), this.turnHeld) : placeOnGround(held, aim, this.worldYaw(), this.turnHeld);
+      this.spot = e && pose && layoutOf(e.spec).inside && (aboard || !aPorte(e.spec) || this.within(e, pose, aim.p)) ? placeInModule(e, pose, l.itemsOf(e.id), held, aim, this.worldYaw(), this.turnHeld) : placeOnGround(held, aim, this.worldYaw(), this.turnHeld, l.sim);
       if (e && pose && !aboard && k && 'module' in k && aLaSoute(e, pose, this.rig.eye.p)) this.spot = placeInSoute(e, pose, l.itemsOf(e.id), held, aim.p);
       else if (this.spot?.why === VEHICULE && e && !layoutOf(e.spec).inside) this.spot = { ...this.spot, why: layoutOf(e.spec).soute ? PAR_L_ARRIERE : SANS_SOUTE };
       if (this.spot && e && estFixe(held.def)) this.spot = { ...this.spot, why: 'Trop lourd pour un véhicule : posez-le dehors' };
     }
     if (held && s.seat && !this.vol && !this.input.blocked) this.spot = this.planche(held, s.seat);
     this.choice = this.rig.fall ? { primary: this.rig.fall.t > 0.9 ? { label: 'Se relever', run: () => this.rise() } : null, secondary: null, pick: null } : choose({
-      couche: !!s.lit, me: this.me, pick: aim?.pick as Pick | null ?? null, at: this.rig.eye.p, seated: !!s.seat, tete: s.seat && !this.vol ? this.rig.yaw : 0, aboard, speed: this.speed(), held, pont: this.pontVu, travail: (id) => this.travail(id), dessous: this.sous = this.dessous(), radio: this.sound.radioOn, seat: s.seat, modules: l.ents, items: l.items, bac: this.bac, pose: (id) => this.shown.get(id) ?? null,
+      couche: !!s.lit, me: this.me, pick: aim?.pick as Pick | null ?? null, at: this.rig.eye.p, seated: !!s.seat, tete: s.seat && !this.vol ? this.rig.yaw : 0, aboard, speed: this.speed(), held, pont: this.pontVu, travail: (id) => this.travail(id), reparable: (id) => this.reparable(id), dessous: this.sous = this.dessous(), radio: this.sound.radioOn, seat: s.seat, modules: l.ents, items: l.items, bac: this.bac, pose: (id) => this.shown.get(id) ?? null,
       occupied: (m, i) => { for (const [id, k] of this.peds) { const v = k.last()?.v; if (v?.module === m && v.seat === i) return this.players.get(id)?.name ?? 'un voyageur'; } return null; }, read: new Set(this.meP?.journal.map((j) => j.key) ?? []),
       vise: aim?.p ?? null, haut: this.rig.forward[1] > 0.12, retour: held && this.venu?.id === held.id ? () => { const v = this.venu!.loc; if (v.at === 'module') this.act({ k: 'poser', item: held.id, module: v.module, p: v.p, yaw: v.yaw, on: v.on ?? null }, 'poser'); else if (v.at === 'monde') this.act({ k: 'poser', item: held.id, module: null, p: v.p, yaw: v.yaw, on: null }, 'poser'); } : null,
-      act: (a, k) => { if (a.k === 'prendre') { const i = l.items.get(a.item); this.venu = i && (i.loc.at === 'module' || i.loc.at === 'monde') ? { id: i.id, loc: i.loc } : null; } this.act(a, k); }, open: (p) => this.open(p), place: () => this.place(), canPlace: this.spot ? this.spot.why : undefined, toggleRadio: () => this.sound.setRadio(!this.sound.radioOn), pet: () => { this.mood('salut'); }, note: (w) => this.places.found(w),
+      act: (a, k) => { if (a.k === 'prendre') { const i = l.items.get(a.item); this.venu = i && (i.loc.at === 'module' || i.loc.at === 'monde') ? { id: i.id, loc: i.loc } : null; } this.act(a, k); }, droit: this.droit, open: (p) => this.open(p), place: () => this.place(), canPlace: this.spot ? this.spot.why : undefined, toggleRadio: () => this.sound.setRadio(!this.sound.radioOn), pet: () => { this.mood('salut'); }, note: (w) => this.places.found(w),
     });
     if (!this.rig.fall) this.com.proposer(this.choice, aim?.pick as Pick | null ?? null, !!s.seat && Math.abs(this.speed()) > 8, held ? 0 : wheel);
     const c = this.choice.primary, g = sansFantome(this.spot?.why ?? null) ? null : c ? c.place ? this.spot : null : this.choice.pick?.t === 'organe' ? null : this.spot, /* refus d'une baie : la raison suffit, pas de gabarit rouge en travers du capot */ gp = g?.module ? this.shown.get(g.module) : null; if (g) { const q: Pose['q'] = [0, Math.sin(g.yaw / 2), 0, Math.cos(g.yaw / 2)]; this.ents.ghost(held, gp ? { p: toWorld(gp, (held && this.ents.bord(g.module!, g.p, held.def)) ?? g.p), q: mul(gp.q, q) } : { p: g.p, q }, !g.why); } else this.ents.ghost(held, null, false);
@@ -449,9 +471,27 @@ export class Game {
       if (e) this.choice.secondary = this.choice.primary ?? this.choice.secondary; if (e) this.choice.primary = { label: FOUILLABLES[e.id.split(':')[1]!] ?? 'Fouiller l’épave', run: () => this.act({ k: 'fouiller', spot: e.id }, 'outil') };
     }
     if (this.annonces && !this.rig.fall) { const f = this.rig.forward; const lu = held && !s.seat && !aboard && !this.vol && !this.input.blocked ? this.annonces.viser(null, this.rig.eye.p, f, REACH)?.pick : null; /* les bras pris, on lit et décroche quand même */ this.choice = this.annonces.choisir(this.choice, { pick: (lu ?? aim?.pick ?? null) as Pick | null, held, seat: s.seat?.seat ?? null, aboard, speed: this.speed(), pos: this.rig.eye.p, cap: Math.atan2(f[0], f[2]), items: l.items }); }
-    if (this.recoltes && !this.rig.fall && !this.vol && !this.input.blocked) this.choice = this.recoltes.choisir(this.choice, { pick: aim?.pick as Pick | null ?? null, at: this.rig.eye.p, pied: !s.seat && !aboard && !s.lit, held: !!held, recolte: this.meP?.recolte, modules: l.ents, vitesse: Math.abs(this.speed()), droit: (m) => m.owner === this.me || m.access === 'tous' || m.access === 'amis' && !!this.meP?.friends.includes(m.owner), ecart: (id) => { const q = this.shown.get(id), e = l.ents.get(id); if (!q || !e) return 99; const v = toLocal(q, this.rig.eye.p); return Math.hypot(Math.max(0, Math.abs(v[0]) - e.spec.wid / 2), Math.max(0, Math.abs(v[2]) - e.spec.len / 2)); } });
+    if (this.recoltes && !this.rig.fall && !this.vol && !this.input.blocked) this.choice = this.recoltes.choisir(this.choice, { pick: aim?.pick as Pick | null ?? null, at: this.rig.eye.p, regard: this.rig.forward, pied: !s.seat && !aboard && !s.lit, held: !!held, recolte: this.meP?.recolte, modules: l.ents, vitesse: Math.abs(this.speed()), droit: this.droit, ecart: (id) => this.ecart(id) });
+    if (!s.seat && !aboard && !s.lit && !this.rig.fall && !this.vol && !this.input.blocked) { if (held) this.choice = versLeBord(this.choice, this.bordPour(held, aim?.pick as Pick | null ?? null), held, (a, k) => this.act(a, k)); this.choice = this.indiceEpave(this.choice, !!held); }
     if (this.coince > 1.5 && s.seat) this.choice.secondary = { label: 'Dépannage', run: () => { this.coince = 0; this.open('secours'); } };
+    if (this.prendDecor && !held && !aboard && !s.seat && !s.lit && !this.rig.fall && !this.vol && !this.input.blocked && !this.choice.primary && !this.choice.secondary) this.choice = decorVise(this.world, this.choice, this.rig.eye.p, this.rig.forward, Math.min(REACH, (aim?.dist ?? REACH) + 0.06), (a) => this.act(a, 'prendre'));
     this.ents.highlight(this.choice.primary || this.choice.secondary ? this.choice.pick : null);
+  }
+  /** le décor se prend : interrupteur donné par le serveur */ private prendDecor = false;
+  private droit = (m: ModuleEnt) => m.owner === this.me || m.access === 'tous' || m.access === 'amis' && !!this.meP?.friends.includes(m.owner);
+  /** Véhicule à côté où l'objet tenu a sa place : d'abord celui qu'on regarde. Relu trois fois par seconde au plus. */
+  private abord: { t: number; cle: string; m: ModuleEnt | null } = { t: 0, cle: '', m: null };
+  private bordPour(h: ItemEnt, k: Pick | null): ModuleEnt | null {
+    const vise = k && 'module' in k ? k.module : null, cle = h.id + '|' + vise, t = performance.now(); if (this.abord.cle === cle && t - this.abord.t < 350) return this.abord.m; let m: ModuleEnt | null = null;
+    if (!estFixe(h.def)) for (const e of [...this.local.ents.values()].filter((e) => this.droit(e) && (h.owner === this.me || !!h.fret || h.owner === e.owner) && !(this.pontVu?.leve && this.pontVu.module === e.id) && this.ecart(e.id) < 3.4).sort((a, b) => +(b.id === vise) - +(a.id === vise) || this.ecart(a.id) - this.ecart(b.id))) if (tientPorte(h, e.spec) && placeABord(e.spec, this.local.itemsOf(e.id), h)) { m = e; break; }
+    this.abord = { t, cle, m }; return m;
+  }
+  /** Carcasse à fouiller : de loin on le dit, tout près il suffit d'être tourné vers elle. */
+  private indiceEpave(c: Choice, prises: boolean): Choice {
+    if (!actif || c.pick?.t === 'lieu' || c.primary && !c.primary.place) return c; const o = this.rig.eye.p, f = this.rig.forward, n = Math.hypot(f[0], f[2]) || 1, neuf = !this.meP?.journal.some((j) => j.key === 'premiere-epave'); let b: { id: string; y: number } | null = null, d = neuf ? 12 : 5;
+    for (const k of carcasses(o[0], o[2])) { const x = k.x - o[0], z = k.z - o[2], r = Math.hypot(x, z), e = distCarcasse(k, o); if (e < d && Math.abs(o[1] - k.y) < 3 && (x * f[0] + z * f[2]) / (r * n || 1) > (e < 2.6 ? 0.5 : 0.8)) { d = e; b = k; } }
+    if (!b) return c; const l = FOUILLABLES[b.id.split(':')[1]!] ?? 'Fouiller l’épave', id = b.id; if (d < 2.6 && !prises) return { ...c, primary: { label: l, run: () => this.act({ k: 'fouiller', spot: id }, 'outil') }, pick: { t: 'lieu', what: id } };
+    return { ...c, info: c.info ?? (d < 2.6 ? undefined : `${l} : approchez-vous`) };
   }
   private recoltes: Recoltes | null = null;
   /** En attendant les vrais gestes de récolte : qui se tient devant le gisement s'y affaire comme sur une réparation. */
@@ -478,7 +518,7 @@ export class Game {
     if (l.convoy.length > 1) hitch = Math.abs(wrap(yawOf(this.shown.get(l.convoy[0]!)!.q) - yawOf(this.shown.get(l.convoy[1]!)!.q)));
     const mo = s ? l.sim.mods.get(s.module) : null, cap = s ? this.shown.get(s.module) : null, kg = (id: string) => { const q = l.sim.mods.get(id); return q ? q.mass + q.load : 0; }, now = this.clock.now(performance.now()), lift = pontProche(p, 60), phase = lift && this.ponts.get(lift.id)?.f, haut = phase ? pontA(phase, now) : null, sousEau = this.vol || ici.niveau === null || p[1] > ici.niveau - 0.03 ? 0 : s ? Math.max(0.5, mo?.inonde ?? 0) : 1;
     this.sound.update(dt, { volume: settings.volume, engine: settings.engine, ambiance: settings.ambiance, radio: settings.radio, running: !!s && !this.muet(s.module) && !mo?.noye, rpm: this.rpm, load: this.load, wear: e ? 1 - (e.parts.moteur?.cond ?? overall(e.parts)) : 0.3, speed: v, slip: this.slip, surface: s ? this.surface === 'herbe' ? ici.sol : this.surface : e ? e.spec.kind === 'plateau' || e.spec.kind === 'utilitaire' ? 'metal' : 'bois' : ici.surface, rain: env.rain * (1 - this.froid), inside: !!s || (!!e && isBox(e.spec.kind)), tunnel: ici.tunnel, water: ici.rive, eau: ici.eau, fond, nage, sousEau, biome: ici.biome, pont: ici.pont, night: 1 - env.day, walk: walking, hitch, listener: { p, f: this.rig.forward }, others,
-      eclair: this.world?.foudre ?? null, bande: !!s && ici.bande, essuieGlaces: s && this.ents.vehicule(s.module)?.balais || 0, fenetre: s ? this.ents.vehicule(s.module)?.fenetre ?? 0 : 0, echappement: s && e?.meca ? bruitEchappement(e.meca) : 0, clignotant: !!s && !!this.ents.vehicule(s.module)?.cligne, ...this.bord(m, e?.parts.interieur?.cond),
+      eclair: this.world?.foudre ?? null, bande: !!s && ici.bande, tasse: s && !this.vol ? this.rig.choc : 0, essuieGlaces: s && this.ents.vehicule(s.module)?.balais || 0, fenetre: s ? this.ents.vehicule(s.module)?.fenetre ?? 0 : 0, echappement: s && e?.meca ? bruitEchappement(e.meca) : 0, clignotant: !!s && !!this.ents.vehicule(s.module)?.cligne, ...this.bord(m, e?.parts.interieur?.cond),
       typeMoteur: e?.meca?.moteur?.cle, rapport: s ? this.rapport : undefined, pente: cap ? (toWorld(cap, [0, 0, 1])[1] - cap.p[1]) * (v < 0 ? -1 : 1) : 0, masse: s ? kg(s.module) : undefined, masseTractee: s ? l.convoy.filter((id) => id !== s.module).reduce((n, id) => n + kg(id), 0) : 0, nbRemorques: s ? Math.max(0, l.convoy.length - 1) : 0, freinage: s?.seat === 0 ? this.axes?.brake ?? 0 : 0, portiere: e?.state.door ? 1 : 0, caravane: !s && !!e && isBox(e.spec.kind), humidite: env.wetness, orage: clamp(env.rain * 2 - 1.1, 0, 0.8), eleve: lift && phase && haut ? { p: [lift.x, lift.y + haut.h, lift.z], sens: haut.fini ? 0 : phase.vers > phase.de ? 1 : -1, h: haut.h } : null });
   }
   /** Ce que l'aménagement change au son : tissus et tapis à bord, ventilateur qui tourne. Relu deux fois par seconde. */
@@ -503,14 +543,46 @@ export class Game {
     this.scene.render(); const blob = await new Promise<Blob | null>((ok) => this.canvas.toBlob(ok, 'image/jpeg', 0.92)); this.sound.play('photo'); if (!blob) { ui.toast('La photo n’a pas pu être prise'); return; } { const f = this.rig.forward; const non = this.annonces?.cliche(this.rig.eye.p, Math.atan2(f[0], f[2])); if (non) ui.toast(non); } if (await this.com.cliche(blob)) { ui.set({ photos: ui.get().photos + 1 }); return; }
     const a = document.createElement('a'), u = URL.createObjectURL(blob); a.href = u; a.download = `roader-${new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-')}.jpg`; a.click(); if (ui.get().photo) URL.revokeObjectURL(ui.get().photo); ui.set({ photos: ui.get().photos + 1, photo: u }); ui.toast('Photo enregistrée dans vos téléchargements');
   }
+  /** Point de la carrosserie peinte sous le doigt, sur la face où la livrée le dessinera. */
+  private coller(x: number, y: number, flanc = false): { cote: Flanc; at: number; y: number } | null {
+    const w = ui.get().travaux, pose = w && this.shown.get(w.module), n = w && this.ents.node(w.module); if (!w || !pose || !n) return null; const f = this.camera.getForwardRay(30), tv = Math.tan(this.camera.fov / 2), d = new Vector3((2 * x / innerWidth - 1) * tv * innerWidth / innerHeight, (1 - 2 * y / innerHeight) * tv, 1).applyRotationQuaternion(this.camera.rotationQuaternion!).normalize(); f.direction.copyFrom(d);
+    // une vitre n'est pas peinte : pour les baies, on vise le plan du flanc
+    if (flanc) { const o = f.origin, a = toLocal(pose, [o.x, o.y, o.z]), b = toLocal(pose, [o.x + d.x, o.y + d.y, o.z + d.z]), c = w.flanc === 'droite' ? 1 : -1, s = (this.previewed?.id === w.module ? this.previewed : this.local.ents.get(w.module))?.spec, k = b[0] - a[0]; if (!s || Math.abs(k) < 1e-4) return null; const t = (c * s.wid / 2 - a[0]) / k; return t > 0 ? { cote: w.flanc, at: a[2] + (b[2] - a[2]) * t, y: a[1] + (b[1] - a[1]) * t } : null; }
+    const h = viserMaille(this.scene, f, (m) => m.name.endsWith('-peinture') && m.isEnabled() && m.isDescendantOf(n)), p = h?.pickedPoint, v = h?.getNormal(true, true); if (!p || !v) return null;
+    const a = toLocal(pose, [p.x, p.y, p.z]), b = toLocal(pose, [p.x + v.x, p.y + v.y, p.z + v.z]), ax = Math.abs(b[0] - a[0]), az = Math.abs(b[2] - a[2]); if (b[1] - a[1] > Math.max(ax, az) * 1.25) return null;
+    return ax >= az ? { cote: a[0] < 0 ? 'gauche' : 'droite', at: a[2], y: a[1] } : { cote: a[2] > 0 ? 'avant' : 'arriere', at: a[0], y: a[1] };
+  }
+  /** Où se trouve une pièce à l'écran, pour la souligner. */
+  /** Trois arêtes du volume, du côté qu'on regarde, ramenées à l'écran. */
+  private cotes(): [number, number, number, number][] | null {
+    const w = ui.get().travaux, pose = w && this.shown.get(w.module), ent = w && this.local.ents.get(w.module); if (!w || !pose || !ent) return null;
+    const s = (this.previewed?.id === w.module ? this.previewed : ent).spec, c = w.flanc === 'droite' ? 1 : -1, bas = 0.06, x = c * (s.wid / 2 + 0.12), l = s.len / 2, P = (a: Vec3): [number, number] | null => { const q = toWorld(pose, a); return versEcran(this.camera, new Vector3(...q)); };
+    const o: [number, number, number, number][] = []; for (const [a, b] of [[[x, bas, -l], [x, bas, l]], [[-s.wid / 2, bas, l + 0.12], [s.wid / 2, bas, l + 0.12]], [[x, bas, -l - 0.05], [x, s.hei, -l - 0.05]]] as [Vec3, Vec3][]) { const u = P(a), v = P(b); if (!u || !v) return null; o.push([...u, ...v]); } return o;
+  }
+  private situer(q: Vise): Touche | null {
+    const w = ui.get().travaux, e = w && this.vue && this.local.ents.get(w.module), pose = w && this.shown.get(w.module); if (!e || !pose) return null; const v = viser(q, e.spec); if (!v) return null;
+    const cote = /G$/.test(q) ? -1 : /D$/.test(q) ? 1 : w!.flanc === 'droite' ? 1 : -1, x = /^(aile|porte|roues|siege)/.test(q) ? cote * e.spec.wid / 2 : 0, p = new Vector3(x, v.y, v.z).applyRotationQuaternion(new Quaternion(...pose.q)).addInPlaceFromFloats(...pose.p), c = versEcran(this.camera, p); if (!c) return null;
+    const r = Math.min(innerHeight * 0.3, 0.5 / Vector3.Distance(p, this.camera.position) / Math.tan(this.camera.fov / 2) * innerHeight / 2); return { zone: 'caisse', x: c[0] - r, y: c[1] - r, l: r * 2, h: r * 2 };
+  }
+  /** Ce que désigne un point de l'écran sur le modèle montré : une roue, le toit, la caisse, ou une partie du corps. */
+  private toucher(x: number, y: number): Touche | null {
+    if (this.presentoir.actif) return this.presentoir.toucher(x, y, this.camera); const w = ui.get().travaux, e = w && this.vue && this.local.ents.get(w.module), pose = w && this.shown.get(w.module); if (!e || !pose) return null;
+    const s = (this.previewed?.id === e.id ? this.previewed : e).spec, r = this.camera.getForwardRay(1), tv = Math.tan(this.camera.fov / 2), th = tv * innerWidth / innerHeight, d = new Vector3((2 * x / innerWidth - 1) * th, (1 - 2 * y / innerHeight) * tv, 1).applyRotationQuaternion(this.camera.rotationQuaternion!).normalize(), o = r.origin;
+    const a = toLocal(pose, [o.x, o.y, o.z]), b = toLocal(pose, [o.x + d.x, o.y + d.y, o.z + d.z]), k: Vec3 = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], ecran = (p: Vec3) => { const q = toWorld(pose, p); return versEcran(this.camera, new Vector3(q[0], q[1], q[2])); };
+    // la caisse d'abord, en boîte ; une roue ne compte que si elle n'est pas derrière
+    let t0 = 0, t1 = 1e9; const lo = [-s.wid / 2, 0.35, -s.len / 2], hi = [s.wid / 2, s.hei, s.len / 2]; for (let i = 0; i < 3; i++) { const u = (lo[i]! - a[i]!) / k[i]!, v = (hi[i]! - a[i]!) / k[i]!; t0 = Math.max(t0, Math.min(u, v)); t1 = Math.min(t1, Math.max(u, v)); }
+    let roue: { t: number; c: Vec3; r: number } | null = null; for (const q of layoutOf(s).wheels) { const v = [q.x - a[0], q.r - a[1], q.z - a[2]], t = v[0]! * k[0] + v[1]! * k[1] + v[2]! * k[2], e2 = v[0]! ** 2 + v[1]! ** 2 + v[2]! ** 2 - t * t; if (t > 0 && e2 < q.r * q.r * 1.1 && (!roue || t < roue.t)) roue = { t, c: [q.x, q.r, q.z], r: q.r }; }
+    if (roue && roue.t < t0 + 0.6 || roue && t0 > t1) { const c = ecran(roue.c), h = ecran([roue.c[0], roue.c[1] + roue.r, roue.c[2]]); if (!c || !h) return null; const g = Math.hypot(c[0] - h[0], c[1] - h[1]) * 1.12; return { zone: 'roues', x: c[0] - g, y: c[1] - g, l: g * 2, h: g * 2 }; }
+    if (t0 > t1) return null; const py = a[1] + k[1] * t0, pz = a[2] + k[2] * t0; return { zone: py > s.hei * 0.9 ? 'toit' : isCar(s.kind) && Math.abs(pz) > s.len / 2 - 0.06 ? pz > 0 ? 'avant' : 'arriere' : 'caisse', x, y, l: 0, h: 0 };
+  }
   bridge(): GameApi {
     return {
-      act: (a) => this.send(a), open: (p) => this.open(p), waypoint: (p) => ui.set({ waypoint: p }), preview: (m) => this.preview(m), presenter: (p) => this.presentoir?.montrer(p), vignette: (q) => this.presentoir.photo(q),
+      act: (a) => this.send(a), open: (p) => this.open(p), waypoint: (p) => ui.set({ waypoint: p }), preview: (m) => this.preview(m), presenter: (p) => this.presentoir?.montrer(p), vignette: (q, cadre) => this.presentoir.photo(q, cadre), toucher: (x, y) => this.toucher(x, y), situer: (q) => this.situer(q), cotes: () => this.cotes(), coller: (x, y, flanc) => this.coller(x, y, flanc),
       ecart: (id) => { const i = this.local.items.get(id), l = i?.loc.at === 'meuble' ? this.local.items.get(i.loc.meuble)?.loc : i?.loc, m = l?.at === 'module' ? this.shown.get(l.module) : null, q = l?.at === 'monde' ? l.p : l?.at === 'module' && m ? toWorld(m, l.p) : null, s = ui.get().pos; return q ? Math.hypot(q[0] - s[0], q[2] - s[2]) : null; },
       tourner: (dx, dy) => { if (this.presentoir.actif) this.presentoir.tourner(dx, dy); else if (this.vue) this.tour = [this.tour[0]! - dx * 0.006, clamp(this.tour[1]! + dy * 0.01, -2.4, 1.6)]; }, zoomer: (k) => { if (this.presentoir.actif) this.presentoir.approcher(k); else this.recul = clamp(this.recul * k, 0.55, 1.3); },
       settings: (s: Partial<Settings>) => { const q = settings.quality; setSettings({ ...settings, ...s, keys: { ...settings.keys, ...s.keys } }); if (settings.quality !== q) { this.setQuality(settings.quality === 'auto' ? this.auto.level : settings.quality); this.resize(); } },
       touch: (t) => { const { hand, ...r } = t; Object.assign(this.input.touch, r); if (hand !== undefined && hand !== this.hand) this.key('main'); },
-      look: (dx, dy) => this.input.look(dx, dy), press: (k) => { this.key(k); if (k === 'klaxon') setTimeout(() => this.key('klaxon-fin'), 450); }, rotateHeld: (d) => this.input.rotate(d), photo: () => { void this.photo(); }, resume: () => { this.open(null); this.sound.start(); if (!coarse()) this.input.lock(); },
+      look: (dx, dy) => this.input.look(dx, dy), press: (k) => { this.key(k); if (k === 'klaxon') setTimeout(() => this.key('klaxon-fin'), 450); }, rotateHeld: (d) => this.input.rotate(d), photo: () => { void this.photo(); }, fluidite: async (avance, arret) => (await import('./fluidite.ts')).testerFluidite(this, avance, arret), resume: () => { this.open(null); this.sound.start(); if (!coarse()) this.input.lock(); },
     };
   }
   /** Lecture seule, pour les essais automatiques. */
@@ -521,27 +593,27 @@ export class Game {
  * Angle de vue d'atelier, autour du cap du véhicule. On part de l'angle voulu et l'on s'en écarte juste assez pour qu'aucune colonne
  * ne coupe la partie montrée, et que le véhicule tienne en largeur. `o` : position du véhicule dans le repère du pont, `cap` son écart de cap.
  */
-export function degager(o: Vec3 | null, cap: number, s: { len: number; wid: number }, cote: 1 | -1, voulu: number, vise: { z: number; r: number } | null, th: number): number {
+export function degager(o: Vec3 | null, cap: number, s: { len: number; wid: number }, cote: 1 | -1, voulu: number, vise: { z: number; r: number; x?: number } | null, th: number): number {
   let best = cote * voulu, note = Infinity; const zc = vise?.z ?? 0, l = vise ? 0.8 : s.len / 2, w = s.wid / 2, C = Math.cos(cap), S = Math.sin(cap);
   for (let i = 0; i <= 26; i++) {
-    const a = cote * (0.1 + i * 0.1), dx = Math.sin(a), dz = Math.cos(a), d = vise ? vise.r : Math.min(6.4, Math.max(5, (s.len + 1.6) / (2 * th))), ex = dx * d, ez = zc + dz * d; let cache = 0, large = 0, n = 0;
+    const a = cote * (0.1 + i * 0.1), dx = Math.sin(a), dz = Math.cos(a), d = vise ? vise.r : Math.min(6.4, Math.max(5, (s.len + 1.6) / (2 * th))), ex = (vise?.x ?? 0) + dx * d, ez = zc + dz * d; let cache = 0, large = 0, n = 0, gene = 0;
+    // une colonne dans le champ gêne même quand elle ne cache pas la pièce, surtout sur un écran étroit
+    if (o) for (const kx of [-1, 1]) for (const kz of [-1, 1]) { const gx = kx * PONT.px - o[0], gz = kz * PONT.pz - o[2], qx = gx * C - gz * S - ex, qz = gx * S + gz * C - ez, av = -(qx * dx + qz * dz), k = (Math.abs(qx * dz - qz * dx) - PONT.pc) / Math.max(0.1, av) / th; if (av > 0.1 && av < d - 0.2 && k < 1) gene += 1.6 - Math.max(0, k); }
     for (let z = -l; z <= l + 0.01; z += l / 5) for (const x of [-w, 0, w]) {
       n++; const px = x - ex, pz = zc + z - ez, av = -(px * dx + pz * dz), tr = Math.abs(px * dz - pz * dx); large = Math.max(large, tr / Math.max(0.3, av));
       if (o) for (const kx of [-1, 1]) for (const kz of [-1, 1]) { // colonne ramenée dans le repère du véhicule, puis distance au rayon
         const gx = kx * PONT.px - o[0], gz = kz * PONT.pz - o[2], qx = gx * C - gz * S - ex, qz = gx * S + gz * C - ez, L = Math.hypot(px, pz), t = (qx * px + qz * pz) / L; if (t > 0.1 && t < L - 0.15 && Math.abs(qx * pz - qz * px) / L < PONT.pc + 0.08) { cache++; break; } }
     }
-    const m = (cache / n) * 9 + Math.max(0, large / th - 1) * 2.5 + Math.abs(Math.abs(a) - voulu) * 0.45; if (m < note - 1e-6) { note = m; best = a; }
+    const m = (cache / n) * 9 + gene * 0.8 + Math.max(0, large / th - 1) * 2.5 + Math.abs(Math.abs(a) - voulu) * 0.45; if (m < note - 1e-6) { note = m; best = a; }
   }
   return best;
 }
-function viser(q: Vise, s: ModuleEnt['spec']): { y: number; z: number; a: number; r: number; up: number } | null {
-  const l = s.len / 2, roue = layoutOf(s).wheels[0];
-  switch (q) {
-    case 'dessous': return { y: 0.4, z: 0.1, a: 0.1, r: 2.5, up: -1.3 }; case 'arriere': return { y: 1.1, z: -l + 0.3, a: 2.45, r: 3.9, up: 0.5 };
-    case 'capot': return { y: 1.05, z: l - 0.6, a: 0.5, r: 2.7, up: 1.1 }; case 'moteur': return { y: 0.95, z: l - 0.75, a: 0.42, r: 2.3, up: 1.25 }; case 'pareChocs': return { y: 0.65, z: l, a: 0.45, r: 2.6, up: 0.4 };
-    case 'aileG': case 'aileD': return { y: 0.85, z: l - 0.75, a: 0.95, r: 2.9, up: 0.45 }; case 'roues': return { y: 0.42, z: roue?.z ?? 0, a: 1.15, r: 2.7, up: 0.35 }; case 'porteG': case 'porteD': return { y: 1.1, z: l - 1.6, a: 1.35, r: 3.2, up: 0.3 };
-    case 'siege': return { y: 1.25, z: l - 1.7, a: 1.15, r: 2.4, up: 0.35 }; case 'toit': return { y: s.hei, z: 0, a: 0.8, r: 4.6, up: 1.5 }; case 'porte': case 'interieur': return { y: 1.3, z: layoutOf(s).door?.at ?? 0, a: 1.4, r: 3.3, up: 0.2 }; default: return null;
-  }
+/** Où se tenir dans le véhicule, et vers quoi regarder, dans son repère. */
+function coinDedans(ou: string, s: ModuleEnt['spec'], caisse = false): [Vec3, Vec3] {
+  const l = layoutOf(s), a = l.seats[0];
+  if (!a) { const i = l.inside ?? { x0: -0.7, x1: 0.7, z0: -s.len / 2 + 0.2, z1: s.len / 2 - 0.2 }, o: Vec3 = [i.x1 - 0.35, l.floorY + 1.5, i.z0 + 0.3]; return [o, ou === 'sol' ? [0, l.floorY, i.z0 + 1.5] : ou === 'plafond' ? [0, l.floorY + 2.1, i.z1 - 0.6] : ou === 'soubassement' ? [i.x0, l.floorY + 0.5, i.z1 - 0.6] : [i.x0, l.floorY + 1.2, i.z1 - 0.5]]; }
+  const x = a.x, y = a.y, z = a.z, t: Vec3 = [0, y + 0.72, z - 0.05];
+  switch (ou) { case 'siege': { const k = caisse ? -1 : 1; return [[0, y + 0.74, z + 0.72], [x * 0.7 * k, y + 0.12, z - 0.1]]; } /* sur une caisse, c'est le siège d'à côté qu'on habille */ case 'tapis': return [[0, y + 0.7, z + 0.05], [x * 0.7, l.floorY, z + 0.62]]; case 'ciel': return [[0, y + 0.42, z - 0.35], [0, y + 1.0, z + 0.35]]; case 'porte': return [[-x * 0.8, y + 0.62, z + 0.1], [x * 2.2, y + 0.2, z + 0.4]]; case 'volant': return [[x * 0.55, y + 0.72, z - 0.02], [x, y + 0.36, z + 0.55]]; default: return [t, [0, y + 0.4, z + 0.8]]; }
 }
 const mul = (a: Pose['q'], b: Pose['q']): Pose['q'] => [a[3] * b[0] + a[0] * b[3] + a[1] * b[2] - a[2] * b[1], a[3] * b[1] - a[0] * b[2] + a[1] * b[3] + a[2] * b[0], a[3] * b[2] + a[0] * b[1] - a[1] * b[0] + a[2] * b[3], a[3] * b[3] - a[0] * b[0] - a[1] * b[1] - a[2] * b[2]];
 function placeName(p: Vec3) { let b = '', d = 1e9; for (const f of FLATS) { const k = Math.hypot(p[0] - f.x, p[2] - f.z); if (k < f.r + 20 && k < d) { d = k; b = f.label; } } return b; } // les routes n'annoncent pas leur nom

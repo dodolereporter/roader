@@ -1,6 +1,11 @@
 /** Catalogue partagé : véhicules, remorques, mobilier, tenues. Unités : mètres, kilogrammes, radians. */
 
 import type { Habitacle } from './habitacle.ts';
+import { verifierRoues, type JeuxRoues, type Roues } from './roues.ts';
+import { verifierAutocollants, type Autocollant } from './autocollants.ts';
+export * from './autocollants.ts';
+import { verifierCarrosserie, type Carrosserie } from './carrosserie.ts';
+export * from './carrosserie.ts';
 import type { Revetements } from './revetements.ts';
 import type { EtatPiece, Meca } from './capot.ts';
 import { modeleDe, MODELES, type CleModele } from './modeles.ts';
@@ -12,6 +17,7 @@ export { modeleDe, MODELES, type CleModele, type Modele } from './modeles.ts';
 export { CHARNIERE, COURSE, patin, PEDALES, type Pedales } from './pedales.ts';
 export * from './echappement.ts';
 import { CATALOGUE, type CatalogueDef, type CatalogueKey } from './catalogue.ts';
+import { DECOR, DECOR_DEFS, type CleDecor } from './decor.ts';
 export { CATALOGUE, MATIERES, catalogueDef, type CatalogueDef, type CatalogueKey } from './catalogue.ts';
 export type Vec3 = [number, number, number];
 export type Quat = [number, number, number, number];
@@ -27,11 +33,11 @@ export type MotifFresque = keyof typeof FRESQUES;
 export interface Stripe { y: number; h: number; color: string; motif?: MotifBande; /** seconde couleur du motif ; absente, la couleur de la carrosserie */ color2?: string }
 export interface Paint {
   base: string; roof: string;
-  finish: 'email' | 'nacre' | 'alu' | 'satin';
+  finish: 'email' | 'nacre' | 'alu' | 'satin' | 'mat';
   stripes: Stripe[];
   /** Fresque continue : `phase` est le décalage en mètres depuis le capot au moment où elle a été peinte. */
   mural: null | { motif: MotifFresque; colors: [string, string, string]; phase: number; total: number };
-  text: string;
+  text: string; /** motifs posés à la main, du dessous vers le dessus */ autocollants?: Autocollant[];
 }
 
 // ---------------------------------------------------------------- modules roulants
@@ -49,6 +55,8 @@ export interface ModuleSpec {
   /** Inclinaison du nez (voiture) ou de la proue (remorque), 0 à 1. */
   nose: number;
   wheelR: number;
+  /** Roues choisies à l'atelier ; absent, celles d'origine. */
+  roues?: Roues; /** pare-chocs, galerie et phares montés à la place de ceux d'origine */ carrosserie?: Carrosserie;
   lights: 'rondes' | 'carrees' | 'escamotables';
   rack: boolean;
   openings: Opening[];
@@ -192,7 +200,9 @@ export interface Mark { id: number; side: 'avant' | 'arriere' | 'gauche' | 'droi
 // ---------------------------------------------------------------- pièces et restauration
 /** On commence avec un véhicule fatigué : chaque pièce a son état, sa teinte d'origine et sa provenance. */
 export type Slot = 'capot' | 'aileG' | 'aileD' | 'porteG' | 'porteD' | 'pareChocs' | 'toit' | 'moteur' | 'roues' | 'siege' | 'coque' | 'porte' | 'interieur';
-export interface Part { cond: number; /** Teinte propre, null = livrée du véhicule. */ color: string | null; origin: string }
+export interface Part { cond: number; /** Teinte propre, null = livrée du véhicule. */ color: string | null; /** teinte voulue par son propriétaire : une réparation ne l'efface pas */ peinte?: true; origin: string }
+/** Panneaux qui peuvent porter une autre couleur que la caisse. */
+export const PANNEAUX = ['porteG', 'porteD', 'capot', 'aileG', 'aileD'] as const satisfies readonly Slot[];
 export type Parts = Partial<Record<Slot, Part>>;
 export const SLOT_LABEL: Record<Slot, string> = {
   capot: 'Capot', aileG: 'Aile avant gauche', aileD: 'Aile avant droite', porteG: 'Porte gauche', porteD: 'Porte droite', pareChocs: 'Pare-chocs',
@@ -228,9 +238,10 @@ export const MOTS = ['Beau convoi !', 'Bonne route', 'Merci pour le coup de main
 export interface Mot { de: string; nom: string; t: number; le: number }
 export interface ModuleEnt {
   id: string; type: 'module'; rev: number; owner: string; name: string;
-  spec: ModuleSpec; pose: Pose; tow: string | null; state: ModuleState; access: Access; marks: Mark[]; km: number; parts: Parts;
+  spec: ModuleSpec; pose: Pose; tow: string | null; state: ModuleState; access: Access; /** qui peut prendre le volant ; absent : tous ceux qui peuvent monter */ conduite?: Access; marks: Mark[]; km: number; parts: Parts;
   /** Sous le capot des véhicules à moteur ; absent tant que personne n'y a touché. */ meca?: Meca;
   /** Sièges, volant, pommeau et garnitures changés ; absent, habitacle d'origine. */ habitacle?: Habitacle;
+  /** Jeux de roues démontés et gardés, avec leur état. */ acquis?: JeuxRoues;
   /** Papiers peints, sols et peintures choisis pour l'intérieur ; absent, parois d'origine. */ revetements?: Revetements;
   /** Mots glissés sous l'essuie-glace par des gens de passage : `t` est un rang de `MOTS`, jamais un texte libre. */ mots?: Mot[];
   /** Matières chargées en vrac. */ vrac?: Lot;
@@ -297,8 +308,10 @@ export const ITEMS = {
   moteur_electro60: { label: 'Moteur électrique 60 kW', size: [0.54, 0.56, 0.56], mass: 70, color: '#a9adb0', value: 660 },
 } satisfies Record<string, ItemDef>;
 /** Tous les objets du jeu : ceux d'origine et le catalogue. */
-export type ItemKey = keyof typeof ITEMS | CatalogueKey;
-export const itemDef = (k: ItemKey): ItemDef => (k in ITEMS ? (ITEMS as Record<string, ItemDef>)[k]! : (CATALOGUE as Record<string, ItemDef>)[k]!);
+export type ItemKey = keyof typeof ITEMS | CatalogueKey | CleDecor;
+export const itemDef = (k: ItemKey): ItemDef => (k in ITEMS ? (ITEMS as Record<string, ItemDef>)[k]! : (CATALOGUE as Record<string, ItemDef>)[k] ?? (DECOR_DEFS as Record<string, ItemDef>)[k]!);
+/** Ce modèle du décor peut-il devenir un objet, et lequel ? Les pièces fixes du catalogue et le bâti restent en place. */
+export const prenable = (cle: string): ItemKey | null => (cle in CATALOGUE ? estFixe(cle as ItemKey) ? null : cle as ItemKey : cle in DECOR ? cle as ItemKey : null);
 /** Décor scellé au sol, trop lourd pour des bras : ni porté, ni rangé, ni cédé, ni fabriqué. */
 export const estFixe = (k: ItemKey): boolean => !!(itemDef(k) as Partial<CatalogueDef>).fixe;
 export const TOUS_OBJETS = [...Object.keys(ITEMS), ...Object.keys(CATALOGUE).filter((k) => !(CATALOGUE as Record<string, CatalogueDef>)[k]!.decor)] as ItemKey[];
@@ -319,11 +332,14 @@ export interface ItemEnt {
   id: string; type: 'item'; rev: number; def: ItemKey; owner: string | null; loc: ItemLoc;
   state: { on: boolean; open: boolean; feet: boolean }; color: string;
   /** Étiquette : région d'origine, distance réellement transportée, restaurations. Aucune donnée privée. */
-  tag: { origin: string; km: number; restored: number; signed: string[] };
+  tag: { origin: string; km: number; restored: number; signed: string[]; /** qui a signé, au même rang ; vide : signature d'avant, auteur inconnu */ signataires?: string[] };
   /** Pièce de carrosserie récupérée. */
   part?: { slot: Slot; cond: number; color: string };
   /** Pièce mécanique : état, charge, organes restés sur le moteur. */ meca?: EtatPiece;
-  /** Sherlock : tenue de cet exemplaire. */ tenue?: Tenue;
+  /** Ce que cet objet fait acquérir, `famille:clé` (acquis.ts) : habit plié, pot, planche, rouleau. */ acquis?: string;
+  /** Sherlock : tenue de cet exemplaire. */ tenue?: Tenue; /** pièce unique */ nom?: string;
+  /** Trouvaille encore à sa place : `s` la place, `boite` le contenant, `pour` à qui ce contenu se montre. Disparaît dès la prise. */ butin?: { s: string; boite?: true; pour?: string; serrure?: 'outil' | 'deux' | 'cle' };
+  /** Pris dans le décor : la place qu'il occupait. Sans valeur, hors des styles et des primes. */ ramasse?: string;
   /** Charge confiée pour un travail : elle n'est à personne, son poids est celui de ce qu'elle contient. */ fret?: { travail: string; kg: number; nom: string };
 }
 /** Poids réel d'un objet, contenu confié compris. */
@@ -373,15 +389,18 @@ export function validateSpec(s: ModuleSpec): string | null {
     if (o.side === 'droite' && l.door?.side === 'droite' && Math.abs(o.z - l.door.at) < (o.w + l.door.w) / 2 + 0.04) return 'La baie traverse la porte';
     for (const q of s.openings) if (q !== o && q.side === o.side && Math.abs(q.z - o.z) < (q.w + o.w) / 2 + 0.04 && Math.abs(q.y - o.y) < (q.h + o.h) / 2 + 0.04) return 'Deux baies se chevauchent';
   }
+  const roue = verifierRoues(s.roues) ?? verifierCarrosserie(s.carrosserie, s); if (roue) return roue;
   const hex = /^#[0-9a-f]{6}$/i, p = s.paint;
   if (!hex.test(p.base) || !hex.test(p.roof) || p.stripes.length > 6 || p.stripes.some((q) => !hex.test(q.color) || (q.color2 !== undefined && !hex.test(q.color2)) || (q.motif !== undefined && !Object.hasOwn(MOTIFS_BANDE, q.motif)) || !Number.isFinite(q.y) || !Number.isFinite(q.h))) return 'Peinture invalide';
   if (p.mural && (!p.mural.colors.every((c) => hex.test(c)) || !Number.isFinite(p.mural.phase) || !Number.isFinite(p.mural.total))) return 'Fresque invalide';
+  const colle = verifierAutocollants(p.autocollants); if (colle) return colle;
   if (typeof p.text !== 'string' || p.text.length > 24) return 'Texte trop long';
   return null;
 }
 
 // ---------------------------------------------------------------- personnages
 export * from './humain.ts';
+export * from './visages.ts';
 /** Ancienne description, gardée pour convertir les comptes d’avant les humains réalistes. */
 export interface Avatar {
   height: number; belly: number; skin: string; top: string; bottom: string; shoeL: string; shoeR: string;
@@ -401,7 +420,11 @@ export const defaultAvatar = (n = 0): Avatar => ({
 export const TRAILER_PRICE: Record<ModuleKind, number> = { utilitaire: 200, caravane: 120, plateau: 40, cuisine: 110, atelier: 110, terrasse: 70 };
 /** Fabriquer un objet à l'établi. Même règle que `coutFabrication` côté serveur. */
 export const craftCost = (k: ItemKey) => { const v = itemDef(k).value; return { credits: Math.ceil(v / 3), mat: 1 + Math.floor(v / 30) }; };
+export * from './roues.ts';
 export * from './capot.ts';
+export * from './butin.ts';
+export * from './decor.ts';
+export * from './retours.ts';
 export * from './rangement.ts';
 export * from './couchages.ts';
 export * from './travaux.ts';

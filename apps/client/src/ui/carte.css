@@ -1,0 +1,8 @@
+/* Petit écran au doigt : on pince pour agrandir, les trois autres gestes tiennent sur le bord bas de la feuille */
+@media (max-height: 520px), (max-width: 700px) {
+  .feuille .loupe { grid-template-columns: none; grid-auto-flow: column; direction: ltr; right: 8px; bottom: 8px; gap: 0; background: var(--papier); border-radius: 22px; box-shadow: 0 0 0 2px var(--encre), 0 3px 7px rgba(0, 0, 0, .4); overflow: hidden; }
+  .feuille .loupe .btn { width: 44px; height: 40px; min-height: 0; padding: 0; border-radius: 0; box-shadow: none; background: none; }
+  .feuille .loupe [aria-pressed=true] { background: var(--jaune); }
+}
+@media (pointer: coarse) and (max-height: 520px), (pointer: coarse) and (max-width: 700px) { .feuille .loupe .fin { display: none; } }
+.etape .arrive { font: 800 22px/1.1 var(--titre); color: var(--rouge); }

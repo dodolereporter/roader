@@ -17,12 +17,12 @@ export const GISEMENTS = ['ballots', 'rebuts', 'bois_mort', 'cables', 'carcasse'
 export type GenreGisement = (typeof GISEMENTS)[number];
 export interface FicheGisement { label: string; verbe: string; geste: GesteRecolte; matiere: Matiere; /** unités par geste réussi */ gain: readonly [number, number]; /** gestes avant épuisement */ charges: number; /** niveau d'outil sans lequel il résiste */ outil: 0 | 1 | 2; /** heures réelles avant de repousser */ repousse: number }
 export const GISEMENT: Record<GenreGisement, FicheGisement> = {
-  ballots: { label: 'Ballots de chiffons', verbe: 'Ramasser du tissu', geste: 'ramasser', matiere: 'tissu', gain: [2, 3], charges: 3, outil: 0, repousse: 3 },
-  rebuts: { label: 'Rebuts de tôle', verbe: 'Ramasser de la ferraille', geste: 'ramasser', matiere: 'ferraille', gain: [1, 2], charges: 3, outil: 0, repousse: 3 },
-  bois_mort: { label: 'Arbre tombé', verbe: 'Scier du bois', geste: 'scier', matiere: 'bois', gain: [2, 3], charges: 4, outil: 0, repousse: 4 },
-  cables: { label: 'Câbles abandonnés', verbe: 'Dénuder le cuivre', geste: 'demonter', matiere: 'cuivre', gain: [1, 2], charges: 3, outil: 0, repousse: 4 },
-  carcasse: { label: 'Machine rouillée', verbe: 'Démonter la machine', geste: 'demonter', matiere: 'ferraille', gain: [3, 4], charges: 4, outil: 1, repousse: 5 },
-  transfo: { label: 'Transformateur déposé', verbe: 'Vider le transformateur', geste: 'demonter', matiere: 'cuivre', gain: [4, 6], charges: 4, outil: 2, repousse: 8 },
+  ballots: { label: 'Ballots de chiffons', verbe: 'Ramasser du tissu', geste: 'ramasser', matiere: 'tissu', gain: [2, 3], charges: 3, outil: 0, repousse: 1.25 },
+  rebuts: { label: 'Rebuts de tôle', verbe: 'Ramasser de la ferraille', geste: 'ramasser', matiere: 'ferraille', gain: [1, 2], charges: 3, outil: 0, repousse: 1.25 },
+  bois_mort: { label: 'Arbre tombé', verbe: 'Scier du bois', geste: 'scier', matiere: 'bois', gain: [2, 3], charges: 4, outil: 0, repousse: 1.75 },
+  cables: { label: 'Câbles abandonnés', verbe: 'Dénuder le cuivre', geste: 'demonter', matiere: 'cuivre', gain: [1, 2], charges: 3, outil: 0, repousse: 1.75 },
+  carcasse: { label: 'Machine rouillée', verbe: 'Démonter la machine', geste: 'demonter', matiere: 'ferraille', gain: [3, 4], charges: 4, outil: 1, repousse: 2 },
+  transfo: { label: 'Transformateur déposé', verbe: 'Vider le transformateur', geste: 'demonter', matiere: 'cuivre', gain: [4, 6], charges: 4, outil: 2, repousse: 3 },
 };
 /** Trousse de récupération : 0 aucune, 1 trouvée dans la première épave, 2 améliorée au garage. */
 export type NiveauOutil = 0 | 1 | 2;

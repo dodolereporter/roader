@@ -88,7 +88,7 @@ const COUVRE: Record<PosteGarniture, [RegExp, RegExp | null]> = { siege: [/^(vel
 /** Aspect d'une matière d'origine sous la garniture posée, ou null si elle ne la recouvre pas. */
 export function garniture(h: Habitacle | undefined, poste: PosteGarniture, mat: string): Partial<Look> | null {
   const g = h?.garnitures?.[poste] && GARNITURES[h.garnitures[poste]!]; if (!g) return null; const [a, b] = COUVRE[poste], un = a.test(mat), deux = !un && !!b?.test(mat); if (!un && !deux) return null;
-  const q = GRAIN[deux && g.matiere === 'bois' ? 'toile' : g.matiere]!; return { c: deux ? g.couleurs[1] ?? g.couleurs[0] : g.couleurs[0], t: q.t, r: Math.max(0.12, Math.min(1, q.r + BRILLE[g.finition])), m: 0, e: 0 };
+  const q = poste === 'ciel' && g.matiere === 'velours' ? { t: T.doublure, r: 0.92 } /* tendu au plafond, le velours est ras : ses côtes serrées papilloteraient */ : GRAIN[deux && g.matiere === 'bois' ? 'toile' : g.matiere]!; return { c: deux ? g.couleurs[1] ?? g.couleurs[0] : g.couleurs[0], t: q.t, r: Math.max(0.12, Math.min(1, q.r + BRILLE[g.finition])), m: 0, e: 0 };
 }
 /** Une garniture usée se montre usée, une garniture posée reste propre : l'état de la pièce d'origine ne la tache pas. */
 export const etatGarniture = (h: Habitacle | undefined, poste: PosteGarniture): number | null => { const k = h?.garnitures?.[poste]; return !k ? null : GARNITURES[k].finition === 'use' ? 0.45 : 0.95; };

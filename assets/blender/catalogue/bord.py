@@ -113,7 +113,7 @@ def _(p, o):
     l = o.allume(); l.boule(.0022, (0, .020, c + .018), 'lampe', 8, 6)
 
 
-@pose('altimetre_bord', 'Altimètre de montagne', (.085, .10, .06), .3, 44, 'montagne', 'rare', ('montagne', 'haute'), 'chrome', ['chrome', 'laiton', 'noir'])
+@pose('altimetre_bord', 'Altimètre de montagne', (.085, .10, .06), .3, 44, 'montagne', 'épique', ('montagne', 'haute'), 'chrome', ['chrome', 'laiton', 'noir'])
 def _(p, o):
     p.boite((.052, .044, .008), (0, 0, .004), 'noir', .003, 2); p.lisse([(0, -.006, .006), (0, -.012, .022), (0, -.008, .038)], .006, 'noir', 8, 4)
     with p.en(T(0, 0, .058), R('X', 12)):

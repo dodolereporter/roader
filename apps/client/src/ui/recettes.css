@@ -1,0 +1,9 @@
+.recettes { display: grid; gap: 6px; margin-bottom: 10px; }
+.recettes .rayon { display: grid; grid-template-columns: repeat(auto-fill, minmax(126px, 1fr)); gap: 9px; }
+.recettes article { display: grid; align-content: start; justify-items: center; gap: 3px; padding: 7px 8px 9px; text-align: center; background: rgba(120, 88, 38, .13); box-shadow: inset 0 0 0 1px var(--trait), inset 0 7px 10px -7px rgba(60, 40, 10, .45); border-radius: 3px; }
+.recettes article > .vignette { aspect-ratio: 1.3; } .recettes article > b { font: 800 17px/1.1 var(--titre); } .recettes article > small { font: 600 15px/1.2 var(--titre); color: var(--sourd); }
+.recettes article.non > .vignette { filter: grayscale(.9); opacity: .5; } .recettes article > .btn { margin-top: auto; width: 100%; }
+.matieres { display: flex; align-self: stretch; justify-self: stretch; justify-content: center; gap: 4px; margin: 0; padding: 0; list-style: none; }
+.matieres li { flex: 0 1 46px; min-width: 0; display: grid; justify-items: center; font: 700 15px/1 var(--titre); } .matieres li.manque { color: #9c2f12; } .matieres li.manque .vignette { filter: grayscale(1); opacity: .45; }
+.sac .contenu { display: flex; gap: 14px; align-items: center; } .sac .trousse { width: 92px; margin: 0; text-align: center; font: 600 15px/1.1 var(--titre); } .sac .matieres { justify-content: flex-start; } .sac .matieres li { flex-basis: 58px; font-size: 18px; } .sac .poids { margin: 4px 0 0; }
+@media (max-height: 520px) { .recettes article > .vignette { aspect-ratio: 1.8; } }

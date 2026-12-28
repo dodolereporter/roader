@@ -48,10 +48,16 @@ const SURFACE = `
     vec3 gris=vec3(.21,.195,.17)*(.55+.9*lu/(lu+.12)); float s=1.02-us*.62, k=smoothstep(s,s+.20,tache+creux*.10);
     alb=mix(alb,mix(alb,gris,.75),k); alb=mix(alb,alb*vec3(.55,.58,.42),smoothstep(.62,.9,b1.b+creux*.5)*us*.7); gRough=clamp(gRough+us*.15,0.,1.);
   } else if(g==3.){
+    float toit=step(2.5,vT.x)*step(vT.x,4.5);
+    if(toit>.5){ // toit : une seconde lecture décalée en rangs entiers casse la répétition ; chaque pièce a sa nuance, le bas du pan est plus sombre
+      float ard=step(3.5,vT.x); vec2 dec=mix(vec2(.3913,.5),vec2(.4167,.41379),ard); Lay q=lay(vT.x,vUVw+dec,ux,uy,vTint); float k=smoothstep(.42,.58,b2.r*.5+b3.r*.5); alb=mix(alb,q.a,k); lu=dot(alb,vec3(.3,.55,.15));
+      vec2 pc=vUVw*mix(vec2(8.7,4.4),vec2(12.,29.),ard); pc.x+=.5*mod(floor(pc.y),2.)*ard; float pp=max(fwidth(pc.x),fwidth(pc.y)), nu=(h21(floor(pc))-.5)*(1.-smoothstep(.25,.9,pp)); alb*=1.+nu*mix(.26,.22,ard); alb=mix(alb,alb*mix(vec3(1.16,1.0,.82),vec3(1.10,1.03,.92),ard),smoothstep(.2,.45,nu)*.8);
+      alb*=.86+.28*b4.g; alb=mix(alb,vec3(.115,.118,.085)*(.8+.5*b2.r),smoothstep(.60,.86,b1.g*.55+b2.b*.45+(b4.r-.5)*.5)*(.18+.5*us)); // lichens
+    }
     // enduit : la lèpre du mur suit l'âge de la maison ; dedans, un simple lait de chaux
     float ded=step(3.5,vT.w); us*=1.-.75*ded; if(vT.x<.5){ vec3 t=max(vTint,vec3(.004)); alb=t*mix(vec3(1.),clamp(alb/t,vec3(.35),vec3(1.5)),mix(.14+.62*us*us,.12,ded)); }
     float m=smoothstep(.74,1.08,b1.b*.6+max(normalW.y,0.)*.30+creux*.5+us*.22+(b4.b-.5)*.35); alb=mix(alb,vec3(.075,.085,.034)*(.7+.7*b2.r),m*us*.45);
-    alb*=mix(1.,.80+.26*b3.b,us*.55*mur*loin); alb*=1.+(b4.r-.5)*.34*(.4+us); alb=mix(alb,alb*vec3(.86,.80,.70),smoothstep(.45,.8,b4.g)*us*.8);
+    alb*=mix(1.,.80+.26*b3.b,us*.55*mur*loin); if(toit<.5&&ded<.5){ float cou=smoothstep(.55,.85,texture(tNoise,vec2((p.x*2300.+p.z*1900.)/4096.,p.y*.021)).g)*mur*smoothstep(1.,.62,ao+.12*b3.r); alb*=1.-cou*(.16+.30*us); } alb*=1.+(b4.r-.5)*.34*(.4+us); alb=mix(alb,alb*vec3(.86,.80,.70),smoothstep(.45,.8,b4.g)*us*.8);
   } else if(g==4.){ alb=mix(alb,vec3(lu)*vec3(1.12,1.07,.96),us*.42*(.6+.6*b1.r)); alb=mix(alb,vec3(.17,.145,.105),us*.28*smoothstep(.3,.9,b2.b)); }
   alb=mix(alb,alb*vec3(.50,.44,.37),clamp(creux*1.10-.12,0.,.75)*(.45+.45*us));
   if(dep>.5){

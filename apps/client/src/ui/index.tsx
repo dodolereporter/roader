@@ -10,17 +10,21 @@ import { aller, manette, moyen } from './nav.ts';
 import { Carnet, Inviter, Mots, Radio, Reglages } from './panneaux.tsx';
 import { Arrivee, Menu, Secours } from './pochette.tsx';
 import { Personnes } from './cb.tsx';
+import { Ailleurs, ChoixPartie, Compte, MotCompte } from './compte.tsx';
 import { Parole } from './parole.tsx';
 import { Consigne } from './rangement.tsx';
 import { demarrerSuivi } from './suivi.ts';
 import { Touch } from './tactile.tsx';
+import { Roue } from './roue.tsx';
+import { TestFluidite } from './fluidite.tsx';
 import { Credits } from './credits.tsx';
 import { Telephone } from './telephone.tsx';
 import { Recu, Troc } from './troc.tsx';
 import { Vestiaire } from './vestiaire.tsx';
 import './style.css';
 
-const PANELS: Record<Exclude<Panel, null>, () => ReactNode> = { arrivee: Arrivee, menu: Menu, secours: Secours, carte: Carte, carnet: Carnet, garage: Garage, vestiaire: Vestiaire, troc: Troc, consigne: Consigne, radio: Radio, reglages: Reglages, credits: Credits, inviter: Inviter, telephone: Telephone, personnes: Personnes, mots: Mots };
+const PANELS: Record<Exclude<Panel, null>, () => ReactNode> = { arrivee: Arrivee, menu: Menu, secours: Secours, carte: Carte, carnet: Carnet, garage: Garage, vestiaire: Vestiaire, troc: Troc, consigne: Consigne, radio: Radio, reglages: Reglages, credits: Credits, inviter: Inviter, telephone: Telephone, personnes: Personnes, mots: Mots,
+  compte: Compte };
 
 /** Une planche en défaut se referme ; la route, elle, continue. */
 class Guard extends Component<{ children: ReactNode; onClose(): void }, { bad: boolean }> {
@@ -42,7 +46,7 @@ function Roule() {
 function App({ api }: { api: GameApi }) {
   const panel = useUi((s) => s.panel), receipt = useUi((s) => s.receipt), status = useUi((s) => s.status), still = useRef<Element | null>(null), origine = useRef<Panel>(null), avant = useRef<Panel>(null);
   // d'où l'on vient : calculé avant le rendu de la planche, qui en dépend
-  if (panel !== avant.current) { const a = avant.current; if (panel === 'credits') { origine.current = retour.vers; retour.vers = 'reglages'; } else if (a === 'credits' && panel === 'reglages') retour.vers = origine.current; else retour.vers = !panel || panel === 'menu' || panel === 'arrivee' ? null : a === 'menu' || a === 'arrivee' ? a : a ? retour.vers : null; avant.current = panel; }
+  if (panel !== avant.current) { const a = avant.current; if (panel === 'credits' || panel === 'compte' && a === 'reglages') { origine.current = retour.vers; retour.vers = 'reglages'; } else if ((a === 'credits' || a === 'compte') && panel === 'reglages') retour.vers = origine.current; else retour.vers = !panel || panel === 'menu' || panel === 'arrivee' ? null : a === 'menu' || a === 'arrivee' ? a : a ? retour.vers : null; avant.current = panel; }
   useEffect(() => demarrerSuivi(api), [api]);
   useEffect(() => { if (ui.get().toast.length && panel) ui.set({ toast: [] }); }, [panel]); // un avis ne survit pas à l'écran qui l'a fait naître
   useEffect(() => (panel || receipt ? manette() : undefined), [!!panel || !!receipt]);
@@ -65,9 +69,11 @@ function App({ api }: { api: GameApi }) {
   if (panel && !still.current) still.current = document.activeElement;
   useEffect(() => { if (!panel) { (still.current as HTMLElement | null)?.focus?.({ preventScroll: true }); still.current = null; } }, [panel]);
   const P = panel && PANELS[panel], libre = panel === 'garage' || panel === 'vestiaire' || panel === 'consigne' || panel === 'arrivee';
-  return <Api.Provider value={api}><Status />{status !== 'chargement' && status !== 'erreur' && <><Hud /><Touch /><Parole />
+  return <Api.Provider value={api}><Status />{status !== 'chargement' && status !== 'erreur' && <><Hud /><Touch /><Roue /><Parole /><TestFluidite />
     {P && <div className={`fond de-${panel}`} onPointerDown={(e) => { if (e.target === e.currentTarget && !libre) reculer(api); }}><Guard key={panel} onClose={() => api.open(null)}><P /></Guard></div>}<Roule />
-    {receipt && <Recu r={receipt} />}</>}<Toasts /></Api.Provider>;
+    {receipt && <Recu r={receipt} />}</>}
+    <ChoixPartie /><Ailleurs />{status !== 'chargement' && status !== 'ailleurs' && <MotCompte />}
+    <Toasts /></Api.Provider>;
 }
 export function mountUi(root: HTMLElement, api: GameApi): () => void {
   root.classList.add('roader-ui'); const r = createRoot(root); r.render(<StrictMode><App api={api} /></StrictMode>); return () => r.unmount();

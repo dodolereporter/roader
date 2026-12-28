@@ -1,5 +1,6 @@
 /** Commandes au doigt. Chaque zone capture son propre pointeur : direction, pédale et regard fonctionnent ensemble. */
 import { useEffect, useRef, useState, type PointerEvent as PE, type ReactNode } from 'react';
+import { gestes } from './gestes.ts';
 import { ui } from './store.ts';
 import { Icon, useApi, useUi, type IconName } from './commun.tsx';
 
@@ -48,6 +49,7 @@ function Walk() {
     <div className="gestes">
       {held && <><Turn dir={-1} /><Turn dir={1} /></>}
       <button type="button" className={'doigt rond' + (low ? ' on' : '')} aria-label="S’accroupir" aria-pressed={low} onClick={() => { setLow(!low); api.touch({ crouch: !low }); }}><Icon n="accroupi" /></button>
+      <button type="button" className="doigt rond" aria-label="Gestes" onClick={() => (gestes.get().ouverte ? gestes.fermer() : gestes.ouvrir(true))}><Icon n="salut" /></button>
       <Hold label="Sauter" icon="saut" cls="rond" down={(_, m) => { if (!m) api.touch({ jump: true }); }} up={() => api.touch({ jump: false })} />
     </div></>;
 }

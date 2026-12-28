@@ -6,7 +6,11 @@ import sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from socle import *
 
-LARGE, HAUT, BAS = 2.2, 1.10, 1.25  # le bas passe au-dessus des herbes
+LARGE, HAUT, BAS = 2.4, 1.16, 1.25  # le bas passe au-dessus des herbes
+H['planche_p'] = ('#b34a30', 0, .75, 'planches', 1.1, 2); H['lettre_b'] = ('#f6f1e4', 0, .6, 'patine', .7, 1); base.BOIS.add('planche_p')
+for _n in ('planche_p', 'lettre_b'): outils2.MATS[_n] = (H[_n][0], H[_n][1], H[_n][2], {})
+PLATS = []
+MODE = ''  # '' : tout en relief ; 'fond' : sans lettres ; 1 ou 2 : lettres seules, à plat, pour les niveaux lointains
 
 
 def _arrondi(P, r, n=4):
@@ -28,26 +32,39 @@ def _trait(P, e):
 
 
 LETTRE = {'G': [([(.58, .70), (.58, .90), (.10, .90), (.10, .10), (.58, .10), (.58, .47), (.34, .47)], .17)], 'A': [([(.10, 0), (.10, .90), (.58, .90), (.58, 0)], .22), ([(.12, .38), (.56, .38)], 0)],
-          'R': [([(.10, 0), (.10, .90), (.58, .90), (.58, .47), (.12, .47)], .17), ([(.33, .47), (.57, 0)], 0)], 'E': [([(.58, .90), (.10, .90), (.10, .10), (.58, .10)], 0), ([(.12, .50), (.50, .50)], 0)]}
+          'R': [([(.10, 0), (.10, .90), (.58, .90), (.58, .47), (.30, .47)], .17), ([(.12, .47), (.42, .47)], 0), ([(.33, .47), (.57, 0)], 0)], 'E': [([(.58, .90), (.10, .90), (.10, .10), (.58, .10)], 0), ([(.12, .50), (.50, .50)], 0)]}
 
 
 def _pose(p, poly, y, ep, m, b=.002):
-    """Contour (u, z), u vers la droite du lecteur placé en +Y, posé sur le plan y."""
-    q = [(-u, z) for u, z in poly]; aire = sum(a[0] * c[1] - c[0] * a[1] for a, c in zip(q, q[1:] + q[:1])); q = q if aire > 0 else q[::-1]
+    """Contour (u, z), u vers la droite du lecteur placé en +Y, posé sur le plan y. Le repère XZ retourne déjà l'axe des x."""
+    q = [(u, z) for u, z in poly]; aire = sum(a[0] * c[1] - c[0] * a[1] for a, c in zip(q, q[1:] + q[:1])); q = q if aire > 0 else q[::-1]
     with p.en(T(0, y, 0), XZ): p.plaque(q, ep, m, b, 1)
 
 
-def mot(p, y, z, h, m, ep=.010, l=.80, trait=.165, bois=False):
-    g = p.rnd; pas = l * h; x0 = -pas * 6 / 2 + (pas - .68 * h) / 2
+def _plat(p, poly, y, m, bande=True):
+    """Même contour, face avant seule : l'allègement automatique rongeait les barres du A, du G et du E."""
+    n = len(poly) // 2; PLATS.append(([(-u, y, z) for u, z in poly], [[i, 2 * n - 1 - i, 2 * n - 2 - i, i + 1] for i in range(n - 1)] if bande else [list(range(len(poly)))], m))
+
+
+def mot(p, y, z, h, m, ep=.010, l=.785, trait=.185, bois=False):
+    if MODE == 'fond': return
+    g = random.Random(6); pas = l * h; x0 = -pas * 6 / 2 + (pas - .68 * h) / 2
     for i, c in enumerate('GARAGE'):
         dz, a = (g.uniform(-.008, .008), g.uniform(-1.6, 1.6)) if bois else (0, 0); ca, sa = cos(math.radians(a)), sin(math.radians(a))
         for k, (P, r) in enumerate(LETTRE[c]):
-            Q = _trait(_arrondi(P, 0 if bois else r), trait); _pose(p, [(x0 + i * pas + h * (u * ca - v * sa), z + dz + h * (u * sa + v * ca)) for u, v in Q], y - .0006 * k, ep, m)
+            Q = _trait(_arrondi(P, 0 if bois or MODE == 2 else r, 2 if MODE else 4), trait); Q = [(x0 + i * pas + h * (u * ca - v * sa), z + dz + h * (u * sa + v * ca)) for u, v in (Q[len(Q) // 2:][::-1] + Q[:len(Q) // 2][::-1] if MODE else Q)]
+            if MODE: _plat(p, Q, y + ep - .001 * k, m)
+            else: _pose(p, Q, y - .003 * k, ep, m)
 
 
 def fleche(p, s, y, z, l, h, m, ep=.010):
     """Flèche pleine ; s = 1 vers la droite du lecteur."""
-    t = h * .17; q = h * .62; _pose(p, [(s * u, z + v) for u, v in ((-l / 2, -t), (l / 2 - q, -t), (l / 2 - q, -h / 2), (l / 2, 0), (l / 2 - q, h / 2), (l / 2 - q, t), (-l / 2, t))], y, ep, m)
+    if MODE == 'fond': return
+    t = h * .17; q = h * .62
+    if MODE:
+        for P in ([(-l / 2, -t), (l / 2 - q, -t), (l / 2 - q, t), (-l / 2, t)], [(l / 2 - q, -h / 2), (l / 2, 0), (l / 2 - q, h / 2)]): _plat(p, [(s * u, z + v) for u, v in (P if s > 0 else P[::-1])], y + ep, m, False)
+        return
+    _pose(p, [(s * u, z + v) for u, v in ((-l / 2, -t), (l / 2 - q, -t), (l / 2 - q, -h / 2), (l / 2, 0), (l / 2 - q, h / 2), (l / 2 - q, t), (-l / 2, t))], y, ep, m)
 
 
 def pieds(p, m, r=.032, x=.72, haut=BAS + HAUT, carre=False, y=-.055):
@@ -65,7 +82,7 @@ def emaille(p, s):
     pieds(p, 'fonte_v'); brides(p, .032)
     for z in (BAS + .22, BAS + HAUT - .22): p.boite((LARGE - .24, .022, .045), (0, -.012, z), 'zinc', .003)
     p.facade(LARGE, HAUT, .012, (0, .006, BAS + HAUT / 2), 'peint_b', .07, .003); p.facade(LARGE - .07, HAUT - .07, .008, (0, .015, BAS + HAUT / 2), 'peint_c', .05, .002)
-    mot(p, .019, BAS + .55, .42, 'peint_b'); fleche(p, s, .019, BAS + .29, 1.25, .34, 'peint_r')
+    mot(p, .019, BAS + .575, .46, 'peint_b'); fleche(p, s, .019, BAS + .29, 1.25, .34, 'peint_r')
     p.vis([(k * (LARGE / 2 - .10), .021, z) for k in (-1, 1) for z in (BAS + .10, BAS + HAUT - .10)], 'zinc', .012)
 
 
@@ -73,15 +90,15 @@ def bois(p, s):
     g = p.rnd; n = 5; H = HAUT / n; [p.poteau((k * .70, -.075, -.35), BAS + HAUT + .43 + .05 * k, .055, 'pieu', 12, penche=(.012 * k, 0)) for k in (-1, 1)]
     for i in range(n):  # planches taillées en pointe du côté où l'on tourne
         z0, z1 = BAS + i * H + .006, BAS + (i + 1) * H - .006; m = lambda z: LARGE / 2 + .20 - .34 * abs((z - BAS) / HAUT * 2 - 1); q = -LARGE / 2 + g.uniform(-.03, .03); d = g.uniform(-.004, .004)
-        _pose(p, [(s * q, z0 + d), (s * m(z0), z0 + d), *([(s * m(BAS + HAUT / 2), BAS + HAUT / 2)] if i == n // 2 else []), (s * m(z1), z1 + d), (s * (q + g.uniform(-.012, .012)), z1 + d)], -.020 + g.uniform(-.002, .002), .028, 'planche', .003); p.vis([(k * .70 + j, .010, (z0 + z1) / 2 + j * .5) for k in (-1, 1) for j in (-.025, .025)], 'rouille', .007)
-    mot(p, .012, BAS + .55, .42, 'bois_c', .014, bois=True); fleche(p, s, .012, BAS + .29, 1.35, .34, 'bois_c', .014)
+        _pose(p, [(s * q, z0 + d), (s * m(z0), z0 + d), *([(s * m(BAS + HAUT / 2), BAS + HAUT / 2)] if i == n // 2 else []), (s * m(z1), z1 + d), (s * (q + g.uniform(-.012, .012)), z1 + d)], -.020 + g.uniform(-.002, .002), .028, 'planche_p', .003); p.vis([(k * .70 + j, .010, (z0 + z1) / 2 + j * .5) for k in (-1, 1) for j in (-.025, .025)], 'rouille', .007)
+    mot(p, .012, BAS + .565, .48, 'lettre_b', .014, trait=.215, bois=True); fleche(p, s, .012, BAS + .285, 1.40, .40, 'lettre_b', .014)
 
 
 def beton(p, s):
     pieds(p, 'beton', .055, .78, BAS + HAUT * .55, True, -.075)
     p.facade(LARGE, HAUT, .075, (0, -.018, BAS + HAUT / 2), 'pierre_t', .03, .010); e = .055
-    for w, h, x, z in ((LARGE - .10, e, 0, .075), (LARGE - .10, e, 0, HAUT - .075), (e, HAUT - .10, -LARGE / 2 + .075, HAUT / 2), (e, HAUT - .10, LARGE / 2 - .075, HAUT / 2)): p.boite((w, .016, h), (x, .026, BAS + z), 'peint_r', .004)  # cadre moulé
-    mot(p, .018, BAS + .535, .39, 'peint_r', .020, l=.79); fleche(p, s, .018, BAS + .305, 1.20, .32, 'peint_r', .020)
+    for w, h, x, z in ((LARGE - .10, e, 0, .075), (LARGE - .10, e, 0, HAUT - .075), (e, HAUT - .15 - e, -LARGE / 2 + .0775, HAUT / 2), (e, HAUT - .15 - e, LARGE / 2 - .0775, HAUT / 2)): p.boite((w, .016, h), (x, .026, BAS + z), 'peint_r', .004)  # cadre moulé
+    mot(p, .018, BAS + .555, .43, 'peint_r', .020); fleche(p, s, .018, BAS + .305, 1.20, .32, 'peint_r', .020)
     for k in (-1, 1): p.boite((.16, .10, .05), (k * .78, -.075, BAS + .02), 'beton', .006)
 
 
@@ -92,13 +109,33 @@ def desert(p, s):
         z = BAS + v * HAUT; x = -L + u * (2 * L + .16 - .30 * abs(2 * v - 1)); bord = max(0, abs(2 * u - 1) - .86) / .14; return (-s * x, .004 * sin(9 * u + 1) * sin(5 * v) - .030 * bord ** 2 * (v if u > .5 else 1 - v) - .004, z)
     p.nappe(f if s < 0 else (lambda u, v: f(1 - u, v)), 26, 10, 'peint_j', None, .004)
     for z in (BAS + .22, BAS + HAUT - .22): p.boite((LARGE - .5, .020, .04), (0, -.024, z), 'rouille', .003)
-    mot(p, .005, BAS + .55, .42, 'fonte_n', .009); fleche(p, s, .005, BAS + .29, 1.30, .34, 'fonte_n', .009)
+    mot(p, .005, BAS + .575, .46, 'fonte_n', .009); fleche(p, s, .005, BAS + .29, 1.30, .34, 'fonte_n', .009)
     r = p.rnd
     for _ in range(7): x, z = r.uniform(-.95, .95), BAS + r.uniform(.08, 1.0); p.cyl(r.uniform(.010, .017), .003, (x, .0075, z), 'rouille', 10, 'Y')  # impacts de gravier
     p.vis([(k * .72, .009, z) for k in (-1, 1) for z in (BAS + .22, BAS + HAUT - .22)], 'rouille', .011)
 
 
+LOIN, _auto = {}, base._reduit
+
+
+def _reduit(src, nom, cible, mini):
+    """Fond allégé comme d'habitude, lettres dessinées à plat pour ce niveau."""
+    global MODE
+    if nom[:-3] not in LOIN: return _auto(src, nom, cible, mini)
+    f, s = LOIN[nom[:-3]]; O = []
+    for mode in ('fond', int(nom[-1])):
+        MODE = mode; PLATS.clear(); q = Decor(nom[:-3], '', solide=True); f(q, s)
+        if mode != 'fond':
+            q = Decor(nom[:-3], '', solide=True)
+            for a in PLATS: q.brut(*a)
+        O.append(q.objet())
+    MODE = ''; fond, mots = O; me = base._cuit(fond, nom + '_f'); n = base._tri(mots); a = _auto(me, nom, max(160, cible - n), mini); bpy.data.objects.remove(fond)
+    bpy.context.view_layer.update(); x = base._cuit(a, nom + '_x'); a.modifiers.clear(); a.vertex_groups.clear(); a.data = x
+    bpy.ops.object.select_all(action='DESELECT'); mots.select_set(True); a.select_set(True); bpy.context.view_layer.objects.active = a; bpy.ops.object.join(); return a
+
+
+base._reduit = _reduit
 for _n, _f, _t in (('emaille', emaille, 'tôle émaillée'), ('bois', bois, 'planches peintes'), ('beton', beton, 'béton moulé'), ('desert', desert, 'tôle sablée')):
-    for _c, _s, _q in (('d', 1, 'à droite'), ('g', -1, 'à gauche')): decor(f'panneau_garage_{_n}_{_c}', f'Garage {_q}, {_t}', solide=True, reduit=(.45, .22))(lambda p, f=_f, s=_s: f(p, s))
+    for _c, _s, _q in (('d', 1, 'à droite'), ('g', -1, 'à gauche')): decor(f'panneau_garage_{_n}_{_c}', f'Garage {_q}, {_t}', solide=True, reduit=(.45, .22))(lambda p, f=_f, s=_s: f(p, s)); LOIN[f'panneau_garage_{_n}_{_c}'] = (_f, _s)
 
 exporte_lot('signaux', 'Panneaux d’approche')

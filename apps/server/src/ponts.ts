@@ -7,10 +7,10 @@ import type { Mod } from '@roader/physics';
 import type { Module } from './etat.ts';
 import { chevauche, emprise, enLigne, murs, type Emprise } from './lieux.ts';
 import type { Partie, Session } from './partie.ts';
-import { refuser } from './valide.ts';
+import { Refus, refuser } from './valide.ts';
 
-const PORTEE = 4, VEILLE = 25;
-interface Levage { p: Pont; f: PontPhase; /** hauteur, et son changement à ce pas */ h: number; dh: number; /** pose exacte du module au sol */ sol: Pose | null; par: string; /** pose à la prise, et part du recentrage déjà faite */ pris?: { de: Pose; k: number } | null }
+const PORTEE = 4, VEILLE = 25, /** rayon de la cour d'un garage */ COUR = 60;
+interface Levage { /** véhicule à pousser dessus dès que la place est libre */ attente?: { s: Session; m: Module } | null; p: Pont; f: PontPhase; /** hauteur, et son changement à ce pas */ h: number; dh: number; /** pose exacte du module au sol */ sol: Pose | null; par: string; /** pose à la prise, et part du recentrage déjà faite */ pris?: { de: Pose; k: number } | null }
 /** Rectangle au sol du plateau, sans les rampes. */
 const plateau = (p: Pont, marge = 0): Emprise => ({ x: p.x, z: p.z, hx: PONT.ext + marge, hz: PONT.len / 2 + marge, yaw: p.yaw });
 
@@ -39,6 +39,13 @@ export class Ponts {
   proche(w: Vec3, r: number): Levage | null { let b: Levage | null = null, d = r; for (const l of this.tous.values()) { const e = Math.hypot(w[0] - l.p.x, w[2] - l.p.z); if (e < d && Math.abs(w[1] - l.p.y) < 8) { d = e; b = l; } } return b; }
   /** Le module repose-t-il sur un pont, bien calé et à l'arrêt ? */
   pose(id: string): Levage | null { for (const l of this.tous.values()) if (this.charge(l).module === id && this.p.vitesse(id) < 0.3) return l; return null; }
+  /** Pont pris par le véhicule de quelqu'un d'autre : on répare au sol, dans la cour. Personne n'attend un voyageur absent ou occupé. */
+  prisParAutrui(s: Session, m: Module): boolean {
+    const l = this.proche(this.p.posMonde(s), COUR); if (!l) return false; const q = this.charge(l), id = q.module ?? q.approche?.id, o = id && id !== m.e.id ? this.p.etat.modules.get(id) : null; if (!o || o.e.owner === s.f.id) return false;
+    const v = this.p.sim.pose(this.p.corps(m.e.id)!).p; return Math.hypot(v[0] - l.p.x, v[2] - l.p.z) < COUR && Math.abs(v[1] - l.p.y) < 8;
+  }
+  /** Ayant droit encore là, autre que celui qui demande : on lui parle au lieu de déplacer son véhicule. */
+  private gardien(l: Levage, c: Module[], s: Session, r: number) { return [...this.p.sessions.values()].find((o) => o !== s && o.liaison && c.some((k) => this.p.droit(o.f.id, k)) && Math.hypot(this.p.posMonde(o)[0] - l.p.x, this.p.posMonde(o)[2] - l.p.z) < r); }
   /** Pose recouvrant un pont levé : rien ne doit réapparaître dedans. */
   encombre(e: Emprise) { return [...this.tous.values()].some((l) => l.h > 0.02 && chevauche(e, plateau(l.p, 0.5))); }
   /** Déplacement vertical à donner à des pieds posés sur un plateau qui bouge. */
@@ -60,7 +67,12 @@ export class Ponts {
     this.p.sim.mener(b, { p: [m(0), m(1) + l.h, m(2)], q: q.map((v) => v / n) as Pose['q'] }); if (g.k === 1) l.pris = null;
   }
   /** Trois fois par seconde : un pont levé à vide redescend de lui-même dès que la place est libre. */
-  veiller() { this.region(); for (const l of this.tous.values()) if (!l.f.module && l.h > 0 && l.f.de === l.f.vers && !this.dessous(l)) this.fixer(l, l.h, 0); }
+  veiller() {
+    this.region(); for (const l of this.tous.values()) {
+      if (!l.f.module && l.h > 0 && l.f.de === l.f.vers && !this.dessous(l)) this.fixer(l, l.h, 0);
+      const a = l.attente; if (!a || l.f.de !== l.f.vers) continue; l.attente = null; if (l.h > 0 || !a.s.liaison || !a.m.actif) continue; let dit: string; try { dit = this.amener(a.s, l.p.id, a.m); } catch (x) { if (!(x instanceof Refus)) throw x; dit = x.message; } this.p.info(a.s.f.id, dit);
+    }
+  }
   private fixer(l: Levage, de: number, vers: number, module = l.f.module) { l.f = { id: l.p.id, de, vers, t0: this.p.t, module }; this.p.diffuser('pont', l.f); }
   private annoncer(l: Levage, text: string) { this.p.diffuser('ev', { k: 'info', text }, (s) => Math.hypot(this.p.posMonde(s)[0] - l.p.x, this.p.posMonde(s)[2] - l.p.z) < VEILLE); }
   private noter(l: Levage) { const e = this.p.etat; if (l.f.module && l.sol) e.ponts[l.p.id] = { module: l.f.module, sol: l.sol }; else delete e.ponts[l.p.id]; e.sale('monde', 'ponts'); }
@@ -115,26 +127,36 @@ export class Ponts {
     l.par = s.f.id; this.fixer(l, l.h, c); return c < PONT.course - 0.01 ? `Le pont monte, à ${c.toFixed(1).replace('.', ',')} m seulement : la charpente est basse` : 'Le pont monte';
   }
   /** Véhicule laissé sur le pont : tant que la personne qui l'a garé est dans les parages, on lui demande ; sinon il est rangé dans la cour. */
-  private liberer(l: Levage, id: string) {
-    const p = this.p, c = p.etat.convoi(id), nom = p.etat.modules.get(id)!.e.name, ici = [...p.sessions.values()].find((o) => o.liaison && c.some((k) => p.droit(o.f.id, k)) && Math.hypot(p.posMonde(o)[0] - l.p.x, p.posMonde(o)[2] - l.p.z) < VEILLE * 2);
-    if (ici || c.some((k) => p.aBord(k.e.id).length)) refuser(`${nom} occupe le pont${ici ? ` : voyez avec ${ici.f.name}` : ''}`);
+  private liberer(l: Levage, id: string, s: Session) {
+    const p = this.p, c = p.etat.convoi(id), nom = p.etat.modules.get(id)!.e.name, ici = this.gardien(l, c, s, VEILLE * 2);
+    if (ici || c.some((k) => p.aBord(k.e.id).length)) refuser(`${nom}${ici ? `, à ${ici.f.name},` : ''} occupe le pont : garez-vous à côté, la réparation se fait aussi au sol`);
     const poses = p.trouver(p.gabarits(c), p.emprises(new Set(c.map((k) => k.e.id))), [l.p.x, l.p.y, l.p.z]);
     p.poserConvoi(c, poses); for (const j of new Set(c.map((k) => k.e.owner))) p.info(j, `${nom} a été rangé dans la cour pour libérer le pont`);
   }
   /** Personne ne reste bloqué faute de savoir se caler : un véhicule garé dans la cour est poussé sur le pont, avec son convoi si la place le permet. */
   amener(s: Session, id: string, m: Module): string {
-    const p = this.p, l = this.tous.get(id) ?? refuser('Ce pont n’existe pas'), w = p.posMonde(s), b = p.sim.pose(p.corps(m.e.id)!), COUR = 60, q = this.charge(l), nom = m.e.name;
+    const p = this.p, l = this.tous.get(id) ?? refuser('Ce pont n’existe pas'), w = p.posMonde(s), b = p.sim.pose(p.corps(m.e.id)!), q = this.charge(l), nom = m.e.name;
     if (Math.hypot(w[0] - l.p.x, w[2] - l.p.z) > COUR || Math.abs(w[1] - l.p.y) > 8) refuser('Revenez d’abord au garage'); if (Math.hypot(b.p[0] - l.p.x, b.p[2] - l.p.z) > COUR || Math.abs(b.p[1] - l.p.y) > 8) refuser(`Garez d’abord ${nom} dans la cour du garage`);
-    const c = p.etat.convoi(m.e.id), notre = new Set(c.map((k) => k.e.id)); if (q.module === m.e.id) refuser(`${nom} est déjà sur le pont`); if (l.h > 0 || l.f.de !== l.f.vers) refuser('Baissez d’abord le pont'); if (c.some((k) => p.vitesse(k.e.id) > 0.3)) refuser('Attendez l’arrêt complet');
-    for (const k of [...p.sim.mods.values()]) if (!notre.has(k.id) && chevauche(emprise(p.sim.pose(k), k.spec), plateau(l.p, 0.3))) this.liberer(l, k.id);
-    const autres = p.emprises(notre);
+    const c = p.etat.convoi(m.e.id), notre = new Set(c.map((k) => k.e.id)); if (q.module === m.e.id) refuser(`${nom} est déjà sur le pont`); if (l.h > 0 || l.f.de !== l.f.vers) { // laissé en l'air : il redescend, et le véhicule demandé prend la place tout seul
+      const o = l.f.module ? p.etat.modules.get(l.f.module)! : null, g = o && this.gardien(l, p.etat.convoi(o.e.id), s, VEILLE * 2); if (g) refuser(`${o!.e.name}, à ${g.f.name}, occupe le pont : garez-vous à côté, la réparation se fait aussi au sol`);
+      if (l.f.de === l.f.vers) { const x = this.dessous(l); if (x) refuser(`${x} : le pont ne descend pas`); l.par = s.f.id; this.fixer(l, l.h, 0); } l.attente = { s, m }; return `Le pont redescend, ${nom} y montera ensuite`;
+    }
+    if (c.some((k) => p.vitesse(k.e.id) > 0.3)) refuser('Attendez l’arrêt complet');
+    for (const k of [...p.sim.mods.values()]) if (!notre.has(k.id) && chevauche(emprise(p.sim.pose(k), k.spec), plateau(l.p, 0.3))) this.liberer(l, k.id, s);
+    if (this.placer(l, c, m)) return `${nom} est sur le pont`; if (c.length < 2 || !this.placer(l, [m], m)) return refuser('La place manque autour du pont : garez-vous ailleurs dans la cour, puis recommencez');
+    return `${nom} est sur le pont. ${c.filter((k) => k !== m).map((k) => k.e.name).join(' et ')} : dételé, resté dans la cour`;
+  }
+  /** Pose `m` au milieu du pont avec ceux de `c` ; ce qui n'en fait pas partie est dételé et reste où il est. */
+  private placer(l: Levage, c: Module[], m: Module): boolean {
+    const p = this.p, autres = p.emprises(new Set(c.map((k) => k.e.id)));
     const g = p.gabarits(c), i = c.indexOf(m), y = l.p.y + PONT.bas + 0.03;
     for (const sens of [0, Math.PI]) {
       const a = l.p.yaw + sens, ligne = enLigne({ p: [l.p.x, y, l.p.z], q: [0, Math.sin(a / 2), 0, Math.cos(a / 2)] }, g), dx = ligne[i]!.p[0] - l.p.x, dz = ligne[i]!.p[2] - l.p.z, poses = ligne.map((k): Pose => { const x = k.p[0] - dx, z = k.p[2] - dz; return { p: [x, Math.abs(pontLocal(l.p, [x, y, z])[2]) < PONT.len / 2 + 1 ? y : (p.sol([x, y, z]) ?? y) + 0.06, z], q: k.q }; });
       if (poses.some((k, n) => { const e = emprise(k, c[n]!.e.spec); return Math.abs(k.p[1] - y) > 0.5 || autres.some((o) => chevauche(e, o)) || murs(e.x, e.z, 8, k.p[1]).some((o) => chevauche(e, o)); })) continue;
-      p.poserConvoi(c, poses); return `${nom} est sur le pont`;
+      const suite = p.etat.suivant(m.e.id); for (const r of [m.e.tow ? m : null, suite ?? null]) if (r && (!c.includes(r) || c.length === 1)) { p.sim.unhitch(r.e.id); r.e.tow = null; r.e.state.parked = true; p.sim.wake(r.e.id); p.majModule(r); }
+      p.poserConvoi(c, poses); return true;
     }
-    return refuser(c.length > 1 ? `La place manque pour tout le convoi : dételez ${nom}, puis recommencez` : 'La place manque autour du pont');
+    return false;
   }
   /** Tout ce qui doit être vrai avant de décoller. */
   private monter(l: Levage, s: Session): Module {

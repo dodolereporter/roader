@@ -3,14 +3,19 @@ import { createHash, randomBytes } from 'node:crypto';
 import { accorder, defaultAvatar, itemDef, humainAleatoire, humainDepuisAvatar, modeleDe, MODELES, START_CREDITS, validerHumain, type Avatar, type CleMoteur, type DonneesHumain, type Recolte, type ItemEnt, type ItemKey, type ItemLoc, type ModuleEnt, type Pose, type Travail, type Vec3 } from '@roader/content';
 import type { Bac, FerryPhase, JournalEntry, Player, PublicPlayer, Receipt, SelfState } from '@roader/protocol';
 import type { Bd, Requete } from './bd.ts';
+import type { Prises } from './butin.ts';
+import type { Emportes } from './decor.ts';
+import type { Lot } from '@roader/content';
 
 /** Endroit exact d'un joueur : repère local du module, plus la position mondiale en secours. */
 export interface Position { s: SelfState; monde: Vec3; cap: number }
 export interface Fiche extends Omit<Player, 'online'> {
+  /** a déjà trouvé quelque chose : le premier objet d'un nouveau venu lui est gardé */ trouve?: boolean; /** pièces uniques déjà trouvées par ce joueur, que le journal peut oublier */ uniques?: string[]; /** Contenants ouverts : quand ils se regarnissent pour ce joueur, combien de fois, places déjà vidées. */ butin?: Record<string, { r: number; n: number; p: number[]; /** matière restée au fond */ l?: Lot }>; /** pièces trouvées de chaque ensemble */ ensembles?: Record<string, string[]>;
   empreinte: string; code: string; /** dernier départ, heure du monde réel */ vu?: number; position: Position | null; retour: Position | null;
-  /** Dernière aire sûre traversée. */ aire: string; fouilles: Record<string, number>; dote: boolean; numero: number;
+  /** Dernière aire sûre traversée. */ aire: string; fouilles: Record<string, number>; dote: boolean; numero: number; /** empreinte de la dotation, pour reconnaître une partie restée neuve */ debut?: string;
   /** Courses payées récemment, lieux photographiés. */ paies?: { c: string; t: number }[]; photos?: string[]; /** demi-modules apportés au bac du départ */ batteries?: number;
   /** sac et outil de récolte */ recolte?: Recolte; /** carrés de carte déjà vus */ carte?: string[]; /** anciens lieux déjà reportés sur la carte */ carteReprise?: boolean;
+  /** choix acquis pour toujours, `famille:clé` */ acquis?: string[]; /** tenue et peintures d'avant déjà reportées */ acquisReprise?: boolean;
   /** Apparence d'avant les humains réalistes, conservée telle quelle : la conversion reste vérifiable et réversible. */ ancienne?: Avatar;
 }
 /** `revPlan` : révision à laquelle la forme, la peinture ou les pièces ont changé pour la dernière fois. `actif` : présent dans le monde. */
@@ -44,17 +49,19 @@ function ecrire(t: Table, lignes: unknown[]): Requete {
 }
 
 export class Etat {
+  /** Trouvailles prises : retour de chaque place, pièces uniques. */ butin: Prises = { pris: {}, uniques: {} }; /** décor emporté, par place */ decor: Emportes = {};
   joueurs = new Map<string, Fiche>(); modules = new Map<string, Module>(); objets = new Map<string, ItemEnt>(); recus = new Map<string, Receipt>();
   bac: Bac = { type: 'bac', id: 'bac', rev: 1, slots: [null, null], active: false, since: 0 };
   ferry: FerryPhase & { x: number; z: number } = { from: 'ouest', moving: false, t0: 0, x: 0, z: 0 };
   /** Ponts élévateurs levés : module porté et sa pose exacte au sol. */ ponts: Record<string, { module: string; sol: Pose }> = {};
   travaux: Travaux = { cours: [], faits: {} };
+  /** Tout ce qui se personnalise s'achète ou se trouve : ACQUIS=1 l'allume, coupé par défaut. */ readonly acquisOuverts = process.env.ACQUIS === '1';
   /** Interrupteur unique de la récolte et du voile de la carte : coupé par défaut, RECOLTE=1 l'allume. Coupé, rien n'est montré, accepté ni écrit. */ readonly recolteOuverte = process.env.RECOLTE === '1';
-  /** Gisements entamés : charges restantes, heure du dernier geste, délai de repousse en heures, place. */ gisements: Record<string, { r: number; t: number; h: number; x: number; z: number }> = {};
+  /** Gisements entamés : charges restantes, heure du dernier geste, délai de repousse en heures, place ; retour prévu, dernier à s'être servi. */ gisements: Record<string, { r: number; t: number; h: number; x: number; z: number; p?: number; j?: string }> = {};
   drapeaux: Drapeaux = { joueurs: 0 }; epoque = Date.now(); neuf = true;
   private parEmpreinte = new Map<string, string>(); private parCode = new Map<string, string>(); private contenu = new Map<string, Set<string>>();
   private sales = { joueurs: new Set<string>(), modules: new Set<string>(), objets: new Set<string>(), monde: new Set<string>() };
-  private mouvements: object[] = []; private recusNeufs: Receipt[] = []; private encours: Promise<void> | null = null; erreur: Error | null = null;
+  private mouvements: object[] = []; private recusNeufs: Receipt[] = []; /** requêtes des comptes, écrites avec les fiches */ private joints: Requete[] = []; private encours: Promise<void> | null = null; erreur: Error | null = null;
   constructor(public bd: Bd) {}
 
   // -------------------------------------------------------------- lecture
@@ -64,10 +71,10 @@ export class Etat {
       const { e } = r.donnees, k = e.spec.modele, o = k && Object.hasOwn(MODELES, k) && modeleDe(k).auto; this.modules.set(r.id, { ...r.donnees, actif: false }); if (o && e.meca && accorder(e.meca, k)) this.sale('modules', r.id);
     }
     for (const r of await this.bd.lire<{ donnees: ItemEnt }>('select donnees from objets')) this.ajouterObjet(r.donnees, false);
-    this.sherlocks();
+    this.sherlocks(); this.signatures();
     for (const r of await this.bd.lire<{ id: string; le: string | number; a: string; b: string; offres: Receipt['offers'] }>('select * from recus order by le desc limit 500')) this.recus.set(r.id, { id: r.id, at: Number(r.le), a: r.a, b: r.b, offers: r.offres });
     for (const r of await this.bd.lire<{ cle: string; valeur: never }>('select * from monde')) {
-      this.neuf = false; if (r.cle === 'epoque') this.epoque = r.valeur; if (r.cle === 'bac') this.bac = r.valeur; if (r.cle === 'ferry') this.ferry = r.valeur; if (r.cle === 'ponts') this.ponts = r.valeur; if (r.cle === 'drapeaux') this.drapeaux = r.valeur; if (r.cle === 'gisements') this.gisements = r.valeur; if (r.cle === 'travaux') this.travaux = r.valeur;
+      this.neuf = false; if (r.cle === 'epoque') this.epoque = r.valeur; if (r.cle === 'bac') this.bac = r.valeur; if (r.cle === 'ferry') this.ferry = r.valeur; if (r.cle === 'ponts') this.ponts = r.valeur; if (r.cle === 'drapeaux') this.drapeaux = r.valeur; if (r.cle === 'gisements') this.gisements = r.valeur; if (r.cle === 'travaux') this.travaux = r.valeur; if (r.cle === 'decor') this.decor = r.valeur; if (r.cle === 'butin') this.butin = r.valeur;
     }
     if (this.neuf) for (const c of ['epoque', 'bac', 'drapeaux']) this.sales.monde.add(c);
   }
@@ -80,9 +87,47 @@ export class Etat {
   }
   private indexer(f: Fiche) { this.joueurs.set(f.id, f); this.parEmpreinte.set(f.empreinte, f.id); this.parCode.set(f.code, f.id); }
   parJeton(jeton: string) { const i = this.parEmpreinte.get(empreinteDe(jeton)); return i ? this.joueurs.get(i) ?? null : null; }
+  /** Écrit une requête dans la même transaction que la prochaine sauvegarde, dans l'ordre. Elle doit pouvoir être rejouée. */
+  joindre(sql: string, params: unknown[]) { this.joints.push({ sql, params }); }
+  /** Change la clé d'une partie : l'ancien jeton n'ouvre plus rien. */
+  changerCle(f: Fiche, empreinte: string) { this.parEmpreinte.delete(f.empreinte); f.empreinte = empreinte; this.parEmpreinte.set(empreinte, f.id); this.sale('joueurs', f.id); }
+  /**
+   * Vide une fiche de tout ce qui parle de la personne, et retire son nom partout où il a été recopié, même sous un ancien nom : signatures, mots, bac, carnets des autres.
+   * Ses véhicules et objets restent au monde : d'autres peuvent y avoir rangé leurs affaires. Rend ce qui a changé, à montrer aux présents.
+   */
+  anonymiser(id: string): { objets: ItemEnt[]; modules: Module[]; joueurs: Fiche[]; bac: boolean } {
+    const vus = { objets: [] as ItemEnt[], modules: [] as Module[], joueurs: [] as Fiche[], bac: false }, f = this.joueurs.get(id); if (!f) return vus;
+    const nom = f.name, code = randomBytes(8).toString('base64url'), PARTI = 'Voyageur parti'; this.changerCle(f, empreinteDe(randomBytes(32).toString('base64url'))); this.parCode.delete(f.code); if (f.credits || f.mat) this.solde(f, -f.credits, -f.mat, { genre: 'effacement' });
+    for (const k of Object.keys(f)) if (!['id', 'credits', 'mat', 'empreinte'].includes(k)) delete (f as unknown as Record<string, unknown>)[k];
+    Object.assign(f, { name: PARTI, avatar: humainAleatoire(graineDe(code)), calm: false, stunt: false, friends: [], journal: [], hosted: null, code, position: null, retour: null, aire: 'depart', fouilles: {}, dote: true, numero: 0 } satisfies Partial<Fiche>); this.parCode.set(code, id); this.sale('joueurs', id);
+    for (const q of this.bac.slots) if (q?.by === id) { q.name = PARTI; vus.bac = true; } if (vus.bac) { this.bac.rev++; this.sale('monde', 'bac'); } const merci = this.merciBac();
+    for (const o of this.joueurs.values()) {
+      let n = false; const k = o.friends.indexOf(id); if (k >= 0) { o.friends.splice(k, 1); n = true; } if (o.hosted === id) { o.hosted = null; n = true; }
+      if (vus.bac) for (const j of o.journal) if (j.key === 'bac' && j.done && /grâce à /.test(j.text)) { j.text = j.text.replace(/grâce à .*$/s, merci); n = true; } if (n) { this.sale('joueurs', o.id); vus.joueurs.push(o); }
+    }
+    for (const m of this.modules.values()) { const mots = m.e.mots?.filter((q) => q.de !== id); if (m.e.owner === id) { m.e.name = 'Sans nom'; m.e.spec.paint.text = ''; } else if (mots?.length === m.e.mots?.length) continue; if (m.e.mots) m.e.mots = mots; m.revPlan = m.e.rev + 1; this.sale('modules', m.e.id); vus.modules.push(m); }
+    for (const i of this.objets.values()) {
+      const t = i.tag; if (!t.signed.length) continue; const l = t.signataires ?? t.signed.map(() => ''), garde = l.map((q, k) => q !== id && !(!q && (t.signed[k] === nom || i.owner === id))); if (garde.every(Boolean)) continue; // dans le doute, sur un objet à soi, la vieille signature part
+      t.signed = t.signed.filter((_, k) => garde[k]); t.signataires = l.filter((_, k) => garde[k]); this.sale('objets', i.id); vus.objets.push(i);
+    }
+    return vus;
+  }
+  /** Fin de la phrase qui remercie ceux qui ont relancé le bac. */
+  merciBac() { return `grâce à ${[...new Set(this.bac.slots.flatMap((k) => (k ? [k.name] : [])))].join(' et ')}.`; }
+  /** Signatures d'avant, sans auteur : le propriétaire qui porte ce nom, sinon la seule personne qui le porte. */
+  private signatures() {
+    const noms = new Map<string, string | null>(); for (const f of this.joueurs.values()) noms.set(f.name, noms.has(f.name) ? null : f.id);
+    for (const i of this.objets.values()) if (i.tag.signed.length && !i.tag.signataires) { const o = i.owner ? this.joueurs.get(i.owner) : null; i.tag.signataires = i.tag.signed.map((n) => (o?.name === n ? o.id : noms.get(n) ?? '')); this.sale('objets', i.id); }
+  }
+  /** Ce qu'un voyageur a reçu le premier jour, résumé en une empreinte : tout changement voulu la change, pas l'usure ni la route. */
+  empreinteDebut(f: Fiche): string {
+    const range = (v: unknown): unknown => Array.isArray(v) ? v.map(range) : v && typeof v === 'object' ? Object.fromEntries(Object.entries(v).filter(([, q]) => q !== undefined).sort(([a], [b]) => (a < b ? -1 : 1)).map(([k, q]) => [k, range(q)])) : v, tri = <T extends { id: string }>(l: T[]) => l.sort((a, b) => (a.id < b.id ? -1 : 1));
+    const m = tri(this.possede(f.id).map((q) => q.e)).map(({ id, name, spec, tow, access, conduite, habitacle, acquis, revetements, mots, vrac, parts }) => [id, name, spec, tow, access, conduite, habitacle, acquis, revetements, mots, vrac, Object.entries(parts).map(([k, q]) => [k, q?.color, q?.origin]).sort()]);
+    const o = tri([...this.objets.values()].filter((i) => i.owner === f.id)).map((i) => [i.id, i.def, i.color, i.loc.at, i.nom, i.tag.signed]); return empreinteDe(JSON.stringify(range([f.name, f.avatar, m, o])));
+  }
   parInvitation(code: string) { const i = this.parCode.get(code); return i ? this.joueurs.get(i) ?? null : null; }
   public(f: Fiche, online: boolean): PublicPlayer { return { id: f.id, name: f.name, avatar: f.avatar, online, calm: f.calm, stunt: f.stunt }; }
-  prive(f: Fiche): Player { return { id: f.id, name: f.name, avatar: f.avatar, online: true, credits: f.credits, mat: f.mat, calm: f.calm, stunt: f.stunt, friends: f.friends, journal: f.journal, hosted: f.hosted, batteries: this.batteries(f), ...(f.sherlock && { sherlock: f.sherlock }), ...(this.recolteOuverte && f.recolte && { recolte: f.recolte }) }; }
+  prive(f: Fiche): Player { return { id: f.id, name: f.name, avatar: f.avatar, online: true, credits: f.credits, mat: f.mat, calm: f.calm, stunt: f.stunt, friends: f.friends, journal: f.journal, hosted: f.hosted, batteries: this.batteries(f), ...(f.sherlock && { sherlock: f.sherlock }), ...(this.recolteOuverte && f.recolte && { recolte: f.recolte }), ...(this.acquisOuverts && { acquis: f.acquis ?? [] }) }; }
   /** Part de chacun au bac : les demi-modules posés avant ce compteur se relisent dans les logements. */
   batteries(f: Fiche): number { return f.batteries ?? this.bac.slots.filter((q) => q?.by === f.id).length; }
 
@@ -116,6 +161,8 @@ export class Etat {
     if (t === 'objets') { const i = this.objets.get(id); if (!i) return; const c = this.ou(i.loc); if (c) this.casier(c).delete(id); this.objets.delete(id); } else this.modules.delete(id);
     this.sale(t, id); this.mouvement({ genre: 'rendu', bien: id });
   }
+  /** Trouvaille jamais prise : elle quitte la mémoire sans laisser de trace, la base ne l'a pas connue. */
+  effacer(i: ItemEnt) { const c = this.ou(i.loc); if (c) this.casier(c).delete(i.id); this.objets.delete(i.id); this.sales.objets.delete(i.id); }
   /** Véhicule ou meuble qui contient l'objet : une seule table, les identifiants ne se croisent pas. */
   private ou(l: ItemLoc) { return l.at === 'module' ? l.module : l.at === 'meuble' ? l.meuble : null; }
   private casier(m: string) { let s = this.contenu.get(m); if (!s) this.contenu.set(m, s = new Set()); return s; }
@@ -137,25 +184,25 @@ export class Etat {
 
   // -------------------------------------------------------------- sauvegarde
   sale(t: keyof Etat['sales'], id: string) { this.sales[t].add(id); }
-  get enAttente() { const s = this.sales; return s.joueurs.size + s.modules.size + s.objets.size + s.monde.size + this.mouvements.length + this.recusNeufs.length; }
+  get enAttente() { const s = this.sales; return s.joueurs.size + s.modules.size + s.objets.size + s.monde.size + this.mouvements.length + this.recusNeufs.length + this.joints.length; }
   /** Écrit tout ce qui a changé. La promesse se résout quand l'état présent au moment de l'appel est durable. */
   async sauver(): Promise<void> {
     while (this.encours) await this.encours.catch(() => {});
     if (!this.enAttente) return;
-    const s = this.sales, mv = this.mouvements, rc = this.recusNeufs; this.sales = { joueurs: new Set(), modules: new Set(), objets: new Set(), monde: new Set() }; this.mouvements = []; this.recusNeufs = [];
+    const s = this.sales, mv = this.mouvements, rc = this.recusNeufs, jt = this.joints; this.joints = []; this.sales = { joueurs: new Set(), modules: new Set(), objets: new Set(), monde: new Set() }; this.mouvements = []; this.recusNeufs = [];
     const lots: Requete[] = [], tri = (x: Set<string>) => [...x].sort();
     const j = tri(s.joueurs).flatMap((k) => { const f = this.joueurs.get(k); if (!f) return []; const { id, name, empreinte, code, credits, mat, ...donnees } = f; return [{ id, nom: name, empreinte, invitation: code, credits, materiaux: mat, donnees }]; });
     const m = tri(s.modules).flatMap((k) => { const q = this.modules.get(k); return q ? [{ id: k, proprietaire: q.e.owner, rev: q.e.rev, attele_a: q.e.tow, donnees: { e: q.e, revPlan: q.revPlan, marque: q.marque } }] : []; });
-    const o = tri(s.objets).flatMap((k) => { const i = this.objets.get(k); return i ? [{ id: k, proprietaire: i.owner, rev: i.rev, lieu: i.loc.at, porteur: i.loc.at === 'main' ? i.loc.player : null, module: i.loc.at === 'module' ? i.loc.module : null, donnees: i }] : []; });
+    const o = tri(s.objets).flatMap((k) => { const i = this.objets.get(k); return i && !i.butin ? [{ id: k, proprietaire: i.owner, rev: i.rev, lieu: i.loc.at, porteur: i.loc.at === 'main' ? i.loc.player : null, module: i.loc.at === 'module' ? i.loc.module : null, donnees: i }] : []; });
     if (j.length) lots.push(ecrire('joueurs', j)); if (m.length) lots.push(ecrire('modules', m)); if (o.length) lots.push(ecrire('objets', o));
     for (const [t, l, vivants] of [['objets', s.objets, this.objets], ['modules', s.modules, this.modules]] as const) { const morts = tri(l).filter((k) => !vivants.has(k)); if (morts.length) lots.push({ sql: `delete from ${t} where id in (select jsonb_array_elements_text($1::text::jsonb))`, params: [JSON.stringify(morts)] }); }
     if (rc.length) lots.push(ecrire('recus', rc.map((r) => ({ id: r.id, le: r.at, a: r.a, b: r.b, offres: r.offers })))); if (mv.length) lots.push(ecrire('mouvements', mv));
-    const monde: Record<string, unknown> = { epoque: this.epoque, bac: this.bac, ferry: this.ferry, ponts: this.ponts, drapeaux: this.drapeaux, travaux: this.travaux, gisements: this.gisements }; if (s.monde.size) lots.push(ecrire('monde', tri(s.monde).map((cle) => ({ cle, valeur: monde[cle] }))));
-    this.encours = this.bd.lot(lots);
+    const monde: Record<string, unknown> = { epoque: this.epoque, bac: this.bac, ferry: this.ferry, ponts: this.ponts, drapeaux: this.drapeaux, travaux: this.travaux, gisements: this.gisements, butin: this.butin, decor: this.decor }; if (s.monde.size) lots.push(ecrire('monde', tri(s.monde).map((cle) => ({ cle, valeur: monde[cle] }))));
+    lots.push(...jt); this.encours = this.bd.lot(lots);
     try { await this.encours; this.erreur = null; }
     catch (e) {
       // rien n'a été écrit : tout redevient à sauver, dans l'ordre
-      for (const t of ['joueurs', 'modules', 'objets', 'monde'] as const) for (const k of s[t]) this.sales[t].add(k); this.mouvements = [...mv, ...this.mouvements]; this.recusNeufs = [...rc, ...this.recusNeufs]; this.erreur = e as Error; throw e;
+      for (const t of ['joueurs', 'modules', 'objets', 'monde'] as const) for (const k of s[t]) this.sales[t].add(k); this.mouvements = [...mv, ...this.mouvements]; this.recusNeufs = [...rc, ...this.recusNeufs]; this.joints = [...jt, ...this.joints]; this.erreur = e as Error; throw e;
     } finally { this.encours = null; }
   }
 }

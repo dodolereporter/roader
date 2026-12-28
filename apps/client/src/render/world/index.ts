@@ -97,7 +97,7 @@ export class World implements WorldView {
       return out; };
     // calque 0 : porteurs d'ombre que ni l'œil ni les rétroviseurs ne doivent voir, montrés le temps de la carte
     if (map && map !== this.carte) { this.carte = map; map.onAfterUnbindObservable.add(() => { for (const e of this.masques) e.isVisible = false; this.masques.length = 0; }); } }
-  remous: Remous; poussieres: Poussieres; traces: Traces; assises: Assises; renverser?: WorldView['renverser']; panneaux?: WorldView['panneaux']; coffrets?: WorldView['coffrets'];
+  remous: Remous; poussieres: Poussieres; traces: Traces; assises: Assises; renverser?: WorldView['renverser']; decor?: WorldView['decor']; panneaux?: WorldView['panneaux']; coffrets?: WorldView['coffrets'];
   private kept: AbstractMesh[][] = []; private masques: AbstractMesh[] = []; private carte: object | null = null;
 
   async ready(p: [number, number, number], avance?: (part: number, quoi: string) => void) {

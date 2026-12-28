@@ -72,7 +72,7 @@ def _(p, o):
     for k in (-1, 1): p.bouton((k * .300, 0, .083), .017, 'velours_vert', 'X', .010 * k)
 
 
-@fiche('tapis_kilim', 'Tapis kilim', (.90, .012, 1.40), 4, 55, 'voyageur', 'rare', ('steppe', 'mediterranee', 'dunes', 'canyon'), None, None)
+@fiche('tapis_kilim', 'Tapis kilim', (.90, .012, 1.40), 4, 55, 'voyageur', 'épique', ('steppe', 'mediterranee', 'dunes', 'canyon'), None, None)
 def _(p, o):
     f = lambda u, v: ((u - .5) * .895, (v - .5) * 1.32, .0065 + .0030 * sin(u * 9 + v * 5) * sin(v * 13) * (abs(v - .5) > .3)); p.nappe(f, 14, 20, 'imprime_tissu', 'kilim', .005, 'jute')
     for i in range(56):

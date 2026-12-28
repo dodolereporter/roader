@@ -29,7 +29,7 @@ test('deux personnes sur le même gisement : le total donné ne dépasse jamais 
   let oks = 0; for (let i = 0; i < 4; i++) { const da = a.evs.length, dc = c.evs.length, r = await Promise.all([a.envoyer({ k: 'recolter', gisement: 'g:0,0:4' }), c.envoyer({ k: 'recolter', gisement: 'g:0,0:4' })]); if (!r.some((q) => q.ok)) break; if (r[0].ok) oks += +(await fin(a, da)).ok; if (r[1].ok) oks += +(await fin(c, dc)).ok; }
   expect(oks).toBe(D.charges); expect(E.gisements['g:0,0:4']!.r).toBe(0); expect((await a.envoyer({ k: 'recolter', gisement: 'g:0,0:4' })).ok).toBe(false);
   // il ne repousse pas sous les yeux de quelqu'un, puis revient une fois seul
-  E.gisements['g:0,0:4']!.t -= 100 * 3600_000; b.serveur.partie.recolte.repousser(); expect(E.gisements['g:0,0:4']).toBeDefined(); for (const v of [a, c]) b.placer(v, [G.x + 400, G.y, G.z]); await pause(200); b.serveur.partie.recolte.repousser(); expect(E.gisements['g:0,0:4']).toBeUndefined(); await a.partir(); await c.partir();
+  E.gisements['g:0,0:4']!.t -= 100 * 3600_000; E.gisements['g:0,0:4']!.p! -= 100 * 3600_000; b.serveur.partie.recolte.repousser(); expect(E.gisements['g:0,0:4']).toBeDefined(); for (const v of [a, c]) b.placer(v, [G.x + 400, G.y, G.z]); await pause(200); b.serveur.partie.recolte.repousser(); expect(E.gisements['g:0,0:4']).toBeUndefined(); await a.partir(); await c.partir();
 }, 40000);
 test('outil exigé, sac plein, bacs du véhicule, établi, et les anciens matériaux intacts', async () => {
   const a = await Voyageur.arriver(b.port), v = a.voiture(), f = b.fiche(a); await venir(a); const mat = a.me.mat; expect((await a.envoyer({ k: 'recolter', gisement: 'g:0,0:5' })).ok).toBe(false); expect((await a.envoyer({ k: 'transformer', quoi: 'trousse', n: 1 })).ok).toBe(false);

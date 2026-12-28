@@ -52,7 +52,7 @@ def _(p, o):
     q.cyl(.16, .06, (.02, -.58, .50), 'skai', 5); q.tube([(.02, -.58, .47), (.02, -.58, .01)], .012, 'acier', 3)
 
 
-@fiche('contrebasse', 'Contrebasse sur son support', (.66, 1.82, .56), 13, 280, 'loisirs', 'rare', FETE, 'noyer', ['noyer', 'bois_clair', 'rouge'])
+@fiche('contrebasse', 'Contrebasse sur son support', (.66, 1.82, .56), 13, 280, 'loisirs', 'épique', FETE, 'noyer', ['noyer', 'bois_clair', 'rouge'])
 def _(p, o):
     prof = [(0, 0), (.13, .006), (.245, .05), (.315, .15), (.325, .26), (.285, .37), (.215, .455), (.195, .52), (.215, .60), (.250, .68), (.240, .77), (.18, .86), (.09, .93), (.03, .955)]
     d = [(x, z) for x, z, _ in courbe([(a, b, 0) for a, b in prof], 3)]; tour = d + [(-x, z) for x, z in d[::-1][:-1]]
@@ -118,7 +118,7 @@ def _(p, o):
     l = o.allume(); l.cyl(.0068, .013, (.180, .1045, .410), 'lampe', 10, 'Y', b=.002)
 
 
-@fiche('orgue_barbarie', 'Orgue de Barbarie', (.74, 1.30, .92), 46, 390, 'loisirs', 'rare', FETE, 'rouge', ['rouge', 'vert', 'bleu', 'creme'])
+@fiche('orgue_barbarie', 'Orgue de Barbarie', (.74, 1.30, .92), 46, 390, 'loisirs', 'épique', FETE, 'rouge', ['rouge', 'vert', 'bleu', 'creme'])
 def _(p, o):
     p.boite((.62, .40, .035), (0, 0, .415), 'noyer', .006, 1, 0); p.boite((.60, .38, .50), (0, 0, .680), 'rouge', .008); p.boite((.66, .44, .030), (0, 0, .945), 'noyer', .008, 1, 0); p.boite((.64, .42, .020), (0, 0, .925), 'laiton', .004)
     # façade : niche et tuyaux
@@ -252,7 +252,7 @@ def _(p, o):
         for i in range(24): a = 2 * pi * i / 24; p.boule(.0024, (.1312 * cos(a), .1312 * sin(a), .0435), 'laiton', 6, 4)
 
 
-@fiche('gramophone', 'Gramophone à pavillon', (.62, .74, .60), 9, 190, 'voyageur', 'rare', FETE, 'laiton', ['laiton', 'cuivre', 'noir', 'vinyl_vert'])
+@fiche('gramophone', 'Gramophone à pavillon', (.62, .74, .60), 9, 190, 'voyageur', 'épique', FETE, 'laiton', ['laiton', 'cuivre', 'noir', 'vinyl_vert'])
 def _(p, o):
     p.boite((.38, .36, .022), (0, 0, .015), 'noyer', .006, 1, 0); p.boite((.34, .32, .120), (0, 0, .085), 'noyer', .005, 1, 0); p.boite((.38, .36, .020), (0, 0, .154), 'noyer', .006, 1, 0); [p.boite((.24, .004, .070), (0, .161, .086), 'laiton', .001), p.boite((.228, .005, .058), (0, .162, .086), 'noyer', .001, 1, 0)]
     q = o.mobile('plateau', (-.0, .035, .17), 'Z', 180)

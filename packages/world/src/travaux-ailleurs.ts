@@ -1,7 +1,11 @@
 /** Annonces rédigées hors du fil de la simulation. Le fil naît à la première demande et se couche après dix minutes sans lecteur ; sans lui, calcul sur place. */
-import type { LieuTravail, Offre } from '@roader/content';
+import type { LieuTravail, Offre, SpotButin } from '@roader/content';
+import { butinAutour } from './butin.ts';
+import { decorA, type DecorTrouve } from './decor-pris.ts';
+import type { MondeGen } from './gen/monde.ts';
 import { actif } from './actif.ts';
 import { annonce, connue, noteDe, retenir } from './travaux.ts';
+export type { DecorTrouve };
 type Ouvrier = import('node:worker_threads').Worker;
 let fil: Promise<Ouvrier | null> | null = null, id = 0, repos: ReturnType<typeof setTimeout> | null = null; const attente = new Map<number, (o: Offre | null | undefined) => void>();
 /** `undefined` : le fil est tombé, à calculer sur place. */
@@ -15,6 +19,16 @@ async function demander(cle: string, l: LieuTravail | null, spot: string, p: Arr
   const vu = connue(cle); if (vu !== undefined) return vu; const w = await (fil ??= ouvrir()); if (!w) return ici();
   if (repos) clearTimeout(repos); repos = setTimeout(() => { fil = null; void w.terminate(); vider(); }, 600_000); repos.unref();
   const o = await new Promise<Offre | null | undefined>((ok) => { attente.set(++id, ok); w.postMessage([id, l, spot, [p[0], p[1], p[2]], periode, k]); }); if (o === undefined) return ici(); retenir(cle, o); return o;
+}
+/** Trouvailles autour d'un point ; `null` si le fil n'a pas pu répondre. Calculées dans le même fil : un bourg jamais visité coûte jusqu'à 350 ms. */
+export async function butinAilleurs(p: ArrayLike<number>, r: number): Promise<SpotButin[] | null> {
+  if (!actif) return []; const w = await (fil ??= ouvrir()); if (!w) return butinAutour(actif.gen as MondeGen, p[0]! + actif.ox, p[2]! + actif.oz, r, actif.ox, actif.oz); if (repos) { clearTimeout(repos); repos = null; }
+  repos = setTimeout(() => { fil = null; void w.terminate(); vider(); }, 600_000); repos.unref(); const o = await new Promise<unknown>((ok) => { attente.set(++id, ok as never); w.postMessage([id, null, '#butin', [p[0], p[1], p[2]], r, 0]); }); return (o as SpotButin[] | undefined) ?? null;
+}
+/** L'objet de décor de ce modèle à cette place, tel que la graine le pose ; `null` s'il n'y en a pas. */
+export async function decorAilleurs(lieu: string, cle: string, x: number, y: number, z: number): Promise<DecorTrouve | null> {
+  if (!actif) return null; const ici = () => decorA(actif!.gen as MondeGen, `${lieu}|${cle}`, x, y, z, actif!.ox, actif!.oz), w = await (fil ??= ouvrir()); if (!w) return ici(); if (repos) clearTimeout(repos); repos = setTimeout(() => { fil = null; void w.terminate(); vider(); }, 600_000); repos.unref();
+  const o = await new Promise<unknown>((ok) => { attente.set(++id, ok as never); w.postMessage([id, null, `#decor|${lieu}|${cle}`, [x, y, z], 0, 0]); }); return o === undefined ? ici() : o as DecorTrouve | null;
 }
 export const annonceAilleurs = (l: LieuTravail, periode: number, k: number) => demander(`${periode}|${k}|${l.id}`, l, '', l.p, periode, k, () => annonce(l, periode, k));
 export const noteAilleurs = (spot: string, p: ArrayLike<number>, periode: number) => demander(`${periode}|note|${spot}`, null, spot, p, periode, 0, () => noteDe(spot, p, periode));

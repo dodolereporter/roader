@@ -1,7 +1,7 @@
 /** Récolte côté joueur : gisements proches montrés, geste proposé, sac vidé dans un véhicule. Le serveur compte et décide. */
 import { CATALOGUE, GISEMENT, MATIERE, poidsLot, SAC_KG, VRAC_KG, type GenreGisement, type ItemEnt, type ItemKey, type ModuleEnt, type Recolte, type Vec3 } from '@roader/content';
 import type { Act } from '@roader/protocol';
-import { gisements, ground, type Gisement } from '@roader/world';
+import { actif, gisements, ground, type Gisement } from '@roader/world';
 import type { Pick } from '../render/api.ts';
 import type { Choice } from './interact.ts';
 
@@ -10,7 +10,7 @@ const existe = (k: string): k is ItemKey => Object.hasOwn(CATALOGUE, k);
 function modeleDe(g: GenreGisement, reste: number): ItemKey | null { const n = 'gis_' + g + (!reste ? '_vide' : reste <= GISEMENT[g].charges / 2 ? '_entame' : ''); return existe(n) ? n : null; }
 /** Ce que la vue sait déjà faire d'un objet : le montrer, l'oublier. */
 export interface Etal { setItem(i: ItemEnt): void; coucher(id: string, px: number, pz: number): void; removeItem(id: string): void }
-export interface Contexte { pick: Pick | null; at: Vec3; pied: boolean; held: boolean; recolte: Recolte | undefined; modules: Map<string, ModuleEnt>; ecart: (module: string) => number; droit: (m: ModuleEnt) => boolean; vitesse: number }
+export interface Contexte { pick: Pick | null; at: Vec3; regard: ArrayLike<number>; pied: boolean; held: boolean; recolte: Recolte | undefined; modules: Map<string, ModuleEnt>; ecart: (module: string) => number; droit: (m: ModuleEnt) => boolean; vitesse: number }
 
 export class Recoltes {
   private etats = new Map<string, number>(); private la = new Map<string, { g: Gisement; def: ItemKey }>(); private quand = 0; private vu: Vec3 = [1e9, 0, 0]; private sale = true; private geste: { id: string; fin: number } | null = null;
@@ -25,7 +25,7 @@ export class Recoltes {
   /** Au plus une fois par demi-seconde, et seulement si l'on a bougé de 6 m ou qu'un gisement a changé. */
   update(oeil: Vec3) {
     if (!this.ouverte) return;
-    const t = performance.now(); if (t < this.quand) return; this.quand = t + 500; const loin = Math.hypot(oeil[0] - this.vu[0], oeil[2] - this.vu[2]); if (!this.sale && loin < 6) return; this.vu = [...oeil]; this.sale = false;
+    const t = performance.now(); if (t < this.quand) return; this.quand = t + 500; const loin = Math.hypot(oeil[0] - this.vu[0], oeil[2] - this.vu[2]); if (!this.sale && loin < 6) return; this.vu = [...oeil]; this.sale = !!actif && !actif.gisementsPrets(oeil[0], oeil[2], 95); // un canton encore en route : on repasse
     const ici = new Set<string>(); for (const g of gisements(oeil[0], oeil[2], 95)) {
       const def = modeleDe(g.genre, this.reste(g)), a = this.la.get(g.id); if (!def) continue; ici.add(g.id); if (a?.def === def) continue; this.la.set(g.id, { g, def });
       this.etal.setItem({ id: g.id, type: 'item', rev: 1, def, owner: null, loc: { at: 'monde', p: [g.x, g.y, g.z], yaw: g.yaw }, state: { on: false, open: false, feet: true }, color: CATALOGUE[def as keyof typeof CATALOGUE].color, tag: { origin: '', km: 0, restored: 0, signed: [] } });
@@ -34,7 +34,10 @@ export class Recoltes {
     for (const id of [...this.la.keys()]) if (!ici.has(id)) { this.la.delete(id); this.etal.removeItem(id); }
   }
   /** Le gisement visé, ou celui contre lequel on se tient en regardant vers lui. */
-  private vise(x: Contexte): Gisement | null { const p = x.pick; if (p?.t === 'item' && this.la.has(p.id)) return this.la.get(p.id)!.g; return null; }
+  private vise(x: Contexte): Gisement | null { const p = x.pick; if (p?.t === 'item' && this.la.has(p.id)) return this.la.get(p.id)!.g; if (p && p.t !== 'sol') return null;
+    // les gros gisements arrêtent aussi le regard : le volume répond « sol » avant le modèle
+    let b: Gisement | null = null, m = 0.82; for (const { g } of this.la.values()) { const v = [g.x - x.at[0], g.y + 0.3 - x.at[1], g.z - x.at[2]], d = Math.hypot(v[0]!, v[1]!, v[2]!); if (Math.hypot(v[0]!, v[2]!) > 3) continue; const c = (v[0]! * x.regard[0]! + v[1]! * x.regard[1]! + v[2]! * x.regard[2]!) / d; if (c > m) { m = c; b = g; } } return b;
+  }
   choisir(c: Choice, x: Contexte): Choice {
     if (!this.ouverte || !x.pied) return c; const g = this.vise(x);
     if (g) {

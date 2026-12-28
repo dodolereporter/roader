@@ -15,3 +15,13 @@ export const arc = (a: V, b: V): Q => { const u = nor(a), v = nor(b), c = cross(
 export const repere = (a: V, an: V, b: V, bn: V): Q => { const q = arc(a, b), n = rotQ(q, an), x = nor(b), p = (v: V) => nor(sub(v, [x[0] * dot(v, x), x[1] * dot(v, x), x[2] * dot(v, x)])), u = p(n), w = p(bn); return mulQ(axe(...x, Math.atan2(dot(cross(u, w), x), dot(u, w))), q); };
 export const borne = (x: number, a = 0, b = 1) => Math.min(b, Math.max(a, x)); export const doux = (a: number, b: number, x: number) => { const t = borne((x - a) / (b - a)); return t * t * (3 - 2 * t); };
 export const hex = (h: string): V => { const n = parseInt(h.slice(1), 16); return [(n >> 16) / 255, ((n >> 8) & 255) / 255, (n & 255) / 255]; }; export const lin = (c: V): V => [c[0] ** 2.2, c[1] ** 2.2, c[2] ** 2.2];
+/** Ressort sans rebond, exact quelle que soit la durée de l'image : position et vitesse restent continues. */
+export const ressort = (x: number, v: number, but: number, w: number, dt: number): [number, number] => { const d = x - but, j = v + w * d, e = Math.exp(-w * dt); return [but + (d + j * dt) * e, (v - w * j * dt) * e]; };
+/** Suit une valeur qui avance par à-coups (réseau, marches, pas de physique) : la vitesse est estimée et rendue sans saut, le retard ne grandit pas avec elle. */
+export class Suiveur {
+  x = 0; v = 0; private vf = 0; private avant = 0; private neuf = true;
+  constructor(private w = 14, private f = 12) {}
+  poser(x: number) { this.x = this.avant = x; this.v = this.vf = 0; this.neuf = false; }
+  oublier() { this.neuf = true; }
+  pas(x: number, dt: number) { if (this.neuf) this.poser(x); if (dt <= 0) return this.x; const vm = (x - this.avant) / dt, ici = this.x - this.avant; /* écart avant que la cible n'avance : compter son pas deux fois doublait la vitesse */ this.avant = x; this.vf += (vm - this.vf) * (1 - Math.exp(-dt * this.f)); const r = ressort(ici, this.v - this.vf, 0, this.w, dt); this.x = x + r[0]; this.v = this.vf + r[1]; return this.x; }
+}

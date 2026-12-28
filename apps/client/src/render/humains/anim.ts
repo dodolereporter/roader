@@ -1,5 +1,5 @@
-/** Animation : mélange de clips (Quaternius, CC0, reportés sur notre squelette) puis gestes calculés (bras, mains, regard, respiration). */
-import { borne, doux, axe, arc, add, conjQ, cross, dot, len, lin as _l, mixV, mulQ, nor, type Q, repere, rotQ, slerpQ, sub, type V } from './math.ts';
+/** Animation : foulées capturées (100STYLE, CC BY 4.0) et clips (Quaternius, CC0), reportés sur notre squelette, puis gestes calculés (bras, mains, regard, respiration). */
+import { borne, doux, axe, arc, add, conjQ, cross, dot, len, lin as _l, mixV, mulQ, nor, type Q, repere, ressort, rotQ, slerpQ, sub, type V } from './math.ts';
 import { lirePaquet, type Paquet } from './paquet.ts';
 import type { Squelette } from './squelette.ts';
 import { evaluer, GESTES, type PoseGeste } from './gestes.ts';
@@ -7,20 +7,24 @@ import { inclinaison, poseNage, type PoseNage, style } from './nage.ts';
 import { angle, type Appui, Pieds, Repere, type Sol } from './pieds.ts';
 void _l;
 
-interface ClipDef { n: string; d: number; k: number; o: number; boucle: boolean; v: number }
+interface ClipDef { n: string; d: number; k: number; o: number; boucle: boolean; v: number; /** direction du pas, 0 devant, positif vers la droite */ s?: number; /** appui de chaque pied : début et durée, en part de cycle */ a?: [[number, number], [number, number]] }
 export class Clips {
-  readonly def = new Map<string, ClipDef>(); private q: Int16Array; private h: Float32Array; readonly nos: number;
-  private constructor(p: Paquet<{ os: string[]; clips: ClipDef[] }>) { this.q = p.i16('q'); this.h = p.f32('h'); this.nos = p.meta.os.length; for (const c of p.meta.clips) this.def.set(c.n, c); }
+  readonly def = new Map<string, ClipDef>(); private q: Int16Array; private h: Float32Array; readonly nos: number; /** pose debout : toutes les rotations sont prises du même côté, sinon un bras change de chemin en plein mélange */ private ref: Int16Array;
+  private constructor(p: Paquet<{ os: string[]; clips: ClipDef[] }>) { this.q = p.i16('q'); this.h = p.f32('h'); this.nos = p.meta.os.length; this.ref = this.q.slice(0, this.nos * 4); for (const c of p.meta.clips) { if (c.n === 'debout') this.ref = this.q.slice(c.o * this.nos * 4, (c.o + 1) * this.nos * 4); this.def.set(c.n, c.n === 'sprint' ? { ...c, v: 8.2 /* vitesse du pied au sol ; celle du fichier compte aussi le vol */ } : c); } }
   static async charger(url: string) { return new Clips(await lirePaquet(url)); }
   /** Ajoute la pose du clip à l'instant t, pondérée, dans l'accumulateur. */
+  /** Rotation d'un os dans la pose debout. */ repos(i: number): Q { const r = this.ref, o = i * 4; return [r[o]! / 32767, r[o + 1]! / 32767, r[o + 2]! / 32767, r[o + 3]! / 32767]; }
   cumuler(n: string, t: number, w: number, acc: Float32Array, hip: V) {
-    const c = this.def.get(n)!, u = (c.boucle ? ((t % c.d) + c.d) % c.d : borne(t, 0, c.d - 1e-3)) / c.d * (c.k - 1), i = Math.floor(u), f = u - i, a = (c.o + i) * this.nos * 4, b = a + this.nos * 4, { q } = this;
-    for (let k = 0; k < this.nos * 4; k += 4) {
-      const a0 = q[a + k]!, a1 = q[a + k + 1]!, a2 = q[a + k + 2]!, a3 = q[a + k + 3]!, b0 = q[b + k]!, b1 = q[b + k + 1]!, b2 = q[b + k + 2]!, b3 = q[b + k + 3]!, s = a0 * b0 + a1 * b1 + a2 * b2 + a3 * b3 < 0 ? -f : f, g = 1 - f;
-      const x = a0 * g + b0 * s, y = a1 * g + b1 * s, z = a2 * g + b2 * s, v = a3 * g + b3 * s, e = (acc[k]! * x + acc[k + 1]! * y + acc[k + 2]! * z + acc[k + 3]! * v < 0 ? -w : w) / 32767;
-      acc[k] = acc[k]! + x * e; acc[k + 1] = acc[k + 1]! + y * e; acc[k + 2] = acc[k + 2]! + z * e; acc[k + 3] = acc[k + 3]! + v * e;
+    const c = this.def.get(n)!, N = c.k - 1, u = ((c.boucle ? ((t % c.d) + c.d) % c.d : borne(t, 0, c.d - 1e-3)) / c.d) * N, i = Math.min(N - 1, Math.floor(u)), f = u - i, { q, ref: r } = this;
+    // courbe passant par les clés : reliées en ligne droite, chacune donnait un à-coup
+    const k0 = i > 0 ? i - 1 : c.boucle ? N - 1 : 0, k3 = i + 2 <= N ? i + 2 : c.boucle ? 1 : N, f2 = f * f, f3 = f2 * f, w0 = (-f3 + 2 * f2 - f) / 2, w1 = (3 * f3 - 5 * f2 + 2) / 2, w2 = (-3 * f3 + 4 * f2 + f) / 2, w3 = (f3 - f2) / 2, m = this.nos * 4, z = (c.o + k0) * m, a = (c.o + i) * m, b = (c.o + i + 1) * m, y = (c.o + k3) * m;
+    for (let k = 0; k < m; k += 4) {
+      const a0 = q[a + k]!, a1 = q[a + k + 1]!, a2 = q[a + k + 2]!, a3 = q[a + k + 3]!, z0 = q[z + k]!, z1 = q[z + k + 1]!, z2 = q[z + k + 2]!, z3 = q[z + k + 3]!, b0 = q[b + k]!, b1 = q[b + k + 1]!, b2 = q[b + k + 2]!, b3 = q[b + k + 3]!, y0 = q[y + k]!, y1 = q[y + k + 1]!, y2 = q[y + k + 2]!, y3 = q[y + k + 3]!;
+      const W0 = a0 * z0 + a1 * z1 + a2 * z2 + a3 * z3 < 0 ? -w0 : w0, W2 = a0 * b0 + a1 * b1 + a2 * b2 + a3 * b3 < 0 ? -w2 : w2, W3 = a0 * y0 + a1 * y1 + a2 * y2 + a3 * y3 < 0 ? -w3 : w3;
+      const X = z0 * W0 + a0 * w1 + b0 * W2 + y0 * W3, Y = z1 * W0 + a1 * w1 + b1 * W2 + y1 * W3, Z = z2 * W0 + a2 * w1 + b2 * W2 + y2 * W3, R = z3 * W0 + a3 * w1 + b3 * W2 + y3 * W3, e = (r[k]! * X + r[k + 1]! * Y + r[k + 2]! * Z + r[k + 3]! * R < 0 ? -w : w) / 32767;
+      acc[k] = acc[k]! + X * e; acc[k + 1] = acc[k + 1]! + Y * e; acc[k + 2] = acc[k + 2]! + Z * e; acc[k + 3] = acc[k + 3]! + R * e;
     }
-    const j = (c.o + i) * 3; for (let k = 0; k < 3; k++) hip[k] = hip[k]! + (this.h[j + k]! * (1 - f) + this.h[j + 3 + k]! * f) * w;
+    const h = this.h, o = c.o * 3; for (let k = 0; k < 3; k++) hip[k] = hip[k]! + (h[o + k0 * 3 + k]! * w0 + h[o + i * 3 + k]! * w1 + h[o + i * 3 + 3 + k]! * w2 + h[o + k3 * 3 + k]! * w3) * w * (k === 1 && n === 'sprint' ? 0.75 : 1);
   }
 }
 
@@ -29,6 +33,9 @@ export type Geste = 'saluer' | 'guider' | 'pousser' | 'danser' | 'parler' | 'rep
 /** Gestes joués une fois, voir `Humain.jouer`. */
 export type Coup = 'porte' | 'bouton' | 'pousser_porte' | 'prendre' | 'prendre_gros' | 'poser' | 'poser_gros' | 'boire' | 'relever' | 'berge';
 export interface Volant { /** centre, dans le repère du personnage */ centre: V; /** axe pointant vers le conducteur */ axe: V; rayon: number; /** angle en radians, positif vers la droite */ angle: number }
+/** Jambe presque tendue : au-delà, le bassin descend. */ const TENDUE = 0.9965;
+/** Part du pied remise à plat au milieu de l'appui : la course captée reste sur l'avant du pied. */ const PLAT = 0.85;
+/** À 2,7 m/s, la marche du jeu, les prises tiennent du footing : le pied remonte d'autant moins derrière. */ const CALME = 0.45;
 export interface EtatHumain {
   /** vers l'avant, m/s, négatif pour reculer */ vitesse: number; /** vers la droite, m/s */ lateral: number; accroupi: boolean; assis: boolean; /** hauteur du siège au-dessus de l'origine */ siege: number; /** pavillon au-dessus de l'origine, 0 si le ciel est libre */ plafond: number; volant: Volant | null; geste: Geste; /** point visé par le geste (moteur, animal), repère du personnage */ cible: V | null; /** mains amenées de part et d'autre d'un objet, repère du personnage (vue à la première personne) */ saisie: { g: V | null; d: V | null; /** petit objet : direction des doigts et normale de la paume */ x?: V; n?: V } | null; /** objet tenu : 'petit' d'une main, 'gros' ou vrai à deux mains */ porte: boolean | 'petit' | 'gros'; /** largeur de l'objet tenu */ largeur: number;
   /** regard : lacet et tangage relatifs au corps, radians */ lacet: number; tangage: number; premierePersonne: boolean; /** en l'air */ saut: boolean; /** nage, d'après la physique */ nage: boolean; /** allongé dans une toile suspendue */ creux: boolean; /** pédales, dans le repère du corps : centres des patins déjà enfoncés, dans l'ordre débrayage, frein, accélérateur ; appuis de 0 à 1 */ pedales?: { p: [V, V, V]; appui: [number, number, number] } | null; /** profondeur des pieds sous la surface, mètres ; 0 au sec */ eau: number; /** vitesse verticale dans l'eau, m/s */ vy: number; /** sur un socle tournant (vestiaire) : les pieds suivent la rotation au lieu de refaire des pas */ socle: boolean; /** hauteur de la couchette pour dormir allongé */ lit: number; /** portière tenue : poignée dans le repère du corps, côté de la main, force de 0 à 1 */ poignee?: { p: V; cote: -1 | 1; w: number; dedans: boolean } | null; /** le joueur veut déjà bouger : monter ou descendre s'achève au plus vite */ presse?: boolean; /** hauteur du terrain et des marches dans le monde ; sans elle, sol plat */ sol: Sol | null;
@@ -36,16 +43,22 @@ export interface EtatHumain {
 export const etatNeutre = (): EtatHumain => ({ vitesse: 0, lateral: 0, accroupi: false, assis: false, siege: 0.45, plafond: 0, volant: null, geste: null, cible: null, saisie: null, porte: false, largeur: 0.4, lacet: 0, tangage: 0, premierePersonne: false, saut: false, nage: false, eau: 0, vy: 0, socle: false, lit: 0, creux: false, sol: null });
 
 const D = Math.PI / 180, S = ['.L', '.R'] as const;
-const vol_ = (p: Map<string, number>) => (p.get('course') ?? 0) + (p.get('sprint') ?? 0), orthon = (x: V, n: V): V => nor(add(n, x, -dot(n, x)));
+/** Appuis des clips qui ne les portent pas, relevés sur la vitesse de la pointe du pied. */
+const APPUIS: Record<string, [[number, number], [number, number]]> = { marche_fiere: [[0.05, 0.56], [0.55, 0.56]], accroupi_marche: [[0.08, 0.42], [0.53, 0.55]] };
+/** Rotation qui mène de b à a, en vecteur (axe multiplié par l'angle). */
+const ecart = (a: ArrayLike<number>, b: ArrayLike<number>, o: number): V => { const q = mulQ(a, conjQ(b, o), o, 0), g = q[3] < 0 ? -1 : 1, l = Math.hypot(q[0], q[1], q[2]), k = l < 1e-6 ? 2 : (2 * Math.atan2(l, Math.abs(q[3]))) / l; return [q[0] * k * g, q[1] * k * g, q[2] * k * g]; };
+const orthon = (x: V, n: V): V => nor(add(n, x, -dot(n, x)));
 interface Transit { t: number; d: number; hip: V; pieds: [V, V]; cap: number; premier: number; loin: number }
 interface Coulant { n: string; t: number; w: number; coup: boolean; cible: V | null; largeur: number; fin: boolean }
 export class Animateur {
-  readonly repere = new Repere(); readonly pieds_ = new Pieds(); private vz = 0; private vx = 0; private acc_ = 0; private sens = 1; private dir = 0; private strafe = 0; private appui = 0; private appuiBut = 0; private appuiT = 3; private coupOeil = 0; private coupOeilT = 4;
+  readonly repere = new Repere(); readonly pieds_ = new Pieds(); private vz = 0; private vx = 0; private az = 0; private ax = 0; private penche: [number, number] = [0, 0]; private vire: [number, number] = [0, 0]; private om: [number, number] = [0, 0]; private capA = 0; private marchait = false; /** allure affichée : elle rejoint la vitesse avec l'inertie d'un corps */ private sz: [number, number] = [0, 0]; private sx: [number, number] = [0, 0]; private part: [number, number] = [0, 0]; private haut: [number, number] = [0, 0]; private cle = ''; private vyAir = 0; private laV = 0; private taV = 0;
+  /** Raccord à inertie : au changement d'état, l'écart avec l'ancienne pose s'éteint en gardant son élan. */ private av1: Float32Array; private av2: Float32Array; private dtA = 1 / 60; private ec: Float32Array; private ecV: Float32Array; private ecR = [0, 0, 0, 0, 0, 0]; private raccorde = 0; private rac1: V = [0, 0, 0]; private rac2: V = [0, 0, 0];
+  private appui = 0; private appuiBut = 0; private appuiT = 3; private coupOeil = 0; private coupOeilT = 4;
   private etaitAssis = false; private debut = true; private tr: Transit | null = null; private hipM: V = [0, 0, 0]; private piedsM: [V, V] = [[0, 0, 0], [0, 0, 0]]; private capM = 0; private origM: V = [0, 0, 0]; private piedAssis: [V, V] | null = null; private enAir = false; private res = 0; private resV = 0; private couche = 0;
   private coulants: Coulant[] = []; private saisi = [0, 0]; private pris: [V, V] = [[0, 0, 0], [0, 0, 0]]; private jante = [{ o: 0, t: -1, a: 0, b: 0 }, { o: 0, t: -1, a: 0, b: 0 }]; private flot = 0; /** remise progressive sur les pieds en sortant de l'eau */ private sec = 1; private vn = 0; private phaseN = 0; private vyl = 0; private pn: PoseNage | null = null; private qn: Q = [0, 0, 0, 1]; private plouf = 1; private nageait = false; private gue = 0; private petit = 0; private avantBras = 0; private dernier: Volant | null = null; private raccord: [V, V] | null = null; suspendu = false;
   private poids = new Map<string, number>(); private phases = new Map<string, number>(); private acc: Float32Array; private t = Math.random() * 20; private pas = Math.random(); private lac = 0; private tan = 0; private bras = [0, 0]; private tenue = 0; private volant = 0; private salut = 0; private guide = 0; private paume: Record<string, V> = {}; private graine = Math.random();
-  readonly yeux: { l: number; t: number } = { l: 0, t: 0 }; private cible = { l: 0, t: 0, z: 0 }; private depuis = 0; ecartBras = 0; demarche = 0; private relache = 0;
-  constructor(private sq: Squelette, private clips: Clips) { this.acc = new Float32Array(sq.n * 4); }
+  readonly yeux: { l: number; t: number } = { l: 0, t: 0 }; private cible = { l: 0, t: 0, z: 0 }; private depuis = 0; ecartBras = 0; demarche = 0; private relache = 0; private serre = 0;
+  constructor(private sq: Squelette, private clips: Clips) { this.acc = new Float32Array(sq.n * 4); this.av1 = new Float32Array(sq.n * 4); this.av2 = new Float32Array(sq.n * 4); this.ec = new Float32Array(sq.n * 3); this.ecV = new Float32Array(sq.n * 3); }
   /** À rappeler quand la morphologie change. */
   forme() { const s = this.sq; for (const c of S) { const w = s.r(s.idx['wrist' + c]!), a = s.r(s.idx['finger2-1' + c]!), b = s.r(s.idx['finger5-1' + c]!); this.paume[c] = nor(c === '.L' ? cross(sub(a, w), sub(b, w)) : cross(sub(b, w), sub(a, w))); } }
 
@@ -56,53 +69,67 @@ export class Animateur {
   get enTransit() { return !!this.tr; }
 
   animer(dt: number, e: EtatHumain) {
-    const s = this.sq, C = this.clips; this.t += dt; const kv = 1 - Math.exp(-dt * 13), ov = this.vz; this.vz += (e.vitesse - this.vz) * kv; this.vx += (e.lateral - this.vx) * kv; this.acc_ += ((dt > 0 ? (this.vz - ov) / dt : 0) - this.acc_) * (1 - Math.exp(-dt * 7)); const v = Math.hypot(this.vz, this.vx), hanche = s.repos[1]!, vm = 1.15 * hanche, vc = 2.8 * hanche, but = new Map<string, number>(), met = (n: string, w: number) => { if (w > 0.001) but.set(n, (but.get(n) ?? 0) + w); };
+    const s = this.sq, C = this.clips; this.t += dt; this.pasT = dt; [this.vz, this.az] = ressort(this.vz, this.az, e.vitesse, 20, dt); [this.vx, this.ax] = ressort(this.vx, this.ax, e.lateral, 20, dt); const v = Math.hypot(this.vz, this.vx), hanche = s.repos[1]!, but = new Map<string, number>(), met = (n: string, w: number) => { if (w > 0.001) but.set(n, (but.get(n) ?? 0) + w); };
+    { const c = this.repere.cap, t = dt > 0 && !this.debut ? angle(c - this.capA) / dt : 0; this.capA = c; this.om = ressort(...this.om, borne(t, -8, 8), 9, dt); }
     if (e.assis !== this.etaitAssis) this.basculer(e); if (this.tr) { this.tr.t += (dt / this.tr.d) * (e.presse ? 3 : 1); if (this.tr.t >= 1) { this.tr = null; this.pieds_.oublier(); if (e.assis) this.raccord = S.map((c) => s.p(s.idx['foot' + c]!)) as [V, V]; } } const tr = this.tr, as = tr ? (e.assis ? doux(0.3, 0.85, tr.t) : 1 - doux(0.1, 0.62, tr.t)) : e.assis ? 1 : 0;
-    if (tr) { met(e.volant || this.volant > 0.02 ? 'conduite' : 'assis', as); met('attente', 1 - as); }
+    let volte = false; if (e.saut && !this.enAir) this.vyAir = e.vy || 2;
+    if (this.debut) { this.sz = [this.vz, 0]; this.sx = [this.vx, 0]; } this.part = ressort(...this.part, doux(0.05, 0.6, v), 15, dt); /* à l'arrêt, l'allure reste celle d'avant pendant que le corps se pose */ if (v > 0.05 && this.part[0] < 0.03) { this.sz = [this.vz, this.az]; this.sx = [this.vx, this.ax]; } else if (v > 0.5 && this.vz * this.sz[0] + this.vx * this.sx[0] < -0.3 * v * Math.hypot(this.sz[0], this.sx[0])) { this.sz = [this.vz, 0]; this.sx = [this.vx, 0]; volte = true; /* demi-tour : l'allure change de sens d'un coup, la pose s'y raccorde par inertie */ } else if (v > 0.25) { this.sz = ressort(...this.sz, this.vz, 15, dt); this.sx = ressort(...this.sx, this.vx, 15, dt); } else { this.sz[1] = this.sx[1] = 0; }
+    const vs = Math.hypot(this.sz[0], this.sx[0]), va = vs + 0.04, cz = this.sz[0] / va, cx = this.sx[0] / va, /* */ m = borne(this.part[0]) * doux(0.02, 0.35, vs);
+    /** Allure continue, réglée par la vitesse et la direction réelles : marche, trot, sprint, recul, pas de côté. */
+    const allure = (w: number) => { const f = borne(this.demarche), n = cz * cz + cx * cx || 1, av = (cz > 0 ? (cz * cz) / n : 0) * w, ar = (cz < 0 ? (cz * cz) / n : 0) * w, co = ((cx * cx) / n) * w, c = doux(0.9, 2.2, vs), /* trot capté à 1,5 m/s, footing à 3,7, course à 4,9 : chaque allure reste près de sa vitesse */ j = borne((vs - 1.7) / 1.5), q = doux(3.4, 4.9, vs), b = doux(0.8, 1.4, vs), d = cx > 0 ? 'd' : 'g'; met('pas_av', av * (1 - c) * (1 - f)); met('marche_fiere', av * (1 - c) * f); met('trot_av', av * c * (1 - j)); met('jog_av', av * c * j * (1 - q)); met('course_av', av * c * j * q); met('pas_ar', ar * (1 - b)); met('trot_ar', ar * b); met('pas_' + d, co * (1 - b)); met('trot_' + d, co * b); };
+    if (tr) { met(e.volant || this.volant > 0.02 ? 'conduite' : 'assis', as); met('debout', 1 - as); }
     else if (e.assis) met(e.volant ? 'conduite' : e.geste === 'parler' ? 'assis_parle' : 'assis', 1);
-    else if (e.nage) met('attente', 1); else if (e.saut) met('saut', 1);
+    else if (e.nage) met('debout', 1); else if (e.saut) { const g = doux(0.8, 2.4, v) * 0.7, /* en retombant, les jambes se tendent vers le sol ; une longue chute garde la pose de vol */ r = doux(-3, 4.4, -this.vyAir) * (1 - doux(6.5, 9, -this.vyAir)) * 0.88; met('saut', (1 - g) * (1 - r)); met('debout', (1 - g) * r); allure(g); }
     else if (e.geste === 'danser' && v < 0.3) met('danse', 1); else if (e.geste === 'pousser') met('pousse', 1); else if (e.geste === 'reparer' && v < 0.3) met('repare', 1); else if (e.geste === 'choc') met('choc', 1);
-    else if (e.accroupi) { const m = doux(0.05, 0.6, v); met('accroupi', 1 - m); met('accroupi_marche', m); }
-    else { const m = doux(0.05, 0.7, v), c = doux(vm * 1.25, vc * 0.8, v), q = doux(vc * 1.15, vc * 1.5, v), f = borne(this.demarche); met(e.geste === 'parler' ? 'attente_parle' : 'attente', 1 - m); met('marche', m * (1 - c) * (1 - f)); met('marche_fiere', m * (1 - c) * f); met('course', m * c * (1 - q)); met('sprint', m * c * q); }
-    const k = tr ? 1 : 1 - Math.exp(-dt * (e.assis ? 7 : 9)); let som = 0;
-    for (const n of new Set([...this.poids.keys(), ...but.keys()])) { const w = (this.poids.get(n) ?? (this.poids.size ? 0 : but.get(n)!)) * (1 - k) + (but.get(n) ?? 0) * k; if (w < 0.004 && !but.has(n)) { this.poids.delete(n); this.phases.delete(n); } else { this.poids.set(n, w); som += w; } }
-    // foulée synchronisée entre marche et course
+    else if (e.accroupi) { met('accroupi', 1 - m); met('accroupi_marche', m); }
+    else { met(e.geste === 'parler' ? 'attente_parle' : 'debout', 1 - m); allure(m); }
+    // les allures glissent d'elles-mêmes avec la vitesse ; un changement d'état se raccorde par inertie
+    const posee = !tr && !e.assis, cle = !posee ? 'assis' : e.nage ? 'nage' : e.saut ? 'saut' : ['danse', 'pousse', 'repare', 'choc'].find((n) => but.has(n)) ?? (e.accroupi ? 'bas' : e.geste === 'parler' ? 'parle' : 'debout'), change = (cle !== this.cle || volte) && posee && this.cle !== 'assis'; this.cle = cle;
+    this.poids = but; let som = 0; for (const w of but.values()) som += w; som ||= 1; for (const n of [...this.phases.keys()]) if (!but.has(n)) this.phases.delete(n);
     // la foulée couvre exactement la distance parcourue : cadence et longueur se partagent l'écart avec le clip
-    let L = 0, Dm = 0, pc = 0; for (const [n, w] of this.poids) { const c = C.def.get(n)!; if (c.v > 0.5) { L += w * c.v * hanche * c.d; Dm += w * c.d; pc += w; } } let echelle = 1;
+    let lz = 0, Dm = 0, pc = 0, echelle = 1; for (const [n, w] of this.poids) { const c = C.def.get(n)!; if (c.v > 0.5) { const l = w * c.v * hanche * c.d; lz += l; Dm += w * c.d; pc += w; } }
     if (pc > 0) {
-      L /= pc; Dm /= pc; if (v > 0.08) { this.sens = this.vz < -0.25 * v ? -1 : this.vz > -0.05 * v ? 1 : this.sens; const b = Math.atan2(this.vx * this.sens, this.vz * this.sens), ec = Math.atan2(Math.sin(b - this.dir), Math.cos(b - this.dir)); this.dir += ec * (1 - Math.exp(-dt * 9)); }
-      const cote = 1 - 0.42 * Math.abs(Math.sin(this.dir)), ratio = (v * Dm) / L, taux = borne(ratio ** 0.6 / cote, 0.55, 2.1); echelle = borne(ratio / taux, 0, 1.5); this.pas = (this.pas + ((this.sens * taux) / Dm) * dt * (v > 0.03 ? 1 : 0) + 1) % 1;
-    }
+      const l = lz / pc; Dm /= pc; const ratio = (Math.max(0, this.vz * cz + this.vx * cx) * Dm) / Math.max(l, 0.05), taux = borne(Math.max(ratio ** 0.4, ratio / 1.5), 0.62, 1.9); echelle = borne(ratio / taux, 0, 1.55);
+      // premier pas : le pied resté en arrière part d'abord
+      if (!this.marchait && !e.saut) { const r = (c: string) => { const p = s.p(s.idx['foot' + c]!); return p[0] * this.vx + p[2] * this.vz; }; this.pas = r('.L') < r('.R') ? 0.54 : 0.05; } this.marchait = true;
+      this.pas = (this.pas + (taux / Dm) * dt * doux(0.01, 0.2, v) * (e.saut ? 0.4 : 1)) % 1;
+    } else if (this.part[0] < 0.1) this.marchait = false;
     this.acc.fill(0); const hip: V = [0, 0, 0];
     for (const [n, w] of this.poids) { const c = C.def.get(n)!, p = c.v > 0.5 ? this.pas * c.d : (this.phases.get(n) ?? (c.boucle ? this.graine * c.d : 0)) + dt * (0.92 + this.graine * 0.16); if (c.v <= 0.5) this.phases.set(n, p); C.cumuler(n, p, w / som, this.acc, hip); }
     s.local.set(this.acc); for (let i = 0; i < s.n; i++) { const o = i * 4, l = Math.hypot(this.acc[o]!, this.acc[o + 1]!, this.acc[o + 2]!, this.acc[o + 3]!) || 1; for (let j = 0; j < 4; j++) s.local[o + j] = this.acc[o + j]! / l; }
     s.racine[0] = hip[0] * hanche; s.racine[1] = hip[1] * hanche; s.racine[2] = hip[2] * hanche;
-    // course moins couchée que le clip d'origine
-    const pr = ((this.poids.get('course') ?? 0) + (this.poids.get('sprint') ?? 0)) / som; if (pr > 0.01) for (const [n, k] of [['root', 0.3], ['spine04', 0.4], ['spine03', 0.4], ['spine02', 0.4]] as const) { const i = s.idx[n]! * 4, y = 2 * Math.atan2(s.local[i + 1]!, s.local[i + 3]!); s.poserLocal(i / 4, slerpQ(s.local, axe(0, 1, 0, y), pr * k, i)); }
+    // au petit trot les coudes restent souples ; ils ne se ferment qu'en courant vraiment
+    const co = ((this.poids.get('trot_av') ?? 0) + (this.poids.get('trot_ar') ?? 0)) / som; if (co > 0.01) for (const c of S) { const i = s.idx['lowerarm01' + c]!; s.poserLocal(i, slerpQ(s.local, C.repos(i), co * 0.5, i * 4)); }
     // attente détendue : la garde du clip d'origine est resserrée, jambes presque droites, bras le long du corps, doigts souples
-    const w = ((this.poids.get('attente') ?? 0) + (this.poids.get('attente_parle') ?? 0) * 0.7) / som;
+    const w = ((this.poids.get('attente_parle') ?? 0) * 0.7) / som, wd = (this.poids.get('debout') ?? 0) / som;
     if (w > 0.01) {
       const vers = (n: string, q: Q, k: number) => { const i = s.idx[n]!; s.poserLocal(i, slerpQ(s.local, q, k * w, i * 4)); }, p = this.appui * 0.05 + Math.sin(this.t * 0.42 + this.graine * 9) * 0.01;
       vers('root', axe(0, 0, 1, p * 0.6), 0.85); for (const n of ['spine05', 'spine04', 'spine03']) vers(n, axe(0, 0, 1, -p * 0.4), 0.7); for (const n of ['spine02', 'spine01', 'neck01', 'neck02', 'head']) vers(n, axe(0, 0, 1, -p * 0.2), 0.75);
       for (const c of S) { const g = c === '.L' ? -1 : 1; vers('upperleg01' + c, mulQ(axe(0, 1, 0, g * 0.1), axe(0, 0, 1, g * -0.045 - p * 0.6)), 0.9); vers('upperleg02' + c, [0, 0, 0, 1], 0.9); vers('lowerleg01' + c, axe(1, 0, 0, 0.045), 0.9); vers('lowerleg02' + c, [0, 0, 0, 1], 0.9); vers('foot' + c, mulQ(axe(0, 1, 0, g * 0.06), axe(0, 0, 1, g * 0.045)), 0.9); }
       this.relache = w; hip[0] *= 1 - w; hip[2] *= 1 - w; s.racine[0] = hip[0] * hanche + this.appui * 0.034 * w; s.racine[2] = hip[2] * hanche; s.racine[1] -= (0.006 + Math.abs(this.appui) * 0.007) * w;
     } else this.relache = 0;
+    // debout : le poids passe lentement d'une jambe à l'autre par-dessus l'attente capturée
+    if (wd > 0.01) { const p = this.appui * (0.045 - 0.025 * this.droit) * wd; this.tour('root', axe(0, 0, 1, p)); for (const n of ['spine05', 'spine04', 'spine03']) this.tour(n, axe(0, 0, 1, -p * 0.4)); s.racine[0] += this.appui * 0.03 * wd; s.racine[1] -= Math.abs(this.appui) * 0.006 * wd; }
+    // en l'air, les genoux montent au sommet du saut et se tendent vers le sol
+    if (e.saut) { const h = 1 - 0.75 * borne(Math.abs(this.vyAir) / 3.5); for (const c of S) { const g = c === '.L' ? 1 : 0.55; this.tour('upperleg01' + c, axe(1, 0, 0, -0.42 * h * g)); this.tour('lowerleg01' + c, axe(1, 0, 0, 0.6 * h * g)); } }
+    this.raccorder(change, dt);
     // carrure et embonpoint : les bras s'écartent du torse
     if (this.ecartBras > 0) for (const c of S) { const i = s.idx['upperarm01' + c]!; s.poserLocal(i, mulQ(axe(0, 0, 1, (c === '.L' ? -1 : 1) * this.ecartBras), s.local, 0, i * 4)); }
     this.vivre(dt, e); s.directe();
     // la réception d'un saut fléchit les genoux
-    if (this.enAir && !e.saut) this.resV = -1.7; this.enAir = e.saut; this.resV += (-150 * this.res - 17 * this.resV) * dt; this.res = borne(this.res + this.resV * dt, -0.22, 0.05);
-    const mouv = borne(pc / som), pg = this.corps(dt, e, mouv), libre = !!(this.poids.get('danse') || this.poids.get('repare') || this.poids.get('pousse') || this.poids.get('choc')) || e.saut || this.flot > 0.4 || e.socle || this.suspendu, haut = s.idx.root! * 3;
+    if (e.saut) this.vyAir += ((e.vy || (this.enAir ? -3.4 : 2)) - this.vyAir) * (1 - Math.exp(-dt * 25)); if (this.enAir && !e.saut && !e.nage) { this.choc = borne(this.vyAir * 0.62, -3.2, -0.3); this.pieds_.atterrir(this.pointesM); } this.enAir = e.saut; for (let r = dt; r > 1e-6; r -= 0.004) { const d = Math.min(r, 0.004), i = this.choc * (1 - Math.exp(-d * 28)); this.choc -= i; this.resV += i; this.resV += (-130 * this.res - 19 * this.resV) * d; this.res = borne(this.res + this.resV * d, -0.26, 0.04); }
+    const mouv = borne(pc / som), appuis = this.appuis(som), pg = this.corps(dt, e, mouv), libre = !!(this.poids.get('danse') || this.poids.get('repare') || this.poids.get('pousse') || this.poids.get('choc')) || e.saut || this.flot > 0.4 || e.socle || this.suspendu, haut = s.idx.root! * 3;
     if (this.flot > 0.4) this.sec = 0; else this.sec += (1 - this.sec) * (1 - Math.exp(-dt * 7)); if (this.sec < 0.995) for (const k of Object.keys(pg) as (keyof PoseGeste)[]) if (typeof pg[k] === 'number') (pg as unknown as Record<string, number>)[k] = (pg[k] as number) * this.sec;
     if (tr) this.transiter(tr, e, hanche);
     else if (e.assis) { const d = e.siege + 0.095 * hanche - s.pos[1]!; s.racine[1] += d; s.racine[2] -= s.pos[2]!; this.pencher(pg, 0.75, false); s.directe(); this.tasser(dt, e); this.pieds(dt); this.pedaler(dt, e); this.piedAssis = S.map((c) => s.p(s.idx['foot' + c]!)) as [V, V]; this.pieds_.oublier(); }
     else {
-      if (!e.saut && !e.nage) { let b = 1e9; for (const c of S) for (const o of ['foot', 'toe2-1']) { const i = s.idx[o + c]!; b = Math.min(b, s.pos[i * 3 + 1]! - s.repos[i * 3 + 1]!); } const vol = ((this.poids.get('course') ?? 0) + (this.poids.get('sprint') ?? 0)) / som; s.racine[1] -= b < 0 ? b : b * (1 - vol); s.directe(); }
-      if (libre || this.couche > 0.3) { this.pieds_.oublier(); this.strafe *= 0.8; } else {
-        this.strafe += (this.dir * mouv * 0.5 - this.strafe) * (1 - Math.exp(-dt * 9)); const P = this.pieds_, ap = P.calculer(s, this.repere, { mouv, dx: Math.sin(this.dir), dz: Math.cos(this.dir), echelle, lacet: this.strafe, actif: 1, course: vol_(this.poids) > 0.4 }, dt, e.sol, mouv > 0.05 ? 1 : 1 + pg.bas);
-        const retard = borne(ap.reduce((x, y) => x + y.lacet, 0) / 2, -0.6, 0.6) * 0.55 * (1 - mouv) + this.strafe * mouv; this.tourner(retard); this.pencher(pg, 1, true);
-        s.racine[1] += P.hauteur + this.res - pg.bas * hanche; s.racine[2] += pg.av * hanche; s.directe(); this.poserPieds(ap, pg.bas);
+      if (!e.nage) { let b = 1e9; for (const c of S) for (const o of ['foot', 'toe2-1']) { const i = s.idx[o + c]!; b = Math.min(b, s.pos[i * 3 + 1]! - s.repos[i * 3 + 1]!); } /* en vol pendant la course, la hauteur reste celle du dernier appui */ if (this.debut) this.haut = [-b, 0]; else if (mouv < 0.5 || e.saut || appuis[0] || appuis[1]) this.haut = ressort(...this.haut, -b, e.saut || change ? 30 : 22, dt); s.racine[1] += this.haut[0]; s.directe(); }
+      this.sens = [cx, cz, doux(0.15, 0.6, mouv)]; this.enAvant += ((this.poids.has('accroupi_marche') ? 0 : doux(0.75, 0.96, cz)) * mouv - this.enAvant) * (1 - Math.exp(-dt * 6)); const sansSol = libre || this.couche > 0.3; if (sansSol) { this.droit = 0; this.pieds_.oublier(); this.talonNeuf = true; } else {
+        const P = this.pieds_, bas = this.poids.has('accroupi_marche'), ap = P.calculer(s, this.repere, { mouv, dx: cx, dz: cz, echelle, cx: bas ? 0 : cx, cz: bas ? 1 : cz, appuis, vite: borne(v / 4), actif: 1, plat: [this.milieu[0] * PLAT, this.milieu[1] * PLAT], attaque: [this.attaque[0] * this.enAvant, this.attaque[1] * this.enAvant], pointe: 0.33 - 0.5 * doux(2.8, 4.2, v), calme: CALME * doux(1.9, 2.6, v) * (1 - doux(2.8, 4.2, v)) * this.enAvant }, dt, e.sol, mouv > 0.05 ? 1 : 1 + pg.bas);
+        const retard = borne(ap.reduce((x, y) => x + y.lacet, 0) / 2, -0.6, 0.6) * 0.55 * (1 - mouv); this.tourner(retard); this.pencher(pg, 1, true);
+        { const b = wd * (1 - doux(0.02, 0.35, mouv)) * (1 - doux(0.02, 0.12, Math.abs(this.res))); this.droit += (b - this.droit) * (1 - Math.exp(-dt * (b < this.droit ? 14 : 5))); } s.racine[1] += P.hauteur + this.res - pg.bas * hanche; s.racine[2] += (pg.av - 0.025 * this.droit) * hanche; if (this.droit > 0.002) this.tour('spine05', axe(1, 0, 0, -0.028 * this.droit)); s.directe(); this.poserPieds(ap, pg.bas); this.orteils(P.aplati); this.talonNeuf = false;
       }
+      this.jambes(sansSol, dt);
     }
     void haut; if (this.couche > 0.01) this.allonger(e); this.nager(dt, e, v, hanche); this.memoriser();
     this.repos(); this.brasNage(e); this.gestes(dt, e); this.mainsGeste(e); this.regard();
@@ -136,10 +163,17 @@ export class Animateur {
     const r = bassin ? 0.42 : 0, d = (1 - r) / 5; if (bassin && (g.pen || g.inc || g.tor)) this.sq.poserLocal(0, mulQ(mulQ(axe(0, 1, 0, g.tor * 0.25), mulQ(axe(1, 0, 0, g.pen * r), axe(0, 0, 1, g.inc))), this.sq.local, 0, 0));
     if (g.pen || g.tor) for (const n of ['spine05', 'spine04', 'spine03', 'spine02', 'spine01']) this.tour(n, mulQ(axe(0, 1, 0, g.tor * 0.15 * k), axe(1, 0, 0, g.pen * d * k))); if (g.tt || g.pen) for (const n of ['neck01', 'neck02', 'head']) this.tour(n, axe(1, 0, 0, g.tt / 3 - Math.max(0, g.pen) * 0.05));
   }
+  /** direction du pas et part de déplacement */ private sens: V = [0, 1, 0];
+  /** levée du talon de chaque pied et sa vitesse */ private talon: [number, number][] = [[0, 0], [0, 0]]; private pasT = 0.016; private talonNeuf = true;
+  /** part de la pose debout, immobile : jambes tendues, bassin au-dessus des pieds */ private droit = 0;
   private poserPieds(l: Appui[], bas: number) {
-    const s = this.sq, leve = Math.max(0, bas - 0.3) * 1.7; let trop = 0;
-    const m = l.map((a, i) => { const c = S[i]!, f = s.idx['foot' + c]!, t = s.idx['toe2-1' + c]!, br = rotQ(a.q, sub(s.r(t), s.r(f))); let q = a.q, ch = a.cheville; if (leve > 0.01) { const x = rotQ(axe(0, 1, 0, a.lacet), [1, 0, 0]), T = axe(x[0], x[1], x[2], leve), pt = add(ch, br), v = rotQ(T, [-br[0], -br[1], -br[2]]); q = mulQ(T, q); ch = add(pt, v); } const h = s.p(s.idx['upperleg01' + c]!), k = s.idx['lowerleg01' + c]!, lg = (len(sub(s.r(k), s.r(s.idx['upperleg01' + c]!))) + len(sub(s.r(f), s.r(k)))) * 0.988, r2 = (h[0] - ch[0]) ** 2 + (h[2] - ch[2]) ** 2; trop = Math.max(trop, h[1] - ch[1] - Math.sqrt(Math.max(0.01, lg * lg - r2))); return { q, ch, a }; });
-    if (trop > 0) { s.racine[1] -= Math.min(trop, 0.3); s.directe(); }
+    const s = this.sq, leve = Math.max(0, bas - 0.3) * 1.7; let trop = -1;
+    const m = l.map((a, i) => { const c = S[i]!, f = s.idx['foot' + c]!, t = s.idx['toe2-1' + c]!, br = rotQ(a.q, sub(s.r(t), s.r(f))); let q = a.q, ch = a.cheville; if (leve > 0.01) { const x = rotQ(axe(0, 1, 0, a.lacet), [1, 0, 0]), T = axe(x[0], x[1], x[2], leve), pt = add(ch, br), v = rotQ(T, [-br[0], -br[1], -br[2]]); q = mulQ(T, q); ch = add(pt, v); } const h = s.p(s.idx['upperleg01' + c]!), k = s.idx['lowerleg01' + c]!, lg = (len(sub(s.r(k), s.r(s.idx['upperleg01' + c]!))) + len(sub(s.r(f), s.r(k)))) * (TENDUE + 0.0007 * this.droit - 0.0085 * this.sens[2] /* en marchant, le genou garde de la souplesse */);
+      // jambe trop courte pour l'enjambée, en marchant : le talon se lève sur la pointe
+      { const ex = len(sub(ch, h)) - lg, le = 0.012 * Math.log(1 + Math.exp(ex / 0.012)), derriere = (h[0] - ch[0]) * this.sens[0] + (h[2] - ch[2]) * this.sens[1], /* seule la jambe laissée derrière pousse sur la pointe ; à l'arrêt, le talon reste au sol et c'est le bassin qui descend */ v0 = borne(0.75 * (1 - Math.exp(-le / (len(br) * 0.55))), 0, 0.75) * Math.max(doux(0.04, 0.3, derriere / lg) * this.sens[2], this.pieds_.recu), T1 = (this.talon[i] = this.talonNeuf ? [v0, 0] : ressort(...this.talon[i]!, v0, 65, this.pasT)), t = borne(T1[0], 0, 0.75); if (t > 0.004) { const x = rotQ(axe(0, 1, 0, a.lacet), [1, 0, 0]), T = axe(x[0], x[1], x[2], t), pt = add(ch, rotQ(q, sub(s.r(s.idx['toe2-1' + c]!), s.r(f)))), v = rotQ(T, sub(ch, pt)); q = mulQ(T, q); ch = add(pt, v); } }
+      const r2 = (h[0] - ch[0]) ** 2 + (h[2] - ch[2]) ** 2; trop = Math.max(trop, h[1] - ch[1] - Math.sqrt(Math.max(0.01, lg * lg - r2))); return { q, ch, a }; });
+    { const d = trop > 0.12 ? trop : 0.008 * Math.log(1 + Math.exp(trop / 0.008)), /* le bassin descend sans cassure */ w = this.droit * (1 - doux(0, 0.06, bas)); /* debout sans bouger, il remonte aussi : la jambe d'appui se tend */ trop = d + (Math.max(trop, -0.05) - d) * w; }
+    if (Math.abs(trop) > 1e-4) { s.racine[1] -= Math.min(trop, 0.3); s.directe(); }
     m.forEach(({ q, ch, a }, i) => { const g = i ? 1 : -1; this.membre('leg', S[i]!, ch, rotQ(axe(0, 1, 0, a.lacet), [g * (0.1 + bas * 0.55), 0, 1]), q); s.directe(s.idx['foot' + S[i]!]!); });
   }
   /** Allongé sur le dos, une main sur le ventre. */
@@ -166,15 +200,44 @@ export class Animateur {
     if (P && w > 0.01) for (const [i, c] of S.entries()) { const g = i ? 1 : -1, a = s.p(s.idx['upperarm01' + c]!), m = mixV(P.mains[i]!, [0.72, 0.35, 0.2], en * 0.8), d = rotQ(this.qn, [g * m[0], m[1], m[2]]), x = nor(add(d, rotQ(this.qn, [0, 0.25, 0]))); this.membre('arm', c, add(a, d, lb), rotQ(this.qn, [g, -0.45 + 0.3 * P.coude, 0.35 - 0.9 * P.coude]), this.main(c, x, orthon(x, rotQ(this.qn, [g * 0.15, -0.75, 0.6]))), w); this.doigts(c, 0.07, 0.08, w); }
     if (this.gue > 0.01) for (const [i, c] of S.entries()) { const g = i ? 1 : -1, a = s.p(s.idx['upperarm01' + c]!), o = Math.sin(this.pas * 2 * Math.PI + (i ? Math.PI : 0)), y = borne(e.eau + 0.07 + o * 0.03, a[1] - lb * 0.75, a[1] - lb * 0.05); this.membre('arm', c, [a[0] + g * lb * 0.5, y, a[2] + lb * (0.42 + o * 0.16)], [g, -0.5, -0.5], this.main(c, nor([-g * 0.25, 0.1, 1]), nor([-g * 0.15, -1, 0])), this.gue * (1 - this.tenue)); this.doigts(c, 0.15, 0.1, this.gue * (1 - this.tenue)); }
   }
+  /** Pieds posés d'après les clips en cours : la fenêtre d'appui suit le mélange. */
+  /** Pied remis à plat, les orteils le suivent : la pointe de la chaussure ne rebique pas. */
+  private orteils(w: readonly number[]) { const s = this.sq; S.forEach((c, i) => { if (w[i]! < 0.01) return; const O = (this.doigtsPied[i] ??= s.noms.flatMap((n, j) => (/^toe\d-\d/.test(n) && n.endsWith(c) ? [j] : []))); for (const o of O) s.poserLocal(o, slerpQ([s.local[o * 4]!, s.local[o * 4 + 1]!, s.local[o * 4 + 2]!, s.local[o * 4 + 3]!], [0, 0, 0, 1], w[i]!)); if (O.length) s.directe(Math.min(...O)); }); }
+  private doigtsPied: number[][] = [];
+  /** avancée dans l'appui de chaque pied : 0 au contact, 1 au milieu, 0 au départ */ private milieu: [number, number] = [0, 0]; /** approche du sol : 1 au contact du talon, 0 une fois le pied à plat */ private attaque: [number, number] = [0, 0]; private enAvant = 0;
+  private appuis(som: number): [number, number] {
+    this.milieu = [0, 0]; this.attaque = [0, 0];
+    const r: [number, number] = [0, 0], /* plus on court vite, moins le pied reste au sol */ tr = 1 - 0.24 * doux(1.4, 2.8, Math.hypot(this.vz, this.vx)); for (const i of [0, 1] as const) { let x = 0, y = 0, d = 0, p = 0; for (const [n, w] of this.poids) { const c = this.clips.def.get(n)!, a = (c.a ?? APPUIS[n])?.[i]; if (!(c.v > 0.5) || !a) continue; x += Math.cos(a[0] * 2 * Math.PI) * w; y += Math.sin(a[0] * 2 * Math.PI) * w; d += a[1] * w * (n.startsWith('trot') ? tr : 1); p += w; }
+      if (p / som < 0.01) continue; const u = (((this.pas - Math.atan2(y, x) / (2 * Math.PI)) % 1) + 1) % 1; d /= p; { const w = u > 0.5 ? u - 1 : u; this.attaque[i] = doux(-0.26, -0.1, w) * (1 - doux(-0.03, 0.07, w)); } if (u < d) this.milieu[i] = Math.sin((Math.PI * u) / d); if (u < d) r[i] = doux(0, 0.06, u) * (1 - doux(d - 0.05, d, u)) + 1e-3; } return r;
+  }
+  private wR = 13; private basA = false;
+  private raccorder(change: boolean, dt: number) {
+    const s = this.sq, n = s.n, L = s.local, { ec, ecV, av1, av2 } = this;
+    if (change && !this.debut) { this.raccorde = 0.9; for (let i = 0; i < n; i++) { const o = i * 4, j = i * 3, e = ecart(av1, L, o), w = ecart(av1, av2, o); for (let k = 0; k < 3; k++) { ec[j + k] = e[k]!; ecV[j + k] = borne(w[k]! / this.dtA, -14, 14); } } for (let k = 0; k < 3; k++) { this.ecR[k] = this.rac1[k]! - s.racine[k]!; this.ecR[k + 3] = borne((this.rac1[k]! - this.rac2[k]!) / this.dtA, -2, 2); } }
+    if (change) this.wR = this.cle === 'debout' && this.basA ? 7.5 : 13; /* se relever prend le temps de pousser sur les jambes */ this.basA = this.cle === 'bas';
+    if (this.raccorde > 0) { this.raccorde -= dt; if (this.raccorde <= 0) { ec.fill(0); ecV.fill(0); this.ecR.fill(0); } else {
+      const w = this.wR, e = Math.exp(-w * dt); for (let i = 0; i < n; i++) { const j = i * 3; for (let k = j; k < j + 3; k++) { const g = ecV[k]! + w * ec[k]!; ec[k] = (ec[k]! + g * dt) * e; ecV[k] = (ecV[k]! - w * g * dt) * e; } const a = Math.hypot(ec[j]!, ec[j + 1]!, ec[j + 2]!); if (a > 1e-4) s.poserLocal(i, mulQ(axe(ec[j]!, ec[j + 1]!, ec[j + 2]!, a), L, 0, i * 4)); }
+      for (let k = 0; k < 3; k++) { const r = ressort(this.ecR[k]!, this.ecR[k + 3]!, 0, w, dt); this.ecR[k] = r[0]; this.ecR[k + 3] = r[1]; s.racine[k] = s.racine[k]! + r[0]; } } }
+    av2.set(av1); for (let k = 0; k < n * 4; k++) av1[k] = L[k]!; this.rac2 = this.rac1; this.rac1 = [s.racine[0], s.racine[1], s.racine[2]]; this.dtA = Math.max(dt, 1e-3);
+  }
   /** Position monde du bassin et des pieds : point de départ d'un passage assis ou debout. */
-  private memoriser() { const s = this.sq, R = this.repere; this.debut = false; this.hipM = R.vers(s.p(0)); this.piedsM = [R.vers(s.p(s.idx['foot.L']!)), R.vers(s.p(s.idx['foot.R']!))]; this.capM = R.cap; this.origM = R.vers([0, 0, 0]); }
+  private choc = 0; private pointesM: V[] = []; private fin1 = new Float32Array(40); private fin2 = new Float32Array(40); private jE = new Float32Array(30); private jV = new Float32Array(30); private jT = 0; private libreA = false; private jOs: number[] | null = null;
+  /** Quand les pieds quittent le sol, les jambes passent des appuis au clip sans à-coup, élan compris. */
+  private jambes(libre: boolean, dt: number) {
+    const s = this.sq, L = s.local, O = (this.jOs ??= S.flatMap((c) => ['upperleg01', 'upperleg02', 'lowerleg01', 'lowerleg02', 'foot'].map((n) => s.idx[n + c]!))), { fin1, fin2, jE, jV } = this;
+    if (libre && !this.libreA && !this.debut) { this.jT = 0.6; const N = new Float32Array(40); O.forEach((b, i) => { for (let k = 0; k < 4; k++) N[i * 4 + k] = L[b * 4 + k]!; }); O.forEach((_, i) => { const e = ecart(fin1, N, i * 4), w = ecart(fin1, fin2, i * 4); for (let k = 0; k < 3; k++) { jE[i * 3 + k] = e[k]!; jV[i * 3 + k] = borne(w[k]! / this.dtA, -10, 10); } }); } this.libreA = libre;
+    if (!libre) this.jT = 0; if (this.jT > 0) { this.jT -= dt; O.forEach((b, i) => { const j = i * 3; for (let k = j; k < j + 3; k++) [jE[k], jV[k]] = ressort(jE[k]!, jV[k]!, 0, 16, dt); const a = Math.hypot(jE[j]!, jE[j + 1]!, jE[j + 2]!); if (a > 1e-4) s.poserLocal(b, mulQ(axe(jE[j]!, jE[j + 1]!, jE[j + 2]!, a), L, 0, b * 4)); }); s.directe(); }
+    fin2.set(fin1); O.forEach((b, i) => { for (let k = 0; k < 4; k++) fin1[i * 4 + k] = L[b * 4 + k]!; });
+  }
+  private memoriser() { const s = this.sq, R = this.repere; this.pointesM = S.map((c) => R.vers(s.p(s.idx['toe2-1' + c]!))); this.debut = false; this.hipM = R.vers(s.p(0)); this.piedsM = [R.vers(s.p(s.idx['foot.L']!)), R.vers(s.p(s.idx['foot.R']!))]; this.capM = R.cap; this.origM = R.vers([0, 0, 0]); }
   private contexte(c: Coulant): Parameters<typeof evaluer>[2] {
     const s = this.sq, h = s.idx.head!, r = s.r(h), k = (s.r(s.idx['eye.L']!)[1] - r[1]) * 0.35, lb = len(sub(s.r(s.idx['wrist.L']!), s.r(s.idx['upperarm01.L']!))); return { cible: c.cible, largeur: c.largeur, bras: lb, taille: r[1] / 0.91, bouche: add(s.p(h), rotQ(s.monde, [0, k, 0.1], h * 4)), epaules: [s.p(s.idx['upperarm01.L']!), s.p(s.idx['upperarm01.R']!)] };
   }
   /** Avance les gestes et renvoie ce qu'ils demandent au buste et au bassin. */
   private corps(dt: number, e: EtatHumain, mouv: number): PoseGeste {
     const L = this.coulants, tenu = e.geste && GESTES[e.geste] && !(mouv > 0.6) ? e.geste : null; if (tenu && !L.some((c) => !c.coup && c.n === tenu && !c.fin)) L.push({ n: tenu, t: 0, w: 0, coup: false, cible: null, largeur: 0.4, fin: false });
-    const r: PoseGeste = { bas: 0, av: 0, pen: borne(this.acc_ * 0.02, -0.1, 0.16) * (e.assis ? 0.3 : 1), tor: 0, inc: 0, tt: 0, mains: [null, null] };
+    const r: PoseGeste = { bas: 0, av: 0, pen: e.assis ? 0 : this.penche[0], tor: 0, inc: e.assis ? 0 : this.vire[0], tt: 0, mains: [null, null] };
+    this.penche = ressort(...this.penche, borne(this.az * 0.016, -0.12, 0.17), 11, dt); this.vire = ressort(...this.vire, borne(-this.vz * this.om[0] * 0.016 - this.ax * 0.008, -0.13, 0.13), 9, dt);
     for (const c of L) { const d = GESTES[c.n]!.d; c.t += dt / d; if (c.coup) { if (c.t >= 1) { c.t = 1; c.fin = true; } } else { c.cible = e.cible; if (c.n !== tenu) c.fin = true; } c.w += ((c.fin ? 0 : 1) - c.w) * (1 - Math.exp(-dt * (c.coup ? 13 : 6))); const w = c.w * (1 - mouv * 0.85), g = evaluer(c.n, c.coup ? c.t : c.t % 1, this.contexte(c)); r.bas += g.bas * w; r.av += g.av * w; r.pen += g.pen * w; r.tor += g.tor * c.w; r.inc += g.inc * w; r.tt += g.tt * c.w; }
     this.coulants = L.filter((c) => !(c.fin && c.w < 0.01));
     if (e.geste === 'dormir' && e.assis) { r.tt += 0.5; r.pen += 0.1; r.inc += 0.06; } this.couche += ((e.geste === 'dormir' && !e.assis ? 1 : 0) - this.couche) * (1 - Math.exp(-dt * 3.5)); if (this.couche < 0.002) this.couche = 0;
@@ -189,7 +252,7 @@ export class Animateur {
   private vivre(dt: number, e: EtatHumain) {
     const s = this.sq, r = Math.sin(this.t * 1.55 + this.graine * 6), tourne = (n: string, q: Q) => { const i = s.idx[n]!; s.poserLocal(i, mulQ(s.local, q, i * 4)); };
     tourne('spine02', axe(1, 0, 0, -r * 0.012)); tourne('neck01', axe(1, 0, 0, r * 0.009)); for (const c of S) tourne('clavicle' + c, axe(0, 0, 1, (c === '.L' ? 1 : -1) * -r * 0.012));
-    const k = 1 - Math.exp(-dt * 8); this.lac += (borne(e.lacet + this.coupOeil, -1.35, 1.35) - this.lac) * (this.coupOeil ? k * 0.6 : k); this.tan += (borne(e.tangage, -1, 1) - this.tan) * k;
+    [this.lac, this.laV] = ressort(this.lac, this.laV, borne(e.lacet + this.coupOeil, -1.35, 1.35), this.coupOeil ? 7 : 14, dt); [this.tan, this.taV] = ressort(this.tan, this.taV, borne(e.tangage, -1, 1), 14, dt);
     const L = this.lac, T = this.tan; for (const [n, l, t] of [['spine02', 0.12, 0.08], ['spine01', 0.13, 0.1], ['neck01', 0.2, 0.2], ['neck02', 0.25, 0.27], ['head', 0.3, 0.35]] as const) tourne(n, mulQ(axe(0, 1, 0, L * l), axe(1, 0, 0, T * t)));
     if ((this.depuis -= dt) < 0) { this.depuis = 0.5 + Math.random() * 2.6; const a = Math.random() < 0.55; this.cible.l = a ? 0 : (Math.random() - 0.5) * 0.5; this.cible.t = a ? 0 : (Math.random() - 0.5) * 0.2; } const y = 1 - Math.exp(-dt * 30); this.yeux.l += (this.cible.l - this.yeux.l) * y; this.yeux.t += (this.cible.t - this.yeux.t) * y;
   }
@@ -220,19 +283,19 @@ export class Animateur {
   }
   membre(quoi: 'arm' | 'leg', c: '.L' | '.R', but: V, pole: V, fin: Q | null, force = 1) {
     const s = this.sq, a1 = s.idx[`upper${quoi}01${c}`]!, a2 = s.idx[`upper${quoi}02${c}`]!, b1 = s.idx[`lower${quoi}01${c}`]!, b2 = s.idx[`lower${quoi}02${c}`]!, h = s.idx[(quoi === 'arm' ? 'wrist' : 'foot') + c]!;
-    const A = s.p(a1), B = s.p(b1), H = s.p(h), cib = force < 1 ? mixV(H, but, force) : but, l1 = len(sub(s.r(b1), s.r(a1))), l2 = len(sub(s.r(h), s.r(b1))); let v = sub(cib, A), d = len(v); const mx = (l1 + l2) * 0.9995; if (d > mx) { v = [(v[0] / d) * mx, (v[1] / d) * mx, (v[2] / d) * mx]; d = mx; } const u = nor(v);
+    const A = s.p(a1), B = s.p(b1), H = s.p(h), cib = force < 1 ? mixV(H, but, force) : but, l1 = len(sub(s.r(b1), s.r(a1))), l2 = len(sub(s.r(h), s.r(b1))); let v = sub(cib, A), d = len(v); const mx = (l1 + l2) * 0.9995, so = quoi === 'leg' ? (l1 + l2) * (0.985 + 0.0105 * this.droit - 0.03 * this.pieds_.marches /* escalier : la jambe laissée derrière se replie sans claquer */) : 1e9; /* jambe presque tendue : elle s'allonge de moins en moins au lieu de claquer */ if (d > so) { const g = mx - so, n = so + g * (1 - Math.exp(-(d - so) / g)); v = [(v[0] / d) * n, (v[1] / d) * n, (v[2] / d) * n]; d = n; } else if (d > mx) { v = [(v[0] / d) * mx, (v[1] / d) * mx, (v[2] / d) * mx]; d = mx; } const u = nor(v);
     const x = (l1 * l1 - l2 * l2 + d * d) / (2 * d), y = Math.sqrt(Math.max(0, l1 * l1 - x * x)), P = this.plier(u, nor(sub(pole, [u[0] * dot(pole, u), u[1] * dot(pole, u), u[2] * dot(pole, u)])), sub(B, A), force), M: V = [A[0] + u[0] * x + P[0] * y, A[1] + u[1] * x + P[1] * y, A[2] + u[2] * x + P[2] * y], E = add(A, u, d);
-    const qa = mulQ(arc(sub(B, A), sub(M, A)), s.q(a1)), qa2 = mulQ(arc(sub(B, A), sub(M, A)), s.q(a2)), qb0 = s.q(b1), qh0 = s.q(h), qb = mulQ(arc(sub(H, B), sub(E, M)), qb0);
+    const qa = mulQ(arc(sub(B, A), sub(M, A)), s.q(a1)), qa2 = mulQ(arc(sub(B, A), sub(M, A)), s.q(a2)), qb0 = s.q(b1), lo2 = mulQ(conjQ(qb0), s.q(b2)), qh0 = s.q(h), qb = mulQ(arc(sub(H, B), sub(E, M)), qb0);
     s.poserMonde(a1, qa); s.directe(a1); s.poserMonde(a2, qa2); s.directe(a2); s.poserMonde(b1, qb); s.directe(b1);
     const qf = fin ? slerpQ(qh0, fin, force) : mulQ(mulQ(qb, conjQ(qb0)), qh0), dir = nor(sub(E, M)), rel = mulQ(qf, conjQ(qb)), tw = 2 * Math.atan2(rel[0] * dir[0] + rel[1] * dir[1] + rel[2] * dir[2], rel[3]), t = tw > Math.PI ? tw - 2 * Math.PI : tw < -Math.PI ? tw + 2 * Math.PI : tw;
-    s.poserMonde(b1, mulQ(axe(...dir, t * 0.2), qb)); s.directe(b1); s.poserMonde(b2, mulQ(axe(...dir, t * 0.62), qb)); s.directe(b2); s.poserMonde(h, qf); s.directe(h);
+    /* la torsion de l'avant-bras naît avec le geste */ const f = Math.min(1, force), q1 = mulQ(axe(...dir, t * 0.2 * f), qb), q2 = mulQ(axe(...dir, t * 0.62), qb); s.poserMonde(b1, q1); s.directe(b1); s.poserMonde(b2, f < 1 ? slerpQ(mulQ(qb, lo2), q2, f) : q2); s.directe(b2); s.poserMonde(h, qf); s.directe(h);
   }
   /** Fermeture des doigts, 0 ouvert, 1 poing ; angles en degrés par phalange. */
-  doigts(c: '.L' | '.R', f: number, pouce: number, force = 1, ecart = 0, /** index tendu */ pointe = false, /** pouce rabattu devant l'objet tenu, en degrés à sa base */ rabat = 0) {
+  doigts(c: '.L' | '.R', f: number, pouce: number, force = 1, ecart = 0, /** index tendu */ pointe = false, /** pouce rabattu devant l'objet tenu, en degrés à sa base */ rabat = 0, /** pouce ramené contre l'index, en degrés */ ramene = 0) {
     const s = this.sq, n = this.paume[c]!, sg = c === '.L' ? 1 : -1;
     for (let k = 1; k <= 5; k++) for (let j = 1; j <= 3; j++) {
       const i = s.idx[`finger${k}-${j}${c}`]!, a = s.r(i), b: V = j < 3 ? s.r(s.idx[`finger${k}-${j + 1}${c}`]!) : [s.bout[i * 3]!, s.bout[i * 3 + 1]!, s.bout[i * 3 + 2]!], d = nor(sub(b, a)); let q: Q;
-      if (k === 1) { const ax = nor(cross(d, nor(add(n, d, -dot(d, n))))); q = axe(...ax, (rabat && j === 1 ? rabat : pouce * [18, 30, 38][j - 1]!) * D); if (j === 1 && !rabat) q = mulQ(axe(...nor(sub(s.r(s.idx['finger3-1' + c]!), s.r(s.idx['wrist' + c]!))), sg * pouce * 26 * D), q); }
+      if (k === 1) { const ax = nor(cross(d, nor(add(n, d, -dot(d, n))))); q = axe(...ax, (rabat && j === 1 ? rabat : pouce * [18, 30, 38][j - 1]!) * D); if (j === 1 && !rabat) q = mulQ(axe(...nor(sub(s.r(s.idx['finger3-1' + c]!), s.r(s.idx['wrist' + c]!))), sg * pouce * 26 * D), q); if (j === 1 && ramene) q = mulQ(axe(...nor(cross(d, nor(sub(s.r(s.idx['finger3-1' + c]!), s.r(s.idx['wrist' + c]!))))), ramene * D), q); }
       else { const ax = nor(cross(d, n)); q = axe(...ax, ((pointe && k === 2 ? 0.08 : f) * [66, 84, 48][j - 1]! + (5 - k) * -1.5 + 4) * D); if (j === 1) q = mulQ(axe(...n, sg * (k - 3) * (ecart * 7 - f * 2) * D), q); }
       s.poserLocal(i, force < 1 ? slerpQ(s.local, q, force, i * 4) : q);
     }
@@ -249,7 +312,8 @@ export class Animateur {
       const g = c === '.L' ? -1 : 1, a = s.p(s.idx['upperarm01' + c]!), lb = len(sub(s.r(s.idx['wrist.L']!), s.r(s.idx['upperarm01.L']!))), o = Math.sin(this.t * 0.8 + g) * 0.006, x = a[0] + g * (lb * 0.085 + this.ecartBras * 0.4), y = a[1] - lb * 0.965, z = a[2] + lb * 0.13 + o;
       this.membre('arm', c, [x, y, z], [g * 0.2, 0, -1], this.main(c, nor([-g * 0.04, -1, 0.12]), nor([-g, 0, -0.18])), w * 0.92);
     }
-    for (const c of S) this.doigts(c, 0.24, 0.16, Math.max(w, 0.55) * 0.95);
+    const f = doux(1, 4.5, Math.hypot(this.sz[0], this.sx[0])) * (1 - w); /* en courant, le poing se ferme sans serrer, pouce sur l'index */
+    for (const c of S) this.doigts(c, 0.24 + f * 0.46, 0.16 + f * 0.5, Math.max(w, 0.55 + f * 0.4) * 0.95);
   }
 
   private gestes(dt: number, e: EtatHumain) {
@@ -281,8 +345,8 @@ export class Animateur {
       this.membre('arm', c, add(add(this.pris[i]!, x, -lb * 0.16), [g * 0.022, -0.01, 0]), [g * 0.7, -1, -0.4], this.main(c, x, orthon(x, nor([-g, 0.3, 0.1]))), w); this.doigts(c, 0.1, 0.12, w, 0.3);
     }
     // à ses propres yeux, on marche coudes pliés : les avant-bras passent dans le bas de la vue, au rythme du pas
-    { const libre_ = e.premierePersonne && !e.assis && !e.nage && !e.porte && !e.geste && !e.saisie && !e.saut && e.eau < 0.35 && !this.enGeste; this.avantBras = vers(this.avantBras, libre_ ? borne((Math.hypot(e.vitesse, e.lateral) - 0.5) / 1.2) : 0, 5); const w = this.avantBras;
-      if (w > 0.01) for (const [i, c] of S.entries()) { const g = i ? 1 : -1, a = sh(c), p = s.p(s.idx['wrist' + c]!), av = borne((p[2] - a[2]) / lb, -0.6, 0.6); this.membre('arm', c, [a[0] - g * lb * 0.10, a[1] - lb * (0.50 - 0.34 * av), a[2] + lb * (0.50 + 0.55 * av)], [g * 0.6, -1, -0.5], this.main(c, nor([-g * 0.25, 0.25, 1]), nor([-g, -0.25, 0.1])), w); this.doigts(c, 0.45, 0.35, w); } }
+    { const libre_ = e.premierePersonne && !e.assis && !e.nage && !e.porte && !e.geste && !e.saisie && !e.saut && e.eau < 0.35 && !this.enGeste; this.avantBras = vers(this.avantBras, libre_ ? borne((Math.hypot(e.vitesse, e.lateral) - 0.5) / 1.2) : 0, 5); const w = this.avantBras; this.serre += (doux(3, 4.7, Math.hypot(e.vitesse, e.lateral)) - this.serre) * (1 - Math.exp(-dt * 4));
+      if (w > 0.01) for (const [i, c] of S.entries()) { const g = i ? 1 : -1, a = sh(c), p = s.p(s.idx['wrist' + c]!), av = borne((p[2] - a[2]) / lb, -0.6, 0.6); const k = this.serre, L = (x: number, y: number) => x + (y - x) * k; /* en marche, bras presque longs et main ouverte ; en courant, coudes pliés et poing souple */ this.membre('arm', c, [a[0] - g * lb * L(0.02, 0.08), a[1] - lb * L(0.80 - 0.16 * av, 0.62 - 0.30 * av), a[2] + lb * L(0.30 + 0.45 * av, 0.42 + 0.5 * av)], [g * 0.5, -0.8, -0.9], this.main(c, nor([-g * L(0.08, 0.2), L(-0.55, 0.1), 1]), nor([-g, L(-0.1, -0.2), L(-0.1, 0.1)])), w); this.doigts(c, L(0.24, 0.74), L(0.15, 0.6), w, 0, false, 0, L(16, 34)); } }
     if (this.petit > 0.01) { const a = sh('.R'); this.membre('arm', '.R', [a[0] - lb * 0.05, a[1] - lb * 0.62 + Math.sin(this.pas * 4 * Math.PI) * 0.008, a[2] + lb * 0.46], [0.7, -1, -0.6], this.main('.R', nor([-0.1, 0, 1]), nor([-1, 0.2, 0.1])), this.petit); this.doigts('.R', 0.68, 0.5, this.petit); }
     if (this.salut > 0.01) {
 // la main passe devant le corps en tournant, sans jamais se retourner d'un coup

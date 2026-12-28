@@ -24,6 +24,10 @@ export const wetnessAt = (serverMs: number) => { let w = 0; for (let k = 0; k < 
 
 // ---- HTTP : POST /api/invite -> Session (profil invité) ; GET /api/etat -> { ok, joueurs }
 export interface Session { player: string; token: string }
+/** Une partie en quelques chiffres, pour choisir laquelle continuer. `vu` : dernière fois, 0 si inconnu. */
+export interface ResumePartie { id: string; nom: string; credits: number; vehicules: number; objets: number; notes: number; vu: number }
+/** Ce que le navigateur sait de son compte. `fournisseurs` vide : connexion éteinte sur ce serveur. */
+export interface EtatCompte { fournisseurs: { cle: string; nom: string }[]; compte: { liens: string[]; partie: ResumePartie | null; gardees: ResumePartie[] } | null }
 /** Options de connexion à la salle. `invite` est le code contenu dans le lien /?i=CODE. */
 export interface JoinOptions { protocol: number; token: string; invite?: string }
 
@@ -36,7 +40,7 @@ export interface InputMsg { s: number; c: Cmd[] } // s = numéro du premier pas 
 // ---- état
 export interface Player {
   id: string; name: string; avatar: DonneesHumain; online: boolean; credits: number; mat: number;
-  calm: boolean; stunt: boolean; friends: string[]; /** Sherlock trouvés ; absent avant le premier */ sherlock?: CollectionSherlock; /** sac et outil ; absent avant la première récolte */ recolte?: Recolte; journal: JournalEntry[]; hosted: string | null;
+  calm: boolean; stunt: boolean; friends: string[]; /** Sherlock trouvés ; absent avant le premier */ sherlock?: CollectionSherlock; /** sac et outil ; absent avant la première récolte */ recolte?: Recolte; /** choix acquis, `famille:clé` ; absent : règle coupée, tout est libre */ acquis?: string[]; journal: JournalEntry[]; hosted: string | null;
   /** Demi-modules apportés au bac du départ, d'origine ou de rechange. */ batteries?: number;
 }
 /** Vue publique d'un joueur ; crédits, matériaux, carnet et amis ne partent qu'à l'intéressé. */
@@ -76,6 +80,8 @@ export type Ev =
   | { k: 'recolte'; /** geste commencé : à jouer pendant `ms` */ player: string; id: string; geste: GesteRecolte; ms: number }
   | { k: 'recolte-fin'; player: string; id: string; /** geste mené au bout, sinon interrompu */ ok: boolean; matiere: Matiere | null; n: number }
   | { k: 'info'; text: string }
+  | { /** choix acquis pour toujours, à l'intéressé seul */ k: 'acquis'; cle: string; nom: string; rarete: string }
+  | { k: 'retires'; /** objets de décor pris, ou revenus : modèle@place */ l: string[]; la: boolean }
   | { k: 'couches'; /** mobilier déjà renversé alentour : place d'origine, vitesse reçue */ l: [number, number, number, number][] }
   | { k: 'fret'; /** annonce dite à la CB, à prendre sur le moment */ id: string; text: string; until: number }
   | { k: 'recu'; receipt: Receipt };
@@ -105,6 +111,8 @@ export type Act =
   | { k: 'entrer'; module: string } // ouvre la porte si besoin et passe à l'intérieur d'une cellule
   | { k: 'module'; module: string; set: Partial<{ curtain: boolean; deployed: boolean; lamp: boolean; vitreG: boolean; vitreD: boolean }> }
   | { k: 'prendre'; item: string }
+  | { k: 'ramasser'; /** objet du décor : son lieu, son modèle, sa place */ lieu: string; cle: string; x: number; y: number; z: number }
+  | { k: 'embarquer'; item: string; module: string } // objet tenu -> première place libre du véhicule à côté, choisie par le serveur
   | { k: 'poser'; item: string; module: string | null; p: Vec3; yaw: number; on: string | null }
   | { k: 'utiliser'; item: string; set: Partial<{ on: boolean; open: boolean; feet: boolean }> }
   | { k: 'teinter'; item: string; color: string }
@@ -117,7 +125,7 @@ export type Act =
   | { k: 'pont'; pont: string; ordre: 'monter' | 'baisser' | 'arreter' } // pont élévateur, au boîtier de commande
   | { k: 'amener'; pont: string; module: string } // le garage pousse sur le pont un véhicule garé dans la cour, quand on n'arrive pas à l'y conduire
   | { k: 'construire'; kind: ModuleKind; name: string; color: string; /** modèle entier du garage */ modele?: CleModele }
-  | { k: 'acces'; module: string; access: Access } | { k: 'nommer'; module: string; name: string }
+  | { k: 'acces'; module: string; access: Access; /** qui conduit, jamais plus large que qui monte */ conduite?: Access } | { k: 'nommer'; module: string; name: string }
   | { k: 'restaurer'; module: string; slot: Slot } | { k: 'monter'; module: string; slot: Slot; item: string }
   | { k: 'mot'; module: string; /** rang dans MOTS ; null : le propriétaire range ses mots */ t: number | null }
   | { k: 'fouiller'; spot: string } // casse : épave inerte -> matériaux et parfois une pièce
@@ -138,6 +146,7 @@ export type Act =
   | { k: 'deposer'; module: string; quoi: GenrePiece | 'echappement' } // la pièce vient dans les mains ; le moteur, au bout du palan (pont ou remorque atelier)
   | { k: 'reposer'; module: string; item: string } // pièce tenue -> baie ; tout moteur va dans tout véhicule
   | { k: 'equiper'; module: string; place: PlaceHabitacle; /** pièce tenue ; null : rend celle qui est montée */ item: string | null } // siège, banquette, volant, pommeau : sur le pont élévateur
+  | { k: 'teindre'; module: string; slot: Slot; /** null : comme la caisse */ color: string | null } // porte, aile ou capot d'une autre couleur
   | { k: 'garnir'; module: string; poste: PosteGarniture; /** null : comme à l'origine */ cle: CleGarniture | null }
   | { k: 'revetir'; module: string; zone: ZoneRevetement; /** null : comme à l'origine */ cle: CleRevetement | null }
   | { k: 'eau'; module: string } // moteur trop chaud

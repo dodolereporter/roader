@@ -24,7 +24,7 @@ export async function couches(scene: Scene, noms: string[], q: Quality) {
 const SOMMET = `
 vT=vec4(tdata.x>200.?-1.:tdata.x,tdata.y/255.,tdata.z/255.,tdata.w);
 vTint=mix(tint*tint,hinst.rgb,hab.z*step(0.,hinst.r));
-vHab=vec4(hab.x,floor(hab.y*255.+.5),fract(hinst.w)/.98,floor(hinst.w));
+vHab=vec4(hab.x,floor(hab.y*255.+.5),fract(hinst.w)/.98,floor(hinst.w)); if(hinst.r<-1.5) vHab.z=-1.;
 `;
 const SURFACE = `
 {
@@ -49,6 +49,7 @@ const SURFACE = `
     vec3 c=dep<1.5?vec3(.80,.85,.92):dep<2.5?vec3(.48,.345,.20):vec3(.080,.098,.030)*(.6+.9*b2.r); if(dep>2.5) k*=smoothstep(.45,.75,b1.b);
     alb=mix(alb,c*(.88+.2*b2.r),k); gRough=mix(gRough,dep<1.5?.7:1.,k); gMetal*=1.-k; normalW=normalize(mix(normalW,vec3(0.,1.,0.),k*.35)); if(dep<1.5&&vT.w<.5) gAO=mix(gAO,1.,k*.6);
   }
+  if(vHab.z<-.5) alb*=mix(1.,.18,clamp(uState.w,0.,1.)); // panneau de route : de face dans les phares, sa peinture claire brûlerait et le mot s'effacerait
   gAO*=ao; surfaceAlbedo=alb;
 }
 `;

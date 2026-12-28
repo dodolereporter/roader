@@ -11,6 +11,7 @@ import { batirAire, planAire } from './aires.ts';
 import { batirBelvedere } from './belvederes.ts';
 import { PAS, type Echantillon, type Route } from './chemin.ts';
 import { boitesOuvrage, ouvragesDe, type Ouvrage } from './ouvrages.ts';
+import { sansParapet } from './voutes.ts';
 import { BIOMES, FICHES, NB, type Biome } from './biomes.ts';
 import { atan2D, graine, PI, sinCos } from './maths.ts';
 import { pt } from './relief.ts';
@@ -197,6 +198,7 @@ export function batir(R: Reseau, c: Canton): Decor {
       const q = s[k]; let need = false; if (q && k > 6 && k < s.length - 6 && !q.tunnel && ici(q.x, q.z)) { if ((rt.classe === 4 && k % 1 === 0) || q.pont || (q.mur && q.mur[side > 0 ? 0 : 1] > 0.5 && sol(q.x + q.tz * (rt.half + 8) * side, q.z - q.tx * (rt.half + 8) * side) < q.y - 2)) need = true; else if (k % 3 && from >= 0) need = true; else if (k % 3 === 0) { const o = rt.half + 15, y = sol(q.x + q.tz * o * side, q.z - q.tx * o * side); need = q.y - y > (rt.rang === 'piste' ? 5 : 3.2) || (pt.eau < 0 && pt.eau > -900); } if (need && index.proche(q.x + q.tz * 3 * side, q.z - q.tx * 3 * side, 14, (w) => w !== rt)) need = false; }
       if (need && from < 0) from = k; if (!need && from >= 0) { if (k - from > 5) D.rails.push({ route: rt.id, from, to: k - 1, side }); from = -1; } } }
   }
+  D.rails = sansParapet(D.rails, D.ouvrages);
   // Ni lampe ni panneau dans un mur, ni sur une chaussée ajoutée après coup
   const dansMur = (x: number, z: number, m: number) => murs.some((q) => { const dx = x - q.x, dz = z - q.z; return Math.abs(dx * q.fz - dz * q.fx) < q.a + m && Math.abs(dx * q.fx + dz * q.fz) < q.b + m; }); D.lamps = D.lamps.filter((l) => l.id.startsWith('lampe:ouvrage') || !dansMur(l.x, l.z, 0.3));
   D.signs = D.signs.filter((s) => { const y = s.y - s.h / 2, t = sol(s.x, s.z); return y - t > 4.6 || !index.bord(s.x, s.z, 0.35, (_, q) => !q.prof && !q.tunnel && Math.abs(q.y - t) < 4); });

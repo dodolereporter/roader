@@ -28,7 +28,16 @@ export function ferryAt(f: { from: 'ouest' | 'est'; moving: boolean; t0: number 
   return { x: a.x + (b.x - a.x) * e, z: a.z + (b.z - a.z) * e, done: t >= 1 };
 }
 
-const TOL = 0.015;
+/** Première place libre à bord, contre une paroi et loin de la porte. Même calcul des deux côtés : on ne propose que ce qui aboutira. */
+export function placeABord(spec: ModuleSpec, items: ItemEnt[], it: ItemEnt): { p: Vec3; yaw: number } | null {
+  const l = layoutOf(spec), v = volumeDe(l); if (!v) return null; const s = itemSize(it), mural = !!itemDef(it.def).wall, porte = l.door && isBox(spec.kind) ? l.door.at : null, y0 = solDe(l) + (mural ? 1.1 : 0); let b: { p: Vec3; yaw: number } | null = null, d = Infinity;
+  for (const yaw of mural ? [Math.PI / 2, -Math.PI / 2] : [0, Math.PI / 2]) {
+    const [fx, fz] = footprint(s, yaw), X = v.x1 - v.x0 - fx * 2, Z = v.z1 - v.z0 - fz * 2; if (X < 0 || Z < 0) continue; const nx = mural ? 1 : Math.min(12, Math.ceil(X / 0.12)), nz = Math.min(24, Math.ceil(Z / 0.12));
+    for (let i = 0; i <= nx; i++) { if (mural && (i === 0) !== (yaw > 0)) continue; for (let k = 0; k <= nz; k++) { const x = v.x0 + fx + (nx ? X * i / nx : 0), z = v.z0 + fz + (nz ? Z * k / nz : 0), c = Math.min(i, nx - i) + Math.min(k, nz - k) * 0.4 + (porte === null ? 0 : Math.max(0, 1.4 - Math.abs(z - porte)) * 3) + (yaw && !mural ? 0.3 : 0); if (c >= d) continue; const p: Vec3 = [x, y0, z]; if (checkPlace(spec, items, it, p, yaw, null)) continue; b = { p, yaw }; d = c; } }
+  }
+  return b;
+}
+const TOL = 0.01;
 /** Pose d'un objet dans un module : renvoie l'explication du refus, ou null. `p` est le dessous de l'objet, au centre, dans le repère du module. */
 export function checkPlace(spec: ModuleSpec, items: ItemEnt[], it: ItemEnt, p: Vec3, yaw: number, on: string | null, open = it.state.open): string | null {
   if (surPlanche(spec.kind, it.def, p)) return !Number.isFinite(yaw) ? 'Position invalide' : items.some((q) => q.id !== it.id && q.loc.at === 'module' && surPlanche(spec.kind, q.def, q.loc.p) && gene(q.loc.p, p)) ? 'La place est prise' : null;

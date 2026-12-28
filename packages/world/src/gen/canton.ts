@@ -7,6 +7,7 @@ import { planAire, solAire, type PlanAire } from './aires.ts';
 import { clamp, hash2, lerp, rng, smooth, vnoise } from '../noise.ts';
 import { noteSite, type Atlas, type Classe, type Rang, type Site } from './atlas.ts';
 import { FICHES, type Biome } from './biomes.ts';
+import type { PanneauDe } from './panneaux.ts';
 import { chercher, fabriquer, lisser, mesurer, PAS, type Consigne, type Echantillon, type Route, type RangRoute, type Sol, type Sommet } from './chemin.ts';
 import { atan2D, Cache, graine, PI, sinCos } from './maths.ts';
 import { Numeros } from './voirie.ts';
@@ -65,7 +66,7 @@ const JR: (Route | null)[] = new Array(48).fill(null), JK = new Int32Array(48), 
 
 export interface Socle { T: Terrain; pole: Pole; sig: Signature; noeud: Noeud }
 export interface Canton {
-  i: number; j: number; id: string; T: Terrain; pole: Pole; sig: Signature; noeud: Noeud; carrefour: Carrefour | null; /** routes principales touchant ce canton, puis rues et dessertes */ routes: Route[]; plats: Plat[]; lieux: Lieu[]; bacs: Bac[]; index: Index; bilan: Bilan;
+  i: number; j: number; id: string; T: Terrain; pole: Pole; sig: Signature; noeud: Noeud; carrefour: Carrefour | null; /** routes principales touchant ce canton, puis rues et dessertes */ routes: Route[]; plats: Plat[]; lieux: Lieu[]; bacs: Bac[]; index: Index; bilan: Bilan; /** panneaux d'approche des garages : posés à la demande, ou reçus avec le canton */ panneaux?: PanneauDe[];
 }
 /** Bornes contractuelles. */
 export const LIMITES: Record<RangRoute, { pente: number; rayon: number }> = { principale: { pente: 0.085, rayon: 24 }, bretelle: { pente: 0.095, rayon: 24 }, chemin: { pente: 0.16, rayon: 9 }, rue: { pente: 0.12, rayon: 11 }, desserte: { pente: 0.11, rayon: 15 }, piste: { pente: 0.14, rayon: 10 }, acces: { pente: 0.1, rayon: 17 } };

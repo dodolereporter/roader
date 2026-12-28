@@ -2,7 +2,7 @@
  * Son de ROADER à partir d'enregistrements réels. Même contrat que `Sound` : start() dans un geste, update() à chaque image, play() pour un événement.
  * Tant qu'un paquet manque, la synthèse d'origine joue à sa place, et seulement ce qui manque.
  */
-import type { Vec3 } from '@roader/content';
+import type { GesteRecolte, Matiere, Vec3 } from '@roader/content';
 import { Sound } from '../game/audio.ts';
 import { clamp, lerp } from '../game/sync.ts';
 import { Banque, type Tampon } from './banque.ts';
@@ -38,8 +38,8 @@ export class Son {
   private bus!: Record<Bus, GainNode>; private filtres!: { dehors: BiquadFilterNode; moteur: BiquadFilterNode; route: BiquadFilterNode; pont: BiquadFilterNode }; private master!: GainNode; private tunnel!: GainNode; private echo!: GainNode; private autres!: GainNode; private onde!: { f: BiquadFilterNode; g: GainNode };
   private peine!: { am: GainNode; prof: GainNode; o: OscillatorNode; drive: GainNode; sec: GainNode; mord: GainNode }; private siffle!: { o: OscillatorNode; g: GainNode };
   private lits = new Map<string, Lit>(); private voix: Voix[] = []; private voisins = new Map<string, Voisin>(); private ec: Vec3 = [0, 0, 0]; private avant: EtatSon | null = null; private rapport = 1; private creux = 0; private rpm = 0;
-  private pas = 0; private grince = 0; private joint = 0; private meuble = 2; private oiseau = 5; private foudre = 8; private menage = 0; private vuEclair = ''; private refroidit = 0; private tic = 0; private flaque = 1; private turboP = 0; private klax: { l: AudioBufferSourceNode; g: GainNode } | null = null; private moteurPret = false; radioOn = false;
-  private brasse = 0; private gerbe = 0; private plonge = 0; private tete = 0; private lift: { pan: PannerNode; sens: number; cran: number } | null = null; private sonde: { a: AnalyserNode; b: Float32Array<ArrayBuffer> } | null = null; private lim!: AudioNode; private temps = { n: 0, s: 0, pire: 0 };
+  private pas = 0; private grince = 0; private ressort = 0; private joint = 0; private meuble = 2; private oiseau = 5; private foudre = 8; private menage = 0; private vuEclair = ''; private refroidit = 0; private tic = 0; private flaque = 1; private turboP = 0; private klax: { l: AudioBufferSourceNode; g: GainNode } | null = null; private moteurPret = false; radioOn = false;
+  private gestes = new Map<string, { geste: GesteRecolte; p: Vec3 | null; n: AudioNode; fin: number; coup: number }>(); private brasse = 0; private gerbe = 0; private plonge = 0; private tete = 0; private lift: { pan: PannerNode; sens: number; cran: number } | null = null; private sonde: { a: AnalyserNode; b: Float32Array<ArrayBuffer> } | null = null; private lim!: AudioNode; private temps = { n: 0, s: 0, pire: 0 };
   constructor(o: OptionsSon = {}) { this.o = o; this.hasard = o.hasard ?? Math.random; if (o.repli !== false && !o.contexte) this.repli = new Sound(); }
 
   /** À appeler dans un geste de l'utilisateur : rien n'est créé ni téléchargé avant. */
@@ -150,6 +150,10 @@ export class Son {
     if (this.refroidit > 0) { this.refroidit -= dt; if ((this.tic -= dt) <= 0) { this.tic = lerp(4.5, 0.6, this.refroidit / 40) * (0.5 + this.hasard()); this.coup('base', 'tic', { bus: 'moteur', gain: 0.18, vitesse: 1.5 + this.hasard() * 0.7, pr: 0 }); } }
     if (s.hitch > 0.12 && v > 0.4 && (this.grince -= dt) <= 0) { this.grince = 0.9 + this.hasard() * 2.4; this.coup('base', this.hasard() < 0.3 ? 'chaine' : 'grince', { bus: 'dehors', gain: clamp(0.12 + s.hitch * 0.5, 0, 0.45) * (0.7 + s.wear * 0.5), vitesse: 0.85 + this.hasard() * 0.3, pr: 1 }); }
 
+    // suspension : elle geint quand la caisse tape, d'autant plus qu'elle est fatiguée
+    this.ressort = Math.max(0, this.ressort - dt); const tasse = s.tasse ?? 0;
+    if (s.inside && !s.caravane && v > 0.6 && tasse > 0.18 && this.ressort <= 0) { this.ressort = 0.7 + this.hasard() * 1.2; this.coup('base', 'grince', { bus: 'dedans', gain: clamp((tasse - 0.1) * 0.5, 0, 0.3) * (0.35 + s.wear * 0.9), vitesse: 0.55 + this.hasard() * 0.2, coupure: 1500, pr: 0 }); }
+
     // habitacle
     if (cabine) {
       const H = (cle: string) => B.tous('habitacle', cle)[0], D = this.bus.dedans, essuie = s.essuieGlaces ?? 0;
@@ -192,7 +196,7 @@ export class Son {
       if (fond < 0.04 || !this.coup('eau', 'pas-eau', { ...o, gain: o.gain * clamp(0.6 + fond, 0.6, 1.2) })) this.coup('base', cle === 'pas-dur' && !s.inside && (s.humidite ?? eau) > 0.4 ? 'pas-mouille' : cle, o);
     }
 
-    this.ecoute(dt, s); for (const [id, l] of this.lits) if (!l.vu) this.lit(id, null, this.bus.direct, 0, dt); this.avant = s;
+    if (this.gestes.size) this.gestesDe(dt); this.ecoute(dt, s); for (const [id, l] of this.lits) if (!l.vu) this.lit(id, null, this.bus.direct, 0, dt); this.avant = s;
   }
 
   /** Moteur conduit : boucles par régime, en charge et au lâcher, et tout ce qui trahit l'effort. */
@@ -245,6 +249,22 @@ export class Son {
     const c = this.c; if (!c || !this.banque.veut('eau') || Math.hypot(p[0] - this.ec[0], p[2] - this.ec[2]) > 60) return; const t = c.currentTime, f = clamp(force, 0, 1);
     if (entre && gros >= 1 && f > 0.55 && t > this.plonge) { this.plonge = t + 2; this.gerbe = t + 0.3; this.play('plongeon', p); return; }
     if (t < this.gerbe || f < 0.03) return; this.gerbe = t + 0.13 + this.hasard() * 0.08; const cle = gros >= 1 ? 'roue-eau' : entre && f > 0.3 ? 'plouf' : 'pas-eau'; this.coup('eau', cle, { p, bus: 'dehors', gain: 0.25 + f * 0.75, pr: gros >= 1 ? 1 : 2, vitesse: (gros >= 1 ? 0.8 : 0.92) + this.hasard() * 0.16 });
+  }
+  /** Un joueur commence un geste de récolte ; `p` vaut null pour soi. La boucle s'arrête seule si la fin n'arrive jamais. */
+  recolter(player: string, geste: GesteRecolte, p: Vec3 | null, ms: number) {
+    const c = this.c; if (!c) return; this.banque.veut('recolte'); this.finRecolte(player, false, null, p); let n: AudioNode = this.bus.dedans; if (p) { n = this.panneau(p, 3.5); n.connect(this.bus.dehors); } this.gestes.set(player, { geste, p, n, fin: c.currentTime + ms / 1000 + 1, coup: 0.8 });
+  }
+  /** Fin du geste, réussi ou non : la boucle se tait, la matière gagnée s'entend. */
+  finRecolte(player: string, ok: boolean, matiere: Matiere | null, p: Vec3 | null) {
+    const g = this.gestes.get(player); if (g) { this.gestes.delete(player); if (g.p) setTimeout(() => g.n.disconnect(), 2500); }
+    if (ok && matiere) this.coup('recolte', `gain-${matiere}`, { ...(p ? { p, bus: 'dehors' } : {}), gain: 0.8, pr: 3 });
+  }
+  private gestesDe(dt: number) {
+    for (const [id, g] of this.gestes) {
+      if (this.c!.currentTime > g.fin) { this.finRecolte(id, false, null, g.p); continue; } if (g.p && Math.hypot(g.p[0] - this.ec[0], g.p[1] - this.ec[1], g.p[2] - this.ec[2]) > 60 || !this.banque.veut('recolte')) continue;
+      const lit = (cle: string, gain: number) => this.lit(`g-${id}-${cle}`, this.banque.tous('recolte', cle)[0], g.n, gain, dt, { tau: 0.05 }); lit(g.geste, g.geste === 'demonter' ? 0.9 : 0.6); if (g.geste === 'ramasser') lit('remuer', 0.3);
+      if (g.geste === 'demonter' && (g.coup -= dt) <= 0) { g.coup = 1.2 + this.hasard() * 1.6; this.coup('base', this.hasard() < 0.5 ? 'grince' : 'marteau', { ...(g.p ? { p: g.p, bus: 'dehors' } : {}), gain: 0.35, pr: 1 }); }
+    }
   }
   /** Réveille la synthèse le temps qu'elle joue un bruit qui n'a pas d'enregistrement. */
   private reveille() { this.repliTient = this.c!.currentTime + 3; if (this.repliDort) { this.repliDort = false; this.repli?.start(); } }

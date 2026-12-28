@@ -1,6 +1,6 @@
 /** Règles des objets : qui peut les manier, où ils peuvent aller, ce qu'ils portent. */
 import { aPorte, solDe, estFixe, fitsThrough, itemDef, itemSize, layoutOf, placeLibre, planDe, surPlanche, type ItemEnt, type ModuleSpec, type Vec3 } from '@roader/content';
-import { checkPlace, RAPIER, toWorld, yawQuat } from '@roader/physics';
+import { checkPlace, glisser, placeABord, RAPIER, toWorld, yawQuat } from '@roader/physics';
 import { chevauche, type Emprise } from './lieux.ts';
 import type { Partie, Session } from './partie.ts';
 import { refuser } from './valide.ts';
@@ -46,6 +46,15 @@ export function ranger(p: Partie, s: Session, i: ItemEnt, m: ItemEnt) {
   i.state.open = false; i.state.on = false; descendre(p, i); if (i.loc.at === 'main') s.origine = null; p.deplacer(i, { at: 'meuble', meuble: m.id, rang: r.rang });
 }
 
+/** Du bras au véhicule d'à côté, sans avoir à viser : la première place libre, porte ouverte et refermée au passage. */
+export function embarquer(p: Partie, s: Session, i: ItemEnt, module: string) {
+  if (i.loc.at !== 'main' || i.loc.player !== s.f.id) refuser('Vous ne tenez pas cet objet'); const d = itemDef(i.def); if (estFixe(i.def)) refuser(`${d.label} : trop lourd pour un véhicule, posez-le dehors`);
+  const m = p.etat.modules.get(module), b = m?.actif ? p.corps(module) : null; if (!m || !b) return refuser('Ce véhicule n’est plus là'); if (!p.droit(s.f.id, m)) refuser(`${m.e.name} appartient à ${nomDe(p, m.e.owner)}`);
+  if (i.owner !== s.f.id && !i.fret && m.e.owner !== i.owner) refuser(`C’est à ${nomDe(p, i.owner)} : reposez-le chez lui, ou proposez un échange`);
+  if (s.siege || s.walk.aboard) refuser('Posez-le à la main, vous êtes à bord'); if (p.distModule(p.posMonde(s), b) > 4) refuser('Approchez-vous'); if (p.vitesse(module) > 0.6) refuser('Attendez l’arrêt'); if (p.ponts.tient(module)) refuser('Baissez d’abord le pont');
+  if (!passe(i, m.e.spec)) refuser(d.feet && i.state.feet ? 'Ça ne passe pas la porte. Démontez les pieds' : 'Ça ne passe pas la porte');
+  const q = placeABord(m.e.spec, p.etat.objetsDe(module), i); if (!q) return refuser(`Plus de place pour ça à bord de ${m.e.name}`); p.deplacer(i, { at: 'module', module, p: q.p, yaw: q.yaw, on: null }); s.origine = null; return `Rangé à bord : ${m.e.name}`;
+}
 export function poser(p: Partie, s: Session, i: ItemEnt, a: { module: string | null; p: Vec3; yaw: number; on: string | null }) {
   const reach = 4.2, w = p.posMonde(s), d = itemDef(i.def), source = s.origine?.at === 'meuble' ? p.etat.objets.get(s.origine.meuble)?.loc ?? null : s.origine, venu = source?.at === 'module' ? source.module : null, autrui = i.owner !== s.f.id && !i.fret;
   if (venu && venu !== a.module) { const m = p.etat.modules.get(venu); if (m?.actif && !passe(i, m.e.spec)) refuser(d.feet && i.state.feet ? 'Ça ne passe pas la porte. Démontez les pieds' : 'Ça ne passe pas la porte'); }
@@ -69,14 +78,21 @@ export function poser(p: Partie, s: Session, i: ItemEnt, a: { module: string | n
   if (p.bac.surUnBac(a.p)) refuser('Rien ne se pose sur le pont du bac : rangez-le dans un véhicule');
   let n = 0; for (const q of p.etat.objets.values()) if (q.owner === i.owner && q.loc.at === 'monde') n++; if (i.owner && n >= 40) refuser('Vous avez déjà quarante objets dehors');
   const pos: Vec3 = [...a.p], sol = p.sol(pos, 0.5, 1.6); if (sol === null) return refuser('Il n’y a pas de sol ici'); pos[1] = sol;
-  const taille = itemSize(i), e = auSol(i, pos, a.yaw); if (sol < 0.1 || p.bac.surLEau(pos)) refuser('Pas dans le lac');
-  for (const q of p.etat.objets.values()) {
-    if (q === i || q.loc.at !== 'monde' || Math.abs(q.loc.p[0] - pos[0]) > 3 || Math.abs(q.loc.p[2] - pos[2]) > 3 || !chevauche(e, auSol(q, q.loc.p, q.loc.yaw))) continue; const h = itemSize(q)[1], haut = q.loc.p[1] + h;
-    const plan = q.loc.p[1] + planDe(q); if (itemDef(q.def).surface && Math.abs(a.p[1] - plan) < 0.12) { pos[1] = Math.max(pos[1], plan); continue; }
-    if (pos[1] < haut - 0.02 && pos[1] + taille[1] > q.loc.p[1] + 0.02) refuser(`${itemDef(q.def).label} gêne`);
-  }
-  if (p.emprises(new Set(), -0.05, false).some((v) => chevauche(v, e)) && taille[1] > 0.2) refuser('Un véhicule gêne');
-  const demi = new RAPIER.Cuboid(Math.max(0.02, taille[0] / 2 - 0.05), Math.max(0.02, taille[1] / 2 - 0.08), Math.max(0.02, taille[2] / 2 - 0.05));
-  if (p.sim.touche([pos[0], pos[1] + taille[1] / 2 + 0.1, pos[2]], yawQuat(a.yaw), demi)) refuser('Pas assez de place ici');
-  p.deplacer(i, { at: 'monde', p: pos, yaw: a.yaw });
+  if (sol < 0.1 || p.bac.surLEau(pos)) refuser('Pas dans le lac');
+  const libre = placeDehors(p, i, pos, a.p[1], a.yaw); if ('non' in libre) return refuser(libre.non);
+  p.deplacer(i, { at: 'monde', p: libre.p, yaw: a.yaw });
+}
+
+/** Dehors : la place demandée, ou la plus proche où l'objet ne traverse ni décor, ni objet, ni véhicule. `vise` : hauteur visée, pour poser sur un meuble. */
+export function placeDehors(p: Partie, i: ItemEnt, voulu: Vec3, vise: number, yaw: number): { p: Vec3 } | { non: string } {
+  const taille = itemSize(i), demi = new RAPIER.Cuboid(Math.max(0.02, taille[0] / 2 - 0.01), Math.max(0.02, taille[1] / 2 - 0.06), Math.max(0.02, taille[2] / 2 - 0.01)), rot = yawQuat(yaw), vehicules = p.emprises(new Set(), -0.05, false), pres = [...p.etat.objets.values()].filter((q) => q !== i && q.loc.at === 'monde' && Math.abs(q.loc.p[0] - voulu[0]) < 4 && Math.abs(q.loc.p[2] - voulu[2]) < 4); let bon: Vec3 = voulu;
+  const non = (v: Vec3): string | null => {
+    const decale = v !== voulu, sol = decale ? p.sol([v[0], voulu[1], v[2]], 0.5, 1.6) : voulu[1]; if (sol === null || Math.abs(sol - voulu[1]) > 0.25 || sol < 0.1 || p.bac.surLEau([v[0], sol, v[2]])) return 'Pas assez de place ici'; const pos: Vec3 = [v[0], sol, v[2]], e = auSol(i, pos, yaw);
+    for (const q of pres) { if (q.loc.at !== 'monde' || !chevauche(e, auSol(q, q.loc.p, q.loc.yaw))) continue; const plan = q.loc.p[1] + planDe(q); if (itemDef(q.def).surface && Math.abs(vise - plan) < 0.12) { pos[1] = Math.max(pos[1], plan); continue; } if (pos[1] < q.loc.p[1] + itemSize(q)[1] - 0.02 && pos[1] + taille[1] > q.loc.p[1] + 0.02) return `${itemDef(q.def).label} gêne`; }
+    if (taille[1] > 0.2 && vehicules.some((w) => chevauche(w, e))) return 'Un véhicule gêne';
+    // un dénivelé de quelques centimètres sous l'objet n'est pas un obstacle
+    if (p.sim.touche([pos[0], pos[1] + taille[1] / 2 + 0.07, pos[2]], rot, demi)) return 'Pas assez de place ici';
+    bon = pos; return null;
+  };
+  const why = non(voulu); if (!why) return { p: bon }; return glisser(voulu, non, 0.6, 0.1) ? { p: bon } : { non: why };
 }
