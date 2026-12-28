@@ -4,6 +4,7 @@
  */
 import { mursDe } from './batiments/facades.ts';
 import { demandeDe, detaillee, planMaison } from './batiments/maison.ts';
+import { routeDe } from './batiments/monde.ts';
 import type { Ouverture, Plan } from './batiments/types.ts';
 import { batirAire, planAire, type PlanCle } from './gen/aires.ts';
 import { graine as grainer, sinCos } from './gen/maths.ts';
@@ -39,7 +40,7 @@ export function deBoites(boxes: readonly Box[], houses: readonly House[], roofs:
 /** Façades réelles des bâtiments détaillés : elles remplacent les murs devinés d'après les boîtes, percements compris. */
 export function dePlans(plans: readonly Plan[], sol: Sol): { murs: Mur[]; reserves: Rect[]; corps: Rect[] } {
   const murs: Mur[] = [], reserves: Rect[] = [], corps: Rect[] = [];
-  for (const p of plans) { const C = p.corps.map((c) => rect(c.x, c.z, c.yaw, c.w / 2, c.d / 2)); corps.push(...C); for (const o of p.portes) reserves.push({ x: o.x + o.fx * (o.w > 2.2 ? 5.5 : 1.1), z: o.z + o.fz * (o.w > 2.2 ? 5.5 : 1.1), fx: o.fx, fz: o.fz, hx: o.w / 2 + 0.25, hz: o.w > 2.2 ? 5.5 : 1.1 });
+  for (const p of plans) { const C = p.corps.map((c) => rect(c.x, c.z, c.yaw, c.w / 2, c.d / 2)); corps.push(...C); for (const o of p.portes) reserves.push({ x: o.x + o.fx * (o.w > 2.2 ? 5.5 : 1.1), z: o.z + o.fz * (o.w > 2.2 ? 5.5 : 1.1), fx: o.fx, fz: o.fz, hx: o.w / 2 + 0.25, hz: o.w > 2.2 ? 5.5 : 1.1 }); for (const o of p.volees ?? []) reserves.push(rect(o.x, o.z, o.yaw, o.w / 2, o.d / 2));
     for (const m of mursDe(p)) { if (m.mitoyen || m.l < 1.4) continue; const x = m.x + m.fx * 0.05, z = m.z + m.fz * 0.05; if (C.some((c, k) => k !== m.corps && ecart(c, x + m.fx * 0.4, z + m.fz * 0.4) <= 0)) continue;
       // `u` d'un percement se lit de gauche à droite vu de dehors ; l'ancre compte dans l'autre sens
       const lire = (l: readonly Ouverture[]) => l.map((o) => ({ u: -o.u, v: o.v, w: o.w, h: o.h, porte: o.genre !== 'fenetre', volets: o.volets ? o.w / 2 : 0, jardiniere: !!o.jardiniere })), baies = lire(m.origine ?? m.percements);
@@ -93,7 +94,7 @@ export class MondeHabille implements SourceLieux {
   /** Pièces visitables d'un lieu déjà annoncé par `autour` ou `canton`. */
   pieces(id: string): Piece[] { const o = this.salles.get(id), H = this.rues.get(id); return o ? [o] : H ? this.rue(id, H).pieces ?? [] : []; }
   private rue(id: string, H: Maison[]): Lieu3 {
-    const m = this.m, L = this.cantons.get(id.split(':').slice(1, 3).join(','))!.find((e) => e.id === id)!, { x, z, r } = L, R = r + 26, y = m.ground(x, z).y, st = m.statiquesDans(x - R, z - R, x + R, z + R), sol: Sol = (a, b) => m.ground(a, b).y, T = { sol, eau: () => 999, route: () => null }, am = m.ambiance(x, z, y);
+    const m = this.m, L = this.cantons.get(id.split(':').slice(1, 3).join(','))!.find((e) => e.id === id)!, { x, z, r } = L, R = r + 26, y = m.ground(x, z).y, st = m.statiquesDans(x - R, z - R, x + R, z + R), sol: Sol = (a, b) => m.ground(a, b).y, T = { sol, eau: () => 999, route: (a: number, b: number, d: number) => routeDe(m, a, b, d) }, am = m.ambiance(x, z, y);
     const base = deBoites(st.boxes, H.filter((h) => !detaillee(h)), [], sol, x, z, r + 6, false), nus = base.murs.filter((w) => w.maison); base.murs = [];
     const theme = (h: Maison): Theme => { if (h.usage === 'commerce') return 'commerce'; const u = hash2(Math.floor(h.x), Math.floor(h.z), m.graine + 77), f = am.neige > 0.4, mer = h.presEau || am.biome === 'plages' || am.biome === 'falaises', l = THEMES.filter((t) => t !== 'commerce' && (t !== 'mer' || mer) && (t !== 'repos' || !f) && (t !== 'jardin' || !(f || am.biome === 'dunes' || am.biome === 'saline' || am.biome === 'canyon'))); return l[Math.floor(u * l.length)]!; };
     const proche = (w: Mur) => { let b = 1e12, o = H[0]!; for (const h of H) { const d = (h.x - w.x) * (h.x - w.x) + (h.z - w.z) * (h.z - w.z); if (d < b) { b = d; o = h; } } return o; };
@@ -106,7 +107,7 @@ export class MondeHabille implements SourceLieux {
   }
   decrire(s: SiteADecorer): Lieu3 {
     const m = this.m, { x, z, y, r } = s.emprise, R = r + 34, role = DE_SITE[s.role]!, st = m.statiquesDans(x - R, z - R, x + R, z + R), sol: Sol = (a, b) => m.ground(a, b).y, base = deBoites(st.boxes, st.houses.filter((h) => !detaillee(h)), st.roofs, sol, x, z, r + 6, role === 'quai' || role === 'port');
-    const T = { sol, eau: () => 999, route: () => null }, pres = (a: number, b: number) => Math.abs(a - x) < r + 14 && Math.abs(b - z) < r + 14, F = dePlans([...st.plans.filter((p) => pres(p.cadre.x, p.cadre.z)), ...st.houses.filter((h) => detaillee(h) && pres(h.x, h.z)).map((h) => planMaison(demandeDe(h), T))], sol);
+    const T = { sol, eau: () => 999, route: (a: number, b: number, d: number) => routeDe(m, a, b, d) }, pres = (a: number, b: number) => Math.abs(a - x) < r + 14 && Math.abs(b - z) < r + 14, F = dePlans([...st.plans.filter((p) => pres(p.cadre.x, p.cadre.z)), ...st.houses.filter((h) => detaillee(h) && pres(h.x, h.z)).map((h) => planMaison(demandeDe(h), T))], sol);
     { const M = corpsMeubles(st.plans); if (M.length) base.murs = base.murs.filter((q) => !M.some((c) => ecart(c, q.x + q.fx * 0.4, q.z + q.fz * 0.4) <= 0)); } // la face intérieure d'un mur n'est pas une façade
     base.murs = base.murs.filter((q) => q.dedans || !F.murs.some((w) => { const dx = q.x - w.x, dz = q.z - w.z; return q.fx * w.fx + q.fz * w.fz > 0.9 && Math.abs(dx * w.fx + dz * w.fz) < 0.6 && Math.abs(dx * w.fz - dz * w.fx) < w.l / 2 + 0.4; })).concat(F.murs); base.pleins.push(...F.corps); base.reserves.push(...F.reserves);
     // toute emprise de bâtiment et toute lampe sont pleines, quelle que soit leur construction

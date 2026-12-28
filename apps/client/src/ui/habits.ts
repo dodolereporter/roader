@@ -30,5 +30,8 @@ export const silhouette = (id: string): F => (d) => { const [, , p, r] = CORPS.f
 export const TEINTS = [0, 0.14, 0.28, 0.42, 0.56, 0.7, 0.85, 1], teinter = (id: string): F => (d) => ({ ...d, peau: { ...d.peau, teint: Number(id) } });
 /** Pour comparer deux visages : ni cheveux ni barbe devant, sur l'image seulement. */
 export const net = (q: D): D => ({ ...q, cheveux: { ...q.cheveux, id: 'chauve' }, pilosite: { ...q.pilosite, id: 'aucune' } });
+/** Tenues de la première arrivée : seulement ce que chacun possède en arrivant (DEPART, acquis.ts). */
+const simple = (haut: string, c: string, bas: string, pieds: string, u = 0.15): D['tenue'] => ({ haut: { id: haut, c, u }, bas: { id: bas, u }, chaussettes: { id: 'chaussettes' }, chaussureG: { id: pieds }, chaussureD: { id: pieds } });
+export const DEPARTS: D['tenue'][] = [simple('tshirt', '#e8dcc0', 'jean', 'baskets_toile'), simple('manches_longues', '#7b3b2e', 'jean', 'tennis'), simple('tshirt', '#8c8f8c', 'jean_use', 'tennis', 0.35), simple('manches_longues', '#e8dcc0', 'jean_use', 'baskets_toile', 0.3), simple('tshirt', '#7b3b2e', 'jean_use', 'baskets_toile', 0.25), simple('manches_longues', '#8c8f8c', 'jean', 'baskets_toile')];
 /** Tenues proposées, dix par tirage ; les premiers tirages ont leurs images toutes faites. */
 export const TENUES_PRETES = 3, tenueDe = (tirage: number, i: number) => tenueAleatoire(alea(tirage * 1009 + 17 + i * 7919));

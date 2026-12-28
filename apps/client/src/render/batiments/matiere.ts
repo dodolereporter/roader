@@ -67,23 +67,28 @@ const SURFACE = `
   }
   if(vT.w>3.5) gRough=max(gRough,.84*(1.-gMetal)); // à l'intérieur, pas de reflet du ciel sur les murs ni la dalle
   if(vT.w>3.5&&vT.w<4.5){ float jour=dot(uAmb.rgb*.8+uSunCol.rgb*max(uSun.y,0.)*.318,vec3(.3,.6,.1)); gGlow+=alb*vec3(1.08,.97,.80)*jour*.20*ao; } // lumière renvoyée par les murs et le sol : le jour entre par les ouvertures sans tout bleuir
-  if(vT.w>1.5&&vT.w<2.5){ // chaque pièce a sa lampe (télé, néon, abat-jour), ses rideaux et son plafond ; une boutique montre ses rayons
+  // de près, un grain fin : veines du bois, sable de l'enduit et du joint
+  if((g==2.||g==3.)&&mur>.5&&(vT.x<2.5||vT.x>5.5&&vT.x<16.5)){ float pr=1.-smoothstep(3.5,10.,distance(vEyePosition.xyz,vPositionW)); if(pr>0.){ vec2 e=g==2.?(vT.x>14.5?vec2(2.6,3.4):vec2(3.1,5.3)):vec2(5.7); Lay d=lay(g==2.?15.:16.,vUVw*e+.23,ux*e,uy*e,vec3(.5)); alb*=1.+(dot(d.a,vec3(.667))-1.)*pr*(g==2.?.55:.30); vec3 tg=normalize(cross(vec3(0.,1.,0.),normalW)); normalW=normalize(normalW+(tg*d.n.x+vec3(0.,1.,0.)*d.n.y)*pr*(g==2.?.22:.42)); } }
+  if(vT.w>1.5&&vT.w<2.5&&g<4.5){ // vitre : on suit le regard dans une pièce qui n'a pas de géométrie ; le jour y entre par la fenêtre, la nuit sa lampe l'éclaire
+    float jour=dot(uAmb.rgb*.8+uSunCol.rgb*max(uSun.y,0.)*.318,vec3(.3,.6,.1)); interieur(normalize(normalW),vUVw,ux,uy,b1.r,jour,alb,gGlow); gRough=.09; }
+  else if(vT.w>1.5&&vT.w<2.5){ // chaque pièce a sa lampe (télé, néon, abat-jour), ses rideaux et son plafond ; une boutique montre ses rayons
     vec2 c=floor(vUVw+.5), f=vUVw+.5-c; float q=h21(c+vec2(7.3,2.1)), q2=h21(c+vec2(1.7,9.2)); vec3 t=q<.12?vec3(.30,.75,2.2):q<.34?vec3(.62,.80,1.05):q<.62?vec3(1.05,.72,.45):vec3(1.,.95,.90); float l;
     if(c.y>7.5){ float e=fract(f.y*4.+.1), ob=h21(floor(vec2(f.x*17.,f.y*4.+.1))+c); l=.10+.50*smoothstep(.62,1.,f.y)+.26*smoothstep(.16,.24,e)*(1.-smoothstep(.45+.4*ob,.52+.4*ob,e))*(.35+.65*ob)*step(f.y,.80); t=mix(vec3(1.,.93,.80),vec3(1.05,.72,.45),ob*.6*step(f.y,.8)); }
     else { float ri=smoothstep(.20+.10*q2,.13+.10*q2,min(f.x,1.-f.x)), pli=.72+.28*sin(f.x*95.+q*9.), lampe=exp(-dot((f-vec2(.35+.3*q2,.72))*vec2(1.5,2.2),(f-vec2(.35+.3*q2,.72))*vec2(1.5,2.2))*5.), meuble=step(f.y,.16+.20*h21(c+floor(f.x*4.))); l=mix((.16+.62*lampe)*(1.-.65*meuble),.42*pli,ri); }
     gGlow*=t*l*(.8+.4*b1.r)*mix(1.,.55,step(q,.12));
+    { float jour=dot(uAmb.rgb*.8+uSunCol.rgb*max(uSun.y,0.)*.318,vec3(.3,.6,.1)); gGlow+=vec3(.30,.26,.21)*jour*(c.y>7.5?.075:.03); } // de loin, la même clarté moyenne que la pièce vue de près
     if(g>4.5){ float k=croisee(vUVw,abs(ux)+abs(uy)); alb=mix(vec3(.016,.020,.023),vTint*(.85+.2*b2.r),k); gRough=mix(gRough,.62,k); gGlow*=1.-k; } }
   if(vT.x>16.5&&vT.x<17.5) gGlow+=alb*uLampK.x*.085; // écriteaux : peinture claire qu'une petite rampe éclaire la nuit
   gAO*=ao; surfaceAlbedo=alb;
 }
 `;
 const VERRE = `
-{ float us=vHab.z; vec3 p=vPositionW+vec3(uLampK.y,0.,uLampK.z); vec4 b=texture(tNoise,vec2((p.x+p.z)*1.25,p.y*1.25)); float f=1.-max(dot(viewDirectionW,normalW),0.); gVerre=clamp(.30+.62*f*f*f+us*.38*smoothstep(.35,.9,b.r),0.,.95); surfaceAlbedo=mix(vec3(.012,.016,.016),vec3(.20,.17,.12),us*(.25+.65*smoothstep(.2,.8,b.g))); gRough=mix(.05,.62,us*b.r); /* poussière : une vitre d'épave est voilée, pas noire */ gMetal=0.; gAO=1.; }
+{ float us=vHab.z; vec3 p=vPositionW+vec3(uLampK.y,0.,uLampK.z); vec4 b=texture(tNoise,vec2((p.x+p.z)*1.25,p.y*1.25)); float f=1.-max(dot(viewDirectionW,normalW),0.); gVerre=clamp(.30+.62*f*f*f+us*.26*smoothstep(.35,.9,b.r),0.,.95); surfaceAlbedo=mix(vec3(.012,.016,.016),vec3(.20,.17,.12),us*us*us*(.25+.65*smoothstep(.2,.8,b.g))); gRough=mix(.05,.62,us*b.r); /* poussière : une vitre d'épave est voilée, pas noire */ gMetal=0.; gAO=1.; }
 `;
 /** Sol des cours : tdata = distance à l'axe de la voie la plus proche, retrait au bord, genre, huile ; hab libre. */
 const COUR = `
 {
-  vec3 p=vPositionW+vec3(uLampK.y,0.,uLampK.z); float dv=vT.x, bord=vT.y, genre=floor(vT.z+.5), gras=vT.w; vec2 q=p.xz, dx=dFdx(q), dy=dFdy(q); vec4 b1=texture(tNoise,q*178./4096.), b2=texture(tNoise,q*671./4096.+.31), b3=texture(tNoise,q*2409./4096.), b4=texture(tNoise,q*8715./4096.);
+  vec3 p=vPositionW+vec3(uLampK.y,0.,uLampK.z); float dv=-1.-vT.x, bord=vT.y, genre=floor(vT.z+.5), gras=vT.w; vec2 q=p.xz, dx=dFdx(q), dy=dFdy(q); vec4 b1=texture(tNoise,q*178./4096.), b2=texture(tNoise,q*671./4096.+.31), b3=texture(tNoise,q*2409./4096.), b4=texture(tNoise,q*8715./4096.);
   vec3 terre=mix(vec3(.150,.112,.076),vec3(.235,.185,.130),b1.r)*(.82+.30*b2.g); Lay t=lmix(lay(10.,q*1781./4096.,dx/2.3,dy/2.3,terre),lay(10.,q.yx*532./4096.,dx.yx/7.7,dy.yx/7.7,terre),.4);
   vec3 gc=mix(vec3(.245,.225,.190),vec3(.33,.31,.27),b2.r); Lay g=lmix(lay(12.,q*2156./4096.,dx/1.9,dy/1.9,gc),lay(12.,q.yx*773./4096.,dx.yx/5.3,dy.yx/5.3,gc),.35); Lay s=t; float up=0.;
   if(genre>2.5){ s=lmix(lay(8.,q*1321./4096.,dx/3.1,dy/3.1,vec3(.33,.315,.28)),lay(8.,q.yx*455./4096.,dx.yx/9.,dy.yx/9.,vec3(.33,.315,.28)),.4); }
@@ -109,6 +114,30 @@ float croisee(vec2 uv,vec2 px){ vec2 c=floor(uv+.5), f=(uv+.5-c-.05)/.9; px=max(
   if(c.y>7.5) return max(k,max(trait(f.x-.34,.012,px.x),trait(f.x-.67,.012,px.x)));
   return max(k,max(trait(f.x-.5,.04,px.x),max(trait(f.y-.36,.013,px.y),trait(f.y-.69,.013,px.y)))); }
 `;
+/** Pièce derrière une vitre, sans un triangle : le rayon du regard entre dans une boîte. Rangées 8 et plus : une boutique, son étal contre la vitre et ses rayons au fond. */
+const INTERIEUR = `
+/* objets du catalogue rendus de face : couche 18, bandes empilées, découpe dans le bleu du relief */
+vec4 objet(vec2 p,float haut,float bande,float sens,float e){ vec2 u=vec2((p.x-.05)/.9,1.-p.y); float dedans=step(0.,u.x)*step(u.x,1.)*step(0.,u.y)*step(u.y,1.); if(sens>0.) u.x=1.-u.x; vec3 t=vec3(u.x,(haut+clamp(u.y*bande,2.,bande-2.))/1024.,18.); return vec4(textureGrad(tAlb,t,vec2(e,0.),vec2(0.,e)).rgb*2.,dedans*smoothstep(.35,.65,textureGrad(tNrm,t,vec2(e,0.),vec2(0.,e)).z)); }
+void interieur(vec3 n,vec2 uv,vec2 ux,vec2 uy,float bruit,float jour,inout vec3 alb,inout vec3 lueur){
+  vec2 c=floor(uv+.5), f=uv+.5-c, id=vec2(mod(c.x,97.),c.y); float bou=step(7.5,c.y), q=h21(id+vec2(7.3,2.1)), q2=h21(id+vec2(1.7,9.2)), px=max(abs(ux.x)+abs(uy.x),abs(ux.y)+abs(uy.y));
+  vec3 r=normalize(vPositionW-vEyePosition.xyz), tg=normalize(cross(vec3(0.,1.,0.),n)); float s=sign(dot(dFdx(vPositionW),tg)*ux.x+dot(dFdy(vPositionW),tg)*uy.x); if(s==0.) s=1.;
+  vec3 d=vec3(dot(r,tg)*s*mix(.82,.345,bou),r.y*mix(.64,.39,bou),max(dot(r,-n),.06)); // en largeurs et hauteurs de fenêtre par mètre
+  float cote=mix(.55,.10,bou), bas=mix(-.52,-.05,bou), haut=mix(1.30,1.06,bou), fond=mix(2.4+1.4*q,3.4,bou);
+  vec3 t=vec3((d.x>0.?1.+cote-f.x:f.x+cote)/max(abs(d.x),1e-4),(d.y>0.?haut-f.y:f.y-bas)/max(abs(d.y),1e-4),fond/d.z); float m=min(t.x,min(t.y,t.z)); vec3 P=vec3(f,0.)+d*m, col; float clair;
+  vec3 mur=mix(mix(vec3(.46,.41,.32),vec3(.36,.40,.37),step(.5,q2)),vec3(.50,.42,.30),step(.75,q));
+  if(m==t.z){ col=mur; clair=.75;
+    if(bou>.5){ vec4 o=objet(vec2(P.x,(P.y-bas)/.78),672.,352.,s,px); col=mix(col,o.rgb,o.a); }
+    else { float a=.18+.5*q2, meuble=step(abs(P.x-a),.32)*step(P.y,.18+.42*q); col=mix(col,vec3(.16,.092,.050)*(.8+.4*step(.03,abs(P.x-a))),meuble); vec2 cd=abs(vec2(P.x-(.95-.5*q2),P.y-.80)); float ca=step(cd.x,.15)*step(cd.y,.16); col=mix(col,mix(vec3(.10,.062,.034),mix(vec3(.22,.28,.27),vec3(.40,.31,.19),bruit),step(cd.x,.125)*step(cd.y,.13)),ca); } }
+  else if(m==t.y){ if(d.y>0.){ col=vec3(.56,.53,.47); clair=.9; } else { col=vec3(.20,.125,.070)*(.75+.5*h21(vec2(floor(P.x*mix(7.,17.,bou)),id.x))); clair=1.25; } }
+  else { col=mur*.8; clair=.8; if(bou>.5){ float e=fract(P.y*4.6); col=mix(col,vec3(.17,.10,.055),step(e,.10)+step(fract(P.z*1.1),.05)); } }
+  float prof=P.z;
+  if(bou>.5){ // l'étal, à quarante centimètres de la vitre : caisses, bocaux et cartons de hauteurs inégales sur une planche
+    vec2 a=f+d.xy*(.40/d.z); vec4 o=objet(vec2(a.x,(a.y-.33)/.242),floor(q*2.999)*224.,224.,s,px); o.a*=step(.40,m*d.z);
+    float pl=step(a.y,.334)*step(.28,a.y)*step(.40,m*d.z); col=mix(col,vec3(.24,.15,.085),pl); col=mix(col,o.rgb,o.a); if(max(o.a,pl)>.5){ prof=.35; clair=2.3; } }
+  else { float ri=smoothstep(.17+.10*q2,.13+.10*q2,min(f.x,1.-f.x)), pli=.72+.28*sin(f.x*95.+q*9.); col=mix(col,vec3(.55,.51,.43)*pli,ri); if(ri>.5){ prof=.05; clair=1.3; } }
+  vec3 lam=q<.12&&bou<.5?vec3(.30,.75,2.2)*.55:mix(vec3(1.05,.72,.45),vec3(1.,.93,.80),max(bou,step(.62,q))); float pt=length((P-vec3(.5,.92,fond*.5))*vec3(1.6,1.3,.55));
+  lueur/=1.+7.*max(lueur.r,max(lueur.g,lueur.b)); /* l'œil est fait à la nuit : une lampe d'intérieur trop forte effacerait la pièce */ vec3 nuit=lueur*lam*(.9+1.7/(1.+2.6*pt*pt)); lueur=col*nuit*2.1+col*vec3(1.04,1.,.92)*jour*clair*.21*exp(-prof*.42); alb=vec3(.012,.013,.013);
+}`;
 const compact = (s: string) => s.replace(/\/\/[^\n]*/g, '');
 type Sorte = 'OBJET' | 'VERRE' | 'COUR';
 class Greffe extends MaterialPluginBase {
@@ -117,8 +146,8 @@ class Greffe extends MaterialPluginBase {
   override prepareDefines(d: MaterialDefines) { d['BAT_' + this.sorte] = true; }
   override getAttributes(a: string[]) { if (this.sorte !== 'COUR') a.push('hinst', 'hab'); }
   override getCustomCode(type: string): { [k: string]: string } | null {
-    if (type === 'vertex') return this.sorte === 'COUR' ? { CUSTOM_VERTEX_UPDATE_WORLDPOS: 'vT=tdata; vTint=vec3(.1);' } : { CUSTOM_VERTEX_DEFINITIONS: 'attribute vec4 hinst; attribute vec4 hab; varying vec4 vHab;', CUSTOM_VERTEX_UPDATE_WORLDPOS: SOMMET, CUSTOM_VERTEX_MAIN_END: OMBRE };
-    if (this.sorte === 'OBJET') return { CUSTOM_FRAGMENT_DEFINITIONS: 'varying vec4 vHab;\n' + CROISEE, CUSTOM_FRAGMENT_BEFORE_LIGHTS: compact(SURFACE) };
+    if (type === 'vertex') return this.sorte === 'COUR' ? { CUSTOM_VERTEX_UPDATE_WORLDPOS: 'vT=vec4(-1.-tdata.x,tdata.yzw); vTint=vec3(.1);' /* STRUCT lit vT.x comme une couche : négatif, aucun relief de tuiles ou de moellons sous la cour */ } : { CUSTOM_VERTEX_DEFINITIONS: 'attribute vec4 hinst; attribute vec4 hab; varying vec4 vHab;', CUSTOM_VERTEX_UPDATE_WORLDPOS: SOMMET, CUSTOM_VERTEX_MAIN_END: OMBRE };
+    if (this.sorte === 'OBJET') return { CUSTOM_FRAGMENT_DEFINITIONS: 'varying vec4 vHab;\n' + CROISEE + compact(INTERIEUR), CUSTOM_FRAGMENT_BEFORE_LIGHTS: compact(SURFACE) };
     return { CUSTOM_FRAGMENT_DEFINITIONS: (this.sorte === 'VERRE' ? 'varying vec4 vHab; ' : '') + 'float gVerre;', CUSTOM_FRAGMENT_BEFORE_LIGHTS: compact(this.sorte === 'VERRE' ? VERRE : COUR), CUSTOM_FRAGMENT_BEFORE_FOG: 'finalColor.a=gVerre;' };
   }
 }

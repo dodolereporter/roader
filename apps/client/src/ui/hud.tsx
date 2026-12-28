@@ -33,7 +33,7 @@ const Hints = memo(function Hints() {
   const press = (h: Hint, i: number) => api.press(h.key === 'secondaire' || h.key === settings.keys.secondaire || h.key.toUpperCase() === keyName(settings.keys.secondaire!) || (i > 0 && h.key !== 'agir') ? 'secondaire' : 'agir');
   return <div className="hints" aria-live="polite">
     {held && <p className="tenu">En main : {itemDef(held.def).label}{held.part ? `, ${Math.round(held.part.cond * 100)} %` : ''}</p>}
-    {hints.length > 0 && !roule && <div>{hints.filter((h) => !touch || !/la radio$/.test(h.label)).slice(0, 3).map((h, i) => touch && h.key !== '×'
+    {hints.length > 0 && !roule && <div>{hints.filter((h) => !touch || !/la radio$/.test(h.label)).slice(0, 4).map((h, i) => touch && h.key !== '×'
       ? <button type="button" key={h.key + h.label} onClick={() => press(h, i)}>{h.label}</button>
       : <p key={h.key + h.label} className={h.key === '×' ? 'refuse' : ''}>{h.key !== '×' && <kbd>{hintKey(h.key)}</kbd>}<span>{h.label}</span></p>)}</div>}
   </div>;

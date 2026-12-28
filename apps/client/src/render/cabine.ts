@@ -16,7 +16,7 @@ const L = 1.62, FOND = -1.05, DEVANT = 6, H = 2.75, APPLIQUE = 1.33;
 const DECOR: [ItemKey, Vec3, number][] = [['tapis_rond', [0, 0.004, 0.02], 0.4], ['tabouret', [1.08, 0, -0.55], 0.7], ['valises', [-1.1, 0, -0.62], 0.35]];
 
 export class Cabine {
-  private root: TransformNode; private murs: Mesh[] = []; private objets: ItemView[] = [];
+  private root: TransformNode; private murs: Mesh[] = []; private objets: ItemView[] = []; private prete = false;
   constructor(private c: Ctx) {
     const r = this.root = new TransformNode('cabine', c.scene), z = (FOND + DEVANT) / 2, p = DEVANT - FOND, g: Grp[] = [
       box('parquet', [L * 2, 0.04, p], [0, -0.02, z]), box('plafond', [L * 2, 0.04, p], [0, H + 0.02, z]),
@@ -31,11 +31,15 @@ export class Cabine {
       ...[-1, 1].flatMap((s) => [cyl('laiton', 0.045, 0.02, [s * APPLIQUE, 1.86, FOND + 0.03], 'z', 20), cyl('laiton', 0.01, 0.1, [s * APPLIQUE, 1.86, FOND + 0.08], 'z', 10), ball('plafonnier', 0.075, [s * APPLIQUE, 1.93, FOND + 0.14], 20)]),
     ];
     const m = c.mats.mesh('cabine', g, { look: (k) => (k === 'velours' ? { c: '#1d4d47', r: 0.95 } : k === 'creme' ? { c: '#b9a57d', r: 0.9 } : k === 'vert' ? { c: '#2b5a50', r: 0.6 } : k === 'plafonnier' ? { e: 2.2 } : null) }); m.parent = r; this.murs = [m];
-    for (const [def, q, yaw] of DECOR) { const v = new ItemView(c, 'cabine-' + def); v.set({ id: 'cabine-' + def, type: 'item', def, owner: '', color: itemDef(def).color, state: {}, loc: { at: 'monde', p: q, yaw }, tag: { origin: '', by: '' }, rev: 0 } as unknown as ItemEnt, r); this.objets.push(v); }
+  }
+  /** Un meuble par image : la cabine s'ouvre sans à-coup. */
+  private meubler() {
+    const r = this.root, c = this.c, [def, q, yaw] = DECOR[this.objets.length]!; { const v = new ItemView(c, 'cabine-' + def); v.set({ id: 'cabine-' + def, type: 'item', def, owner: '', color: itemDef(def).color, state: {}, loc: { at: 'monde', p: q, yaw }, tag: { origin: '', by: '' }, rev: 0 } as unknown as ItemEnt, r); this.objets.push(v); }
   }
   /** Les pieds du personnage sont l'origine ; la pièce regarde l'œil. */
   placer(pied: Vector3, cap: number, tour = 0, assis = false) {
-    this.root.position.copyFrom(pied); this.root.rotation.y = cap; { const t = this.objets[1]!.root, d = DECOR[1]![1]; if (assis) t.position.set(-Math.sin(tour) * 0.04, 0, -Math.cos(tour) * 0.04); else t.position.set(...d); }
+    if (this.prete) { if (this.objets.length < DECOR.length) this.meubler(); } else this.prete = true;
+    this.root.position.copyFrom(pied); this.root.rotation.y = cap; const siege = this.objets[1]; if (siege) { const t = siege.root, d = DECOR[1]![1]; if (assis) t.position.set(-Math.sin(tour) * 0.04, 0, -Math.cos(tour) * 0.04); else t.position.set(...d); }
     for (const m of [...this.murs, ...this.objets.flatMap((o) => o.meshes)]) { if (m.layerMask !== CABINE) { m.layerMask = CABINE; m.receiveShadows = false; m.isPickable = false; m.alwaysSelectAsActiveMesh = true; this.c.shadows?.removeShadowCaster(m, false); const h = metaOf(m).hab; if (h) h.amb = 0.8; } if (m.renderingGroupId !== 1) m.renderingGroupId = 1; }
   }
   lampes(pied: Vector3, cap: number, taille: number): Lampe[] {

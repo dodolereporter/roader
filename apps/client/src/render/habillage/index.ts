@@ -3,7 +3,7 @@
  * cellule ; au-delà, rien. Les données viennent d'une source par région : rien n'est supposé du monde entier.
  */
 import { lieuDecor, piedDecor, prenable } from '@roader/content';
-import type { HabillageLieu, Objet, Rect } from '../../../../../packages/world/src/habillage.ts';
+import { hauteurCour, type HabillageLieu, type Objet, type Rect } from '../../../../../packages/world/src/habillage.ts';
 import { centreDecor, cleDecor } from '../../../../../packages/world/src/decor-pris.ts';
 import { Buffer, VertexBuffer } from '@babylonjs/core/Buffers/buffer';
 import { BoundingInfo } from '@babylonjs/core/Culling/boundingInfo';
@@ -96,7 +96,7 @@ export class Habillage {
   /** Sol d'une aire : une nappe posée sur le relief, à bords nets, qui porte ses deux matières. Un seul dessin. */
   private cour(H: HabillageLieu): Mesh | null {
     const c = H.cour; if (!c) return null; const n = c.n, id = new Int32Array(n * n).fill(-1), pos: number[] = [], nor: number[] = [], uv: number[] = [], d: number[] = [], idx: number[] = [], S = this.source, lo = new Vector3(1e9, 1e9, 1e9), hi = new Vector3(-1e9, -1e9, -1e9), D = (k: number) => Math.min(c.d[k * 3]!, c.d[k * 3 + 1]!);
-    const s = (k: number) => { if (id[k]! >= 0) return id[k]!; const i = k % n, x = c.x0 + i, z = c.z0 + (k - i) / n, y0 = S.sol(x, z), ras = c.y + 0.05 * Math.max(0, Math.min(1, 1 + c.d[k * 3 + 2]! / 5)), y = c.d[k * 3 + 2]! > -5 && Math.abs(y0 - c.y) < 0.5 ? Math.max(y0, ras) : y0, dx = x - c.cx, dz = z - c.cz, nx = (S.sol(x - 1, z) - S.sol(x + 1, z)) / 2, nz = (S.sol(x, z - 1) - S.sol(x, z + 1)) / 2, l = 1 / Math.hypot(nx, 1, nz); pos.push(x, y + 0.004, z); nor.push(nx * l, l, nz * l); uv.push(dx * c.fz - dz * c.fx, dx * c.fx + dz * c.fz); d.push(c.d[k * 3]!, c.d[k * 3 + 1]!, c.a + 16 * c.b, c.g + 2 * c.humide); lo.minimizeInPlaceFromFloats(x, y, z); hi.maximizeInPlaceFromFloats(x, y, z); return id[k] = pos.length / 3 - 1; };
+    const s = (k: number) => { if (id[k]! >= 0) return id[k]!; const i = k % n, x = c.x0 + i, z = c.z0 + (k - i) / n, y = hauteurCour(c, k, S.sol(x, z)), dx = x - c.cx, dz = z - c.cz, nx = (S.sol(x - 1, z) - S.sol(x + 1, z)) / 2, nz = (S.sol(x, z - 1) - S.sol(x, z + 1)) / 2, l = 1 / Math.hypot(nx, 1, nz); pos.push(x, y, z); nor.push(nx * l, l, nz * l); uv.push(dx * c.fz - dz * c.fx, dx * c.fx + dz * c.fz); d.push(c.d[k * 3]!, c.d[k * 3 + 1]!, c.a + 16 * c.b, c.g + 2 * c.humide); lo.minimizeInPlaceFromFloats(x, y, z); hi.maximizeInPlaceFromFloats(x, y, z); return id[k] = pos.length / 3 - 1; };
     // même diagonale que les mailles du relief : la nappe en épouse chaque facette
     for (let j = 0; j < n - 1; j++) for (let i = 0; i < n - 1; i++) { const a = j * n + i, b = a + 1, e = a + n, f = e + 1; if (Math.min(D(a), D(b), D(e), D(f)) > 1) continue; const [p, q, r, t] = [s(a), s(b), s(e), s(f)]; idx.push(p, r, q, q, r, t); }
     if (!idx.length) return null; const m = new Mesh('habillage cour ' + H.id, this.scene), nv = pos.length / 3, C = new Float32Array(nv * 3), B = new Float32Array(nv * 4), e = this.scene.getEngine(); for (let i = 0; i < nv; i++) { for (let k = 0; k < 3; k++) { C[i * 3 + k] = c.ca[k]!; B[i * 4 + k] = c.cb[k]!; } }
@@ -191,7 +191,7 @@ export class Habillage {
   async exemplaire(cle: string, teinte: string | null, dedans: boolean): Promise<Mesh | null> {
     const f = this.bib.fiche(cle); if (!f) return null; await this.bib.charger([f.famille]); if (this.morte) return null; const g = this.bib.lire(cle, this.q === 'bas' ? 1 : 0); if (!g) return null; const m = this.maillage('décor pris ' + cle, g), [a, b] = f.boite, y0 = piedDecor([...a, ...b]), M = new Float32Array(16);
     Matrix.Translation(-(a[0] + b[0]) / 2, -y0, -(a[2] + b[2]) / 2).copyToArray(M); m.thinInstanceSetBuffer('matrix', M, 16, true); m.thinInstanceSetBuffer('hinst', new Float32Array(teinte ? [lin(teinte, 0), lin(teinte, 1), lin(teinte, 2), (dedans ? 4 : 0) + 0.3] : [-1, 0, 0, (dedans ? 4 : 0) + 0.3]), 4, true);
-    const w = (b[0] - a[0]) / 2, h = b[1] - y0, l = (b[2] - a[2]) / 2; m.setBoundingInfo(new BoundingInfo(new Vector3(-w, 0, -l), new Vector3(w, h, l))); m.isPickable = true; return m;
+    const w = (b[0] - a[0]) / 2, h = b[1] - y0, l = (b[2] - a[2]) / 2; m.setBoundingInfo(new BoundingInfo(new Vector3(-w, 0, -l), new Vector3(w, h, l))); /* il bouge avec la main ou le véhicule : sa boîte doit suivre, sinon il est jugé hors de vue */ m.doNotSyncBoundingInfo = false; m.isPickable = true; return m;
   }
 
   // --------------------------------------------------------------- image par image

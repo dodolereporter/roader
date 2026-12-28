@@ -38,7 +38,7 @@ import { debit } from '../render/debit.ts';
 import { Nuanceurs } from '../render/nuanceurs.ts';
 import { Local, bacSous, type Bacs } from './local.ts';
 import { Net } from './net.ts';
-import { aLaSoute, PAR_L_ARRIERE, placeInModule, placeInSoute, placeOnGround, sansFantome, SANS_SOUTE, VEHICULE, type Aim, type Spot } from './placement.ts';
+import { aLaSoute, PAR_L_ARRIERE, placeInModule, placeInSoute, placeLibreInModule, placeLibreOnGround, placeOnGround, Poseur, sansFantome, SANS_SOUTE, VEHICULE, type Aim, type Autour, type Spot } from './placement.ts';
 import { Eclats } from './eclats.ts';
 import { Roulage, type Vehicule } from './roulage.ts';
 import type { Assise } from '../render/world/assises.ts';
@@ -238,7 +238,7 @@ export class Game {
   private key(k: Key) {
     if (!this.ready) return; const p = ui.get().panel;
     switch (k) {
-      case 'vol': this.voler(); break;
+      case 'vol': this.voler(); break; case 'aligner': this.basculerPose(); break;
       case 'agir': if (this.rig.fall) this.rise(); else if (this.choice.primary) this.choice.primary.run(); else if (this.choice.info) ui.toast(this.choice.info); break;
       case 'secondaire': this.choice.secondary?.run(); break;
       case 'klaxon': if (this.self?.seat?.seat === 0) { this.sound.klaxon(true, tonDe(this.self.seat.module)); this.act({ k: 'klaxon', on: true }); const t = performance.now(); this.horns = [...this.horns.filter((h) => t - h < 2600), t]; if (this.horns.length >= 3 && Math.abs(this.speed()) < 0.6) { this.horns = []; this.mood('salut'); } } break;
@@ -306,7 +306,7 @@ export class Game {
     // deux projecteurs suivent l'œil : le premier par-dessus l'épaule, le second plus doux, de l'autre côté
     if (w.clair) { const l = Math.hypot(lx, lz) || 1, ux = lz / l, uz = -lx / l, au = (cote: number, k: number, h: number): Vec3 => [c[0] - lx * k + ux * cote * l, c[1] + h, c[2] - lz * k + uz * cote * l]; this.ents.studio = [{ p: au(-0.45, 0.8, 0.9 + l * 0.32), color: [1, 0.94, 0.85], power: 2 * l * l, range: l * 5 }, { p: au(0.7, 0.55, 0.5 + l * 0.15), color: [0.86, 0.93, 1], power: 0.9 * l * l, range: l * 5 }]; } else this.ents.studio = null;
     // de trois quarts, le bout le plus proche paraît plus grand : on vise le milieu de ce qui se voit, pas celui du véhicule
-    let milieu = 0; if (!vue) { const L = Math.hypot(lx, lz) || 1, fx = lx / L, fz = lz / L; let g = 9, r = -9; for (const kx of [-1, 1]) for (const kz of [-1, 1]) { const px = lx + Math.sin(cap) * kz * s.len / 2 + Math.cos(cap) * kx * s.wid / 2, pz = lz + Math.cos(cap) * kz * s.len / 2 - Math.sin(cap) * kx * s.wid / 2, k = Math.atan2(px * fz - pz * fx, Math.max(0.3, px * fx + pz * fz)); g = Math.min(g, k); r = Math.max(r, k); } milieu = (g + r) / 2; if (innerWidth < innerHeight) v.fov = lerp(v.fov ?? 78, clamp(2 * Math.atan(Math.tan((r - g) / 2 * 1.12 + 0.03) * innerHeight / innerWidth) * 180 / Math.PI, 66, 108), lisse); } else if (innerWidth < innerHeight) v.fov = lerp(v.fov ?? 78, 92, lisse);
+    let milieu = 0; if (!vue) { const L = Math.hypot(lx, lz) || 1, fx = lx / L, fz = lz / L; let g = 9, r = -9; for (const kx of [-1, 1]) for (const kz of [-1, 1]) { const px = lx + Math.sin(cap) * kz * s.len / 2 + Math.cos(cap) * kx * s.wid / 2, pz = lz + Math.cos(cap) * kz * s.len / 2 - Math.sin(cap) * kx * s.wid / 2, k = Math.atan2(px * fz - pz * fx, Math.max(0.3, px * fx + pz * fz)); g = Math.min(g, k); r = Math.max(r, k); } milieu = (g + r) / 2; if (innerWidth < innerHeight) v.fov = lerp(v.fov ?? 78, clamp(2 * Math.atan(Math.tan((r - g) / 2 * 1.12 + 0.03) * innerHeight / innerWidth) * 180 / Math.PI, 66, 108), lisse);   /* écran bas : le toit et la galerie tiennent dans la bande laissée libre, même quand un mur empêche de reculer */ if (innerWidth >= innerHeight && innerHeight <= 520) v.fov = lerp(v.fov ?? 72, clamp(2 * Math.atan((s.hei * 0.55 + (s.rack ? 0.35 : 0.2)) / Math.max(1.5, L - s.len * 0.3) / (1 - v.bord[1])) * 180 / Math.PI, 66, 100), lisse); } else if (innerWidth < innerHeight) v.fov = lerp(v.fov ?? 78, 92, lisse);
     const yaw = Math.atan2(lx, lz) + milieu - Math.atan(v.bord[0] * th), pitch = -Math.atan2(ly, Math.hypot(lx, lz)) + Math.atan(v.bord[1] * tv), q = mul([0, Math.sin(yaw / 2), 0, Math.cos(yaw / 2)], [Math.sin(pitch / 2), 0, 0, Math.cos(pitch / 2)]), u = v.t * v.t * (3 - 2 * v.t);
     return u >= 1 ? { p, q } : { p: [lerp(e.p[0], p[0], u), lerp(e.p[1], p[1], u), lerp(e.p[2], p[2], u)], q: slerp(e.q, q, u) };
   }
@@ -351,7 +351,7 @@ export class Game {
     const t = this.clock.received(now) - this.clock.delay(), f = this.bacsA(this.clock.now(now));
     this.remote(t, dt, f); this.acc = Math.min(this.acc + dt, 0.1); while (this.acc >= DT) { this.acc -= DT; this.step(); }
     const a = this.acc / DT; l.tick(dt); this.pose(a, dt); for (const [id, q] of f) this.world.setFerry(id, q, id !== 'bac' || !!this.bac?.active); this.lever(t);
-    const eye = this.vol ? this.planer(dt) : this.presentoir.oeil(this.cadrer(dt, this.look(dt, a)), dt); this.rig.apply(this.camera, eye, this.presentoir.actif ? 42 : this.vue ? innerWidth < innerHeight ? this.vue.fov ?? 78 : innerHeight <= 520 ? (this.vue.vise ? 60 : 72) : 52 /* écran debout ou très bas : tout le véhicule tient en largeur */ : this.input.zoom ? settings.fov * 0.45 : settings.fov + (settings.motion && this.self.seat && !this.vol ? Rig.large(this.speed()) : 0), dt);
+    const eye = this.vol ? this.planer(dt) : this.presentoir.oeil(this.cadrer(dt, this.look(dt, a)), dt); this.rig.apply(this.camera, eye, this.presentoir.actif ? 42 : this.vue ? innerWidth < innerHeight ? this.vue.fov ?? 78 : innerHeight <= 520 ? (this.vue.vise ? 60 : this.vue.fov ?? 72) : 52 /* écran debout ou très bas : tout le véhicule tient en largeur */ : this.input.zoom ? settings.fov * 0.45 : settings.fov + (settings.motion && this.self.seat && !this.vol ? Rig.large(this.speed()) : 0), dt);
     const [x, y, z] = eye.p, far = Math.abs(this.speed()) * 5, fw = this.rig.forward; const corps = this.vol ? this.self.seat ? this.shown.get(this.self.seat.module)?.p ?? eye.p : l.walk!.p : null; l.sim.focus(corps ? [[corps[0], corps[2], corps[1]], [x, z, y]] : [[x, z, y], [x + fw[0] * Math.min(90, far), z + fw[2] * Math.min(90, far), y]], 130, 1);
     const srv = this.clock.now(now), hour = hourAt(srv), env: Env = { hour, rain: rainAt(srv), wetness: wetnessAt(srv), day: clamp(Math.sin((hour - 6.2) / 24 * 2 * Math.PI) * 2.2 + 0.18, 0, 1), time: srv / 1000, camera: eye.p, quality: this.quality, froid: this.froid += ((settings.ciel && actif && actif.gen.atlas.temperature(eye.p[0] + actif.ox, eye.p[2] + actif.oz, eye.p[1]) < -1 ? 1 : 0) - this.froid) * (1 - Math.exp(-dt / 3)), lune: (Math.floor(srv / DAY_MS + 0.5) / 8 + 0.5) % 1, region: this.pays(eye.p) }; if (!settings.ciel) { env.froid = -1; env.lune = -0.5; } l.sim.wetness = env.wetness;
     this.people(t, now, a, f, dt); this.mouiller(dt); this.rouler(dt, env); this.cockpit(dt); this.gaze(); this.presentoir.placer(dt, this.camera);
@@ -446,16 +446,18 @@ export class Game {
     const l = this.local, held = this.held(), s = this.self!; let aim = this.rig.fall || this.vol || this.input.blocked ? null : this.sight(!!held); if (aim && aim.dist > REACH) aim = null; const aboard = l.walk?.aboard ?? null; this.spot = null;
     if (aim?.pick?.t === 'sol' && !held && !aboard && !s.seat) { const q = aim.p, e = carcasseVisee(this.rig.eye.p, this.rig.forward, aim.dist) ?? carcasses(q[0], q[2]).find((k) => distCarcasse(k, q) < 0.35 && q[1] > k.y + 0.12 && q[1] < k.y + k.haut + 0.6); if (e) aim = { ...aim, pick: { t: 'lieu', what: e.id } as Aim['pick'] }; else { const b = litVise(q); if (b) aim = { ...aim, pick: { t: 'lieu', what: 'lit:' + b.id } as Aim['pick'] }; else { const m = meubleVise(q); if (m) aim = { ...aim, pick: { t: 'lieu', what: m } as Aim['pick'] }; } } }
     if (!held && !aboard && !s.seat && !this.rig.fall && !this.vol && !this.input.blocked) aim = this.annonces?.viser(aim, this.rig.eye.p, this.rig.forward, REACH) ?? null;
-    const wheel = this.input.takeWheel(); if (held) this.turnHeld = wrap(this.turnHeld + wheel * Math.PI / 36); else this.turnHeld = 0;
+    const wheel = this.input.takeWheel(); if (held) this.turnHeld = wrap(this.turnHeld + wheel * Math.PI / 36); else this.turnHeld = 0; const P = this.poseur; P.tenir(held?.id ?? null); if (held) P.tourner(wheel, this.input.fin, performance.now());
     // sans maillage visé, le sol simulé répond : la pose reste possible partout
     if (held && !aim) { const e = this.rig.eye.p, d = this.rig.forward, h = l.sim.rayon([e[0], e[1], e[2]], [d[0], d[1], d[2]], REACH); if (h && !aboard) aim = { p: [e[0] + d[0] * h.t, e[1] + d[1] * h.t, e[2] + d[2] * h.t], n: h.n, dist: h.t, pick: { t: 'sol' } }; }
     if (held && !s.seat && aim) {
       const k = aim.pick as Pick | null, it = k?.t === 'item' ? l.items.get(k.id) : null, id = aboard ?? (k && 'module' in k ? k.module : it?.loc.at === 'module' ? it.loc.module : null), e = id ? l.ents.get(id) : null, pose = id ? this.shown.get(id) : null;
-      this.spot = e && pose && layoutOf(e.spec).inside && (aboard || !aPorte(e.spec) || this.within(e, pose, aim.p)) ? placeInModule(e, pose, l.itemsOf(e.id), held, aim, this.worldYaw(), this.turnHeld) : placeOnGround(held, aim, this.worldYaw(), this.turnHeld, l.sim);
+      this.spot = e && pose && layoutOf(e.spec).inside && (aboard || !aPorte(e.spec) || this.within(e, pose, aim.p)) ? P.libre ? placeLibreInModule(e, pose, l.itemsOf(e.id), held, aim, P.angle(e.id, yawOf(pose.q), this.worldYaw())) : placeInModule(e, pose, l.itemsOf(e.id), held, aim, this.worldYaw(), P.tour * Math.PI / 2, P.memo) : this.dehors(held, aim);
       if (e && pose && !aboard && k && 'module' in k && aLaSoute(e, pose, this.rig.eye.p)) this.spot = placeInSoute(e, pose, l.itemsOf(e.id), held, aim.p);
       else if (this.spot?.why === VEHICULE && e && !layoutOf(e.spec).inside) this.spot = { ...this.spot, why: layoutOf(e.spec).soute ? PAR_L_ARRIERE : SANS_SOUTE };
       if (this.spot && e && estFixe(held.def)) this.spot = { ...this.spot, why: 'Trop lourd pour un véhicule : posez-le dehors' };
     }
+    // l'accroche peut éloigner l'objet : au-delà du bras, le serveur refuserait
+    if (held && this.spot && !this.spot.why && !s.seat && l.walk) { const g = this.spot, q = g.module ? this.shown.get(g.module) : null, v = q ? toWorld(q, g.p) : g.p, o = this.rig.eye.p; if (Math.hypot(v[0] - o[0], v[2] - o[2]) > 4) this.spot = { ...g, why: 'Trop loin' }; }
     if (held && s.seat && !this.vol && !this.input.blocked) this.spot = this.planche(held, s.seat);
     this.choice = this.rig.fall ? { primary: this.rig.fall.t > 0.9 ? { label: 'Se relever', run: () => this.rise() } : null, secondary: null, pick: null } : choose({
       couche: !!s.lit, me: this.me, pick: aim?.pick as Pick | null ?? null, at: this.rig.eye.p, seated: !!s.seat, tete: s.seat && !this.vol ? this.rig.yaw : 0, aboard, speed: this.speed(), held, pont: this.pontVu, travail: (id) => this.travail(id), reparable: (id) => this.reparable(id), dessous: this.sous = this.dessous(), radio: this.sound.radioOn, seat: s.seat, modules: l.ents, items: l.items, bac: this.bac, pose: (id) => this.shown.get(id) ?? null,
@@ -464,7 +466,7 @@ export class Game {
       act: (a, k) => { if (a.k === 'prendre') { const i = l.items.get(a.item); this.venu = i && (i.loc.at === 'module' || i.loc.at === 'monde') ? { id: i.id, loc: i.loc } : null; } this.act(a, k); }, droit: this.droit, open: (p) => this.open(p), place: () => this.place(), canPlace: this.spot ? this.spot.why : undefined, toggleRadio: () => this.sound.setRadio(!this.sound.radioOn), pet: () => { this.mood('salut'); }, note: (w) => this.places.found(w),
     });
     if (!this.rig.fall) this.com.proposer(this.choice, aim?.pick as Pick | null ?? null, !!s.seat && Math.abs(this.speed()) > 8, held ? 0 : wheel);
-    const c = this.choice.primary, g = sansFantome(this.spot?.why ?? null) ? null : c ? c.place ? this.spot : null : this.choice.pick?.t === 'organe' ? null : this.spot, /* refus d'une baie : la raison suffit, pas de gabarit rouge en travers du capot */ gp = g?.module ? this.shown.get(g.module) : null; if (g) { const q: Pose['q'] = [0, Math.sin(g.yaw / 2), 0, Math.cos(g.yaw / 2)]; this.ents.ghost(held, gp ? { p: toWorld(gp, (held && this.ents.bord(g.module!, g.p, held.def)) ?? g.p), q: mul(gp.q, q) } : { p: g.p, q }, !g.why); } else this.ents.ghost(held, null, false);
+    const c = this.choice.primary, g = sansFantome(this.spot?.why ?? null) ? null : c ? c.place ? this.spot : null : this.choice.pick?.t === 'organe' ? null : this.spot, /* refus d'une baie : la raison suffit, pas de gabarit rouge en travers du capot */ gp = g?.module ? this.shown.get(g.module) : null; if (g) { const q: Pose['q'] = [0, Math.sin(g.yaw / 2), 0, Math.cos(g.yaw / 2)]; this.ents.ghost(held, gp ? { p: toWorld(gp, (held && this.ents.bord(g.module!, g.p, held.def)) ?? g.p), q: mul(gp.q, q) } : { p: g.p, q }, !g.why, g.why ? [] : g.reperes?.map(([a, b]) => gp ? [toWorld(gp, a), toWorld(gp, b)] as const : [a, b] as const)); } else this.ents.ghost(held, null, false);
     if (held && !s.seat && !aboard && this.choice.secondary?.label === 'Boire' && this.eauDe(this.local.walk!.p, false).nage) this.choice.secondary = null; // on ne boit pas en nageant
     if (held && !s.seat && !aboard && !this.rig.fall && !this.vol && !this.input.blocked) { // les bras pris, on fouille quand même : la trouvaille part au dépôt
       const o = this.rig.eye.p, d = this.rig.forward, e = carcasseVisee(o, d, l.sim.rayon([o[0], o[1], o[2]], [d[0], d[1], d[2]], REACH)?.t ?? REACH);
@@ -477,6 +479,15 @@ export class Game {
     if (this.prendDecor && !held && !aboard && !s.seat && !s.lit && !this.rig.fall && !this.vol && !this.input.blocked && !this.choice.primary && !this.choice.secondary) this.choice = decorVise(this.world, this.choice, this.rig.eye.p, this.rig.forward, Math.min(REACH, (aim?.dist ?? REACH) + 0.06), (a) => this.act(a, 'prendre'));
     this.ents.highlight(this.choice.primary || this.choice.secondary ? this.choice.pick : null);
   }
+  /** pose libre ou alignée */ private poseur = new Poseur(settings.poseLibre);
+  /** Au sol : la place se recalcule quand le regard, l'angle ou le mode changent, pas à chaque image. */
+  private posee: { p: Vec3; cle: string; s: Spot } | null = null;
+  private dehors(h: ItemEnt, aim: Aim): Spot {
+    const P = this.poseur, l = this.local, r = P.libre ? P.angle(null, 0, this.worldYaw()) : 0, cle = `${h.id}|${h.state.open}|${h.state.feet}|${P.libre}|${P.libre ? r : P.tour + ':' + (P.memo.ecart ?? 0)}`; if (this.posee?.p === aim.p && this.posee.cle === cle) return this.posee.s;
+    const a: Autour = { sim: l.sim, items: [...l.items.values()], vehicules: [...l.sim.mods.values()].map((m) => ({ pose: l.sim.pose(m), spec: m.spec })) }, s = P.libre ? placeLibreOnGround(h, aim, r, a) : placeOnGround(h, aim, this.worldYaw(), P.tour * Math.PI / 2, a, P.memo); this.posee = { p: aim.p, cle, s }; return s;
+  }
+  /** Bascule la pose libre ou alignée ; le choix vaut pour les prochains objets et les prochaines parties. */
+  private basculerPose() { if (!this.held()) return; this.poseur.basculer(this.spot); this.posee = null; setSettings({ ...settings, poseLibre: this.poseur.libre }); }
   /** le décor se prend : interrupteur donné par le serveur */ private prendDecor = false;
   private droit = (m: ModuleEnt) => m.owner === this.me || m.access === 'tous' || m.access === 'amis' && !!this.meP?.friends.includes(m.owner);
   /** Véhicule à côté où l'objet tenu a sa place : d'abord celui qu'on regarde. Relu trois fois par seconde au plus. */
@@ -503,7 +514,7 @@ export class Game {
     const x = a[0] + (v[0] - a[0]) * t, p = placePlanche(c[1] > 1.5 ? x : x * c[0] / b[0], h.def), yaw = wrap(Math.PI + 0.3 + this.turnHeld); return { module: k.module, p, yaw, on: null, why: checkPlace(e.spec, this.local.itemsOf(e.id), h, p, yaw, null) };
   }
   private within(e: ModuleEnt, pose: Pose, p: Vec3) { const i = layoutOf(e.spec).inside!, y = yawOf(pose.q), dx = p[0] - pose.p[0], dz = p[2] - pose.p[2], x = dx * Math.cos(y) - dz * Math.sin(y), z = dx * Math.sin(y) + dz * Math.cos(y); return x > i.x0 - 0.02 && x < i.x1 + 0.02 && z > i.z0 - 0.02 && z < i.z1 + 0.02; }
-  private place() { const h = this.held(), s = this.spot; if (h && s && !s.why) this.act({ k: 'poser', item: h.id, module: s.module, p: s.p, yaw: s.yaw, on: s.on }, 'poser'); }
+  private place() { const h = this.held(), s = this.spot; if (h && s && !s.why) this.act({ k: 'poser', item: h.id, module: s.module, p: s.p, yaw: s.yaw, on: s.on, ...(s.module ? {} : { exact: true as const }) }, 'poser'); }
 
   // -------------------------------------------------------------- son, mesure, interface
   private reperes = new Reperes();
@@ -532,10 +543,10 @@ export class Game {
     this.frames++; this.fpsT += dt; if (this.fpsT >= 0.5) { this.fps = Math.round(this.frames / this.fpsT); this.frames = this.fpsT = 0; }
     if (!document.hidden && this.auto.frame(dt, settings.quality !== 'auto')) { if (settings.quality === 'auto') { if (this.auto.level !== this.quality) retenirNiveau(this.auto.level); this.setQuality(this.auto.level); } this.resize(); }
     if (now - this.uiT < 100) return; this.uiT = now; { const k = this.voirPont(this.clock.now(now)), r = this.roulant(); if (JSON.stringify(k) !== JSON.stringify(this.pontVu) || r !== ui.get().roulant) { this.pontVu = k; ui.set({ pont: k, roulant: r }); } } const s = this.self!, l = this.local, c = this.choice, h = this.held(), p = this.rig.eye.p, hints: UiState['hints'] = []; if (c.primary) hints.push({ key: 'agir', label: c.primary.label }); if (c.secondary) hints.push({ key: 'secondaire', label: c.secondary.label });
-    if (c.info) hints.push({ key: '×', label: c.info }); if (!ui.get().touch) { if (h && this.spot && (!c.primary || c.primary.place)) hints.push({ key: 'molette', label: 'Tourner' }); }
+    if (c.info) hints.push({ key: '×', label: c.info }); if (!ui.get().touch) { if (h && this.spot && (!c.primary || c.primary.place)) hints.push({ key: 'molette', label: 'Tourner' }, ...(sansFantome(this.spot.why) || s.seat ? [] : [{ key: 'aligner', label: this.poseur.libre ? 'Aligner' : 'Pose libre' }])); }
     if (this.expo) { this.expo.tick(p); const n = !s.seat && !hints.length ? this.expo.nom(p, this.rig.forward) : null; if (n) hints.push({ key: '×', label: n }); }
     const cv = l.convoy.length ? l.convoy : s.seat ? l.chain(s.seat.module) : [], angles = cv.slice(1).map((id, i) => { const a = this.shown.get(cv[i]!), b = this.shown.get(id); return a && b ? wrap(yawOf(b.q) - yawOf(a.q)) : 0; }), fw = this.rig.forward, pick = c.pick;
-    ui.set({ mode: s.seat ? s.seat.seat === 0 ? 'volant' : 'passager' : l.walk?.aboard ? 'bord' : 'pied', speed: Math.round(this.speed() * 3.6), hand: this.hand, convoy: cv, angles, surface: this.surface, hour: env.hour, rain: env.rain, ping: Math.round(this.clock.rtt), fps: this.fps, pos: [...p], heading: Math.atan2(fw[0], fw[2]), place: placeName(p), hints, held: h, players: this.listPlayers(), target: pick ? 'id' in pick ? pick.id : 'module' in pick ? pick.module : 'what' in pick ? pick.what : null : null });
+    ui.set({ mode: s.seat ? s.seat.seat === 0 ? 'volant' : 'passager' : l.walk?.aboard ? 'bord' : 'pied', speed: Math.round(this.speed() * 3.6), hand: this.hand, convoy: cv, angles, surface: this.surface, hour: env.hour, rain: env.rain, ping: Math.round(this.clock.rtt), fps: this.fps, pos: [...p], heading: Math.atan2(fw[0], fw[2]), place: placeName(p), hints, held: h, pose: h && this.spot && !s.seat && !sansFantome(this.spot.why) ? this.poseur.libre ? 'libre' : 'alignee' : null, players: this.listPlayers(), target: pick ? 'id' in pick ? pick.id : 'module' in pick ? pick.module : 'what' in pick ? pick.what : null : null });
   }
   private listPlayers(): UiState['players'] { const seen = new Set(this.uiPlayers.map((p) => p.id)); return [...this.uiPlayers, ...[...this.players.values()].filter((p) => !seen.has(p.id)).map((p) => ({ ...p, pos: null }))]; }
   /** Photo : exactement ce que voit l'œil, sans l'interface. */
@@ -582,7 +593,7 @@ export class Game {
       tourner: (dx, dy) => { if (this.presentoir.actif) this.presentoir.tourner(dx, dy); else if (this.vue) this.tour = [this.tour[0]! - dx * 0.006, clamp(this.tour[1]! + dy * 0.01, -2.4, 1.6)]; }, zoomer: (k) => { if (this.presentoir.actif) this.presentoir.approcher(k); else this.recul = clamp(this.recul * k, 0.55, 1.3); },
       settings: (s: Partial<Settings>) => { const q = settings.quality; setSettings({ ...settings, ...s, keys: { ...settings.keys, ...s.keys } }); if (settings.quality !== q) { this.setQuality(settings.quality === 'auto' ? this.auto.level : settings.quality); this.resize(); } },
       touch: (t) => { const { hand, ...r } = t; Object.assign(this.input.touch, r); if (hand !== undefined && hand !== this.hand) this.key('main'); },
-      look: (dx, dy) => this.input.look(dx, dy), press: (k) => { this.key(k); if (k === 'klaxon') setTimeout(() => this.key('klaxon-fin'), 450); }, rotateHeld: (d) => this.input.rotate(d), photo: () => { void this.photo(); }, fluidite: async (avance, arret) => (await import('./fluidite.ts')).testerFluidite(this, avance, arret), resume: () => { this.open(null); this.sound.start(); if (!coarse()) this.input.lock(); },
+      look: (dx, dy) => this.input.look(dx, dy), press: (k) => { this.key(k); if (k === 'klaxon') setTimeout(() => this.key('klaxon-fin'), 450); }, rotateHeld: (d) => this.input.rotate(d), basculerPose: () => this.basculerPose(), photo: () => { void this.photo(); }, fluidite: async (avance, arret) => (await import('./fluidite.ts')).testerFluidite(this, avance, arret), lier: (c) => this.net.lier(c), resume: () => { this.open(null); this.sound.start(); if (!coarse()) this.input.lock(); },
     };
   }
   /** Lecture seule, pour les essais automatiques. */

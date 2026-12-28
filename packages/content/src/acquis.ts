@@ -39,6 +39,7 @@ table('habit', PIECES_HUMAIN, {
   sweat_capuche: 70, parka: 130, veston: 120, cire: 110, jean: 0, jean_use: 0, jean_droit: 35, short_jean: 25, short_bain: 20, bermuda: 30, short_chaine: 40, pantalon_laine: 50, sarouel: 45, jupe_longue: 40, jupe_pois: 45, jupe_evasee: 45, pantalon_volants: 60, pantalon_ville: 70, pantalon_cuir: 130, pattes_elephant: 55,
   salopette: 80, bleu_travail: 60, chaussettes: 0, chaussettes_hautes: 15, jambieres: 20, baskets_toile: 0, tennis: 0, tongs: 15, baskets_marche: 45, derbies: 60, souliers_noirs: 70, bottines: 85, bottes_fourrees: 80, bottes_motard: 150,
   gants: 30, gants_longs: 45, lunettes_epaisses: 30, lunettes_rondes: 35, lunettes_metal: 35, lunettes_anguleuses: 40, lunettes_soleil: 60, bonnet: 25, casquette_toile: 25, casquette_plate: 40, bonnet_bain: 15, chapeau_peche: 35, chapeau_paille: 40, gavroche: 45, bonnet_peruvien: 40, feutre: 90, montre: 180, banane: 40, sac_a_dos: 80,
+  combinaison_mecano: 90, combinaison_pilote: 145, veste_visible: 75, caban: 140, veste_cavalier: 130, pantalon_visible: 55, chemise_brousse: 50, bottines_daim: 90, bottes_cavalier: 140, bottes_caoutchouc: 45, richelieus: 75, chapeau_brousse: 60,
 });
 table('tissu', NOMS_MOTIFS, { uni: 0, rayures: 25, carreaux: 30, pois: 30, marin: 35, damier: 40, chevrons: 40 });
 for (const [k, [nom, , prix]] of Object.entries(TEINTES_ACQUIS)) met('teinte', k, nom, prix); met('teinte', 'nuancier', 'Nuancier du carrossier', 420);

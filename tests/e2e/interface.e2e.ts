@@ -20,9 +20,10 @@ test('repère gardé, teinte libre appliquée, écran de téléphone vertical sa
       const voulue = await soin.locator('.godet').evaluate((q) => '#' + getComputedStyle(q).backgroundColor.match(/\d+/g)!.slice(0, 3).map((n) => (+n).toString(16).padStart(2, '0')).join('')); expect(nuances).not.toContain(voulue); expect(avant.has(voulue)).toBe(false);
       await a.jusqua(`la teinte ${voulue}`, (q) => q.items.some((i) => i.owner === e.you && i.color.toLowerCase() === voulue), 5000);
     });
-    await test.step('au vestiaire, les habits ne passent pas sous le choix des parties', async () => {
-      await ouvrir(a, 'vestiaire'); await a.page.getByRole('tab', { name: 'Tenue' }).click(); const parties = a.page.locator('.parties button'); await expect(parties.first()).toBeVisible(); expect(await parties.count()).toBeGreaterThan(5);
-      for (const nom of (await parties.allInnerTexts()).slice(0, 4)) { await a.page.locator('.parties').getByRole('button', { name: nom, exact: true }).click({ timeout: 3000 }); await a.page.waitForTimeout(150); const bas = await parties.evaluateAll((l) => Math.max(...l.map((q) => q.getBoundingClientRect().bottom))), haut = await a.page.locator('.onglet').evaluate((q) => q.getBoundingClientRect().top); expect(haut, nom).toBeGreaterThanOrEqual(bas - 1); }
+    await test.step('au vestiaire, tout se choisit en images, et Échap prévient', async () => {
+      await ouvrir(a, 'vestiaire'); const rayons = a.page.locator('.studio-rayons button'); await expect(rayons.first()).toBeVisible(); expect(await rayons.count()).toBe(10); await expect(a.page.locator('.penderie, .feuille [role=tab]')).toHaveCount(0);
+      for (const nom of ['Haut', 'Chaussures', 'Visage', 'Maquillage', 'Tatouages', 'Corps']) { await rayons.filter({ hasText: nom }).click({ timeout: 3000 }); expect(await a.page.locator('.studio-rail > button').count(), nom).toBeGreaterThan(1); }
+      await a.page.locator('.studio-rail > button[aria-checked=false]').first().click(); await a.page.keyboard.press('Escape'); const alerte = a.page.getByRole('alertdialog'); await expect(alerte).toBeVisible(); await alerte.getByRole('button', { name: 'Les laisser' }).click(); await expect(rayons.first()).toBeHidden();
       await ouvrir(a, null);
     });
     await test.step('téléphone vertical', async () => {

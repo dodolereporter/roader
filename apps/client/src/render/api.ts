@@ -48,13 +48,13 @@ export interface EntityView {
   setItem(e: ItemEnt): void; removeItem(id: string): void;
   setPlayer(id: string, avatar: DonneesHumain, name: string): void; removePlayer(id: string): void;
   /** corps complet et affiché */ corpsParu(id: string): boolean;
-  posePlayer(id: string, s: { p: Vec3; yaw: number; /** lacet de la tête par rapport au buste */ tete?: number; /** portrait : regarde droit devant */ droit?: boolean; pitch: number; /** allongé dans un hamac */ creux?: boolean; speed: number; crouch: boolean; seated: boolean; driver: boolean; emote: string | null; ragdoll: null | { t: number; flat: boolean; v: Vec3 }; holding: boolean; visible: boolean; /** allongé : `p` sur le matelas, `yaw` vers les pieds */ couche?: boolean; /** en l'air */ saut?: boolean; /** profondeur des pieds sous la surface */ eau?: number; nage?: boolean; vy?: number }): void;
+  posePlayer(id: string, s: { p: Vec3; yaw: number; /** lacet de la tête par rapport au buste */ tete?: number; /** portrait : regarde droit devant */ droit?: boolean; /** montre ses dents */ sourire?: boolean; pitch: number; /** allongé dans un hamac */ creux?: boolean; speed: number; crouch: boolean; seated: boolean; driver: boolean; emote: string | null; ragdoll: null | { t: number; flat: boolean; v: Vec3 }; holding: boolean; visible: boolean; /** allongé : `p` sur le matelas, `yaw` vers les pieds */ couche?: boolean; /** en l'air */ saut?: boolean; /** profondeur des pieds sous la surface */ eau?: number; nage?: boolean; vy?: number }): void;
   /** Fait jouer un geste au joueur le plus proche de ce point, s'il y en a un à portée. */
   gesteProche?(p: Vec3, rayon: number, geste: 'capot' | 'pont' | 'reparer' | 'porte' | 'pousser_porte' | 'bouton'): void;
   /** Bras et mains du conducteur local, aiguilles, rétroviseurs. `module` null = à pied. */
   setCockpit(module: string | null, seat: number, d: { speed: number; rpm: number; steer: number; fuel: number; temp: number }): void;
   /** Silhouette translucide de l'objet tenu ; ok colore en vert ou en rouge. */
-  ghost(item: ItemEnt | null, pose: Pose | null, ok: boolean): void;
+  /** `reperes` : bords alignés, dans le monde */ ghost(item: ItemEnt | null, pose: Pose | null, ok: boolean, reperes?: readonly (readonly [Vec3, Vec3])[]): void;
   highlight(p: Pick | null): void;
   update(dt: number, env: Env, camera: Camera): void;
   meshesOf(id: string): AbstractMesh[];

@@ -6,7 +6,7 @@ import sys
 import types
 
 ICI = os.path.dirname(os.path.abspath(__file__)); TRAVAIL = os.environ.get('ROADER_TRAVAIL', os.path.expanduser('~/.cache/roader-travail/catalogue')); SORTIE = os.path.abspath(os.path.join(ICI, '../../../packages/content/src/catalogue.ts'))
-FAMILLES = ['cuisine', 'salon', 'deco', 'plantes', 'confort', 'camping', 'atelier', 'loisirs', 'exterieur', 'garage', 'casse', 'equipement', 'bivouac', 'commerce', 'bourg', 'gare', 'municipal', 'hiver', 'mer', 'ferme', 'fete', 'cabine', 'vie', 'depannage', 'service', 'souvenirs', 'sellerie', 'conduite', 'bord', 'recolte', 'epoques', 'horizons', 'origine']
+FAMILLES = ['cuisine', 'salon', 'deco', 'plantes', 'confort', 'camping', 'atelier', 'loisirs', 'exterieur', 'garage', 'casse', 'equipement', 'bivouac', 'commerce', 'bourg', 'gare', 'municipal', 'hiver', 'mer', 'ferme', 'fete', 'cabine', 'vie', 'depannage', 'service', 'souvenirs', 'sellerie', 'conduite', 'bord', 'recolte', 'epoques', 'horizons', 'origine', 'trouvaille', 'magasin', 'curiosites', 'legendes']
 # la table des matières est lue dans base.py sans charger Blender
 src = open(os.path.join(ICI, 'base.py')).read(); M = eval(src[src.index('\nM = {') + 5:src.index('\nBOIS = ')])
 MOTIF = {'chene': 'bois', 'noyer': 'bois', 'velours': 'velours', 'lin': 'toile', 'laine': 'toile', 'ras': 'toile', 'fleuri': 'toile', 'carreaux': 'toile', 'eponge': 'toile', 'jute': 'toile', 'maille': 'maille', 'tresse': 'vannerie', 'patine': 'patine', 'cuir': 'uni', 'grain': 'uni', 'rouille': 'patine', 'peinture': 'patine', 'pierre': 'pierre', 'ciment': 'pierre', 'vieux': 'bois', 'imprimes': 'imprime', None: 'uni'}
@@ -38,6 +38,7 @@ export interface CatalogueDef extends ItemDef {
   /** décor scellé de plus de 90 kg : ni porté, ni vendu, ni rangé dans un module */ fixe?: true; /** gisement du décor : jamais un objet du joueur */ decor?: true; couchage?: true; abri?: true; /** puissance de chauffe, 1 à 3 */ chauffe?: number; /** charge levée en kg */ levage?: number; /** volume utile en litres ou en emplacements */ conteneur?: number; /** watts fournis */ energie?: number;
   anim?: string; son?: string; jeu?: string;
   /** places de rangement mesurées dans le modèle fermé, repère du meuble : dessous de l'objet rangé, au centre de sa place ; `dim` : taille maximale par place ; `parties` : partie mobile qui emporte la place, ou null */ range?: { kg: number; places: Vec3[]; dim: Vec3; parties?: (string | null)[] }; /** porte ou paroi vitrée : le contenu se voit même fermé */ vitre?: true;
+  /** places où un magasin pose ses articles, repère du meuble : dessous de l'article, au centre ; cap en radians, taille maximale */ etals?: { p: Vec3; yaw: number; dim: Vec3 }[];
 }
 /** Matière partagée : couleur, rugosité, métal, motif du rendu, texture (`<texture>_c|_n|_r.jpg`), côté du carreau en mètres, lueur, transparence. */
 export interface Matiere { c: string; r: number; m: number; motif: 'uni' | 'bois' | 'velours' | 'toile' | 'maille' | 'vannerie' | 'patine' | 'pierre' | 'imprime'; tex?: string; cote?: number; lueur?: number; alpha?: number; deuxFaces?: true }
@@ -72,6 +73,7 @@ def objet(f):
     for k in ('plan', 'chauffe', 'levage', 'conteneur', 'energie'): s += f", {k}: {f[k]:g}" if f.get(k) else ''
     if f.get('monte'): s += f", monte: {{ poste: {q(f['monte'])}, p: {v3(f['accroche'])}" + (f", rayon: {f['rayon']:g}" if f.get('rayon') else '') + ' }'
     for k in ('pose', 'anim', 'son', 'jeu'): s += f", {k}: {q(f[k])}" if f.get(k) else ''
+    if f.get('etals'): s += ',\n    etals: [' + ', '.join(f"{{ p: {v3(e['p'])}, yaw: {e['yaw'] * 3.14159265 / 180:.4f}, dim: {v3(e['dim'])} }}" for e in f['etals']) + ']'
     if f.get('range'):
         g = f['range']; s += f",\n    range: {{ kg: {g['kg']}, dim: {v3(g['dim'])}, places: [{', '.join(map(v3, g['places']))}]" + (f", parties: [{', '.join(q(p) if p else 'null' for p in g['parties'])}]" if any(g['parties']) else '') + ' }' + (', vitre: true' if f.get('vitre') else '')
     return f"  {f['cle']}: {{ {s} }},"
@@ -102,7 +104,7 @@ if __name__ == '__main__':
     # manifeste et noms d'exposition, lus par le jeu et par ./jouer.sh expo
     AX = {'X': [1, 0, 0], 'Y': [0, 0, 1], 'Z': [0, 1, 0]}; D = os.path.abspath(os.path.join(ICI, '../../../apps/client/public/models/catalogue')); man = {}
     for f in O:
-        k = f['cle']; mob = [m['noeud'] for m in f['mobiles']]; r = {'cle': k, 'nom': f['label'], 'famille': f['famille'], 'fichier': f['famille'] + '.glb', 'taille': f['size'], 'masse': f['mass'], 'valeur': f['value']}
+        k = f['cle']; mob = [m['noeud'] for m in f['mobiles']]; r = {'cle': k, 'nom': f['label'], 'famille': f['famille'], 'fichier': os.path.basename(f['fichier']), 'taille': f['size'], 'masse': f['mass'], 'valeur': f['value']}
         r['niveaux'] = [{'noeuds': ([k + '_l2'] if i == 2 else [n + ('_l1' if i else '') for n in [k] + mob]), **f['niveaux'][i]} for i in range(3)]
         r['mobiles'] = [{'noeud': m['noeud'], 'pivot': m['pivot'], 'axe': AX[m['axe']], **({'angle': round(-m['angle'] * 3.14159265 / 180, 4)} if 'angle' in m else {'course': m['course']}), **({'parent': m['parent']} if 'parent' in m else {})} for m in f['mobiles']]
         r['contenus'] = f['contenus']

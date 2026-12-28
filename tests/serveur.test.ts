@@ -84,7 +84,7 @@ describe('ensemble', () => {
   });
   test('radio, geste, apparence, réglages, étiquette, teinte et dégagement', async () => {
     const a = await Voyageur.arriver(b.port), c = await Voyageur.arriver(b.port, a.hello.invite); await a.faire({ k: 'radio', text: 'Je vous attends' }); await a.faire({ k: 'emote', emote: 'salut' }); await jusqua(() => c.evs.some((e) => e.k === 'radio' && e.text === 'Je vous attends') && c.evs.some((e) => e.k === 'emote'), 'radio et geste');
-    await a.faire({ k: 'avatar', avatar: a.me.avatar, name: 'Nadia' }); await jusqua(() => c.joueurs.get(a.id)?.name === 'Nadia', 'nom'); await a.faire({ k: 'reglage', set: { calm: true, stunt: false } }); expect(b.fiche(a).calm).toBe(true);
+    await a.faire({ k: 'pseudo', name: 'Nadia' }); await jusqua(() => c.joueurs.get(a.id)?.name === 'Nadia', 'nom'); await a.faire({ k: 'reglage', set: { calm: true, stunt: false } }); expect(b.fiche(a).calm).toBe(true);
     const t = a.objet('tasse', a.id)!; b.aBord(a, a.caravane().id); await a.faire({ k: 'teinter', item: t.id, color: '#112233' }); await a.faire({ k: 'signer', item: t.id }); await jusqua(() => c.items.get(t.id)?.color === '#112233' && c.items.get(t.id)!.tag.signed.includes('Nadia'), 'objet vu par l’ami');
     await a.faire({ k: 'acces', module: a.caravane().id, access: 'moi' }); await jusqua(() => c.modules.get(a.caravane().id)?.access === 'moi', 'accès'); b.pres(a, a.voiture().id, [-1.7, 0, 0]); await a.faire({ k: 'assoir', module: a.voiture().id, seat: 0 }); await a.faire({ k: 'degager' }); expect((await a.envoyer({ k: 'degager' })).ok).toBe(false); expect(a.voiture().pose.p.every(Number.isFinite)).toBe(true); await a.partir(); await c.partir();
   });

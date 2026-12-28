@@ -51,6 +51,10 @@ M = {
     'pain': ('#c08a4e', 0, .8, 'grain', .10), 'fruit': ('#cc5a28', 0, .45, 'grain', .05),
     # lumières : émissif seulement quand l'objet est allumé
     'lampe_orange': ('#ff8a1e', 0, .4, None, 1, {'emit': 1.7}), 'lampe': ('#ffc777', 0, .4, None, 1, {'emit': 2.2}), 'tube_froid': ('#e4eeff', 0, .35, None, 1, {'emit': 2.2}), 'flamme': ('#ff9a2a', 0, .5, None, 1, {'emit': 1.4, 'deux': True}), 'flamme_coeur': ('#ffd070', 0, .5, None, 1, {'emit': 1.8, 'deux': True}), 'flamme_pointe': ('#d94a12', 0, .5, None, 1, {'emit': 1.0, 'deux': True}), 'abat_jour': ('#e0a060', 0, .95, None, 1, {'emit': .8}), 'braise': ('#ff5a1e', 0, .9, 'grain', .06, {'emit': 2.0}), 'ecran': ('#ffffff', 0, .2, 'imprimes', 0, {'emit': .9}), 'braise_froide': ('#3a322c', 0, .95, 'grain', .06), 'cellule': ('#14233f', .4, .18), 'neon': ('#ff6a4a', 0, .3, None, 1, {'emit': 3.}), 'gaz': ('#5a8cff', 0, .5, None, 1, {'emit': 4, 'deux': True}), 'feu_rouge': ('#b3211b', 0, .25), 'feu_orange': ('#e8821e', 0, .25),
+    # verres colorés et cristaux ; `_lueur` : le même verre, éclairé par derrière
+    'vitrail_rouge': ('#a8231c', 0, .16, None, 1, {'emit': .10}), 'vitrail_ambre': ('#d9952c', 0, .16, None, 1, {'emit': .10}), 'vitrail_vert': ('#38764a', 0, .16, None, 1, {'emit': .10}), 'vitrail_bleu': ('#2a5c92', 0, .16, None, 1, {'emit': .10}),
+    'vitrail_rouge_lueur': ('#d63a24', 0, .3, None, 1, {'emit': 1.3}), 'vitrail_ambre_lueur': ('#ffb84a', 0, .3, None, 1, {'emit': 1.5}), 'vitrail_vert_lueur': ('#5fa866', 0, .3, None, 1, {'emit': 1.2}), 'vitrail_bleu_lueur': ('#4a86c8', 0, .3, None, 1, {'emit': 1.2}),
+    'cristal': ('#6f4a9c', 0, .12), 'cristal_sombre': ('#3a2560', 0, .24), 'agate': ('#77828c', 0, .3), 'agate_pale': ('#d9d3c6', 0, .3), 'verre_prisme': ('#cfe6dc', 0, .05, None, 1, {'alpha': .30}), 'cristal_clair': ('#d3cce4', 0, .14), 'givre': ('#dbe8ee', 0, .38, None, 1, {'emit': .06}),
     # niveau lointain : une seule matière, teintes dans COLOR_0
     'lointain': ('#ffffff', 0, .75),
     # imprimés : UV dans la planche commune
@@ -314,10 +318,10 @@ def _calage(o):
 
 
 LIMITE, LIMITE_GROS, GROS = 6000, 10000, 1.5  # triangles proches ; une pièce d'au moins 1,5 m a droit au second plafond
-SOUPLES = {'pile_pneus': 2600, 'roue_secours': 2000, 'ventilateur': 2200, 'rideaux': 2600, 'etendoir': 2600, 'transat': 2200, 'aromates': 2400}  # étoffes à deux faces : moins de points, et l'envers traverse l'endroit
+SOUPLES = {'geode': 2600, 'pile_pneus': 2600, 'roue_secours': 2000, 'ventilateur': 2200, 'rideaux': 2600, 'etendoir': 2600, 'transat': 2200, 'aromates': 2400}  # étoffes à deux faces : moins de points, et l'envers traverse l'endroit
 LEGERS = {}  # plafond propre à une pièce qui en remplace une autre : jamais plus lourde que celle d'origine
 MOYEN = 1400  # plancher du niveau moyen : en dessous, un meuble simple perdrait ses arêtes
-GARDE = ('imprime', 'lampe', 'tube_froid', 'neon', 'braise', 'flamme', 'gaz', 'ecran', 'optique', 'feu_')
+GARDE = ('imprime', 'vitrail', 'lampe', 'tube_froid', 'neon', 'braise', 'flamme', 'gaz', 'ecran', 'optique', 'feu_')
 
 
 def _tri(ob):
@@ -638,7 +642,7 @@ def construit(famille, titre_):
     """Crée les objets Blender, leurs niveaux de détail, le GLB et la fiche JSON de la famille."""
     F, tot = [], 0; os.makedirs(DOSSIER, exist_ok=True); os.makedirs(FICHES_DIR, exist_ok=True)
     for o in OUT:
-        _calage(o); famille != 'plantes' and (tasse(o), _calage(o)); _endroit(o); pr = o.prises or _prises(o); f = dict(o.f, cle=o.cle, famille=famille, fichier=f'catalogue/{famille}.glb'); L = [(o.corps, (0, 0, 0), None)]
+        _calage(o); famille != 'plantes' and (tasse(o), _calage(o)); _endroit(o); pr = o.prises or _prises(o); f = dict(o.f, cle=o.cle, famille=o.f.get('chez') or famille, fichier=f'catalogue/{famille}.glb'); L = [(o.corps, (0, 0, 0), None)]
         for q, piv, axe, ang, cou in o.mobiles:
             q.v = [v - piv for v in q.v]; e = {'axe': axe, **({'angle': ang} if ang is not None else {'course': cou}), 'corps': o.cle, **q.extras}; q.extras.update(e); L.append((q, piv, e))
         L += [(q, (0, 0, 0), None) for q, _ in o.formes] + ([(o.lum, (0, 0, 0), None)] if o.lum else [])

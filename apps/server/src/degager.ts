@@ -3,15 +3,17 @@
  * à la première entrée d'une zone, ce qui est pris est remonté ou poussé au point libre le plus proche. Rien ne se perd, aucun attelage ne se défait.
  * Le contrôle attend qu'un pas de calcul soit passé sur la tuile : avant, ni rayon ni forme ne la voient.
  */
-import { itemSize, type ItemEnt, type Pose, type Vec3 } from '@roader/content';
+import { itemDef, itemSize, type ItemEnt, type Pose, type Vec3 } from '@roader/content';
 import { RAPIER, TILE, toWorld, yawQuat, type Mod } from '@roader/physics';
 import { nearestRoad, surfaceY } from '@roader/world';
+import { decorSousAilleurs } from '@roader/world/annonces';
 import { chevauche, emprise } from './lieux.ts';
 import type { Partie, Session } from './partie.ts';
 
 /** Jeu laissé au contact : un pare-chocs appuyé contre un mur n'est pas pris dedans. */
 const JEU = 0.14;
 const ANNEAUX = [0, 0.6, 1.2, 2, 3, 4.5, 6.5, 9, 12, 16], DIRS = 12;
+/** Pour un objet : tous les cinq centimètres d'abord, il ne part jamais plus loin que nécessaire. */ const FINS = [...Array.from({ length: 41 }, (_, i) => i * 0.05), ...ANNEAUX.filter((r) => r > 2)];
 const tuile = (x: number, z: number) => Math.floor(x / TILE) + ',' + Math.floor(z / TILE);
 
 export class Degagement {
@@ -21,10 +23,18 @@ export class Degagement {
   /** À l'ouverture : seuls les objets venus de la sauvegarde sont à contrôler, pas ceux qu'on posera ensuite. */
   ouvrir() { for (const i of this.p.etat.objets.values()) if (i.loc.at === 'monde') { const k = tuile(i.loc.p[0], i.loc.p[2]), l = this.objets.get(k); if (l) l.push(i.id); else this.objets.set(k, [i.id]); } }
 
+  /** Décor en cours de recherche sous les objets d'une tuile, puis un tour d'attente : la simulation ne voit un volume retiré qu'au pas suivant. */ private attente = new Map<string, { ids: string[]; pret: number }>(); private tour = 0;
+  /** D'abord le décor s'efface devant ce que des joueurs ont posé ; ensuite seulement on regarde ce qui reste pris. */
+  private preparer(k: string, ids: string[]) {
+    const l = ids.flatMap((id) => { const i = this.p.etat.objets.get(id); return i?.owner && !i.butin && i.loc.at === 'monde' ? [{ id, p: i.loc.p, yaw: i.loc.yaw, t: itemSize(i) }] : []; }), a = { ids, pret: Infinity }; this.attente.set(k, a); const suite = () => { a.pret = this.tour + 2; }; if (!l.length) return suite();
+    void decorSousAilleurs(l.flatMap((o) => [...o.p, o.yaw, o.t[0] / 2, o.t[1], o.t[2] / 2])).then((r) => r.forEach((q, n) => { if (q.length) this.p.decor.effacer(q, l[n]!.id); })).catch((e: Error) => console.error('Décor à effacer illisible :', e.message)).finally(suite);
+  }
+
   /** Trois fois par seconde. */
   veiller() {
+    this.tour++; for (const [k, a] of this.attente) if (this.tour >= a.pret) { this.attente.delete(k); this.poses(a.ids); }
     const la = this.p.sim.tuilesEnPlace(), prets = new Set([...la].filter((k) => this.avant.has(k))); this.avant = la;
-    for (const k of prets) { const l = this.objets.get(k); if (l) { this.objets.delete(k); this.poses(l); } }
+    for (const k of prets) { const l = this.objets.get(k); if (l) { this.objets.delete(k); this.preparer(k, l); } }
     for (const id of this.modules) if (!this.p.sim.mods.has(id)) this.modules.delete(id);
     for (const m of [...this.p.sim.mods.values()]) {
       if (this.modules.has(m.id)) continue; const c = this.p.sim.chain(m.id); if (!c.every((q) => { const v = this.p.sim.pose(q).p; return prets.has(tuile(v[0], v[2])); })) continue;
@@ -81,15 +91,17 @@ export class Degagement {
       const dessus = tous.filter((o) => o !== i && !faits.has(o.id) && o.loc.at === 'monde' && o.loc.p[1] >= p[1] + b[1] * 2 - 0.12 && o.loc.p[1] < p[1] + b[1] * 2 + 1 && Math.hypot(o.loc.p[0] - p[0], o.loc.p[2] - p[2]) < Math.max(b[0], b[2]));
       const v = this.placeObjet(perdu ? [p[0], surfaceY(p[0], p[2]) + 0.05, p[2]] : p, yaw, b), de = [...p] as Vec3; faits.add(i.id);
       if (!v) { this.p.rendre(i, null); for (const o of dessus) { faits.add(o.id); this.p.rendre(o, null); } this.noter('objet', i.id, de, de); continue; }
-      this.p.deplacer(i, { at: 'monde', p: v, yaw }); this.noter('objet', i.id, de, v);
+      this.p.deplacer(i, { at: 'monde', p: v, yaw }); this.noter('objet', i.id, de, v); this.prevenir(i, Math.hypot(v[0] - de[0], v[1] - de[1], v[2] - de[2]));
       for (const o of dessus) if (o.loc.at === 'monde') { faits.add(o.id); this.p.deplacer(o, { at: 'monde', p: [o.loc.p[0] + v[0] - de[0], o.loc.p[1] + v[1] - de[1], o.loc.p[2] + v[2] - de[2]], yaw: o.loc.yaw }); }
     }
   }
+  /** Le bien d'un joueur a bougé de plus de trente centimètres : c'est écrit dans son carnet. */
+  private prevenir(i: ItemEnt, d: number) { const f = i.owner && !i.butin ? this.p.etat.joueurs.get(i.owner) : null; if (!f || d <= 0.3 || i.loc.at !== 'monde') return; const m = d.toFixed(1).replace('.', ','); if (this.p.etat.noter(f, `degage-${i.id}-${Date.now().toString(36)}`, `${i.nom ?? itemDef(i.def).label} : pris dans un mur ou sous le sol, déplacé de ${m} m pour rester accessible.`)) this.p.moi(f); }
   /** Point libre le plus proche ; monter de plus d'un demi-mètre compte comme un détour, pour ne pas finir sur le mur. */
   private placeObjet(p: Vec3, yaw: number, b: Vec3): Vec3 | null {
     let mieux: Vec3 | null = null, cout = 1e9;
-    for (const r of ANNEAUX) { if (r >= cout) break; for (let a = 0; a < (r ? DIRS : 1); a++) {
-      const x = p[0] + Math.sin(a * 2 * Math.PI / DIRS) * r, z = p[2] + Math.cos(a * 2 * Math.PI / DIRS) * r, y = this.sol(x, p[1], z, 1.3, 2.5); if (y === null) continue; const v: Vec3 = [x, y + 0.01, z], k = r + Math.max(0, Math.abs(y - p[1]) - 0.5) * 5;
+    for (const r of FINS) { if (r >= cout) break; for (let a = 0; a < (r ? 24 : 1); a++) {
+      const x = p[0] + Math.sin(a * Math.PI / 12) * r, z = p[2] + Math.cos(a * Math.PI / 12) * r, y = this.sol(x, p[1], z, 1.3, 2.5); if (y === null) continue; const v: Vec3 = [x, y + 0.01, z], k = r + Math.max(0, Math.abs(y - p[1]) - 0.5) * 5;
       if (k < cout && !this.noye([x, y + 0.04, z], yaw, b, 0.95)) { mieux = v; cout = k; }
     } }
     return mieux;

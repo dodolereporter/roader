@@ -34,6 +34,11 @@ export class Piece {
     for (let t = 0; t < 6 && front.length; t++) { const s: number[] = []; for (const v of front) for (const w of c.voisins[v]!) if (!vu.has(w) && this.cacheSommet(w)) { vu.add(w); ep[w] = Math.max(ep[w]!, ep[v]! * 0.98); s.push(w); } front = s; }
     return o;
   }
+  /** Cheveux longs : les mèches qui descendent sur les épaules passent par-dessus l'habit, dont `ep` donne l'épaisseur. */
+  couler(o: Float32Array, B: Float32Array, N: Float32Array, ep: Float32Array, marge: number) {
+    for (let i = 0; i < this.n; i++) { const v = this.pv[i]!, e = ep[v]!; if (e <= 0) continue; const j = v * 3, k = i * 3, d = (o[k]! - B[j]!) * N[j]! + (o[k + 1]! - B[j + 1]!) * N[j + 1]! + (o[k + 2]! - B[j + 2]!) * N[j + 2]!, s = Math.min(e + marge - d, 0.06); if (s <= 0 || Math.hypot(o[k]! - B[j]!, o[k + 1]! - B[j + 1]!, o[k + 2]! - B[j + 2]!) > 0.12) continue; for (let a = 0; a < 3; a++) o[k + a] = o[k + a]! + N[j + a]! * s; }
+    return o;
+  }
   /** Bords libres (cols, ourlets, poignets) : chaque sommet du bord et ses deux voisins de bord, puis la première rangée d'étoffe. */
   private bords: { b: Int32Array; r: Int32Array; /** rangées suivantes : sommet, voisin plus près du bord, rang */ s: Int32Array; /** part du bord ressentie par sommet, 1 au bord, 0 au-delà */ w: Float32Array } | null = null;
   private libres() {
@@ -60,6 +65,8 @@ export class Piece {
   triangles(lod: number, cote: 0 | 1 | 2, dessus: Piece[]) {
     let t = this.tri[lod]!; const g = this.m.ng[lod]! * 3; if (cote === 1) t = t.subarray(0, g); else if (cote === 2) t = t.subarray(g);
     if (!dessus.length) return Uint16Array.from(t);
-    const r: number[] = [], h = (i: number) => { const v = this.pv[this.carte[i]!]!; return dessus.some((d) => d.cacheSommet(v)); }; for (let i = 0; i < t.length; i += 3) if (!(h(t[i]!) && h(t[i + 1]!) && h(t[i + 2]!))) r.push(t[i]!, t[i + 1]!, t[i + 2]!); return Uint16Array.from(r);
+    // un col sous une veste reste entier : retirer ses triangles un à un le déchiquetait
+    const bord = this.m.cat === 'haut' && dessus.some((d) => d.m.cat === 'veste') ? (this.bords ??= this.libres()).w : null;
+    const r: number[] = [], h = (i: number) => { const q = this.carte[i]!, v = this.pv[q]!, e = bord && bord[q]! > 0; return dessus.some((d) => d.cacheSommet(v) && !(e && d.m.cat === 'veste')); }; for (let i = 0; i < t.length; i += 3) if (!(h(t[i]!) && h(t[i + 1]!) && h(t[i + 2]!))) r.push(t[i]!, t[i + 1]!, t[i + 2]!); return Uint16Array.from(r);
   }
 }

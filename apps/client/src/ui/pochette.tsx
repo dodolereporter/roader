@@ -24,13 +24,13 @@ const MotObjectif = () => { const e = useGuide((g) => g.etape), m = useGuide((g)
 
 export function Arrivee() {
   const mot = useMotCompte(), api = useApi(), me = useUi((s) => s.me), amis = useUi((s) => s.players.filter((p) => p.online && p.id !== s.me?.id).length);
-  return <div className="pochette arrivee" role="dialog" aria-label="Accueil" tabIndex={-1} onKeyDown={enclos}><div className="rabat"><Enseigne><p>{me ? `Bonjour ${me.name}` : 'Un convoi, un lac, des amis'}</p></Enseigne>
+  return <div className="pochette arrivee" role="dialog" aria-label="Accueil" tabIndex={-1} onKeyDown={enclos}><div className="rabat"><Enseigne><p>{me ? `Bonjour ${me.name}` : 'Un continent à traverser, seul ou en convoi'}</p></Enseigne>
     <ul className="lignes"><Ligne icon="devant" nom="Prendre la route" fort premier faire={() => api.resume()} /><Ligne icon="tenue" nom="Se préparer" etat="Nom, visage, tenue" faire={() => api.open('vestiaire')} /><Ligne icon="inviter" nom="Voyager à plusieurs" etat={amis ? `${amis} en ligne` : 'Inviter un ami'} faire={() => api.open('inviter')} />
       {mot && <Ligne icon="verrou" nom="Compte" etat={mot} faire={() => api.open('compte')} />}
       <Ligne icon="reglages" nom="Réglages" faire={() => api.open('reglages')} /></ul></div><Ici /></div>;
 }
 export function Menu() {
-  const api = useApi(), k = settings.keys, amis = useUi((s) => s.players.filter((p) => p.online && p.id !== s.me?.id).length), ping = useUi((s) => Math.round(s.ping)), fps = useUi((s) => Math.round(s.fps)), trade = useUi((s) => !!s.trade), etape = useGuide((g) => g.etape), total = useGuide((g) => g.total), wp = useUi((s) => s.waypoint), name = useUi((s) => s.me?.name);
+  const api = useApi(), k = settings.keys, amis = useUi((s) => s.players.filter((p) => p.online && p.id !== s.me?.id).length), ping = useUi((s) => Math.round(s.ping)), fps = useUi((s) => Math.round(s.fps)), trade = useUi((s) => !!s.trade), etape = useGuide((g) => g.etape), total = useGuide((g) => g.total), wp = useUi((s) => s.waypoint), name = useUi((s) => s.me?.name), pris = useUi((s) => !!s.me?.pseudoPris);
   const bord = useUi((s) => s.items.filter((i) => i.owner === s.me?.id && i.loc.at === 'module').length), pont = useUi((s) => s.modules.find((m) => m.id === s.pont?.module && m.owner === s.me?.id)?.name), roulant = useUi((s) => s.roulant), garage = garageProche(ui.get().pos), dg = useUi((s) => Math.round(Math.hypot(garage.x - s.pos[0], garage.z - s.pos[2]) / 50) * 50);
   const mot = useMotCompte(), lire = useCom(nonLus), va = (p: Panel) => () => api.open(p);
   return <div className="pochette" role="dialog" aria-label="Pochette" tabIndex={-1} onKeyDown={enclos} onPointerDown={(e) => { if (e.target === e.currentTarget) api.resume(); }}><div className="rabat"><Enseigne><p>{name}</p></Enseigne>
@@ -40,6 +40,7 @@ export function Menu() {
       <Ligne icon="garage" nom="Atelier" etat={pont ? `${pont} sur le pont` : roulant ? 'Remorque atelier à côté' : dg < 100 ? 'Vous y êtes' : `À ${km(dg)}`} touche={keyName(k.garage!)} faire={va('garage')} /><Ligne icon="consigne" nom="Rangement" etat={bord ? `${bord} à bord` : 'Rien à bord'} faire={va('consigne')} /><Ligne icon="tenue" nom="Vestiaire" faire={va('vestiaire')} />
       <Ligne icon="inviter" nom="Convoi" etat={amis ? `${amis} en ligne` : 'Inviter un ami'} faire={va('inviter')} /><Ligne icon="troc" nom="Troc" etat={trade && 'En cours'} faire={va('troc')} /><Ligne icon="telephone" nom="Téléphone" etat={lire ? `${lire} à lire` : null} touche={keyName(k.telephone!)} faire={va('telephone')} /><Ligne icon="radio" nom="Radio et gestes" touche={keyName(k.radio!)} faire={va('radio')} /><Ligne icon="photo" nom="Photo" touche="P" faire={() => { api.resume(); ui.set({ viseur: true }); }} />
       <Ligne icon="secours" nom="Dépannage" faire={va('secours')} />
+      <Ligne icon="personnes" nom="Pseudo" etat={pris ? 'Déjà porté, à changer' : name} faire={va('pseudo')} />
       {mot && <Ligne icon="verrou" nom="Compte" etat={mot} faire={va('compte')} />}
       <Ligne icon="reglages" nom="Réglages" faire={va('reglages')} />
     </ul><p className="mesures">{fps > 0 && `${fps} images par seconde`}{ping > 0 && `, liaison ${ping} ms`}</p></div><div className="cote-route"><Ici /><MotObjectif /></div></div>;

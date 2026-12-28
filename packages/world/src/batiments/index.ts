@@ -9,4 +9,5 @@ export * from './site.ts';
 export { estRepere, genreRepere, ouvrage } from './repere.ts';
 export * from './facades.ts';
 export * from './jardin.ts';
+export { routeDe } from './monde.ts';
 export { arrondir, atan2D, avecTerrassement, cadre, coins, distanceLigne, existe, fiche, recouvre, teinte, terrasser, trame, versLocal, versMonde } from './outils.ts';

@@ -3,7 +3,8 @@ import { CARROSSERIE, CATALOGUE, defaultSpec, GARNITURES, itemDef, MODELES, mont
 import { EMOTES } from '@roader/protocol';
 import { humainParDefaut, piecesPour } from '../render/humains/donnees.ts';
 import { avecPiece, avecRoues, corpsDe, FEUX, FINIS, LIVREES, VISE } from './plans.ts';
-import { barber, CACHE, CADRE, coiffer, contraste, CORPS, CADRES_FACE, FACE, greffer, HABITS, net, OPTIONS, sans, silhouette, TEINTS, teinter, tenueDe, TENUES_PRETES, vetir, type D, type E } from './habits.ts';
+import { OPTIONS, TENUES_PRETES, type D, type E } from './habits.ts';
+import { enlever, porter, RUBRIQUES, TENUE_DEPART, type Contexte, type Rubrique } from './rubriques.ts';
 import type { Cadre, Matiere, Sujet } from './store.ts';
 
 export interface Image { nom: string; de: Sujet; cadre: Cadre }
@@ -27,15 +28,14 @@ export function fabrique(): Image[] {
     for (const [id, , f] of LIVREES) met(`livree-${c}-${id}`, { ...m, spec: { ...m.spec, paint: { ...m.spec.paint, ...f(m.spec) } } }, 'livree'); for (const [id] of FINIS) met(`fini-${c}-${id}`, { ...m, spec: { ...m.spec, paint: { ...m.spec.paint, finish: id } } }, 'livree'); }
   for (const d of Object.keys(CATALOGUE)) if (montageHabitacle(d)) met(`objet-${d}`, { type: 'item', id: 'photo-' + d, def: d, color: itemDef(d as ItemKey).color, owner: null, loc: { at: 'monde', p: [0, 0, 0], yaw: 0 }, state: {} } as unknown as Sujet, 'entier');
   // personnage
-  const base: D = humainParDefaut(), h = (nom: string, avatar: D, cadre: Cadre) => met('h-' + nom, { type: 'humain', avatar }, cadre), choix = (k: string) => OPTIONS.find((o) => o.cle === k)?.choix ?? [], tete = sans(['chapeau', 'lunettes']), coupe = sans(['chapeau']), nu = sans(['veste', 'combinaison', 'sac']);
+  const base: D = humainParDefaut(), h = (nom: string, avatar: D, cadre: Cadre) => met('h-' + nom, { type: 'humain', avatar }, cadre);
   for (const e of EMOTES) met(`h-geste-${e}`, { type: 'humain', avatar: base, geste: e }, 'geste');
-  FACE.forEach((f, q) => { for (let i = 0; i < 12; i++) h(`visage-${q}-${i}`, tete(net(greffer(f, i)(base))), CADRES_FACE[q]!); });
-  for (const c of choix('cheveux.id')) h(`cheveux-${c.id}`, coupe(coiffer(c.id)(base)), 'tete'); for (const c of choix('pilosite.id')) h(`barbe-${c.id}`, coupe(barber(c.id)({ ...base, traits: 1 })), 'tete');
-  for (const [id] of CORPS) h(`corps-${id}`, nu(silhouette(id)(base)), 'silhouette'); TEINTS.forEach((t, i) => h(`teint-${i}`, nu(teinter(String(t))(base)), 'buste'));
-  for (let g = 0; g < TENUES_PRETES; g++) for (let i = 0; i < 10; i++) h(`tenue-${g}-${i}`, { ...base, tenue: tenueDe(g, i) }, 'corps');
-  for (const e of Object.values(HABITS).flat() as E[]) {
-    const c = CADRE[e] ?? 'buste', n = sans(CACHE[e] ?? []), l0 = piecesPour(e), un = l0[0]?.id; if (e !== 'chaussureG') h(`${e}-rien`, n(vetir(e, null)(base)), c); for (const q of l0) h(`${e}-${q.id}`, n(vetir(e, { id: q.id })(base)), c);
-    const porte = base.tenue[e] ? base : un ? vetir(e, { id: un })(base) : null; if (porte) { h(`motif-${e}-`, n(porte), c); for (const m of choix(`tenue.${e}.m`)) h(`motif-${e}-${m.id}`, n(vetir(e, { m: m.id, ...(m.id !== 'uni' && { c2: contraste(porte.tenue[e]?.c) }) })(porte)), c); }
+  // les mêmes rubriques que la cabine : une image par choix, dans le même cadre
+  const vues = new Set<string>(), prendre = (r: Rubrique, c: Contexte) => { for (const i of r.images(c)) { if (i.flou && r.id !== 'visage-0' || vues.has(i.fixe)) continue; vues.add(i.fixe); const q = i.f(c.d); h(i.fixe, enlever((i.vue ?? r.vue).cache)(r.image ? r.image(q) : q), i.cadre ?? r.cadre); } };
+  for (const l of Object.values(RUBRIQUES)) for (const r of l) {
+    const m = /^motif-(\w+)$/.exec(r.id)?.[1] as E | undefined, b = m && !base.tenue[m] ? porter([m], { id: piecesPour(m)[0]!.id })(base) : r.id === 'barbe' ? { ...base, traits: 1 } : base;
+    for (let graine = 0; graine < (r.id === 'tenue' ? TENUES_PRETES : 1); graine++) prendre(r, { d: b, base: b, cote: 'deux', graine });
   }
+  prendre(TENUE_DEPART, { d: base, base, cote: 'deux', graine: 0 });
   return l;
 }

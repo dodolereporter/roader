@@ -1,6 +1,7 @@
 /** Règles communes au serveur et à la prédiction du client : les deux doivent calculer exactement la même chose. */
 import { aPorte, footprint, gene, hautA, isBox, itemDef, planDe, itemSize, layoutOf, solDe, surPlanche, volumeDe, WALL, type ItemEnt, type ModuleSpec, type Vec3 } from '@roader/content';
 import { FERRY, type FicheBac } from '@roader/world';
+import { mord } from './aligner.ts';
 import type { Drive } from './sim.ts';
 
 /** Commande réseau vers commande de conduite. Reculer en roulant freine d'abord ; accélérer en reculant aussi. */
@@ -59,13 +60,15 @@ export function checkPlace(spec: ModuleSpec, items: ItemEnt[], it: ItemEnt, p: V
     if (Math.abs(p[1] - b.loc.p[1] - planDe(b)) > 0.05) return 'L’objet ne touche pas son support';
     if (Math.abs(p[0] - b.loc.p[0]) > bx || Math.abs(p[2] - b.loc.p[2]) > bz) return 'Trop près du bord';
   } else if (p[1] > sol + 0.05 && !P?.fixes.some((f) => f.plan && Math.abs(p[1] - f.y1) < 0.03 && p[0] > f.x0 && p[0] < f.x1 && p[2] > f.z0 && p[2] < f.z1)) return 'L’objet flotte';
-  for (const f of P?.fixes ?? []) if (p[0] + fx > f.x0 + TOL && p[0] - fx < f.x1 - TOL && p[2] + fz > f.z0 + TOL && p[2] - fz < f.z1 - TOL && p[1] < f.y1 - TOL - 0.02 && p[1] + s[1] > f.y0 + TOL) return `${f.nom} gêne`;
+  // de biais, c'est la vraie boîte tournée qui compte, pas le rectangle droit qui l'entoure : deux meubles de biais se touchent sans trou
+  const moi = { x: p[0], z: p[2], yaw, hx: s[0] / 2, hz: s[2] / 2 };
+  for (const f of P?.fixes ?? []) if (p[0] + fx > f.x0 + TOL && p[0] - fx < f.x1 - TOL && p[2] + fz > f.z0 + TOL && p[2] - fz < f.z1 - TOL && p[1] < f.y1 - TOL - 0.02 && p[1] + s[1] > f.y0 + TOL && mord(moi, { x: (f.x0 + f.x1) / 2, z: (f.z0 + f.z1) / 2, yaw: 0, hx: (f.x1 - f.x0) / 2, hz: (f.z1 - f.z0) / 2 }, TOL)) return `${f.nom} gêne`;
   if (P?.porte && aPorte(spec) && s[1] > 0.2 && p[1] < sol + 0.4 && l.door && (l.door.side === 'arriere' ? spec.modele !== 'camion' && p[2] - fz < i.z0 + 0.45 && Math.abs(p[0] - (l.door.x ?? 0)) < fx + l.door.w / 2 - 0.12 : p[0] + fx > i.x1 - 0.3 && Math.abs(p[2] - l.door.at) < fz + l.door.w / 2 - 0.12)) return 'La porte doit rester libre';
   if (l.door && box && s[1] > 0.2 && p[1] < l.floorY + 1.2 && p[0] + fx > i.x1 - 0.5 && Math.abs(p[2] - l.door.at) < fz + l.door.w / 2 - 0.12) return 'La porte doit rester libre';
   for (const q of items) {
     if (q.id === it.id || q.id === on || q.loc.at !== 'module') continue;
     const qs = itemSize(q), [qx, qz] = footprint(qs, q.loc.yaw);
-    if (Math.abs(p[0] - q.loc.p[0]) < fx + qx - TOL && Math.abs(p[2] - q.loc.p[2]) < fz + qz - TOL && p[1] < q.loc.p[1] + qs[1] - TOL && p[1] + s[1] > q.loc.p[1] + TOL) return `${itemDef(q.def).label} gêne`;
+    if (Math.abs(p[0] - q.loc.p[0]) < fx + qx - TOL && Math.abs(p[2] - q.loc.p[2]) < fz + qz - TOL && p[1] < q.loc.p[1] + qs[1] - TOL && p[1] + s[1] > q.loc.p[1] + TOL && mord(moi, { x: q.loc.p[0], z: q.loc.p[2], yaw: q.loc.yaw, hx: qs[0] / 2, hz: qs[2] / 2 }, TOL)) return `${itemDef(q.def).label} gêne`;
   }
   return null;
 }

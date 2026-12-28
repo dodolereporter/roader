@@ -60,7 +60,7 @@ ${Array.from({ length: MARQUES_MAX }, (_, i) => ` if(c${i}.a!=0.){p=(uv-r${i}.xy
  float li=max(smoothstep(.4,.6,M3.r)*C.z,smoothstep(.4,.6,M3.g));float bord=1.-smoothstep(.0,.25,abs(max(M3.r,M3.g)-.75));vec3 et=linge*(.94+.1*bruit(uv*900.))*(1.-.25*bord*li);if(M3.g>.5)et*=.12;col=mix(col,et,li);rug=mix(rug,.92,li);
  gl_FragColor=vec4(pow(clamp(col,0.,1.),vec3(1./2.2)),rug);}`;
 
-const TONS: [number, V][] = [[0, [0.955, 0.83, 0.765]], [0.18, [0.90, 0.735, 0.645]], [0.34, [0.835, 0.64, 0.525]], [0.5, [0.725, 0.52, 0.395]], [0.66, [0.565, 0.375, 0.27]], [0.82, [0.405, 0.258, 0.185]], [1, [0.262, 0.17, 0.13]]];
+const TONS: [number, V][] = [[0, [0.90, 0.765, 0.695]], [0.18, [0.87, 0.705, 0.615]], [0.34, [0.835, 0.64, 0.525]], [0.5, [0.725, 0.52, 0.395]], [0.66, [0.565, 0.375, 0.27]], [0.82, [0.425, 0.278, 0.203]], [1, [0.305, 0.204, 0.157]]];
 /** Couleur de peau, espace linéaire. */
 export function tonPeau(teint: number, sous: number): V {
   let i = 0; while (i < TONS.length - 2 && TONS[i + 1]![0] < teint) i++; const [a, x] = TONS[i]!, [b, y] = TONS[i + 1]!, t = borne((teint - a) / (b - a)), c = lin([0, 1, 2].map((k) => x[k]! + (y[k]! - x[k]!) * t) as V);
@@ -120,14 +120,18 @@ export class PluginPeau extends MaterialPluginBase {
       '!float microSurface=reflectivityOut\\.microSurface;': 'reflectivityOut.roughness=clamp(albedoTexture.a,.12,1.);reflectivityOut.microSurface=1.-reflectivityOut.roughness;float microSurface=reflectivityOut.microSurface;',
       // la lumière pénètre : le rouge déborde sur l'ombre, davantage aux endroits minces
       CUSTOM_FRAGMENT_BEFORE_FINALCOLORCOMPOSITION: `
+#ifdef REFLECTION
+{float hl=dot(surfaceAlbedo,vec3(.3,.55,.15));float hz=max(1.,vLightingIntensity.z/1.35);finalIrradiance*=mix(1.+.75/(hz*hz),1.,smoothstep(.02,.24,hl));} // moins quand l'ambiance est déjà forte (lampes, la nuit)
+// peau foncée : la lumière du ciel et du sol garde les traits lisibles à l'ombre
+#endif
 #ifdef DIRLIGHT0
-{vec3 l=normalize(-light0.vLightData.xyz);float nl=dot(normalize(mix(normalW,hGeo,.6)),l),b0=max(nl,0.);vec3 w=vec3(.27,.12,.06)*hPeau.y;vec3 d=max((nl+w)/(1.+w),0.);d*=d*.35+.65;float peau=1.-step(.85,albedoTexture.a);
+{vec3 l=normalize(-light0.vLightData.xyz);float nl=dot(normalize(mix(normalW,hGeo,.6)),l),b0=max(nl,0.);vec3 w=vec3(.17,.10,.06)*hPeau.y;vec3 d=max((nl+w)/(1.+w),0.);d*=d*.35+.65;float peau=1.-step(.85,albedoTexture.a);
 #ifdef SHADOW0
-float om=max(shadow,(1.-smoothstep(-.05,.3,nl))*.4);
+float om=max(shadow,(1.-smoothstep(-.05,.3,nl))*.1);
 #else
 float om=1.;
 #endif
-finalDiffuse+=max(d-b0,0.)*light0.vLightDiffuse.rgb*surfaceAlbedo*vec3(1.05,.72,.62)*.3183*om*peau*vLightingIntensity.x;}
+finalDiffuse+=max(d-b0,0.)*light0.vLightDiffuse.rgb*surfaceAlbedo*vec3(1.,.82,.74)*.3183*om*peau*vLightingIntensity.x;}
 #endif`,
     };
   }

@@ -44,6 +44,13 @@ export class Squelette {
     const m = this.mats, x = q[o]!, y = q[o + 1]!, z = q[o + 2]!, w = q[o + 3]!, k = i * 16, a = 1 - 2 * (y * y + z * z), b = 2 * (x * y + z * w), c = 2 * (x * z - y * w), d = 2 * (x * y - z * w), e = 1 - 2 * (x * x + z * z), f = 2 * (y * z + x * w), g = 2 * (x * z + y * w), h = 2 * (y * z - x * w), j = 1 - 2 * (x * x + y * y), rx = r[ro]!, ry = r[ro + 1]!, rz = r[ro + 2]!;
     m[k] = a; m[k + 1] = b; m[k + 2] = c; m[k + 4] = d; m[k + 5] = e; m[k + 6] = f; m[k + 8] = g; m[k + 9] = h; m[k + 10] = j; m[k + 12] = t[to]! - (rx * a + ry * d + rz * g); m[k + 13] = t[to + 1]! - (rx * b + ry * e + rz * h); m[k + 14] = t[to + 2]! - (rx * c + ry * f + rz * j);
   }
-  envoyer() { for (let i = 0; i < this.n; i++) this.matrice(i, this.monde, i * 4, this.repos, i * 3, this.pos, i * 3); this.babylon.salir(); }
+  /** Haut des bras resserré quand ils pendent, 0 à 0,2 par côté : la tête de manche ne gonfle pas. */ readonly tasse: [number, number] = [0, 0]; private hauts: [number, number][] | null = null;
+  envoyer() {
+    for (let i = 0; i < this.n; i++) this.matrice(i, this.monde, i * 4, this.repos, i * 3, this.pos, i * 3);
+    this.hauts ??= ['.L', '.R'].map((c) => [this.idx['upperarm01' + c]!, this.idx['lowerarm01' + c]!]); const m = this.mats, R = this.repos;
+    this.hauts.forEach(([a, b], k) => { const w = this.tasse[k]!; if (w < 0.002) return; const x = R[a * 3]!, y = R[a * 3 + 1]!, z = R[a * 3 + 2]!; let u = R[b * 3]! - x, v = R[b * 3 + 1]! - y, t = R[b * 3 + 2]! - z; const l = Math.hypot(u, v, t); u /= l; v /= l; t /= l; const o = a * 16, g = u * x + v * y + t * z, e = 1 - w; // p' = e·p + (1 - e)·(projection de p sur l'axe du bras)
+      for (let c = 0; c < 3; c++) { const A = m[o + c]!, B = m[o + 4 + c]!, C = m[o + 8 + c]!, s = w * (A * u + B * v + C * t); m[o + c] = A * e + s * u; m[o + 4 + c] = B * e + s * v; m[o + 8 + c] = C * e + s * t; m[o + 12 + c] = m[o + 12 + c]! + w * (A * x + B * y + C * z) - s * g; } });
+    this.babylon.salir();
+  }
   dispose() { this.babylon.dispose(); }
 }

@@ -25,7 +25,7 @@ DOSSIER_H = os.path.join(ICI, 'export')  # sources : compacter.mjs en tire les .
 TRAVAIL = os.environ.get('ROADER_TRAVAIL', os.path.expanduser('~/.cache/roader-travail/batiments'))
 FICHES_TS = os.path.join(RACINE, 'packages', 'world', 'src', 'batiments', 'fiches.json')
 GARAGE = os.path.join(SORTIE, 'garage')
-COUCHES = ['enduit', 'moellons', 'pierre', 'tuiles', 'ardoise', 'tole', 'bardage', 'planches', 'beton', 'brique', 'terre', 'carrelage', 'gravier', 'patine', 'rouille', 'chene', 'grain', 'ecriteaux']
+COUCHES = ['enduit', 'moellons', 'pierre', 'tuiles', 'ardoise', 'tole', 'bardage', 'planches', 'beton', 'brique', 'terre', 'carrelage', 'gravier', 'patine', 'rouille', 'chene', 'grain', 'ecriteaux', 'etal']
 _AFF = os.path.join(ICI, 'ecriteaux.json'); AFF = json.load(open(_AFF)) if os.path.exists(_AFF) else {}
 
 # nom : (teinte, métal, rugosité, couche, carreau en mètres, genre d'usure[, lueur])

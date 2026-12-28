@@ -50,6 +50,7 @@ const ecart = (a: ArrayLike<number>, b: ArrayLike<number>, o: number): V => { co
 const orthon = (x: V, n: V): V => nor(add(n, x, -dot(n, x)));
 interface Transit { t: number; d: number; hip: V; pieds: [V, V]; cap: number; premier: number; loin: number }
 interface Coulant { n: string; t: number; w: number; coup: boolean; cible: V | null; largeur: number; fin: boolean }
+/** Pente des épaules au repos, en radians : la pose du modèle les porte à l'horizontale. */ const PENTE = 0.085;
 export class Animateur {
   readonly repere = new Repere(); readonly pieds_ = new Pieds(); private vz = 0; private vx = 0; private az = 0; private ax = 0; private penche: [number, number] = [0, 0]; private vire: [number, number] = [0, 0]; private om: [number, number] = [0, 0]; private capA = 0; private marchait = false; /** allure affichée : elle rejoint la vitesse avec l'inertie d'un corps */ private sz: [number, number] = [0, 0]; private sx: [number, number] = [0, 0]; private part: [number, number] = [0, 0]; private haut: [number, number] = [0, 0]; private cle = ''; private vyAir = 0; private laV = 0; private taV = 0;
   /** Raccord à inertie : au changement d'état, l'écart avec l'ancienne pose s'éteint en gardant son élan. */ private av1: Float32Array; private av2: Float32Array; private dtA = 1 / 60; private ec: Float32Array; private ecV: Float32Array; private ecR = [0, 0, 0, 0, 0, 0]; private raccorde = 0; private rac1: V = [0, 0, 0]; private rac2: V = [0, 0, 0];
@@ -132,7 +133,7 @@ export class Animateur {
       this.jambes(sansSol, dt);
     }
     void haut; if (this.couche > 0.01) this.allonger(e); this.nager(dt, e, v, hanche); this.memoriser();
-    this.repos(); this.brasNage(e); this.gestes(dt, e); this.mainsGeste(e); this.regard();
+    this.repos(); this.omoplates(); this.brasNage(e); this.gestes(dt, e); this.mainsGeste(e); this.regard();
   }
   /** Passage debout / assis : on part de la position réelle de l'image précédente, d'où monter et descendre d'un véhicule. */
   private basculer(e: EtatHumain) {
@@ -255,6 +256,13 @@ export class Animateur {
     [this.lac, this.laV] = ressort(this.lac, this.laV, borne(e.lacet + this.coupOeil, -1.35, 1.35), this.coupOeil ? 7 : 14, dt); [this.tan, this.taV] = ressort(this.tan, this.taV, borne(e.tangage, -1, 1), 14, dt);
     const L = this.lac, T = this.tan; for (const [n, l, t] of [['spine02', 0.12, 0.08], ['spine01', 0.13, 0.1], ['neck01', 0.2, 0.2], ['neck02', 0.25, 0.27], ['head', 0.3, 0.35]] as const) tourne(n, mulQ(axe(0, 1, 0, L * l), axe(1, 0, 0, T * t)));
     if ((this.depuis -= dt) < 0) { this.depuis = 0.5 + Math.random() * 2.6; const a = Math.random() < 0.55; this.cible.l = a ? 0 : (Math.random() - 0.5) * 0.5; this.cible.t = a ? 0 : (Math.random() - 0.5) * 0.2; } const y = 1 - Math.exp(-dt * 30); this.yeux.l += (this.cible.l - this.yeux.l) * y; this.yeux.t += (this.cible.t - this.yeux.t) * y;
+  }
+  private chute: [number, number][] = [[1, 0], [1, 0]];
+  private omoplates() {
+    const s = this.sq, t = s.q(s.idx.spine01!), av = rotQ(t, [0, 0, 1]), bas = rotQ(t, [0, -1, 0]); for (const c of S) {
+      const g = c === '.L' ? -1 : 1, a = s.idx['upperarm01' + c]!, k = s.idx['clavicle' + c]!, d = nor(sub(s.p(s.idx['lowerarm01' + c]!), s.p(a))), el = Math.acos(borne(dot(d, bas), -1, 1)), lat = 1 - 0.45 * Math.max(0, dot(d, av)), j = c === '.L' ? 0 : 1, pend = (this.chute[j] = ressort(...this.chute[j]!, (1 - doux(0.45, 1.15, el)) * borne(Math.max(this.relache, this.droit)), 5, this.pasT))[0], r = doux(1.05, 2.7, el) * 0.62 * lat - PENTE * pend; s.tasse[j] = 0.17 * borne(pend); if (Math.abs(r) < 0.004) continue;
+      const q = s.q(a); s.poserMonde(k, mulQ(axe(av[0], av[1], av[2], g * r), s.monde, 0, k * 4)); s.directe(k); s.poserMonde(a, q); s.directe(a);
+    }
   }
   private regard() { const s = this.sq, h = s.idx.head!; for (const c of S) { const i = s.idx['eye' + c]!; s.poserMonde(i, mulQ(s.monde, mulQ(axe(0, 1, 0, this.yeux.l), axe(1, 0, 0, this.yeux.t)), h * 4)); } s.directe(h + 1); }
   /** Pieds à plat sur le plancher, assis. */

@@ -2,11 +2,11 @@
 import { settings } from '../ui/store.ts';
 import { clamp } from './sync.ts';
 
-export type Key = 'agir' | 'secondaire' | 'klaxon' | 'klaxon-fin' | 'main' | 'menu' | 'carte' | 'carnet' | 'garage' | 'radio' | 'photo' | 'geste' | 'geste-fin' | 'vol';
+export type Key = 'agir' | 'secondaire' | 'klaxon' | 'klaxon-fin' | 'main' | 'menu' | 'carte' | 'carnet' | 'garage' | 'radio' | 'photo' | 'geste' | 'geste-fin' | 'vol' | 'aligner';
 export interface Touch { steer: number; throttle: number; brake: number; hand: boolean; fwd: number; side: number; run: boolean; jump: boolean; crouch: boolean }
 export interface Axes { throttle: number; brake: number; steer: number; fwd: number; side: number; run: boolean; jump: boolean; crouch: boolean }
 const NONE: Touch = { steer: 0, throttle: 0, brake: 0, hand: false, fwd: 0, side: 0, run: false, jump: false, crouch: false };
-const PRESS: Partial<Record<string, Key>> = { agir: 'agir', secondaire: 'secondaire', klaxon: 'klaxon', main: 'main', menu: 'menu', carte: 'carte', carnet: 'carnet', garage: 'garage', radio: 'radio', geste: 'geste' };
+const PRESS: Partial<Record<string, Key>> = { agir: 'agir', secondaire: 'secondaire', klaxon: 'klaxon', main: 'main', menu: 'menu', carte: 'carte', carnet: 'carnet', garage: 'garage', radio: 'radio', geste: 'geste', aligner: 'aligner' };
 const dead = (v: number) => Math.abs(v) < 0.14 ? 0 : (v - Math.sign(v) * 0.14) / 0.86;
 
 export class Input {
@@ -42,7 +42,7 @@ export class Input {
     document.addEventListener('mouseleave', () => { this.souris = [0.5, 0.5]; });
     // Échap libère la souris sans prévenir le jeu : on ouvre alors le menu, pour ne jamais laisser une souris libre en pleine partie
     document.addEventListener('pointerlockchange', () => { if (document.pointerLockElement === canvas) { this.libre = false; this.rendu = false; } else if (!this.blocked && !this.rendu && document.hasFocus()) this.press('menu'); });
-    canvas.addEventListener('wheel', (e) => { e.preventDefault(); if (this.detour) this.detour.tourner(e.deltaY); else if (!this.blocked) this.wheel += Math.sign(e.deltaY) * (e.shiftKey ? 1 : 3); }, { passive: false });
+    canvas.addEventListener('wheel', (e) => { e.preventDefault(); if (this.detour) this.detour.tourner(e.deltaY); else if (!this.blocked) this.wheel += Math.sign(e.deltaY || e.deltaX) * 3; /* avec Maj, certains navigateurs défilent en travers */ }, { passive: false });
   }
   /** Capture refusée par le navigateur : la souris tourne quand même la tête, curseur caché, et continue de tourner aux bords. */
   private libre = false; private souris: [number, number] = [0.5, 0.5]; private rendu = false;
@@ -55,6 +55,8 @@ export class Input {
   look(dx: number, dy: number) { const k = 0.0021 * settings.sens * (this.zoom ? 0.45 : 1); this.lookX += dx * k; this.lookY += dy * k * (settings.invertY ? -1 : 1); }
   rotate(d: number) { this.wheel += d; }
   takeLook(): [number, number] { const r: [number, number] = [this.lookX, this.lookY]; this.lookX = this.lookY = 0; return r; }
+  /** Pas fin : touche de course, ou gâchette gauche de la manette. */
+  get fin() { return this.is('courir') || this.down.has('ShiftRight') || this.padAx.rev > 0.4; }
   takeWheel() { const w = this.wheel; this.wheel = 0; return w; }
   private is(name: string) { const c = settings.keys[name]; return !!c && this.down.has(c); }
 
@@ -70,7 +72,7 @@ export class Input {
       if (this.detour) { if (this.croix) this.detour.manche(g.axes[2] ?? 0, g.axes[3] ?? 0); if (hit(4)) this.detour.tourner(-1); if (hit(5)) this.detour.tourner(1); this.pad = b; return; }
       this.look(dead(g.axes[2] ?? 0) * k, dead(g.axes[3] ?? 0) * k * 0.7);
       if (hit(0)) this.press('agir'); if (hit(2)) this.press('secondaire'); if (hit(3)) this.press('klaxon'); if (up(3)) this.press('klaxon-fin'); if (hit(12)) this.press('radio'); if (hit(8)) this.press('carte');
-      if (b[4]) this.wheel -= dt * 30; if (b[5]) this.wheel += dt * 30; if (hit(1)) this.press('main');
+      if (b[4]) this.wheel -= dt * 30; if (b[5]) this.wheel += dt * 30; if (hit(1)) this.press('main'); if (hit(15)) this.press('aligner');
     }
     if (hit(9)) this.press('menu'); if (b.some(Boolean) && !this.used) { this.used = true; this.first(); }
     this.pad = b;

@@ -42,12 +42,13 @@ function Drive() {
   </div></>;
 }
 function Walk() {
-  const api = useApi(), [p, set] = useState<[number, number] | null>(null), [low, setLow] = useState(false), R = 52, held = useUi((s) => !!s.held);
+  const api = useApi(), [p, set] = useState<[number, number] | null>(null), [low, setLow] = useState(false), R = 52, held = useUi((s) => !!s.held), pose = useUi((s) => s.pose);
   const d = useDrag(() => set([0, 0]), (dx, dy) => { const l = Math.hypot(dx, dy), k = l > R ? R / l : 1; set([dx * k, dy * k]); api.touch({ fwd: (-dy * k) / R, side: (dx * k) / R, run: l > R * 1.55 }); }, () => { set(null); api.touch({ fwd: 0, side: 0, run: false }); });
   useEffect(() => () => api.touch({ crouch: false }), [api]);
   return <><div className={'manche' + (p ? ' on' : '')} {...d} role="group" aria-label="Marcher ; pousser loin pour courir"><i style={{ transform: `translate(${p?.[0] ?? 0}px,${p?.[1] ?? 0}px)` }} /></div>
     <div className="gestes">
       {held && <><Turn dir={-1} /><Turn dir={1} /></>}
+      {pose && <button type="button" className={'doigt rond' + (pose === 'alignee' ? ' on' : '')} aria-label="Aligner l’objet sur ce qui est à côté" aria-pressed={pose === 'alignee'} onClick={() => api.basculerPose()}><b>{pose === 'alignee' ? 'Aligné' : 'Libre'}</b></button>}
       <button type="button" className={'doigt rond' + (low ? ' on' : '')} aria-label="S’accroupir" aria-pressed={low} onClick={() => { setLow(!low); api.touch({ crouch: !low }); }}><Icon n="accroupi" /></button>
       <button type="button" className="doigt rond" aria-label="Gestes" onClick={() => (gestes.get().ouverte ? gestes.fermer() : gestes.ouvrir(true))}><Icon n="salut" /></button>
       <Hold label="Sauter" icon="saut" cls="rond" down={(_, m) => { if (!m) api.touch({ jump: true }); }} up={() => api.touch({ jump: false })} />

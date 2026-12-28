@@ -1,6 +1,6 @@
 /** État durable du monde : fiches des joueurs, modules, objets, bac. La mémoire fait foi, chaque sauvegarde est un instantané cohérent écrit en une transaction. */
 import { createHash, randomBytes } from 'node:crypto';
-import { accorder, defaultAvatar, itemDef, humainAleatoire, humainDepuisAvatar, modeleDe, MODELES, START_CREDITS, validerHumain, type Avatar, type CleMoteur, type DonneesHumain, type Recolte, type ItemEnt, type ItemKey, type ItemLoc, type ModuleEnt, type Pose, type Travail, type Vec3 } from '@roader/content';
+import { accorder, clePseudo, pseudoParDefaut, defaultAvatar, itemDef, humainAleatoire, humainDepuisAvatar, modeleDe, MODELES, START_CREDITS, validerHumain, type Avatar, type CleMoteur, type DonneesHumain, type Recolte, type ItemEnt, type ItemKey, type ItemLoc, type ModuleEnt, type Pose, type Travail, type Vec3 } from '@roader/content';
 import type { Bac, FerryPhase, JournalEntry, Player, PublicPlayer, Receipt, SelfState } from '@roader/protocol';
 import type { Bd, Requete } from './bd.ts';
 import type { Prises } from './butin.ts';
@@ -10,20 +10,35 @@ import type { Lot } from '@roader/content';
 /** Endroit exact d'un joueur : repère local du module, plus la position mondiale en secours. */
 export interface Position { s: SelfState; monde: Vec3; cap: number }
 export interface Fiche extends Omit<Player, 'online'> {
-  /** a déjà trouvé quelque chose : le premier objet d'un nouveau venu lui est gardé */ trouve?: boolean; /** pièces uniques déjà trouvées par ce joueur, que le journal peut oublier */ uniques?: string[]; /** Contenants ouverts : quand ils se regarnissent pour ce joueur, combien de fois, places déjà vidées. */ butin?: Record<string, { r: number; n: number; p: number[]; /** matière restée au fond */ l?: Lot }>; /** pièces trouvées de chaque ensemble */ ensembles?: Record<string, string[]>;
+  /** a déjà trouvé quelque chose : le premier objet d'un nouveau venu lui est gardé */ trouve?: boolean; /** secrets trouvés : cantons vidés pour ce joueur, objets reçus ; ne quitte jamais le serveur */ secrets?: { c: string[]; o: string[] }; /** pièces uniques déjà trouvées par ce joueur, que le journal peut oublier */ uniques?: string[]; /** Contenants ouverts : quand ils se regarnissent pour ce joueur, combien de fois, places déjà vidées. */ butin?: Record<string, { r: number; n: number; p: number[]; /** matière restée au fond */ l?: Lot }>; /** pièces trouvées de chaque ensemble */ ensembles?: Record<string, string[]>;
+  /** biens qui reviennent sans payer */ retours?: Retour[]; /** ce qui est arrivé pendant l'absence, dit au retour */ bilan?: Bilan;
   empreinte: string; code: string; /** dernier départ, heure du monde réel */ vu?: number; position: Position | null; retour: Position | null;
   /** Dernière aire sûre traversée. */ aire: string; fouilles: Record<string, number>; dote: boolean; numero: number; /** empreinte de la dotation, pour reconnaître une partie restée neuve */ debut?: string;
   /** Courses payées récemment, lieux photographiés. */ paies?: { c: string; t: number }[]; photos?: string[]; /** demi-modules apportés au bac du départ */ batteries?: number;
   /** sac et outil de récolte */ recolte?: Recolte; /** carrés de carte déjà vus */ carte?: string[]; /** anciens lieux déjà reportés sur la carte */ carteReprise?: boolean;
+  /** derniers changements de pseudo, heure du monde réel */ pseudos?: number[];
   /** choix acquis pour toujours, `famille:clé` */ acquis?: string[]; /** tenue et peintures d'avant déjà reportées */ acquisReprise?: boolean;
+  /** partie effacée : plus rien d'une personne ici */ parti?: boolean;
   /** Apparence d'avant les humains réalistes, conservée telle quelle : la conversion reste vérifiable et réversible. */ ancienne?: Avatar;
 }
+/** Ce qu'un nom changé ou effacé a touché, à montrer aux présents. */
+export interface Renommes { objets: ItemEnt[]; modules: Module[]; joueurs: Fiche[]; bac: boolean }
 /** `revPlan` : révision à laquelle la forme, la peinture ou les pièces ont changé pour la dernière fois. `actif` : présent dans le monde. */
 export interface Module { e: ModuleEnt; revPlan: number; actif: boolean; marque: number }
 export interface Mouvement { genre: string; joueur?: string | null; credits?: number; materiaux?: number; bien?: string; de?: string | null; vers?: string | null; reference?: string }
+/** Bien en chemin vers son propriétaire ; `cour` : où l'attendre, pour un véhicule. */
+export interface Retour { bien: string; arrive: number; cour?: Vec3 }
+export interface Bilan { objets?: number; ramenes?: string[]; /** `par` : identifiant, jamais un nom recopié */ rendus?: { par: string; quoi: string }[]; missions?: { par?: string; texte: string }[] }
+/** Suivi des absences, en temps réel : affaires laissées dehors ou prêtées, dernier usage des biens partagés, annonces d'absents. */
+export interface SuiviDeparts { dehors: Record<string, number>; usage: Record<string, number>; missions: Record<string, number> }
 /** Travaux du monde : en cours, et numéros déjà pris ou payés avec leur date. */
 export interface Travaux { cours: Travail[]; faits: Record<string, number> }
 export interface Drapeaux { carte?: boolean; joueurs: number; graine?: boolean }
+
+/** Nom que prend une partie effacée. */
+const PARTI = 'Voyageur parti';
+/** Ce qu'une partie effacée laisse à la corbeille. */
+export interface Copie { fiche: Omit<Fiche, 'empreinte'>; amis: string[]; modules: { id: string; nom: string; texte: string }[]; mots: { module: string; mot: NonNullable<ModuleEnt['mots']>[number] }[]; signes: { objet: string; k: number; nom: string }[] }
 
 export const nouvelId = (p: string) => p + randomBytes(9).toString('base64url');
 /** Graine stable tirée d'un identifiant : le même compte retrouve toujours le même visage. */
@@ -58,6 +73,7 @@ export class Etat {
   /** Tout ce qui se personnalise s'achète ou se trouve : ACQUIS=1 l'allume, coupé par défaut. */ readonly acquisOuverts = process.env.ACQUIS === '1';
   /** Interrupteur unique de la récolte et du voile de la carte : coupé par défaut, RECOLTE=1 l'allume. Coupé, rien n'est montré, accepté ni écrit. */ readonly recolteOuverte = process.env.RECOLTE === '1';
   /** Gisements entamés : charges restantes, heure du dernier geste, délai de repousse en heures, place ; retour prévu, dernier à s'être servi. */ gisements: Record<string, { r: number; t: number; h: number; x: number; z: number; p?: number; j?: string }> = {};
+  departs: SuiviDeparts = { dehors: {}, usage: {}, missions: {} };
   drapeaux: Drapeaux = { joueurs: 0 }; epoque = Date.now(); neuf = true;
   private parEmpreinte = new Map<string, string>(); private parCode = new Map<string, string>(); private contenu = new Map<string, Set<string>>();
   private sales = { joueurs: new Set<string>(), modules: new Set<string>(), objets: new Set<string>(), monde: new Set<string>() };
@@ -71,11 +87,12 @@ export class Etat {
       const { e } = r.donnees, k = e.spec.modele, o = k && Object.hasOwn(MODELES, k) && modeleDe(k).auto; this.modules.set(r.id, { ...r.donnees, actif: false }); if (o && e.meca && accorder(e.meca, k)) this.sale('modules', r.id);
     }
     for (const r of await this.bd.lire<{ donnees: ItemEnt }>('select donnees from objets')) this.ajouterObjet(r.donnees, false);
-    this.sherlocks(); this.signatures();
+    this.sherlocks(); this.signatures(); const t = Date.now(); for (const r of await this.bd.lire<{ cle: string; joueur: string | null; jusqua: string | number }>('select * from pseudos_rendus')) if (Number(r.jusqua) > t) this.rendus.set(r.cle, { joueur: r.joueur, jusqua: Number(r.jusqua) }); else this.joindre('delete from pseudos_rendus where cle = $1', [r.cle]);
     for (const r of await this.bd.lire<{ id: string; le: string | number; a: string; b: string; offres: Receipt['offers'] }>('select * from recus order by le desc limit 500')) this.recus.set(r.id, { id: r.id, at: Number(r.le), a: r.a, b: r.b, offers: r.offres });
     for (const r of await this.bd.lire<{ cle: string; valeur: never }>('select * from monde')) {
-      this.neuf = false; if (r.cle === 'epoque') this.epoque = r.valeur; if (r.cle === 'bac') this.bac = r.valeur; if (r.cle === 'ferry') this.ferry = r.valeur; if (r.cle === 'ponts') this.ponts = r.valeur; if (r.cle === 'drapeaux') this.drapeaux = r.valeur; if (r.cle === 'gisements') this.gisements = r.valeur; if (r.cle === 'travaux') this.travaux = r.valeur; if (r.cle === 'decor') this.decor = r.valeur; if (r.cle === 'butin') this.butin = r.valeur;
+      this.neuf = false; if (r.cle === 'epoque') this.epoque = r.valeur; if (r.cle === 'bac') this.bac = r.valeur; if (r.cle === 'ferry') this.ferry = r.valeur; if (r.cle === 'ponts') this.ponts = r.valeur; if (r.cle === 'drapeaux') this.drapeaux = r.valeur; if (r.cle === 'gisements') this.gisements = r.valeur; if (r.cle === 'travaux') this.travaux = r.valeur; if (r.cle === 'decor') this.decor = r.valeur; if (r.cle === 'butin') this.butin = r.valeur; if (r.cle === 'departs') this.departs = r.valeur;
     }
+    if (this.butin.dehors) { this.departs.dehors = { ...this.butin.dehors, ...this.departs.dehors }; delete this.butin.dehors; this.sales.monde.add('departs'); this.sales.monde.add('butin'); }
     if (this.neuf) for (const c of ['epoque', 'bac', 'drapeaux']) this.sales.monde.add(c);
   }
   /** Parties d'avant : qui avait vraiment trouvé un Sherlock garde le sien, ou le reçoit au dépôt. Les autres n'en ont pas. */
@@ -85,7 +102,30 @@ export class Etat {
       f.sherlock = { vus, tenues: ['base'] }; if (!a) this.creerObjet('sherlock', f.id, { at: 'consigne', player: f.id }, itemDef('sherlock').color, 'Les Rives'); this.sale('joueurs', f.id);
     }
   }
-  private indexer(f: Fiche) { this.joueurs.set(f.id, f); this.parEmpreinte.set(f.empreinte, f.id); this.parCode.set(f.code, f.id); }
+  // -------------------------------------------------------------- pseudos
+  /** Qui porte chaque pseudo. Doublon d'avant la règle : le plus ancien le garde, l'autre est invité à changer. */ private porteurs = new Map<string, string>(); private rendus = new Map<string, { joueur: string | null; jusqua: number }>();
+  private inscrire(f: Fiche) { const c = clePseudo(f.name); if (!c || f.numero === 0) return; const o = this.joueurs.get(this.porteurs.get(c) ?? ''); if (!o || o === f || (f.numero ?? Infinity) < (o.numero ?? Infinity)) this.porteurs.set(c, f.id); }
+  pseudoPris(f: Fiche) { const c = clePseudo(f.name); return !!c && f.numero !== 0 && this.porteurs.get(c) !== f.id; }
+  /** Libre pour ce joueur : personne ne le porte, et personne d'autre ne vient de le quitter. */
+  pseudoLibre(cle: string, joueur: string) { const p = this.porteurs.get(cle), r = this.rendus.get(empreinteDe('pseudo:' + cle)); return (!p || p === joueur) && (!r || r.joueur === joueur || r.jusqua <= Date.now()); }
+  /** Le pseudo quitté passe au suivant qui le portait, sinon il attend trente jours : personne ne se fait passer pour quelqu'un qui vient de partir. */
+  private rendre(f: Fiche, a: string | null) {
+    const c = clePseudo(f.name); if (!c || this.porteurs.get(c) !== f.id) return null; this.porteurs.delete(c); let s: Fiche | null = null; for (const o of this.joueurs.values()) if (o !== f && o.numero !== 0 && clePseudo(o.name) === c && (!s || (o.numero ?? Infinity) < (s.numero ?? Infinity))) s = o; if (s) { this.porteurs.set(c, s.id); return s; }
+    if (!pseudoParDefaut(f.name)) { const e = empreinteDe('pseudo:' + c), jusqua = Date.now() + 30 * 86_400_000; this.rendus.set(e, { joueur: a, jusqua }); this.joindre('insert into pseudos_rendus (cle, joueur, jusqua) values ($1, $2, $3) on conflict (cle) do update set joueur = excluded.joueur, jusqua = excluded.jusqua', [e, a, jusqua]); } return null;
+  }
+  /** Change le pseudo, partout où il a été recopié : signatures, bac, carnets. */
+  renommer(f: Fiche, nom: string): Renommes {
+    const vus: Renommes = { objets: [], modules: [], joueurs: [], bac: false }, c = clePseudo(nom), e = empreinteDe('pseudo:' + c); if (clePseudo(f.name) !== c) { const s = this.rendre(f, f.id); if (s) vus.joueurs.push(s); }
+    f.name = nom; this.porteurs.set(c, f.id); if (this.rendus.delete(e)) this.joindre('delete from pseudos_rendus where cle = $1', [e]); this.sale('joueurs', f.id);
+    for (const i of this.objets.values()) { let n = false; i.tag.signataires?.forEach((q, k) => { if (q === f.id && i.tag.signed[k] !== nom) { i.tag.signed[k] = nom; n = true; } }); if (n) { this.sale('objets', i.id); vus.objets.push(i); } }
+    this.nommerBac(f.id, nom, vus); return vus;
+  }
+  /** Le bac et la page des carnets qui remercie. */
+  private nommerBac(id: string, nom: string, vus: Renommes) {
+    for (const q of this.bac.slots) if (q?.by === id && q.name !== nom) { q.name = nom; vus.bac = true; } if (!vus.bac) return; this.bac.rev++; this.sale('monde', 'bac'); const merci = this.merciBac();
+    for (const o of this.joueurs.values()) for (const j of o.journal) if (j.key === 'bac' && j.done && /grâce à /.test(j.text)) { j.text = j.text.replace(/grâce à .*$/s, () => merci); this.sale('joueurs', o.id); if (!vus.joueurs.includes(o)) vus.joueurs.push(o); }
+  }
+  private indexer(f: Fiche) { this.joueurs.set(f.id, f); this.inscrire(f); this.parEmpreinte.set(f.empreinte, f.id); this.parCode.set(f.code, f.id); }
   parJeton(jeton: string) { const i = this.parEmpreinte.get(empreinteDe(jeton)); return i ? this.joueurs.get(i) ?? null : null; }
   /** Écrit une requête dans la même transaction que la prochaine sauvegarde, dans l'ordre. Elle doit pouvoir être rejouée. */
   joindre(sql: string, params: unknown[]) { this.joints.push({ sql, params }); }
@@ -95,22 +135,45 @@ export class Etat {
    * Vide une fiche de tout ce qui parle de la personne, et retire son nom partout où il a été recopié, même sous un ancien nom : signatures, mots, bac, carnets des autres.
    * Ses véhicules et objets restent au monde : d'autres peuvent y avoir rangé leurs affaires. Rend ce qui a changé, à montrer aux présents.
    */
-  anonymiser(id: string): { objets: ItemEnt[]; modules: Module[]; joueurs: Fiche[]; bac: boolean } {
-    const vus = { objets: [] as ItemEnt[], modules: [] as Module[], joueurs: [] as Fiche[], bac: false }, f = this.joueurs.get(id); if (!f) return vus;
-    const nom = f.name, code = randomBytes(8).toString('base64url'), PARTI = 'Voyageur parti'; this.changerCle(f, empreinteDe(randomBytes(32).toString('base64url'))); this.parCode.delete(f.code); if (f.credits || f.mat) this.solde(f, -f.credits, -f.mat, { genre: 'effacement' });
+  anonymiser(id: string): Renommes {
+    const vus: Renommes = { objets: [], modules: [], joueurs: [], bac: false }, f = this.joueurs.get(id); if (!f) return vus;
+    const nom = f.name, code = randomBytes(8).toString('base64url'), suivant = this.rendre(f, null); if (suivant) vus.joueurs.push(suivant); for (const [e, r] of this.rendus) if (r.joueur === id) { r.joueur = null; this.joindre('update pseudos_rendus set joueur = null where cle = $1', [e]); }
+    this.changerCle(f, empreinteDe(randomBytes(32).toString('base64url'))); this.parCode.delete(f.code); if (f.credits || f.mat) this.solde(f, -f.credits, -f.mat, { genre: 'effacement' });
     for (const k of Object.keys(f)) if (!['id', 'credits', 'mat', 'empreinte'].includes(k)) delete (f as unknown as Record<string, unknown>)[k];
-    Object.assign(f, { name: PARTI, avatar: humainAleatoire(graineDe(code)), calm: false, stunt: false, friends: [], journal: [], hosted: null, code, position: null, retour: null, aire: 'depart', fouilles: {}, dote: true, numero: 0 } satisfies Partial<Fiche>); this.parCode.set(code, id); this.sale('joueurs', id);
-    for (const q of this.bac.slots) if (q?.by === id) { q.name = PARTI; vus.bac = true; } if (vus.bac) { this.bac.rev++; this.sale('monde', 'bac'); } const merci = this.merciBac();
+    Object.assign(f, { name: PARTI, avatar: humainAleatoire(graineDe(code)), calm: false, stunt: false, friends: [], journal: [], hosted: null, code, position: null, retour: null, aire: 'depart', fouilles: {}, dote: true, numero: 0, parti: true } satisfies Partial<Fiche>); this.parCode.set(code, id); this.sale('joueurs', id);
+    this.nommerBac(id, PARTI, vus);
     for (const o of this.joueurs.values()) {
       let n = false; const k = o.friends.indexOf(id); if (k >= 0) { o.friends.splice(k, 1); n = true; } if (o.hosted === id) { o.hosted = null; n = true; }
-      if (vus.bac) for (const j of o.journal) if (j.key === 'bac' && j.done && /grâce à /.test(j.text)) { j.text = j.text.replace(/grâce à .*$/s, merci); n = true; } if (n) { this.sale('joueurs', o.id); vus.joueurs.push(o); }
+      if (n) { this.sale('joueurs', o.id); if (!vus.joueurs.includes(o)) vus.joueurs.push(o); }
     }
     for (const m of this.modules.values()) { const mots = m.e.mots?.filter((q) => q.de !== id); if (m.e.owner === id) { m.e.name = 'Sans nom'; m.e.spec.paint.text = ''; } else if (mots?.length === m.e.mots?.length) continue; if (m.e.mots) m.e.mots = mots; m.revPlan = m.e.rev + 1; this.sale('modules', m.e.id); vus.modules.push(m); }
     for (const i of this.objets.values()) {
-      const t = i.tag; if (!t.signed.length) continue; const l = t.signataires ?? t.signed.map(() => ''), garde = l.map((q, k) => q !== id && !(!q && (t.signed[k] === nom || i.owner === id))); if (garde.every(Boolean)) continue; // dans le doute, sur un objet à soi, la vieille signature part
+      const t = i.tag; if (!t.signed.length) continue; const l = t.signataires ?? t.signed.map(() => ''), garde = l.map((q, k) => !this.signe(i, k, id, nom)); if (garde.every(Boolean)) continue; // dans le doute, sur un objet à soi, la vieille signature part
       t.signed = t.signed.filter((_, k) => garde[k]); t.signataires = l.filter((_, k) => garde[k]); this.sale('objets', i.id); vus.objets.push(i);
     }
     return vus;
+  }
+  /** Cette signature est-elle la sienne ? Dans le doute, sur un objet à soi, la vieille signature sans auteur compte. */
+  private signe(i: ItemEnt, k: number, id: string, nom: string) { const q = i.tag.signataires?.[k] ?? ''; return q === id || !q && (i.tag.signed[k] === nom || i.owner === id); }
+  /** Partie effacée, à la corbeille ou pour de bon. */
+  parti(id: string) { const f = this.joueurs.get(id); return !f || !!f.parti; }
+  /** Tout ce qu'`anonymiser` va retirer du monde, pour pouvoir le rendre. */
+  copier(id: string): Copie {
+    const f = this.joueurs.get(id)!, { empreinte: _, ...fiche } = structuredClone(f);
+    return { fiche, amis: [...this.joueurs.values()].filter((o) => o.friends.includes(id)).map((o) => o.id), modules: this.possede(id).map((m) => ({ id: m.e.id, nom: m.e.name, texte: m.e.spec.paint.text })),
+      mots: [...this.modules.values()].flatMap((m) => (m.e.mots ?? []).filter((q) => q.de === id).map((q) => ({ module: m.e.id, mot: structuredClone(q) }))), signes: [...this.objets.values()].flatMap((i) => i.tag.signed.flatMap((nom, k) => (this.signe(i, k, id, f.name) ? [{ objet: i.id, k, nom }] : []))) };
+  }
+  /** Remet la partie comme avant l'effacement, avec ce que le monde a encore : un objet cédé ou un véhicule renommé depuis ne change pas. */
+  restituer(id: string, c: Copie): Renommes {
+    const vus: Renommes = { objets: [], modules: [], joueurs: [], bac: false }, modules = new Set<Module>(), f = this.joueurs.get(id)!, { credits, mat, id: _, ...reste } = structuredClone(c.fiche);
+    this.parCode.delete(f.code); for (const k of Object.keys(f)) if (!['id', 'credits', 'mat', 'empreinte'].includes(k)) delete (f as unknown as Record<string, unknown>)[k]; Object.assign(f, reste); f.friends = f.friends.filter((k) => !this.parti(k)); if (f.hosted && this.parti(f.hosted)) f.hosted = null; this.parCode.set(f.code, id); this.sale('joueurs', id); if (credits || mat) this.solde(f, credits, mat, { genre: 'restitution' });
+    { const e = empreinteDe('pseudo:' + clePseudo(f.name)); if (this.rendus.delete(e)) this.joindre('delete from pseudos_rendus where cle = $1', [e]); this.inscrire(f); } // son pseudo l'attendait
+    this.nommerBac(id, f.name, vus);
+    for (const o of this.joueurs.values()) { let n = false; if (o !== f && c.amis.includes(o.id) && !this.parti(o.id) && !o.friends.includes(id)) { o.friends.push(id); n = true; } if (n) { this.sale('joueurs', o.id); if (!vus.joueurs.includes(o)) vus.joueurs.push(o); } }
+    for (const q of c.modules) { const m = this.modules.get(q.id); if (m?.e.owner !== id) continue; if (m.e.name === 'Sans nom') m.e.name = q.nom; if (!m.e.spec.paint.text) m.e.spec.paint.text = q.texte; modules.add(m); }
+    for (const q of c.mots) { const m = this.modules.get(q.module); if (!m || this.parti(m.e.owner)) continue; (m.e.mots ??= []).push(q.mot); modules.add(m); } for (const m of modules) { m.revPlan = m.e.rev + 1; this.sale('modules', m.e.id); }
+    for (const q of c.signes) { const i = this.objets.get(q.objet); if (!i) continue; const t = i.tag, l = t.signataires ??= t.signed.map(() => ''); t.signed.splice(q.k, 0, q.nom); l.splice(q.k, 0, id); this.sale('objets', i.id); if (!vus.objets.includes(i)) vus.objets.push(i); }
+    vus.modules.push(...modules); return vus;
   }
   /** Fin de la phrase qui remercie ceux qui ont relancé le bac. */
   merciBac() { return `grâce à ${[...new Set(this.bac.slots.flatMap((k) => (k ? [k.name] : [])))].join(' et ')}.`; }
@@ -127,13 +190,15 @@ export class Etat {
   }
   parInvitation(code: string) { const i = this.parCode.get(code); return i ? this.joueurs.get(i) ?? null : null; }
   public(f: Fiche, online: boolean): PublicPlayer { return { id: f.id, name: f.name, avatar: f.avatar, online, calm: f.calm, stunt: f.stunt }; }
-  prive(f: Fiche): Player { return { id: f.id, name: f.name, avatar: f.avatar, online: true, credits: f.credits, mat: f.mat, calm: f.calm, stunt: f.stunt, friends: f.friends, journal: f.journal, hosted: f.hosted, batteries: this.batteries(f), ...(f.sherlock && { sherlock: f.sherlock }), ...(this.recolteOuverte && f.recolte && { recolte: f.recolte }), ...(this.acquisOuverts && { acquis: f.acquis ?? [] }) }; }
+  prive(f: Fiche): Player { return { id: f.id, name: f.name, avatar: f.avatar, online: true, credits: f.credits, mat: f.mat, calm: f.calm, stunt: f.stunt, friends: f.friends, journal: f.journal, hosted: f.hosted, batteries: this.batteries(f), ...(this.pseudoPris(f) && { pseudoPris: true as const }), ...(f.retours && { retours: f.retours.map((r) => ({ bien: r.bien, arrive: r.arrive })) }), ...(f.sherlock && { sherlock: f.sherlock }), ...(this.recolteOuverte && f.recolte && { recolte: f.recolte }), ...(this.acquisOuverts && { acquis: f.acquis ?? [] }) }; }
   /** Part de chacun au bac : les demi-modules posés avant ce compteur se relisent dans les logements. */
   batteries(f: Fiche): number { return f.batteries ?? this.bac.slots.filter((q) => q?.by === f.id).length; }
 
   // -------------------------------------------------------------- écriture en mémoire
+  /** Numéro d'arrivée ; saute ceux dont le nom a été pris avant la règle. */
+  private numeroLibre() { do this.drapeaux.joueurs++; while (this.porteurs.has(clePseudo(`Voyageur ${this.drapeaux.joueurs}`))); return this.drapeaux.joueurs; }
   creerJoueur(): { fiche: Fiche; jeton: string } {
-    const jeton = randomBytes(32).toString('base64url'), numero = ++this.drapeaux.joueurs; this.sale('monde', 'drapeaux');
+    const jeton = randomBytes(32).toString('base64url'), numero = this.numeroLibre(); this.sale('monde', 'drapeaux');
     const moi = nouvelId('j_'), f: Fiche = { id: moi, name: `Voyageur ${numero}`, avatar: humainAleatoire(graineDe(moi)), credits: 0, mat: 0, calm: false, stunt: false, friends: [], journal: [], hosted: null,
       empreinte: empreinteDe(jeton), code: randomBytes(8).toString('base64url'), position: null, retour: null, aire: 'depart', fouilles: {}, dote: false, numero };
     this.indexer(f); this.solde(f, START_CREDITS, 3, { genre: 'depart' }); return { fiche: f, jeton };
@@ -197,7 +262,7 @@ export class Etat {
     if (j.length) lots.push(ecrire('joueurs', j)); if (m.length) lots.push(ecrire('modules', m)); if (o.length) lots.push(ecrire('objets', o));
     for (const [t, l, vivants] of [['objets', s.objets, this.objets], ['modules', s.modules, this.modules]] as const) { const morts = tri(l).filter((k) => !vivants.has(k)); if (morts.length) lots.push({ sql: `delete from ${t} where id in (select jsonb_array_elements_text($1::text::jsonb))`, params: [JSON.stringify(morts)] }); }
     if (rc.length) lots.push(ecrire('recus', rc.map((r) => ({ id: r.id, le: r.at, a: r.a, b: r.b, offres: r.offers })))); if (mv.length) lots.push(ecrire('mouvements', mv));
-    const monde: Record<string, unknown> = { epoque: this.epoque, bac: this.bac, ferry: this.ferry, ponts: this.ponts, drapeaux: this.drapeaux, travaux: this.travaux, gisements: this.gisements, butin: this.butin, decor: this.decor }; if (s.monde.size) lots.push(ecrire('monde', tri(s.monde).map((cle) => ({ cle, valeur: monde[cle] }))));
+    const monde: Record<string, unknown> = { epoque: this.epoque, bac: this.bac, ferry: this.ferry, ponts: this.ponts, drapeaux: this.drapeaux, travaux: this.travaux, gisements: this.gisements, butin: this.butin, decor: this.decor, departs: this.departs }; if (s.monde.size) lots.push(ecrire('monde', tri(s.monde).map((cle) => ({ cle, valeur: monde[cle] }))));
     lots.push(...jt); this.encours = this.bd.lot(lots);
     try { await this.encours; this.erreur = null; }
     catch (e) {

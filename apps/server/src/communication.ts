@@ -18,6 +18,9 @@ interface Tel { numero: string; contacts: Set<string>; coupes: Set<string>; bloq
 interface Conv { id: string; nom: string; groupe: boolean; membres: Record<string, { depuis: number; vu: boolean; lu: number }>; maj: number; messages: Msg[] }
 interface Msg { id: string; conv: string; de: string; le: number; texte: string; photo?: { id: string; w: number; h: number }; lieu?: LieuPartage; /** a trouvé du réseau */ parti: boolean; remis: string[]; /** ne leur arrivera jamais : blocage au moment de la remise */ perdu: string[] }
 interface Photo { id: string; auteur: string; le: number; w: number; h: number; utile: boolean }
+/** Téléphone d'une partie à la corbeille. */
+export interface CopieCom { tel: { numero: string; contacts: string[]; coupes: string[]; bloques: string[] } | null; convs: Conv[]; ailleurs: { j: string; l: (typeof LISTES)[number][] }[] }
+const LISTES = ['contacts', 'coupes', 'bloques'] as const;
 export interface Fil { json(k: 'com', m: ComAnnonce): void; json(k: 'comres', m: ComReponse): void; octets(t: Uint8Array): void }
 interface Present { s: Session; fil: Fil; ouvert: boolean; barres: number; sorti: boolean; seaux: Map<string, { v: number; t: number }>; /** derniers mots reçus, pour un éventuel signalement ; perdus au départ */ entendus: { de: string; texte: string; le: number }[] }
 interface Prise { module: string; canal: number; debut: number; dernier: number; coupe: boolean }
@@ -35,12 +38,12 @@ export class Communication {
   tels = new Map<string, Tel>(); convs = new Map<string, Conv>(); photos = new Map<string, Photo>(); presents = new Map<string, Present>(); /** octets et trames relayés, pour les mesures */ relais = { trames: 0, octets: 0 };
   private parNumero = new Map<string, string>(); private de = new Map<string, Set<Conv>>(); private postes = new Map<string, { allume: boolean; canal: number; volume: number }>(); private antennes = new Map<string, string>();
   private prises = new Map<string, Prise>(); private listes = new Map<string, { t: number; l: { p: Present; canal: number; force: number }[] }>(); private demandes = new Map<string, number>(); private signalees = new Set<string>(); /** ceux pour qui quelque chose attend peut-être le réseau */ private attendus = new Set<string>();
-  private sales = { tels: new Set<string>(), convs: new Set<string>(), messages: new Map<string, Msg>(), postes: new Set<string>(), messagesMorts: new Set<string>(), convsMortes: new Set<string>(), photosMortes: new Set<string>() }; private neufs: Requete[] = []; private encours: Promise<void> | null = null; private purge = 0;
+  private sales = { tels: new Set<string>(), convs: new Set<string>(), messages: new Map<string, Msg>(), postes: new Set<string>(), messagesMorts: new Set<string>(), convsMortes: new Set<string>(), photosMortes: new Set<string>() }; private neufs: Requete[] = []; /** numéro du dernier effacement à attendre, 0 quand les fiches sont écrites */ private apresEtat = 0; private effacements = 0; private encours: Promise<void> | null = null; private purge = 0; /** parties à la corbeille : leurs photos attendent, sans que personne ne les voie */ readonly cachees = new Set<string>();
   constructor(public p: Partie) { parPartie.set(p, this); }
 
   // -------------------------------------------------------------- lecture et sauvegarde
   async charger() {
-    const bd = this.p.etat.bd;
+    const bd = this.p.etat.bd; for (const r of await bd.lire<{ joueur: string }>('select joueur from corbeille')) this.cachees.add(r.joueur);
     for (const r of await bd.lire<{ joueur: string; numero: string; donnees: { contacts: string[]; coupes: string[]; bloques: string[] } }>('select * from telephones')) { this.tels.set(r.joueur, { numero: r.numero, contacts: new Set(r.donnees.contacts), coupes: new Set(r.donnees.coupes), bloques: new Set(r.donnees.bloques) }); this.parNumero.set(r.numero, r.joueur); }
     for (const r of await bd.lire<{ id: string; maj: string | number; donnees: Pick<Conv, 'nom' | 'groupe' | 'membres'> }>('select * from conversations')) this.indexer({ id: r.id, maj: Number(r.maj), ...r.donnees, messages: [] });
     for (const r of await bd.lire<{ id: string; conversation: string; auteur: string; le: string | number; donnees: Omit<Msg, 'id' | 'conv' | 'de' | 'le'> }>('select * from messages order by le, id')) this.convs.get(r.conversation)?.messages.push({ ...r.donnees, id: r.id, conv: r.conversation, de: r.auteur, le: Number(r.le) });
@@ -56,6 +59,8 @@ export class Communication {
   /** Écrit ce qui a changé, en une transaction. En cas d'échec, tout redevient à écrire. */
   async sauver(): Promise<void> {
     while (this.encours) await this.encours.catch(() => {});
+    // les messages d'une partie effacée ne s'en vont qu'une fois leur copie écrite à la corbeille
+    if (this.apresEtat) { const n = this.apresEtat; await this.p.etat.sauver(); if (this.apresEtat === n) this.apresEtat = 0; return this.sauver(); } // en cas de panne, personne ne passe devant
     const s = this.sales, lots: Requete[] = [], neufs = this.neufs, json = (t: string, cols: string, l: unknown[], suite: string) => { if (l.length) lots.push({ sql: `insert into ${t} select * from jsonb_to_recordset($1::text::jsonb) as t(${cols}) ${suite}`, params: [JSON.stringify(l)] }); }, oter = (t: string, l: Set<string>) => { if (l.size) lots.push({ sql: `delete from ${t} where id in (select jsonb_array_elements_text($1::text::jsonb))`, params: [JSON.stringify([...l])] }); };
     json('telephones', 'joueur text, numero text, donnees jsonb', [...s.tels].sort().map((id) => { const t = this.tels.get(id)!; return { joueur: id, numero: t.numero, donnees: { contacts: [...t.contacts], coupes: [...t.coupes], bloques: [...t.bloques] } }; }), 'on conflict (joueur) do update set donnees = excluded.donnees, numero = excluded.numero');
     json('conversations', 'id text, maj bigint, donnees jsonb', [...s.convs].sort().flatMap((id) => { const c = this.convs.get(id); return c ? [{ id, maj: c.maj, donnees: { nom: c.nom, groupe: c.groupe, membres: c.membres } }] : []; }), 'on conflict (id) do update set maj = excluded.maj, donnees = excluded.donnees');
@@ -72,7 +77,7 @@ export class Communication {
   private purger() {
     const t = Date.now(); this.purge = t;
     for (const c of this.convs.values()) { const n = c.messages.length - GARDE.messagesParConversation, out = c.messages.filter((m, i) => i < n || t - m.le > GARDE.messagesJours * JOUR); if (out.length) { for (const m of out) this.sales.messagesMorts.add(m.id); c.messages = c.messages.filter((m) => !out.includes(m)); } }
-    for (const f of this.photos.values()) if (t - f.le > (f.utile ? GARDE.photosJours * JOUR : 3_600_000) && !this.signalees.has(f.id)) this.oterPhoto(f);
+    for (const f of this.photos.values()) if (t - f.le > (f.utile || this.cachees.has(f.auteur) ? GARDE.photosJours * JOUR : 3_600_000) && !this.signalees.has(f.id)) this.oterPhoto(f);
     this.neufs.push({ sql: 'delete from signalements where le < $1', params: [t - SIGNALEMENT_JOURS * JOUR] }); for (const [k, v] of this.demandes) if (v < t) this.demandes.delete(k);
   }
   private oterPhoto(f: Photo) { this.photos.delete(f.id); this.sales.photosMortes.add(f.id); }
@@ -80,14 +85,34 @@ export class Communication {
   // -------------------------------------------------------------- présence
   arrivee(s: Session, fil: Fil) { this.presents.set(s.f.id, { s, fil, ouvert: false, barres: -1, sorti: false, seaux: new Map(), entendus: [] }); }
   depart(id: string, fil: Fil) { const q = this.presents.get(id); if (!q || q.fil !== fil) return; this.presents.delete(id); this.prises.delete(id); this.listes.clear(); if (q.sorti) this.tous({ k: 'sorti', id, on: false }); }
-  /** Partie effacée : numéro, contacts, messages écrits et photos s'en vont. Un signalement garde sa durée propre. */
   /** S'est-on servi du téléphone : quelqu'un au carnet, bloqué, ou une conversation. */
   sert(id: string) { const t = this.tels.get(id); return !!t && t.contacts.size + t.coupes.size + t.bloques.size > 0 || !!this.de.get(id)?.size; }
+  /** Reste-t-il quoi que ce soit d'elle : numéro, conversation, message, photo ? */
+  reste(id: string) { return this.tels.has(id) || !!this.de.get(id)?.size || [...this.convs.values()].some((c) => c.messages.some((m) => m.de === id)) || [...this.photos.values()].some((f) => f.auteur === id && !this.signalees.has(f.id)); }
+  /** Ce qu'`effacer` va retirer. La conversation part entière : à deux, elle disparaît aussi chez l'autre. */
+  copier(id: string): CopieCom {
+    const t = this.tels.get(id); return structuredClone({ tel: t ? { numero: t.numero, contacts: [...t.contacts], coupes: [...t.coupes], bloques: [...t.bloques] } : null, convs: [...this.convsDe(id)], ailleurs: [...this.tels].flatMap(([j, o]) => { const l = LISTES.filter((k) => o[k].has(id)); return l.length ? [{ j, l }] : []; }) });
+  }
+  /** Rend ce que `copier` a gardé. Se répète sans rien doubler. Tout ce qui attendait doit déjà être écrit. */
+  rendre(id: string, c: CopieCom) {
+    this.cachees.delete(id); const la = (k: string) => !this.p.etat.parti(k); c = structuredClone(c);
+    if (c.tel) { const v = this.tels.get(id), libre = !this.parNumero.has(c.tel.numero), t = v ?? this.tel(id); if (!v && libre) { this.parNumero.delete(t.numero); t.numero = c.tel.numero; this.parNumero.set(t.numero, id); } for (const k of LISTES) for (const q of c.tel[k]) if (la(q)) t[k].add(q); this.sales.tels.add(id); }
+    for (const { j, l } of c.ailleurs) { const o = this.tels.get(j); if (!o || !la(j)) continue; for (const k of l) o[k].add(id); this.sales.tels.add(j); if (this.presents.has(j)) this.direGens(j); }
+    for (const v of c.convs) {
+      let q = this.convs.get(v.id); const neuve = !q; if (!q) { const membres = Object.fromEntries(Object.entries(v.membres).filter(([k]) => la(k))); if (Object.keys(membres).length < (v.groupe ? 1 : 2)) continue; q = this.indexer({ ...v, membres, messages: [] }); } else if (!q.membres[id] && v.membres[id]) { q.membres[id] = v.membres[id]; this.convsDe(id).add(q); }
+      const vus = new Set(q.messages.map((m) => m.id)), plus = v.messages.filter((m) => !vus.has(m.id) && (neuve ? la(m.de) : m.de === id)); q.messages = [...q.messages, ...plus].sort((a, b) => a.le - b.le); this.sales.convs.add(q.id); for (const m of plus) this.sales.messages.set(m.id, m);
+      for (const k of Object.keys(q.membres)) if (k !== id && q.membres[k]!.vu) { this.vers(k, { k: 'conv', conv: this.vueConv(q, k) }); for (const m of plus) if (this.lisible(m, q, k)) this.vers(k, { k: 'message', m: this.vueMessage(m, k), neuf: false }); }
+    }
+    this.attendus.add(id);
+  }
+  /** Fin des 30 jours : ses photos s'en vont pour de bon. */
+  oublierPhotos(id: string) { this.cachees.delete(id); for (const f of [...this.photos.values()]) if (f.auteur === id && !this.signalees.has(f.id)) this.oterPhoto(f); }
+  /** Partie effacée : numéro, contacts et messages écrits s'en vont, les photos aussi si rien n'attend à la corbeille. Un signalement garde sa durée propre. */
   effacer(id: string) {
-    this.presents.delete(id); this.prises.delete(id); this.listes.clear(); this.attendus.delete(id); this.appels.delete(id); for (const k of this.demandes.keys()) if (k.split('|').includes(id)) this.demandes.delete(k);
+    this.apresEtat = ++this.effacements; this.presents.delete(id); this.prises.delete(id); this.listes.clear(); this.attendus.delete(id); this.appels.delete(id); for (const k of this.demandes.keys()) if (k.split('|').includes(id)) this.demandes.delete(k);
     for (const c of [...this.convsDe(id)]) { for (const m of c.messages) if (m.de === id) this.sales.messagesMorts.add(m.id); c.messages = c.messages.filter((m) => m.de !== id); delete c.membres[id]; if (Object.keys(c.membres).length < (c.groupe ? 1 : 2)) { this.convs.delete(c.id); this.sales.convsMortes.add(c.id); for (const m of Object.keys(c.membres)) { this.convsDe(m).delete(c); this.vers(m, { k: 'conv-fin', id: c.id }); } } else { this.sales.convs.add(c.id); this.revoir(c); } } this.de.delete(id);
     for (const c of this.convs.values()) for (const m of c.messages) if (m.de === id) { this.sales.messagesMorts.add(m.id); c.messages = c.messages.filter((q) => q !== m); }
-    for (const f of [...this.photos.values()]) if (f.auteur === id && !this.signalees.has(f.id)) this.oterPhoto(f);
+    if (!this.cachees.has(id)) this.oublierPhotos(id);
     const t = this.tels.get(id); if (t) { this.tels.delete(id); this.parNumero.delete(t.numero); this.sales.tels.delete(id); this.neufs.push({ sql: 'delete from telephones where joueur = $1', params: [id] }); }
     for (const [j, o] of this.tels) if ([o.contacts, o.coupes, o.bloques].map((q) => q.delete(id)).some(Boolean)) { this.sales.tels.add(j); if (this.presents.has(j)) this.direGens(j); }
   }
@@ -260,6 +285,8 @@ export class Communication {
       }
     }
   }
+  /** Le nouveau pseudo se lit tout de suite dans les carnets et les conversations. */
+  renommer(id: string) { for (const q of this.presents.values()) { const o = q.s.f.id, t = this.tels.get(o); if (o !== id && t && (t.contacts.has(id) || t.coupes.has(id) || t.bloques.has(id))) this.direGens(o); } for (const c of this.convsDe(id)) this.revoir(c); }
   private revoir(c: Conv) { for (const [m, k] of Object.entries(c.membres)) if (k.vu) this.vers(m, { k: 'conv', conv: this.vueConv(c, m) }); }
   private bloquer(t: Tel, id: string, a: string, on: boolean) { if (on) { t.bloques.add(a); t.contacts.delete(a); this.demandes.delete(`${a}|${id}`); this.demandes.delete(`${id}|${a}`); } else t.bloques.delete(a); this.listes.clear(); this.direGens(id); }
   private lieu(p: Vec3): LieuPartage { const f = FLATS.map((q) => ({ q, d: Math.hypot(q.x - p[0], q.z - p[2]) - q.r })).sort((a, b) => a.d - b.d)[0]; return { x: Math.round(p[0]), z: Math.round(p[2]), nom: f && f.d < 20 ? f.q.label : f && f.d < 600 ? `Près de : ${f.q.label}` : 'Sur la route' }; }

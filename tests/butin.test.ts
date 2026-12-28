@@ -1,7 +1,8 @@
 /** Trouvailles : tout objet a une source, les places ne bloquent rien, et le serveur reste seul juge, à deux comme après une coupure. */
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 vi.hoisted(() => { process.env.MONDE = 'continent'; process.env.RECOLTE = '1'; });
-import { boitesDe, contenuButin, ENSEMBLES, horsButin, itemDef, itemSize, LEVIERS, poidsButin, TOUS_OBJETS, UNIQUES, type ItemEnt, type ItemKey, type LieuButin, type SpotButin, type Vec3 } from '@roader/content';
+import { rareteObjet } from '../packages/content/src/raretes.ts';
+import { boitesDe, contenuButin, ENSEMBLES, horsButin, itemDef, itemSize, LEVIERS, poidsButin, tirerButin, TOUS_OBJETS, UNIQUES, type ItemEnt, type ItemKey, type LieuButin, type SpotButin, type Vec3 } from '@roader/content';
 import { RAPIER, yawQuat } from '@roader/physics';
 import { actif } from '@roader/world';
 import { butinAutour } from '../packages/world/src/butin.ts';
@@ -32,9 +33,9 @@ describe('ce que l’on peut trouver', () => {
   it('chaque lieu a de quoi ouvrir ; ensembles, pièces uniques et leviers existent', () => {
     for (const l of LIEUX) expect(boitesDe(l).length, l).toBeGreaterThan(1); for (const k of [...ENSEMBLES.flatMap((e) => e.pieces), ...UNIQUES.map((u) => u.def), ...LEVIERS]) { expect(TOUS_OBJETS, k).toContain(k); expect(horsButin(k as ItemKey), k).toBeNull(); } });
   it('chaque région a ses pièces rares, introuvables ailleurs, et l’éloignement les favorise', () => {
-    const S = (biome: string, loin: number) => LIEUX.map((lieu) => spot({ lieu, biome, loin })), somme = (s: SpotButin, f: (k: ItemKey) => boolean) => TOUS_OBJETS.filter(f).reduce((a, k) => a + poidsButin(s, k), 0), rare = (k: ItemKey) => ['rare', 'légendaire'].includes((itemDef(k) as { rarete?: string }).rarete ?? '');
+    const S = (biome: string, loin: number) => LIEUX.map((lieu) => spot({ lieu, biome, loin })), rare = (k: ItemKey) => !['commun', 'peu commun'].includes(rareteObjet(k) ?? 'commun');
     const vues = new Map(BIOMES.map((q) => [q, new Set(TOUS_OBJETS.filter((k) => rare(k) && S(q, 1).some((s) => poidsButin(s, k) > 0)))])); expect([...vues.values()].filter((v) => v.size > 0).length).toBe(BIOMES.length); expect(new Set([...vues.values()].map((v) => [...v].sort().join())).size).toBe(BIOMES.length);
-    for (const q of BIOMES) { const part = (l: number) => { const L = S(q, l); return L.reduce((a, s) => a + somme(s, rare), 0) / L.reduce((a, s) => a + somme(s, () => true), 0); }; expect(part(1), q).toBeGreaterThan(part(0) * 1.8); } });
+    const part = (l: number) => { let n = 0, t = 0; for (const q of BIOMES) for (const s of S(q, l)) for (let i = 0; i < 25; i++) { const k = tirerButin(s, (i + 0.5) / 25); if (k) { t++; if (rare(k)) n++; } } return n / t; }, pres = part(0), loin = part(1); expect(loin).toBeGreaterThan(pres * 1.8); expect(loin).toBeLessThan(0.35); }, 60_000);
   it('un contenant n’est jamais vide, ne déborde pas, et se retrouve à l’identique', () => {
     for (const l of LIEUX) for (const boite of boitesDe(l)) for (let n = 0; n < 12; n++) { const s = spot({ lieu: l, genre: 'boite', boite }), c = contenuButin(s, `${l}|${n}`); expect(c.length, boite).toBeGreaterThan(0); expect(contenuButin(s, `${l}|${n}`)).toEqual(c); expect(new Set(c.map((q) => q.rang)).size).toBe(c.length); } });
 });

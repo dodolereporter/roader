@@ -7,6 +7,7 @@ S1, S2, S3 = 'shirts01/x/clothes/', 'shirts02/x/clothes/', 'shirts03/x/clothes/'
 P1, P2, P3 = 'pants01/x/clothes/', 'pants02/x/clothes/', 'pants03/x/clothes/'
 J1, J2 = 'skirts01/x/clothes/', 'skirts02/x/clothes/'
 C1, C2, C3 = 'shoes01/x/clothes/', 'shoes02/x/clothes/', 'shoes03/x/clothes/'
+S4, T1 = 'suits03/x/clothes/', 'suits01/x/clothes/'
 H1, H2, H3 = 'hats01/x/clothes/', 'hats02/x/clothes/', 'hats03/x/clothes/'
 PIECES = [
   # ---------------------------------------------------------------- hauts
@@ -52,7 +53,18 @@ PIECES = [
   # ---------------------------------------------------------------- combinaisons
   P('salopette', 'Salopette de travail', 'combinaison', SYS + 'male_worksuit01', 4, 'denim', c=[0, 2, 3, 4, 5]),
   P('bleu_travail', 'Ensemble en jean', 'combinaison', SYS + 'male_casualsuit01', 4, 'denim'),
+  P('combinaison_mecano', 'Combinaison de mécanicien', 'combinaison', S4 + 'elvs_male_coveralls_1', 4, 'toile', .85, peint='mecano', plis=.6, ourlets=30, couture='mecano'),
+  P('combinaison_pilote', 'Combinaison de pilote', 'combinaison', S4 + 'elvs_racing_fire_suit_male1', 4, 'toile', .7, peint='pilote', plis=.6, sansrelief=1, c=[0], couture='pilote', ourlets=20, lisse=(5.2, 1.5, 40)),
+  P('veste_visible', 'Veste haute visibilité', 'veste', S4 + 'elvs_emt_uniform_jacket_male', 5, 'nylon', .6, peint='visible', plis=.6, max=10000),
+  P('caban', 'Caban', 'veste', T1 + 'toigo_male_double-breasted_suit', 5, 'laine', .95, c=[1] + list(range(5, 13)), peint='caban', plis=.1, epais=.09, couture='caban', sansrelief=1),
+  P('veste_cavalier', 'Veste de cavalier', 'veste', T1 + 'toigo_male_suit_3', 5, 'laine', .92, c=[0] + list(range(6, 13)) + [14], peint='tweed_brun', plis=.25, epais=.05, couture='cavaliere', sansrelief=1),
+  P('pantalon_visible', 'Pantalon de chantier', 'bas', S4 + 'elvs_emt_uniform_pants_male', 2, 'toile', .85, peint='chantier', plis=.6, mince=.55),
+  P('chemise_brousse', 'Chemise saharienne', 'haut', S2 + 'elvs_male_shirt_untucked_bd1', 3, 'toile', .9, peint='brousse', plis=.1, epais=.16, couture='chemise'),
   # ---------------------------------------------------------------- pieds
+  P('bottines_daim', 'Bottines de daim', 'chaussures', C1 + 'toigo_ankle_boots_male', 2, 'cuir', .92, peint='daim', plis=.4, ferme=1),
+  P('bottes_cavalier', 'Bottes de cavalier', 'chaussures', C3 + 'punkduck_riding_boots', 2, 'cuir', .5, peint='cavalier', plis=.4, ferme=1),
+  P('bottes_caoutchouc', 'Bottes de caoutchouc', 'chaussures', C3 + 'punkduck_riding_boots', 2, 'caoutchouc', .32, peint='caoutchouc', plis=.25, ferme=1, sansrelief=1),
+  P('richelieus', 'Richelieus', 'chaussures', C2 + 'mindfront_shoes_oxford_male', 2, 'cuir', .35, c=[0, 1] + list(range(4, 14)), ferme=1),
   P('chaussettes', 'Chaussettes', 'chaussettes', 'underwear04/x/clothes/joepal_crude_low_socks', 1, 'laine', .95),
   P('chaussettes_hautes', 'Chaussettes hautes', 'chaussettes', 'underwear04/x/clothes/joepal_crude_high_socks', 1, 'laine', .95),
   P('jambieres', 'Jambières en accordéon', 'chaussettes', 'underwear04/x/clothes/toigo_leg_warmer_socks', 1, 'laine', .95),
@@ -75,6 +87,7 @@ PIECES = [
   P('lunettes_rondes', 'Lunettes rondes', 'lunettes', 'glasses01/x/clothes/toigo_round_glasses_leopard', 6, 'plastique', .3, alpha=1),
   # ---------------------------------------------------------------- couvre-chefs
   P('feutre', 'Chapeau de feutre', 'chapeau', SYS + 'fedora01', 6, 'laine', .95),
+  P('chapeau_brousse', 'Chapeau de brousse', 'chapeau', H3 + 'elvs_male_trilby_hat', 6, 'cuir', .9, baisse=.22),
   P('casquette_plate', 'Casquette plate', 'chapeau', H3 + 'elvs_male_flat_cap1', 6, 'laine', .95),
   P('haut_de_forme', 'Haut-de-forme', 'chapeau', H3 + 'elvs_tophat1', 6, 'laine', .6),
   P('toque', 'Toque de cuisine', 'chapeau', H3 + 'elvs_unisex_chef_hat_1', 6, 'toile'),

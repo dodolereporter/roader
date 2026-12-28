@@ -11,7 +11,7 @@ import { refuser } from './valide.ts';
 const PATIENCE = 20_000, PAR_PERSONNE = 2;
 /** Un bac et sa navette : escale, embarquement, traversée, accostage. */
 class Navette {
-  x: number; z: number; dx = 0; dz = 0; portes: string[] = [];
+  x: number; z: number; dx = 0; dz = 0; portes: string[] = []; /** place d'accostage de chacun : le corps porté ne bouge qu'au pas suivant, trop tard si l'horloge a sauté */ private vers = new Map<string, Vec3>();
   constructor(protected p: Partie, readonly b: FicheBac, public phase: FerryPhase) { const q = ferryAt(phase, p.t, b); this.x = q.x; this.z = q.z; p.sim.moveFerry(b.id, q.x, q.z); }
   sur(p: Vec3) { return surLeBac(p, this.x, this.z, this.b); }
   /** Était sur le pont avant ce pas : seule question juste pour savoir qui suit le bac. */
@@ -22,7 +22,7 @@ class Navette {
     this.dx = this.dz = 0; const t = this.p.t; if (!active) return;
     if (!this.phase.moving) { if (t - this.phase.t0 > this.b.dwell * 1000) this.partir(t); return; }
     const q = ferryAt(this.phase, t, this.b); this.dx = q.x - this.x; this.dz = q.z - this.z; this.x = q.x; this.z = q.z; const sim = this.p.sim; sim.moveFerry(this.b.id, q.x, q.z);
-    for (const id of this.portes) { const m = sim.mods.get(id); if (!m) continue; sim.porter(m, this.dx, 0, this.dz); }
+    this.vers.clear(); for (const id of this.portes) { const m = sim.mods.get(id); if (!m) continue; if (q.done) { const a = sim.pose(m).p; this.vers.set(id, [a[0] + this.dx, a[1], a[2] + this.dz]); } sim.porter(m, this.dx, 0, this.dz); }
     if (q.done) this.accoster(t);
   }
   /** Le pont doit être net : un convoi à cheval sur la rampe retarde le départ, puis il est reposé sur le quai. */
@@ -39,7 +39,7 @@ class Navette {
     this.passer({ ...this.phase, moving: true, t0: t });
   }
   protected accoster(t: number) {
-    for (const id of this.portes) { const m = this.p.corps(id); if (!m) continue; this.p.sim.carry(m, false); this.p.sim.setPose(m, this.p.sim.pose(m)); this.p.chocs.menager([id]); }
+    for (const id of this.portes) { const m = this.p.corps(id); if (!m) continue; const q = this.p.sim.pose(m), v = this.vers.get(id); this.p.sim.carry(m, false); this.p.sim.setPose(m, v ? { p: v, q: q.q } : q); this.p.chocs.menager([id]); }
     this.portes = []; this.passer({ ...this.phase, from: this.phase.from === 'ouest' ? 'est' : 'ouest', moving: false, t0: t });
   }
   protected passer(f: FerryPhase) { this.phase = f; this.p.diffuser('ferry', f); }

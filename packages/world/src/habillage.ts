@@ -46,7 +46,7 @@ export interface SceneP { cle: string; recit: string; x: number; z: number; yaw:
 /** Disque où un convoi fait demi-tour, et passages évasés qui y mènent. */
 export interface Manoeuvre { disque: { x: number; z: number; r: number } | null; passages: { a: P2D; b: P2D; ra: number; rb: number }[]; /** points balayés par les essieux d'une rame de quatre éléments, entre tous les accès pris deux à deux */ balaye: P2D[] }
 /** Sol d'une aire : trame d'un mètre calée sur celle du relief, distances aux bords de la cour et de la place, axe du plan, matières et couleurs. */
-export interface CourSol { /** par nœud : distances aux bords de la cour et de la place, négatives dedans, puis distance au bord de la chaussée, positive dessus */ d: Float32Array; /** niveau du replat : la nappe y reste au ras des accotements, là où le relief se creuse sous la chaussée */ y: number; x0: number; z0: number; n: number; cx: number; cz: number; fx: number; fz: number; a: number; b: number; ca: readonly [number, number, number]; cb: readonly [number, number, number]; g: number; /** se couvre volontiers de flaques */ humide: number }
+export interface CourSol { /** par nœud : distances aux bords de la cour et de la place, négatives dedans, puis distance au bord de la chaussée, positive dessus */ d: Float32Array; /** niveau du replat */ y: number; x0: number; z0: number; n: number; cx: number; cz: number; fx: number; fz: number; a: number; b: number; ca: readonly [number, number, number]; cb: readonly [number, number, number]; g: number; /** se couvre volontiers de flaques */ humide: number }
 export interface HabillageLieu { id: string; /** places où l'on trouve quelque chose, voir butin.ts */ butin?: PlaceButin[]; cour?: CourSol; objets: Objet[]; traces: Trace[]; scenes: SceneP[]; manoeuvre: Manoeuvre }
 
 export interface FicheObjet { /** boîte : min x, y, z puis max */ b: number[]; f: string; c?: 1; m?: 1 }
@@ -466,6 +466,8 @@ function poteaux(L: Lieu3, r: () => number, out: HabillageLieu, pris: Rect[], M:
 }
 
 const HUMIDES: Biome[] = ['bocage', 'foret', 'delta', 'plaine', 'montagne', 'toundra'];
+/** Hauteur du sol d'une aire au nœud `k` : le vrai sol, celui qui porte les roues. Près d'une chaussée, un cheveu de plus pour couvrir un accotement qui arrive au même niveau ; jamais plus de 2 cm en tout. */
+export function hauteurCour(c: CourSol, k: number, y0: number): number { return y0 + 0.004 + (c.d[k * 3 + 2]! > -5 ? Math.max(0, Math.min(0.012, c.y + 0.05 - y0)) : 0); }
 function courDe(L: Lieu3, Q: PlanLieu, p: PlanAire): CourSol {
   const R = 40, n = R * 2 + 1, x0 = Math.floor(L.x) - R, z0 = Math.floor(L.z) - R, d = new Float32Array(n * n * 3), S: [number, number, number, number, number][] = []; for (const v of L.voies) for (let k = 1; k < v.pts.length; k++) { const a = v.pts[k - 1]!, b = v.pts[k]!; if (dist(a.x, a.z, b.x, b.z) < 5 && dist(a.x, a.z, L.x, L.z) < R + 8) S.push([a.x, a.z, b.x - a.x, b.z - a.z, v.half]); }
   for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) { const x = x0 + i, z = z0 + j, dx = x - L.x, dz = z - L.z, [a, b] = bordsCour(p, dx * Q.fz - dz * Q.fx, dx * Q.fx + dz * Q.fz), k = (j * n + i) * 3; let c = -9; if (Math.min(a, b) < 1.5) for (const [X, Z, ux, uz, h] of S) { const px = x - X, pz = z - Z, t = Math.max(0, Math.min(1, (px * ux + pz * uz) / (ux * ux + uz * uz || 1))), ex = px - ux * t, ez = pz - uz * t, e = h + 0.05 - Math.sqrt(ex * ex + ez * ez); if (e > c) c = e; } d[k] = Math.max(a, c); d[k + 1] = Math.max(b, c); d[k + 2] = c; }

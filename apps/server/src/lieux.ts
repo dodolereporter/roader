@@ -4,7 +4,7 @@
  */
 import type { Layout, ModuleSpec, Pose, Vec3 } from '@roader/content';
 import { alongRoad, behind, yawOf, yawQuat } from '@roader/physics';
-import { actif, BOXES, FERRY, FLATS, ground, nearestRoad, PARKING, PONT, pontMonde, PONTS, SAFE, suiviPonts, GARAGES, type Flat } from '@roader/world';
+import { actif, BOXES, FERRY, FLATS, ground, lieuAutour, nearestRoad, niveauEau, PARKING, PONT, pontMonde, PONTS, SAFE, suiviPonts, surfaceY, GARAGES, type Flat, type Road } from '@roader/world';
 
 export type { Flat };
 /** Rectangle orienté au sol. */
@@ -76,6 +76,30 @@ export function placeDans(f: Flat, g: Gabarit[], autres: Emprise[], vers: [numbe
   }
   return null;
 }
+/** Sur la chaussée, bord compris : `demi` ajoute la moitié de la largeur du véhicule. */
+export const chaussee = (p: Vec3, demi = 0) => { const n = nearestRoad(p[0], p[2], 12); return !!n && Math.abs(n.sample.y - p[1]) < 3 && n.dist < n.road.half + demi; };
+/** Sol au bord de la route : presque à la même hauteur, au sec, et pas sur une autre chaussée. */
+const bordPlat = (r: Road, x: number, z: number, y: number) => { if (Math.abs(ground(x, z).y - y) > 0.4) return false; const e = niveauEau(x, z); if (e !== null && e > y - 0.3) return false; const n = nearestRoad(x, z, 12); return !n || n.dist > n.road.half - 0.3 || n.road === r && n.dist > r.half - 0.6; };
+/** Accotement droit, plat et libre sur `long` mètres devant : de quoi s'y ranger en roulant. */
+export function accotement(r: Road, s: number, dir: 1 | -1, long: number, demi: number, autres: Emprise[]): boolean {
+  const at = (d: number) => r.samples[Math.round((s + dir * d) / 2)], a = at(0), b = at(long); if (!a || !b || a.tunnel || b.tunnel || a.tx * b.tx + a.tz * b.tz < 0.988) return false;
+  for (let d = 4; d <= long; d += 4) { const q = at(d)!; if (q.tunnel) return false; for (const o of [r.half + 0.35, r.half + 0.35 + demi * 2]) if (!bordPlat(r, q.x + q.tz * o * dir, q.z - q.tx * o * dir, q.y)) return false; const o = r.half + 0.35 + demi, e: Emprise = { x: q.x + q.tz * o * dir, z: q.z - q.tx * o * dir, hx: demi + 0.2, hz: 2.2, yaw: Math.atan2(q.tx, q.tz) }; if (autres.some((k) => chevauche(e, k)) || murs(e.x, e.z, 4, q.y).some((k) => chevauche(e, k))) return false; }
+  return true;
+}
+/** Convoi rangé hors de la chaussée, au plus près d'un point. */
+export function placeAccotement(p: Vec3, g: Gabarit[], autres: Emprise[], loin = 240): Pose[] | null {
+  const n = nearestRoad(p[0], p[2], 30); if (!n || Math.abs(n.sample.y - p[1]) > 12) return null; const r = n.road, long = g.reduce((a, q) => a + q.spec.len + 1.3, 0), large = Math.max(...g.map((q) => q.spec.wid / 2 + Math.max(0, q.spec.fender)));
+  for (let e = 0; e <= loin; e += 6) for (const [sens, dir] of [[1, 1], [1, -1], [-1, 1], [-1, -1]] as const) {
+    const s = n.sample.s + e * sens; if (!e && sens < 0 || (dir > 0 ? s < long + 4 || s > r.length - 6 : s > r.length - long - 4 || s < 6)) continue; const poses = alongRoad(r, s, dir, g.map((q) => q.lay), r.half + large + 0.35);
+    if (!poses.every((q, i) => { const f = emprise(q, g[i]!.spec), c = Math.cos(f.yaw), t = Math.sin(f.yaw); if (r.samples[Math.round(s / 2)]?.tunnel || chaussee(q.p, g[i]!.spec.wid / 2)) return false; let haut = -1e9; for (const [x, z] of [[1, 1], [1, -1], [-1, 1], [-1, -1], [0, 0]] as const) { const X = q.p[0] + c * x * f.hx + t * z * f.hz, Z = q.p[2] - t * x * f.hx + c * z * f.hz; if (!bordPlat(r, X, Z, q.p[1])) return false; haut = Math.max(haut, ground(X, Z).y); } q.p[1] = haut + 0.06; return true; }) || !libre(poses, g, autres, 0.3)) continue;
+    return poses;
+  }
+  return null;
+}
+/** Cour où faire venir un véhicule : l'aire ou le lieu où l'on est. */
+export function courDe(p: Vec3): Flat | null { const a = aireSure(p, 60) ?? GARAGES.find((f) => d2(p[0], p[2], f.x, f.z) < (f.r + 40) ** 2) ?? null; if (a) return a; const l = lieuAutour(p, 40); return l && { id: l.id, label: l.label, x: l.p[0], z: l.p[2], y: surfaceY(l.p[0], l.p[2]), r: l.r, blend: 20 }; }
+/** Nom d'un endroit, pour s'y retrouver sans carte. */
+export function endroit(p: Vec3): string { const f = lieuxAutour(p[0], p[2], 20)[0]; if (f) return f.label; const ici = lieuAutour(p, 20); if (ici) return ici.label; const pres = lieuAutour(p, 1500); if (pres) return `Près de : ${pres.label}`; const n = nearestRoad(p[0], p[2], 40); return n?.road.label ? `Au bord de : ${n.road.label}` : 'En pleine nature'; }
 /** Bord de route libre près d'un point, pour rejoindre un hôte en plein trajet. */
 export function placeRoute(p: Vec3, g: Gabarit[], autres: Emprise[]): Pose[] | null {
   const n = nearestRoad(p[0], p[2], 60); if (!n || Math.abs(n.sample.y - p[1]) > 12) return null;

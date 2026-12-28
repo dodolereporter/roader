@@ -24,7 +24,7 @@ test('tables : noms courts, couleurs lisibles, clés uniques par menu', () => {
   for (const [k, g] of Object.entries(GARNITURES)) { expect(g.nom.length, k).toBeLessThanOrEqual(20); expect(POSTE_LABEL).toHaveProperty(g.poste); expect(FINITION_LABEL).toHaveProperty(g.finition); for (const c of g.couleurs) expect(c).toMatch(/^#[0-9a-f]{6}$/); expect(g.couleurs.length === 2, k).toBe(g.finition === 'deux_tons' || g.couleurs.length === 2); expect(g.prix).toBeGreaterThan(0); }
 });
 test('tout se monte sur tout : chaque pièce a une place dans chaque véhicule', () => {
-  const pieces = (Object.keys(CATALOGUE) as CatalogueKey[]).filter((k) => ['siege', 'banquette', 'volant', 'pommeau'].includes(montageHabitacle(k)?.poste ?? '')); expect(pieces.length).toBe(54);
+  const pieces = (Object.keys(CATALOGUE) as CatalogueKey[]).filter((k) => ['siege', 'banquette', 'volant', 'pommeau'].includes(montageHabitacle(k)?.poste ?? '')); expect(pieces.length).toBe(55);
   for (const k of Object.keys(MODELES) as CleModele[]) if (MODELES[k].auto) for (const d of pieces) expect(placesPour(specModele(k), d), `${d} sur ${k}`).not.toEqual([]);
 });
 

@@ -1,6 +1,6 @@
 /** Règles des objets : qui peut les manier, où ils peuvent aller, ce qu'ils portent. */
 import { aPorte, solDe, estFixe, fitsThrough, itemDef, itemSize, layoutOf, placeLibre, planDe, surPlanche, type ItemEnt, type ModuleSpec, type Vec3 } from '@roader/content';
-import { checkPlace, glisser, placeABord, RAPIER, toWorld, yawQuat } from '@roader/physics';
+import { checkPlace, glisser, placeABord, placeVehicule, poserDehors, RAPIER, toWorld, yawQuat } from '@roader/physics';
 import { chevauche, type Emprise } from './lieux.ts';
 import type { Partie, Session } from './partie.ts';
 import { refuser } from './valide.ts';
@@ -55,7 +55,7 @@ export function embarquer(p: Partie, s: Session, i: ItemEnt, module: string) {
   if (!passe(i, m.e.spec)) refuser(d.feet && i.state.feet ? 'Ça ne passe pas la porte. Démontez les pieds' : 'Ça ne passe pas la porte');
   const q = placeABord(m.e.spec, p.etat.objetsDe(module), i); if (!q) return refuser(`Plus de place pour ça à bord de ${m.e.name}`); p.deplacer(i, { at: 'module', module, p: q.p, yaw: q.yaw, on: null }); s.origine = null; return `Rangé à bord : ${m.e.name}`;
 }
-export function poser(p: Partie, s: Session, i: ItemEnt, a: { module: string | null; p: Vec3; yaw: number; on: string | null }) {
+export function poser(p: Partie, s: Session, i: ItemEnt, a: { module: string | null; p: Vec3; yaw: number; on: string | null; exact?: true }) {
   const reach = 4.2, w = p.posMonde(s), d = itemDef(i.def), source = s.origine?.at === 'meuble' ? p.etat.objets.get(s.origine.meuble)?.loc ?? null : s.origine, venu = source?.at === 'module' ? source.module : null, autrui = i.owner !== s.f.id && !i.fret;
   if (venu && venu !== a.module) { const m = p.etat.modules.get(venu); if (m?.actif && !passe(i, m.e.spec)) refuser(d.feet && i.state.feet ? 'Ça ne passe pas la porte. Démontez les pieds' : 'Ça ne passe pas la porte'); }
   if (a.module) {
@@ -79,10 +79,15 @@ export function poser(p: Partie, s: Session, i: ItemEnt, a: { module: string | n
   let n = 0; for (const q of p.etat.objets.values()) if (q.owner === i.owner && q.loc.at === 'monde') n++; if (i.owner && n >= 40) refuser('Vous avez déjà quarante objets dehors');
   const pos: Vec3 = [...a.p], sol = p.sol(pos, 0.5, 1.6); if (sol === null) return refuser('Il n’y a pas de sol ici'); pos[1] = sol;
   if (sol < 0.1 || p.bac.surLEau(pos)) refuser('Pas dans le lac');
-  const libre = placeDehors(p, i, pos, a.p[1], a.yaw); if ('non' in libre) return refuser(libre.non);
-  p.deplacer(i, { at: 'monde', p: libre.p, yaw: a.yaw });
+  const libre = a.exact ? placeExacte(p, i, a.p, a.yaw) : placeDehors(p, i, pos, a.p[1], a.yaw); if ('non' in libre) return refuser(libre.non);
+  const ici = p.departs.compter(i, libre.p); p.deplacer(i, { at: 'monde', p: libre.p, yaw: a.yaw }); return p.departs.annonce(ici);
 }
 
+/** Dehors, à la place que le joueur a vue : le même calcul que sur son écran, plus l'eau. Elle convient ou elle est refusée. */
+export function placeExacte(p: Partie, i: ItemEnt, voulu: Vec3, yaw: number): { p: Vec3 } | { non: string } {
+  const r = poserDehors(p.sim, i, voulu, yaw, p.etat.objets.values(), [...p.sim.mods.values()].map((m) => placeVehicule(p.sim.pose(m), m.spec))); if ('non' in r) return r;
+  return r.p[1] < 0.1 || p.bac.surLEau(r.p) ? { non: 'Pas dans le lac' } : r;
+}
 /** Dehors : la place demandée, ou la plus proche où l'objet ne traverse ni décor, ni objet, ni véhicule. `vise` : hauteur visée, pour poser sur un meuble. */
 export function placeDehors(p: Partie, i: ItemEnt, voulu: Vec3, vise: number, yaw: number): { p: Vec3 } | { non: string } {
   const taille = itemSize(i), demi = new RAPIER.Cuboid(Math.max(0.02, taille[0] / 2 - 0.01), Math.max(0.02, taille[1] / 2 - 0.06), Math.max(0.02, taille[2] / 2 - 0.01)), rot = yawQuat(yaw), vehicules = p.emprises(new Set(), -0.05, false), pres = [...p.etat.objets.values()].filter((q) => q !== i && q.loc.at === 'monde' && Math.abs(q.loc.p[0] - voulu[0]) < 4 && Math.abs(q.loc.p[2] - voulu[2]) < 4); let bon: Vec3 = voulu;

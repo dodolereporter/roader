@@ -17,13 +17,14 @@ import { Communication } from './communication.ts';
 import { Comptes } from './comptes.ts';
 import { adresseDe, Debit } from './debit.ts';
 import { Etat } from './etat.ts';
+import { secretCorbeille } from './corbeille.ts';
 import { adressePublique, type Fournisseur } from './fournisseurs.ts';
 import { Partie } from './partie.ts';
 import { routesPhotos } from './photos.ts';
 import { routesCompte } from './routes-compte.ts';
 import { classeSalle } from './salle.ts';
 
-export interface Reglages { port?: number; hote?: string; url?: string; dossier?: string; joueursMax?: number; /** joueurs présents par adresse, 0 : sans limite */ parAdresse?: number; profilsParMinute?: number; relais?: number; sauvegardeMs?: number; /** jeu compilé à servir */ client?: string; /** adresse publique du jeu, exigée pour les comptes */ adresse?: string; /** connexions possibles ; aucune : les comptes sont éteints */ fournisseurs?: Fournisseur[] }
+export interface Reglages { port?: number; hote?: string; url?: string; dossier?: string; joueursMax?: number; /** joueurs présents par adresse, 0 : sans limite */ parAdresse?: number; profilsParMinute?: number; relais?: number; sauvegardeMs?: number; /** jeu compilé à servir */ client?: string; /** adresse publique du jeu, exigée pour les comptes */ adresse?: string; /** marque les connexions à la corbeille ; sinon SECRET_CORBEILLE, sinon un fichier du dossier */ secret?: string; /** connexions possibles ; aucune : les comptes sont éteints */ fournisseurs?: Fournisseur[] }
 export interface Serveur { port: number; partie: Partie; etat: Etat; com: Communication; comptes: Comptes; genre: string; fermer(): Promise<void> }
 
 /** Bourg de départ déjà bâti par le serveur, comprimé une fois pour toutes ; null sur un monde sans départ calculé. */
@@ -35,7 +36,7 @@ const sansPrefixe = (req: http.IncomingMessage) => { if (req.url && /^\/salle(?=
 
 export async function demarrer(o: Reglages = {}): Promise<Serveur> {
   await initPhysics(); const bd = await ouvrirBd({ url: o.url, dossier: o.dossier }), etat = new Etat(bd); let partie: Partie, com: Communication, comptes: Comptes;
-  try { await etat.charger(); partie = new Partie(etat); partie.semer(); if (process.env.EXPO) partie.exposer(); partie.ouvrir(); await etat.sauver(); com = new Communication(partie); await com.charger(); comptes = new Comptes(etat, partie, com); await comptes.charger(); } catch (e) { await bd.fermer().catch(() => {}); throw e; }
+  try { await etat.charger(); partie = new Partie(etat); partie.semer(); if (process.env.EXPO) partie.exposer(); partie.ouvrir(); await etat.sauver(); com = new Communication(partie); await com.charger(); comptes = new Comptes(etat, partie, com, secretCorbeille(o.dossier ?? join(RACINE, 'data'), o.secret)); await comptes.charger(); } catch (e) { await bd.fermer().catch(() => {}); throw e; }
 
   void (depart ??= mettreEnPaquet()).catch(() => {}); // prêt avant le premier client
   const web = http.createServer(); web.on('upgrade', sansPrefixe);

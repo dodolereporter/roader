@@ -41,7 +41,7 @@ describe('supprimer le compte en gardant la partie, pendant que…', () => {
   });
   test('compte où plus personne n’entre : une partie qu’un navigateur ouvre encore lui est rendue', async () => {
     const { a, n } = await rangee('b-4'), o = await rangee('b-5'), C = b.serveur.comptes, c = C.parties.get(a.id)!.compte, d = C.parties.get(o.a.id)!.compte; C.preparer([...C.sessions.values()].find((s) => s.compte === c)!, T('i')); expect(n).toBeTruthy();
-    for (const k of [c, d]) { C.fermerTout(k, 'fin'); for (const [q, l] of C.identites) if (l.compte === k) C.identites.delete(q); } C.purger(); expect(await entre({ player: a.id, token: T('i') })).toBe(true); expect(nom(o.a.id)).not.toBe(NOM);
+    for (const k of [c, d]) { C.fermerTout(k, 'fin'); for (const [q, l] of C.identites) if (l.compte === k) C.identites.delete(q); } C.purger(); expect(await entre({ player: a.id, token: T('i') })).toBe(true); expect(nom(o.a.id), 'commencée : gardée, même sans porte').toBe(NOM); expect(C.parties.get(o.a.id)!.compte).toBe(d);
   });
 });
 
@@ -51,7 +51,7 @@ describe('côté page', () => {
   });
   test('suppression refusée : la clé d’avant revient, la nouvelle n’est pas jetée', async () => {
     const { a, n } = await rangee('e-3'), y = await Voyageur.profil(b.port), m = new Map([['roader.invite', JSON.stringify(y)]]), bd = b.serveur.etat.bd, lot = bd.lot; let k = 0; bd.lot = (r) => (++k > 1 ? Promise.reject(new Error('coupée')) : lot.call(bd, r)); const C = b.serveur.comptes, vrai = C.supprimer.bind(C); C.supprimer = () => null;
-    try { await page(n, m, async ({ compte, partieLocale }) => { await expect(compte.supprimer(true)).rejects.toThrow(); expect(partieLocale()).toEqual(y); expect(compte.laissees()).toBe(0); }); } finally { bd.lot = lot; C.supprimer = vrai; } expect(m.get('roader.laissees')).toContain(a.id); expect(nom(a.id)).toBe(NOM);
+    try { await page(n, m, async ({ compte, partieLocale }) => { await expect(compte.supprimer(true)).rejects.toThrow(); expect(partieLocale()).toEqual(y); expect(compte.laissees()).toBe(1); }); } finally { bd.lot = lot; C.supprimer = vrai; } expect(m.get('roader.laissees')).toContain(a.id); expect(nom(a.id)).toBe(NOM);
   });
   test('« garder » sans savoir quelle partie : rien ne part', async () => {
     const { a, n } = await rangee('c-1'), envois: string[] = [], m = new Map<string, string>(); await page(n, m, async ({ compte }) => { await expect(compte.supprimer(true)).rejects.toThrow(); }, (u, o) => { if (o.method !== 'POST') throw new TypeError('coupé'); envois.push(u); });
@@ -61,7 +61,7 @@ describe('côté page', () => {
     const { a, n } = await rangee('d-1'), C = b.serveur.comptes, s = [...C.sessions.values()].find((q) => C.comptes.get(q.compte)?.partie === a.id)!, autres: string[] = []; for (let i = 0; i < 9; i++) { const p = await Voyageur.profil(b.port); autres.push(p.player); C.rattacher(s, p.token, 'compte'); } expect(C.gardees(s.compte)).toHaveLength(9);
     const v = await Voyageur.arriver(b.port), m = new Map([['roader.invite', JSON.stringify(v.session)]]); b.serveur.etat.modules.get(v.voiture().id)!.e.spec.paint.base = '#123456'; await parti(v); const choix = (c: typeof import('../apps/client/src/game/compte.ts').compte) => jusqua(() => c.get().choix, 'choix');
     await page(n, m, async ({ compte, partieLocale }) => { const e = compte.entrer(); expect((await choix(compte)).plein).toBe(true); compte.choisir('laisser'); expect((await e)!.player).toBe(a.id); expect(partieLocale()).toBeNull(); expect(compte.laissees()).toBe(1); });
-    await page(n, m, async ({ compte }) => { expect((await compte.entrer())!.player, 'on ne redemande pas').toBe(a.id); compte.rappeler(); const e = compte.entrer(); await choix(compte); await compte.effacer(autres[0]!); expect(compte.get().choix!.plein).toBe(false); compte.choisir('ici'); expect((await e)!.player).toBe(v.id); expect(compte.laissees()).toBe(0); });
+    await page(n, m, async ({ compte }) => { expect((await compte.entrer())!.player, 'on ne redemande pas').toBe(a.id); await compte.rouvrir(v.id); const e = compte.entrer(); await choix(compte); await compte.effacer(autres[0]!); expect(compte.get().choix!.plein).toBe(false); compte.choisir('ici'); expect((await e)!.player).toBe(v.id); expect(compte.laissees()).toBe(0); });
     expect(nom(autres[0]!)).toBe('Voyageur parti'); expect(nom(a.id)).toBe(NOM); for (const q of [{ partie: autres[1], sur: false }, { partie: v.id, sur: true }, { partie: 'j_inconnue', sur: true }]) expect((await n.post('effacer', q)).code).toBe(404); await b.redemarrer(); expect((await n.etat()).compte!.gardees).toHaveLength(9);
   }, 60_000);
   test('déconnecté : la partie laissée à ce navigateur revient', async () => {

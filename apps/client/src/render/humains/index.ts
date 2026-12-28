@@ -21,7 +21,7 @@ import { Corps, normales } from './corps.ts';
 import { Envois } from './envoi.ts';
 import { type DonneesHumain, type EmplacementHumain, type PieceHumain, validerHumain } from './donnees.ts';
 import { Piece } from './habit.ts';
-import { borne, hex, lin, type V } from './math.ts';
+import { borne, doux, hex, lin, type V } from './math.ts';
 import { matiereCornee, matiereOeil, matierePoil, matiereSimple, matiereTissu, matiereVerre, Textures } from './matieres.ts';
 import { lingeDe, Peaux, PluginPeau, tonPeau } from './peau.ts';
 import { Poupee } from './poupee.ts';
@@ -104,7 +104,8 @@ export class Humain {
     await pause(1); if (this.fini) return; this.donnees = d; const c = u.corps, f = c.former(d); this.B = f.pos; this.Bv = Float32Array.from(f.pos); this.echelle = f.echelle; this.N = c.normales(this.B); this.sq.forme(c.articulations(this.B), c.articulations(this.B, 'q')); this.anim.forme();
     this.anim.ecartBras = borne((d.poids - 0.5) * 0.28 + Math.max(0, d.r.ventre ?? 0) * 0.1 + Math.max(0, d.muscle - 0.6) * 0.2, 0, 0.3) + (t.veste ? 0.05 : 0); this.anim.demarche = d.demarche;
     // ---- habits, du plus proche de la peau au plus extérieur
-    const haute = (h: Piece) => h.m.id === 'bottes_fourrees'; // large fourrure : c'est le pantalon qui rentre dans la botte
+    const haute = (h: Piece) => ['bottes_fourrees', 'bottes_cavalier', 'bottes_caoutchouc'].includes(h.m.id); // large fourrure : c'est le pantalon qui rentre dans la botte
+    const tige = (h: Piece) => haute(h) && h.m.id !== 'bottes_fourrees'; // cuir ou caoutchouc raide : il serre le pantalon au lieu de gonfler avec lui
     const rang = (h: Piece) => haute(h) ? h.m.couche + 0.5 : h.m.couche - (h.m.cat === 'chaussures' && h.m.couche < 5 ? 0.5 : 0); // le pantalon tombe sur la botte
     const vus = porte.map(([e, p], i) => ({ e, p, h: habits[i] as Piece | null })).filter((x): x is { e: EmplacementHumain; p: PieceHumain; h: Piece } => !!x.h).sort((a, b) => rang(a.h) - rang(b.h)), ep = new Float32Array(c.nCorps), neuves: Partie[] = [], sc = u.scene;
     const chapeau = vus.find((x) => x.e === 'chapeau')?.h ?? null, vetements = vus.filter((x) => !['lunettes', 'chapeau', 'montre', 'sac'].includes(x.e)), px = this.options.premierePersonne;
@@ -112,11 +113,17 @@ export class Humain {
     this.semelleRef = 0; const jeter = () => { for (const p of neuves) if (!this.parties.includes(p)) p.mesh.dispose(false, false); };
     const souliers = vus.filter((x) => x.h.m.cat === 'chaussures'), fermees = souliers.length > 0 && (paire || souliers.length > 1) && souliers.every((x) => !['tongs', 'palmes'].includes(x.h.m.id)); // la chaussette ne traverse jamais une chaussure fermée
     for (const x of vus) {
-      await pause(x.h.carte.length * 40); if (this.fini) return jeter(); const m = x.h.m, cote: 0 | 1 | 2 = paire ? 0 : x.e === 'chaussureG' ? 1 : x.e === 'chaussureD' ? 2 : 0, souple = vetements.includes(x), pos = x.h.ajuster(c, this.B, this.N, souple && (m.cat !== 'chaussures' || m.id.startsWith('bottes')) ? ep : null, m.couche >= 4 ? 0.0055 : m.cat === 'haut' || m.cat === 'bas' ? 0.004 : m.cat === 'chaussettes' ? 0.0008 : haute(x.h) ? 0.008 : 0.0022, vus.slice(vus.indexOf(x) + 1).map((y) => y.h).filter((h) => h.m.cat !== 'gants'));
+      await pause(x.h.carte.length * 40); if (this.fini) return jeter(); const m = x.h.m, cote: 0 | 1 | 2 = paire ? 0 : x.e === 'chaussureG' ? 1 : x.e === 'chaussureD' ? 2 : 0, souple = vetements.includes(x), pos = x.h.ajuster(c, this.B, this.N, souple && (m.cat !== 'chaussures' || (/^bott(es|ines_)/.test(m.id) && !tige(x.h))) ? ep : null, m.couche >= 4 ? 0.0055 : m.cat === 'haut' || m.cat === 'bas' ? 0.004 : m.cat === 'chaussettes' ? 0.0008 : haute(x.h) ? 0.011 : 0.0022, vus.slice(vus.indexOf(x) + 1).map((y) => y.h).filter((h) => h.m.cat !== 'gants'));
+      // pantalon rentré : l'étoffe se resserre sur le mollet en arrivant à la tige, sinon elle déborde autour de la botte
+      if (m.cat === 'bas' || m.cat === 'combinaison') for (const b of vus) if (tige(b.h) && (b.e === 'chaussureG' || b.e === 'chaussureD')) {
+        const t = b.h.ajuster(c, this.B, this.N, null, 0), g = paire ? 0 : b.e === 'chaussureG' ? -1 : 1; let haut = 0; for (let i = 1; i < t.length; i += 3) haut = Math.max(haut, t[i]!);
+        for (let i = 0; i < x.h.pv.length; i++) { const j = i * 3; if (g && pos[j]! * g < 0) continue; const k = 1 - doux(haut + 0.012, haut + 0.15, pos[j + 1]!); if (k <= 0) continue; const v = x.h.pv[i]! * 3; for (const n of [0, 2]) pos[j + n]! += (this.B[v + n]! + this.N[v + n]! * 0.0015 - pos[j + n]!) * k; }
+        if (paire) break;
+      }
       if (m.cat === 'chaussettes' && fermees) this.coller(x.h, pos);
       if (x.e === 'chapeau') { let y = 0; for (let i = 1; i < pos.length; i += 3) y = Math.max(y, pos[i]!); this.hautChapeau = Math.max(0, y - this.hautSommet); }
       if (x.e === 'chaussureG' || x.e === 'chaussureD') { if (m.id !== 'palmes') asseoir(pos); let b = 0; for (let i = 1; i < pos.length; i += 3) b = Math.min(b, pos[i]!); this.semelleRef = Math.max(this.semelleRef, -b); }
-      const dessus = souple ? vetements.filter((y) => (y.h.m.couche > m.couche || (m.cat === 'bas' && haute(y.h)) || (m.cat === 'chaussures' && !haute(x.h) && y.h.m.cat === 'bas')) && y.e !== 'gants' && (y.h.m.cat !== 'chaussures' || y.h.m.id.startsWith('bottes') || (m.cat === 'chaussettes' && fermees))).map((y) => y.h) : [], mat = () => m.verre ? matiereVerre(sc) : m.dom || m.alpha !== undefined ? matiereTissu(sc, u.tx, m, x.p) : matiereSimple(sc, m.id, null, m.rug, x.p.c ? lin(hex(x.p.c)) : [0.5, 0.5, 0.5]);
+      const dessus = souple ? vetements.filter((y) => ((y.h.m.couche > m.couche && !(haute(x.h) && y.h.m.cat === 'combinaison')) || ((m.cat === 'bas' || m.cat === 'combinaison') && haute(y.h)) || (m.cat === 'chaussures' && !haute(x.h) && y.h.m.cat === 'bas')) && y.e !== 'gants' && (y.h.m.cat !== 'chaussures' || y.h.m.id.startsWith('bottes') || (m.cat === 'chaussettes' && fermees))).map((y) => y.h) : [], mat = () => m.verre ? matiereVerre(sc) : m.dom || m.alpha !== undefined ? matiereTissu(sc, u.tx, m, x.p) : matiereSimple(sc, m.id, null, m.rug, x.p.c ? lin(hex(x.p.c)) : [0.5, 0.5, 0.5]);
       const sous = souple ? vetements.slice(0, vetements.indexOf(x)).map((y) => y.p.id).join() : ''; garde(x.e, `${F}|${m.id}|${cote}|${sous}|${dessus.map((y) => y.m.id).join()}`, JSON.stringify(x.p), mat, (k) => this.partie(x.h, pos, k, cote, dessus, false, ['chapeau', 'lunettes'].includes(x.e)));
     }
     this.semelle = this.semelleRef;
@@ -133,7 +140,7 @@ export class Humain {
     visage('cils', '', cils, () => matierePoil(sc, u.tx.prendre(`habits/cils${d.cils}_c.webp`), '#1c1512', 0, { simple: true, coupe: 0.42, brillance: 0.05 }));
     const so = (p: Piece | null, q: { f: number; h: number; a: number }, k: 0 | 1 | 2) => { const r = visage('sourcil' + k, d.sourcils.c + d.cheveux.gris, p, () => matierePoil(sc, u.tx.prendre(`habits/sourcils${q.f}_c.webp`), d.sourcils.c, d.cheveux.gris * 0.7, { simple: true, coupe: 0.62, brillance: 0.25, pointe: 2.2 })); if (r) { r.cote = k; } }; if (d.sourcils.g.f === d.sourcils.d.f) so(sg, d.sourcils.g, 0); else { so(sg, d.sourcils.g, 1); so(sd, d.sourcils.d, 2); }
     await pause(((cheveux as Piece | null)?.carte.length ?? 0) * 40 + ((barbe as Piece | null)?.carte.length ?? 0) * 40); if (this.fini) return jeter();
-    const poil = (p: Piece | null, fichier: string, coul: string, gris: number) => { if (!p) return; garde(p.m.cat, `${F}|${p.m.id}|${p.m.cat === 'cheveux' ? (chapeau?.m.id ?? '') : ''}`, `${fichier}|${coul}|${gris}|${p.m.id}`, () => matierePoil(sc, u.tx.prendre(`cheveux/${fichier}.webp`), coul, gris, {}), (k) => { const q = this.partie(p, p.ajuster(c, this.B, this.N, null, 0), k, 0, [], p.m.cat === 'pilosite', true); if (p.m.cat === 'cheveux' && chapeau) this.aplatir(q, chapeau); this.gonfler(q); return q; }); };
+    const longs = (p: Piece) => /long|carre|dreads|queue|tresses|catogan|ondule/.test(p.m.id), poil = (p: Piece | null, fichier: string, coul: string, gris: number) => { if (!p) return; garde(p.m.cat, `${F}|${p.m.id}|${p.m.cat === 'cheveux' ? (chapeau?.m.id ?? '') + (longs(p) ? '|' + vetements.map((x) => x.h.m.id).join() : '') : ''}`, `${fichier}|${coul}|${gris}|${p.m.id}`, () => matierePoil(sc, u.tx.prendre(`cheveux/${fichier}.webp`), coul, gris, {}), (k) => { const o = p.ajuster(c, this.B, this.N, null, 0); if (p.m.cat === 'cheveux' && longs(p)) p.couler(o, this.B, this.N, ep, 0.006); const q = this.partie(p, o, k, 0, [], p.m.cat === 'pilosite', true); if (p.m.cat === 'cheveux' && chapeau) this.aplatir(q, chapeau); this.gonfler(q); return q; }); };
     poil(cheveux as Piece | null, ch?.tex ?? 'meches', d.cheveux.c, d.cheveux.gris); poil(barbe as Piece | null, ba?.tex ?? 'meches', d.pilosite.c, d.cheveux.gris * 0.9);
     // ---- échange : les anciennes parties ne partent qu'une fois les nouvelles prêtes
     this.cout = performance.now() - t0;
@@ -165,7 +172,15 @@ export class Humain {
     if (piece && ['cheveux', 'pilosite', 'cils', 'sourcils'].includes(piece.m.cat)) this.fondu(m); return p;
   }
   /** Bords des mèches fondus par le suréchantillonnage (sans tri ni mélange) : doux et peu coûteux. Sans MSAA, simple découpe. */
-  private fondu(m: Mesh) { const gl = (this.usine.scene.getEngine() as unknown as { _gl?: WebGL2RenderingContext })._gl; if (!gl?.SAMPLE_ALPHA_TO_COVERAGE) return; m.onBeforeDrawObservable.add(() => gl.enable(gl.SAMPLE_ALPHA_TO_COVERAGE)); m.onAfterRenderObservable.add(() => gl.disable(gl.SAMPLE_ALPHA_TO_COVERAGE)); }
+  private fondu(m: Mesh) {
+    const sc = this.usine.scene, e = sc.getEngine() as unknown as { _gl?: WebGL2RenderingContext; alphaState: { alphaBlend: boolean; setAlphaBlendFunctionParameters(a: number, b: number, c: number, d: number): void; setAlphaEquationParameters(a: number, b: number): void } }, gl = e._gl; if (!gl?.SAMPLE_ALPHA_TO_COVERAGE) return; let photo = false;
+    m.onBeforeDrawObservable.add(() => {
+      gl.enable(gl.SAMPLE_ALPHA_TO_COVERAGE); photo = sc.activeCamera?.name === 'photo'; if (!photo) return; const s = e.alphaState;
+      // photo détourée : l'opacité reste celle de ce qu'il y a derrière, une mèche devant la peau ne laisse pas voir le fond
+      s.alphaBlend = true; s.setAlphaEquationParameters(gl.FUNC_ADD, gl.MAX); s.setAlphaBlendFunctionParameters(gl.ONE, gl.ZERO, gl.ONE, gl.ONE);
+    });
+    m.onAfterRenderObservable.add(() => { gl.disable(gl.SAMPLE_ALPHA_TO_COVERAGE); if (!photo) return; photo = false; e.alphaState.alphaBlend = false; e.alphaState.setAlphaEquationParameters(gl.FUNC_ADD, gl.FUNC_ADD); });
+  }
   private refaire: Partie | null = null;
   /** Boîte de visibilité commune à toutes les parties, centrée sur le bassin et suivie à chaque image (le squelette déforme les maillages, Babylon ne peut pas la déduire). */
   private bornes = new BoundingInfo(new Vector3(-1.4, 0, -1.4), new Vector3(1.4, 2.4, 1.4));

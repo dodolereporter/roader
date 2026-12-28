@@ -1,7 +1,7 @@
 /** Annonces rédigées hors du fil de la simulation. Le fil naît à la première demande et se couche après dix minutes sans lecteur ; sans lui, calcul sur place. */
 import type { LieuTravail, Offre, SpotButin } from '@roader/content';
 import { butinAutour } from './butin.ts';
-import { decorA, type DecorTrouve } from './decor-pris.ts';
+import { decorA, decorSous, type DecorTrouve } from './decor-pris.ts';
 import type { MondeGen } from './gen/monde.ts';
 import { actif } from './actif.ts';
 import { annonce, connue, noteDe, retenir } from './travaux.ts';
@@ -29,6 +29,11 @@ export async function butinAilleurs(p: ArrayLike<number>, r: number): Promise<Sp
 export async function decorAilleurs(lieu: string, cle: string, x: number, y: number, z: number): Promise<DecorTrouve | null> {
   if (!actif) return null; const ici = () => decorA(actif!.gen as MondeGen, `${lieu}|${cle}`, x, y, z, actif!.ox, actif!.oz), w = await (fil ??= ouvrir()); if (!w) return ici(); if (repos) clearTimeout(repos); repos = setTimeout(() => { fil = null; void w.terminate(); vider(); }, 600_000); repos.unref();
   const o = await new Promise<unknown>((ok) => { attente.set(++id, ok as never); w.postMessage([id, null, `#decor|${lieu}|${cle}`, [x, y, z], 0, 0]); }); return o === undefined ? ici() : o as DecorTrouve | null;
+}
+/** Décor qui gêne des objets de joueurs, un groupe de clés par volume. */
+export async function decorSousAilleurs(v: number[]): Promise<string[][]> {
+  if (!actif || !v.length) return []; const ici = () => decorSous(actif!.gen as MondeGen, v, actif!.ox, actif!.oz), w = await (fil ??= ouvrir()); if (!w) return ici(); if (repos) clearTimeout(repos); repos = setTimeout(() => { fil = null; void w.terminate(); vider(); }, 600_000); repos.unref();
+  const o = await new Promise<unknown>((ok) => { attente.set(++id, ok as never); w.postMessage([id, null, '#sous', v, 0, 0]); }); return o === undefined ? ici() : o as string[][] ?? [];
 }
 export const annonceAilleurs = (l: LieuTravail, periode: number, k: number) => demander(`${periode}|${k}|${l.id}`, l, '', l.p, periode, k, () => annonce(l, periode, k));
 export const noteAilleurs = (spot: string, p: ArrayLike<number>, periode: number) => demander(`${periode}|note|${spot}`, null, spot, p, periode, 0, () => noteDe(spot, p, periode));

@@ -15,6 +15,7 @@ import type { CreateEntityView, EntityView, Env, Pick, Quality, WorldView } from
 import { Cockpit } from './cockpit.ts';
 import { smooth } from './geo.ts';
 import { materialsOf, metaOf } from './matieres.ts';
+import { Lignes } from './reperes.ts';
 import { Library } from './models.ts';
 import { batir, ItemView } from './objets.ts';
 import { deuxMains } from './prises.ts';
@@ -85,14 +86,16 @@ class Entities implements EntityViewPlus {
   travaillerSous(id: string | null) { for (const [k, v] of this.mods) v.dessous(k === id); }
   /** L'atelier regarde le moteur : le capot de ce véhicule se lève, chez ce joueur seulement. */ montrerMoteur(id: string | null) { for (const [k, v] of this.mods) v.montrer(k === id); }
   private carry(v: ItemView, player: string) { if (pieceMeca(v.ent.def)?.genre === 'moteur') { if (!this.chevres.has(v.ent.id)) { this.chevres.set(v.ent.id, { c: new Chevre(this.c), depuis: this.sortie, t: 0, b: 0 }); this.sortie = null; v.root.parent = null; v.root.setEnabled(false); } return; } const p = this.peds.get(player), d = itemDef(v.ent.def), big = Math.max(...d.size), deux = deuxMains(v.ent.def), r = v.root; if (player === this.localId || !p) { if (!this.localId && !p) { r.setEnabled(false); return; } r.parent = this.hand; const k = Math.min(1, 0.34 / big); r.scaling.setAll(k); if (deux) r.position.set(big > 0.4 ? 0.3 : 0.24, -0.24 - d.size[1] * k * 0.55, 0.52); else r.position.set(0.2, -0.19 - d.size[1] * k * 0.55, 0.38); /* petit objet : à portée de bras, la main l'entoure vraiment */ r.rotation.set(0, big > 0.4 ? 2.5 : Math.PI, 0); } else { r.parent = deux ? p.v.prise : p.v.main; r.scaling.setAll(Math.min(1, 1.1 / big)); r.position.set(0, -d.size[1] * r.scaling.x * 0.5, deux ? d.size[2] * r.scaling.x * 0.2 : 0); r.rotation.set(0, 0, 0); } r.setEnabled(true); }
+  /** Pendant une pose, l'objet tenu descend : il laisse voir la place où il ira. */ private efface = 0;
   /** Objet à deux mains : tenu devant soi par ses vrais flancs. Il suit le regard vers le bas, mais reste à hauteur de ventre quand on lève les yeux : les bras ne s'allongent pas. */
-  private porter(camera: Camera) {
+  private porter(camera: Camera, dt: number) {
+    this.efface += ((this.sil?.root.isEnabled() ? 1 : 0) - this.efface) * (1 - Math.exp(-dt * 7));
     for (const v of this.items.values()) {
       const l = v.ent.loc, deux = deuxMains(v.ent.def); if (l.at !== 'main' || !deux || !v.root.parent || pieceMeca(v.ent.def)?.genre === 'moteur') continue;
       const r = v.root, k = r.scaling.x, { g, d } = v.prises, x = d[0] - g[0], z = d[2] - g[2], m = PORT.set((g[0] + d[0]) / 2 * k, (g[1] + d[1]) / 2 * k, (g[2] + d[2]) / 2 * k), a = Math.atan2(z, x);
       if (l.player !== this.localId) { r.rotation.set(0, a, 0); m.applyRotationQuaternionInPlace(Quaternion.RotationAxis(Vector3.UpReadOnly, a)); r.position.set(-m.x, -m.y, -m.z); continue; }
       const vue = camera.getDirection(Vector3.LeftHandedForwardReadOnly), site = -Math.asin(Math.max(-1, Math.min(1, vue.y))), q = Quaternion.RotationAxis(Vector3.RightReadOnly, Math.max(0, Math.min(0.75, site)) - site), tout = q.multiply(Quaternion.RotationAxis(Vector3.UpReadOnly, a));
-      m.applyRotationQuaternionInPlace(tout); const but = (this.seat ? new Vector3(0, -0.36, 0.36) : new Vector3(0, -0.25, 0.47)).applyRotationQuaternionInPlace(q); r.rotationQuaternion = tout; r.position.copyFrom(but).subtractInPlace(m);
+      m.applyRotationQuaternionInPlace(tout); const but = (this.seat ? new Vector3(0, -0.36, 0.36) : new Vector3(0, -0.25 - 0.19 * this.efface, 0.47 - 0.05 * this.efface)).applyRotationQuaternionInPlace(q); r.rotationQuaternion = tout; r.position.copyFrom(but).subtractInPlace(m);
     }
   }
   /** Vu par soi : la tasse ou la gourde tenue monte aux lèvres, se penche, redescend ; la main la suit. */
@@ -129,7 +132,9 @@ class Entities implements EntityViewPlus {
     } if (bouge && this.q === 'haut') this.c.dirty++;
   }
   // -------------------------------------------------------------- silhouette et surbrillance
-  ghost(item: ItemEnt | null, pose: Pose | null, ok: boolean) {
+  private lignes: Lignes | null = null;
+  ghost(item: ItemEnt | null, pose: Pose | null, ok: boolean, reperes: readonly (readonly [Vec3, Vec3])[] = []) {
+    if (reperes.length || this.lignes) (this.lignes ??= new Lignes(this.c.scene, this.c.mats.ghostOk)).montrer(item && pose ? reperes : [], this.c.scene.activeCamera?.globalPosition ?? Vector3.ZeroReadOnly);
     if (!item || !pose) { this.sil?.root.setEnabled(false); return; } const key = `${item.def}|${item.state.open}|${item.state.feet}`; if (this.sil?.key !== key) { this.sil?.m.dispose(); this.sil?.root.dispose(); const root = new TransformNode('silhouette', this.c.scene), m = batir(this.c, item, 'silhouette'); m.parent = root; m.isPickable = false; m.receiveShadows = false; m.scaling.setAll(1.004); this.sil = { root, m, key }; }
     const s = this.sil!; s.root.setEnabled(true); s.root.position.set(...pose.p); setQ(s.root, pose); s.m.material = ok ? this.c.mats.ghostOk : this.c.mats.ghostNo;
   }
@@ -149,14 +154,14 @@ class Entities implements EntityViewPlus {
     }
     (this.world as WorldView & { setShelters?(s: { m: ArrayLike<number>; d: number }[]): void }).setShelters?.(shelters.sort((a, b) => a.d - b.d).slice(0, 4));
     for (const m of this.mods.values()) m.lueur = 0;
-    for (const v of this.items.values()) { const l = v.ent.loc; v.tick(dt, l.at === 'module' ? inside.get(l.module) ?? 1 : l.at === 'main' && l.player === this.localId ? 0.8 : 1, env.day); for (const m of v.meshes) metaOf(m).hab!.lamp *= gain; const q = v.lampe(); if (q) { req.push(q); const m = l.at === 'module' ? this.mods.get(l.module) : null; if (m) m.lueur += q.power; } }
-    this.hand.position.copyFrom(camera.globalPosition); setRot(this.hand, camera); this.porter(camera);
+    for (const v of this.items.values()) { const l = v.ent.loc; v.tick(dt, l.at === 'module' ? inside.get(l.module) ?? 1 : l.at === 'main' && l.player === this.localId ? 0.8 : 1, env.day); for (const m of v.meshes) { const h = metaOf(m).hab; if (h) h.lamp *= gain; } const q = v.lampe(); if (q) { req.push(q); const m = l.at === 'module' ? this.mods.get(l.module) : null; if (m) m.lueur += q.power; } }
+    this.hand.position.copyFrom(camera.globalPosition); setRot(this.hand, camera); this.porter(camera, dt);
     { const m = this.seat?.seat === 0 && !this.studio ? this.mods.get(this.seat.module) : null, o = m?.built ? Vector3.TransformCoordinates(new Vector3(...m.oeil(0)), m.root.getWorldMatrix()) : null; this.debout.update(camera, o && Vector3.DistanceSquared(o, camera.globalPosition) < 0.8 ? this.cockpit.glaces.find((g) => g.nom === 'C') : undefined); } // seulement depuis le siège, jamais dans une vitrine
     this.gps.update(ex, camera); this.cockpit.update(dt, env, camera);
     this.vie.animer({ dt, oeil: e, camera, exposition: ex, dedans: inside, moi: this.localId, siege: this.seat, dans: (m, p) => this.within(m, p) });
     if (this.seat) { const m = this.mods.get(this.seat.module); if (m) { const v = this.drive.speed; this.acc += ((dt > 0 ? (v - this.lastV) / dt : 0) - this.acc) * (1 - Math.exp(-dt * 9)); this.lastV = v; } } else { this.lastV = this.acc = 0; }
     { const m = this.seat ? this.mods.get(this.seat.module) : null; this.sherlock.update(dt, [...this.items.values()].filter((v) => v.ent.def === 'sherlock'), { speed: m ? this.drive.speed : 0, accel: this.acc, steer: m ? this.drive.steer : 0, pente: m ? m.root.getWorldMatrix().m[9]! : 0, eye: e, quality: this.q, indice: this.clue }, this.seat?.module ?? null, (id, p) => this.bord(id, p), (id) => inside.get(id) ?? 1); this.poserBord(dt); }
-    if (this.studio) { if (Array.isArray(this.studio)) { req.length = 0; req.push(...this.studio); } else req.push(this.studio); } this.lamps(req, e, gain, env, near); const pulse = 0.55 + 0.2 * Math.sin(env.time * 4.2); for (const m of this.lit) { const h = metaOf(m).hab; if (h) h.glow = pulse * gain * 0.5; } if (this.sil) { const k = gain * 0.55; this.c.mats.ghostOk.emissiveColor.set(0.08 * k, 0.72 * k, 0.24 * k); this.c.mats.ghostNo.emissiveColor.set(0.85 * k, 0.07 * k, 0.03 * k); }
+    if (this.studio) { if (Array.isArray(this.studio)) { req.length = 0; req.push(...this.studio); } else req.push(this.studio); } this.lamps(req, e, gain, env, near); const pulse = 0.55 + 0.2 * Math.sin(env.time * 4.2); for (const m of this.lit) { const h = metaOf(m).hab; if (h) h.glow = pulse * gain * 0.5; } if (this.sil) { const k = gain * 0.55; this.lignes?.regler(k); this.c.mats.ghostOk.emissiveColor.set(0.08 * k, 0.72 * k, 0.24 * k); this.c.mats.ghostNo.emissiveColor.set(0.85 * k, 0.07 * k, 0.03 * k); }
   }
   private within(m: ModuleView, p: Vec3) { const l = Vector3.TransformCoordinates(new Vector3(...p), Matrix.Invert(m.root.getWorldMatrix())), s = m.ent.spec; return Math.abs(l.x) < s.wid / 2 && Math.abs(l.z) < s.len / 2 && l.y > 0.2 && l.y < s.hei; }
   private lamps(req: Lampe[], e: Vec3, gain: number, env: Env, near: ModuleView | null) {

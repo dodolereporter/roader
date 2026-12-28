@@ -130,3 +130,15 @@ def cloche(q, w, d, h, c, m, e=.006, b=.001):
     for k in (-1, 1): q.boite((w, e, h), (x, y + k * (d / 2 - e / 2), z + h / 2), m, b, 1, 0); q.boite((e, d - 2 * e + .001, h), (x + k * (w / 2 - e / 2), y, z + h / 2), m, b, 1, 1)
     q.boite((w - 2 * e + .001, d - 2 * e + .001, e), (x, y, z + h - e / 2), m, 0)
 
+
+def boudin(p, S_, m, n=16, bouts=True, ondes=None):
+    """Volume à sections ovales le long d'une ligne du plan (x, z) : S_ = [(x, z, y, demi-largeur, demi-hauteur)]."""
+    A = []
+    for i, (x, z, y, w, h) in enumerate(S_):
+        a, b = S_[max(0, i - 1)], S_[min(len(S_) - 1, i + 1)]; t = Vector((b[0] - a[0], 0, b[1] - a[1])).normalized(); A.append([(x - t.z * h * k * sin(q), y + w * k * cos(q), z + t.x * h * k * sin(q)) for j in range(n) for q in [2 * pi * j / n] for k in [1 + (ondes(i, j) if ondes else 0)]])
+    p.loft(A, m, bouts, bouts)
+
+
+def lisse_sections(S_, k=4):
+    """Sections intermédiaires, interpolées sans cassure."""
+    a = courbe([(s[0], s[1], s[2]) for s in S_], k); b = courbe([(s[3], s[4], 0) for s in S_], k); return [(u[0], u[1], u[2], max(.001, v[0]), max(.001, v[1])) for u, v in zip(a, b)]

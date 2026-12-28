@@ -4,6 +4,15 @@ Cahier des charges : `ROADER-Prompt-Claude-Code.md`. Direction artistique : `doc
 
 Légende : [x] fait et vérifié, [~] écrit mais pas encore vérifié, [ ] à faire.
 
+## Ordre de travail (28/12/2026, 18 h 45)
+
+1. **Ce qui gêne le joueur aujourd'hui** : ~~petite version (ombres, ports, chargement bloqué, test de fluidité)~~ publiée le 28/12 (`13cf2e5`) ; ~~ancien menu des habits~~ retiré du projet, part avec la grosse version ; restent les rétroviseurs fluides avec l'intérieur et la nuit lente sur portable.
+2. **Grosse version** : première arrivée, papier, placement, comptes Discord et Google, rien de perdu à la déconnexion, objets des environs seulement, magasins remplis, rareté et skins, tout se prend, ponts en béton, régions, « Me dégager », GPS.
+3. **Le jeu lui-même, à lancer dès qu'un agent se libère, personne dessus aujourd'hui** : récolte et exploration complètes (outils, transformation, revente, indices, collections) ; sac à dos, inventaire et dépôts ; mécanique à la main (moteur sorti, surchauffe, usure visible) ; départ dans la grange avec un véhicule à remonter ; menu filmé en direct ; amis, groupe de route et trajets.
+4. **Finitions** : 134 effets sur 329, météo et particules, animations familles 2 à 4, sons jugés à l'oreille, variété des bourgs et des biomes.
+5. **À essayer pour de vrai** : parties à 4 puis 8, vrais micros, vrai téléphone, vraie manette, connexions réelles ; puis applications PC, Android et iPhone.
+6. Trier cette feuille : beaucoup de lignes plus bas sont en double ou déjà faites.
+
 ## Ce qui manque vraiment (revu le 28/12/2026 vers 11 h)
 
 Cette liste fait foi. Les cases des étapes plus bas datent parfois du 27/12 et n'ont pas toutes été recochées.
@@ -20,11 +29,18 @@ Cette liste fait foi. Les cases des étapes plus bas datent parfois du 27/12 et 
    - [ ] **Exploration** (demande du 28/12) : lieux cachés, coffres, indices à suivre, points de vue, carte qui se dévoile en roulant, trouvailles propres à chaque région, collections au carnet
    - [ ] **Tout se prend** (demande du 28/12) : chaque objet visible du décor peut être pris ; le lourd à deux, au diable, au treuil ou en remorque ; le scellé se démonte ; vu par tous et sauvegardé
 3. **À terminer ou à vérifier**
+   - [~] Ancien menu des vêtements (retour du 28/12) : supprimé du projet, tout est dans la cabine en images ; part avec la grosse version. Reste : noms coupés, vignettes toutes rayées, place en téléphone couché, puis le rangement à refaire en images
+   - [ ] Conduite du débutant (Codex, 28/12) : « Me dégager » replace face à un arbre, première sortie ratée, chargement détruit en quelques minutes
+   - [ ] Sol qui glitche vers les ports (retour répété du 28/12) : tous les quais, descentes et rampes à contrôler en mouvement, une seule surface par endroit, essai automatique
    - [ ] Pose des objets (demande du 28/12) : deux modes, libre ou aligné ; aligné colle à l'objet voisin (bord à bord, dos au mur, centré, même angle, empilé), repères visibles, rotation fine
    - [~] Bouton « Tester la fluidité » : attendait un objet caché, 15 s par réglage ; corrigé, à rejouer en entier, erreurs graphiques pendant la coupure des ombres à comprendre
    - [ ] Ombres qui clignotent avec le soleil (retour du 28/12) : à reproduire avec l'heure qui avance, corriger, puis essai automatique ; les séances d'essai figeaient l'heure et ne pouvaient pas le voir
    - [ ] Papier du pare-brise : commandes une seule fois, repli après 12 s, relisible au pare-soleil, réglage pour le couper
    - [ ] Avant d'activer la connexion en ligne : corbeille de 30 jours pour toute partie effacée, suppression sur liste exacte, clés du navigateur jamais écrasées, compte sans connexion liée, places de marge quand le monde est plein
+   - [x] Chargement bloqué pour toujours à 30 % (28/12) : deux étapes se disputaient le message d'accueil du serveur ; corrigé (`game/accueil.ts`). Connexion lente simulée : 4 blocages sur 16 avant, 0 sur 16 après ; publié
+   - [ ] Réponse perdue d'un fil de calcul au chargement (`fabrique.collisions`) : ni échec ni délai, à protéger
+   - [~] Cinquième partie de Codex (28/12) : « Me dégager », mains pleines, GPS, colis, échange de numéros, aide au débutant ; voir docs/retours-codex/rapport-5.md
+   - [~] Relecture indépendante (28/12, sixième) : Discord et Google « activer » avec la prochaine grosse version, après une copie de sauvegarde ; Apple « activer » après une connexion réelle et un vrai avis de suppression
    - [ ] Déconnexion et affaires laissées loin (demande du 28/12) : rien n'est perdu ; liste « Laissé dehors » et rapatriement au dépôt, retour automatique après une semaine sans dépendre de la récolte, convoi qui s'arrête si le conducteur est coupé, passagers en sûreté, affaires chez un absent récupérables
    - [ ] Accueil de la première arrivée (demande du 28/12) : tout réuni au même endroit, connexion ou jeu sans compte, pseudo, personnage, réglages, invitation, puis départ dans la cour ; moins de 2 minutes, chaque étape peut se passer, jamais remontré
    - [ ] Pseudo (demande du 28/12) : demandé à la première partie, modifiable depuis le menu, unique, suivi par le compte ; aujourd'hui caché dans le vestiaire
@@ -37,7 +53,7 @@ Cette liste fait foi. Les cases des étapes plus bas datent parfois du 27/12 et 
    - [ ] Applications (demande du 28/12, à étudier) : jeu installable depuis le navigateur, puis application PC légère, puis Android et iPhone après essais sur de vrais téléphones ; moteur entier en Rust non retenu pour l'instant
    - [~] WebGPU (accord du 28/12) : prototype mesuré, en pause. Processeur plus chargé qu'en WebGL 2 dans presque tous les cas (+45 % en « Légère » à l'arrêt) ; carte graphique plus rapide en 1440p « Détaillée » (7,8 ms contre 12,4). Reste un essai de nuit sur le petit portable
    - [ ] Alléger le processeur en WebGL 2 : pièces de véhicules réunies par matière, véhicules et tuiles écartés d'un coup, positions figées à l'arrêt
-   - [ ] Rétroviseurs moins chers : cadence selon la vitesse et le regard, décor simplifié, netteté automatique, réglage Automatique / Légers / Détaillés
+   - [ ] Rétroviseurs fluides et moins chers (retour du 28/12, image saccadée) : au moins 25 images/s pour la glace regardée en roulant, 15 à 20 pour les autres ; économies sur la finesse, le décor et l'habitacle gardé en image, plus sur la cadence
    - [ ] Retour des objets, coffres et ressources (demande du 28/12) : étalé, jamais tout vide d'un coup, part garantie pour chaque joueur, selon le nombre de joueurs
    - [ ] Nuit lente sur petit portable en « Légère », fluide le jour (retour du 28/12) : mesurer jour contre nuit, but +5 % au plus ; toute mesure de vitesse se fait désormais aussi de nuit
    - [ ] Tout interchangeable (demande du 28/12) : les pièces d'origine se démontent aussi et vont sur n'importe quel véhicule, avec adaptation et conséquences

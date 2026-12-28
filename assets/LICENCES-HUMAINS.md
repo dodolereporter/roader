@@ -14,7 +14,7 @@ Fichier écrit par `assets/blender/humains/licences.py`. Chaque licence a été 
 | Gestes, conduite, montée et descente, pieds posés, nage, sommeil : calculés par notre code (`gestes.ts`, `nage.ts`, `anim.ts`, `pieds.ts`), sans données externes | ROADER | création du projet | - |
 | Simplification des maillages (outil de fabrication, non distribué) | meshoptimizer, Arseny Kapoulkine | MIT | https://github.com/zeux/meshoptimizer |
 
-Le code de MPFB (GPLv3) n'est ni repris ni distribué : seules ses données CC0 le sont. Cheveux, barbes, atlas de mèches, tatouages, cicatrices, trames de tissu, palmes, bob grenouille, long bonnet, chapeau melon, chapeau de paille, casquette gavroche, lunettes à monture fine et de soleil, aquarium, cône, montre et sacs sont des créations originales de ROADER.
+Le code de MPFB (GPLv3) n'est ni repris ni distribué : seules ses données CC0 le sont. Cheveux, barbes, atlas de mèches, tatouages, cicatrices, trames de tissu, palmes, bob grenouille, long bonnet, chapeau melon, chapeau de paille, casquette gavroche, lunettes à monture fine et de soleil, aquarium, cône, montre et sacs sont des créations originales de ROADER. Le col, les revers et les boutons du caban, la ceinture du pilote et les poignets rapportés sont cousus par nous (`couture.py`).
 
 ## Pièces à créditer (CC-BY)
 
@@ -57,6 +57,15 @@ Ces pièces ont été modifiées : textures réduites, relief calculé, triangle
 | `casquette_toile` | mindfront_patrol_cap | Mindfront | CC-BY 4.0 | http://www.makehumancommunity.org/node/841 |
 | `chapeau_peche` | mindfront_fishing_hat_01 | Mindfront | CC-BY 4.0 | http://www.makehumancommunity.org/node/337 |
 | `bonnet_bain` | punkduck_swim_cap | punkduck | CC-BY 3.0 | http://www.makehumancommunity.org/node/663 |
+| `combinaison_mecano` | elvs_male_coveralls_1 | Elvaerwyn | CC-BY (version non précisée par l’auteur) | http://www.makehumancommunity.org/node/2698 |
+| `combinaison_pilote` | elvs_racing_fire_suit_male1 | Elvaerwyn | CC-BY (version non précisée par l’auteur) | http://www.makehumancommunity.org/node/2866 |
+| `veste_visible` | elvs_emt_uniform_jacket_male | Elvaerwyn | CC-BY 4.0 | http://www.makehumancommunity.org/node/1953 |
+| `pantalon_visible` | elvs_emt_uniform_pants_male | Elvaerwyn | CC-BY 4.0 | http://www.makehumancommunity.org/node/1954 |
+| `chemise_brousse` | elvs_male_shirt_untucked_bd1 | Elvaerwyn | CC-BY (version non précisée par l’auteur) | http://www.makehumancommunity.org/node/1800 |
+| `bottes_cavalier` | punkduck_riding_boots | punkduck | CC-BY 4.0 | http://www.makehumancommunity.org/node/1566 |
+| `bottes_caoutchouc` | punkduck_riding_boots | punkduck | CC-BY 4.0 | http://www.makehumancommunity.org/node/1566 |
+| `richelieus` | mindfront_shoes_oxford_male | Mindfront | CC-BY 4.0 | http://www.makehumancommunity.org/node/620 |
+| `chapeau_brousse` | elvs_male_trilby_hat | Elvaerwyn | CC-BY (version non précisée par l’auteur) | http://www.makehumancommunity.org/node/1413 |
 
 ## Pièces CC0
 
@@ -118,6 +127,11 @@ Ces pièces ont été modifiées : textures réduites, relief calculé, triangle
 | `sourcils11` | eyebrow011 | makehuman_system | CC0 | http://www.makehumancommunity.org |
 | `sourcils12` | eyebrow012 | makehuman_system | CC0 | http://www.makehumancommunity.org |
 | `cire` | male_casualsuit05 | makehuman_system | CC0 | http://www.makehumancommunity.org |
+| `caban` | toigo_male_double-breasted_suit | MargaretToigo | CC0 | http://www.makehumancommunity.org/node/1740 |
+| `bottines_daim` | toigo_ankle_boots_male | MargaretToigo | CC0 | http://www.makehumancommunity.org/node/1743 |
+| `veste_cavalier` | toigo_male_suit_3 | MargaretToigo | CC0 | http://www.makehumancommunity.org/node/1733 |
+
+Combinaisons de mécanicien et de pilote, chemise saharienne, chapeau de brousse : œuvres d’Elvaerwyn. L’en-tête de chaque fichier et la page de son paquet (`suits03`, `shirts02`, `hats03` sous https://static.makehumancommunity.org/assets/assetpacks/) portent toutes deux « CC-BY » sans numéro de version, lues le 28 décembre 2026. Les fiches individuelles `node/…` répondaient 404 ce jour-là. Modèles modifiés par ROADER : écussons effacés, couleurs refaites, bords et ceinture recousus.
 
 ## Écarté
 

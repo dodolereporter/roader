@@ -205,4 +205,16 @@ def _(p):
 def _(p): p.tour([(0, .008), (.0125, .008), (.0135, .011), (.0135, .036), (.0155, .040), (.0158, .056), (.0140, .061), (0, .062)], 'liege', 34); p.tube([(.0137 * cos(2 * pi * k / 14), .0137 * sin(2 * pi * k / 14), .020 + .001 * k / 3) for k in range(42)], .0008, 'cuivre', 4)
 
 
+@volant('volant_tracteur', 'Volant de tracteur', .45, 60, 'années 30', 'rare', 'noir', ['noir', 'creme', 'rouge', 'vert'], 4.2, .12, z=.052, br=((30, 150, 270), 'acier'))
+def _(p, R0):
+    r = .0150; G = R0 - r; g = p.rnd; jante(p, G, r, 'noir', .052, 72, 10, 36, .0026)
+    # bakélite fendue par le soleil : lignes brisées en travers de la jante
+    for i in range(30):
+        a = 2 * pi * (i + g.uniform(-.3, .3)) / 30; b0 = g.uniform(.2, 1.2); L = g.uniform(.9, 2.2); p.tube([((G + r * 1.012 * cos(b)) * cos(a + d), (G + r * 1.012 * cos(b)) * sin(a + d), .052 + r * 1.012 * sin(b)) for b, d in ((b0 + L * k / 5, .010 * sin(k * 2.3 + i) + .004 * k) for k in range(6))], [.0002, .0006, .0007, .0006, .0005, .0002], 'os', 3)
+    for a in (30, 150, 270):
+        branche(p, a, G - r * .5, .040, .026, .020, .050, 'acier', .0060)
+        with p.en(R('Z', a)): p.tube([(.040 + (G - .055) * t, 0, .0255 + .028 * (3 * t * t - 2 * t ** 3)) for t in (k / 8 for k in range(9))], .0036, 'acier', 6); p.boite((.030, .034, .012), (G - r * .8, 0, .050), 'noir', .003, 2)
+    p.tour([(0, 0), (.036, 0), (.038, .004), (.038, .020), (.030, .028), (.030, .036), (0, .036)], 'fonte', 28); p.cyl(.0165, .012, (0, 0, .041), 'acier', 6, b=.0015); p.cyl(.0085, .010, (0, 0, .050), 'rouille', 14, b=.001)
+
+
 construit('conduite', 'Volants et pommeaux')

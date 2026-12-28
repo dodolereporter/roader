@@ -55,6 +55,19 @@ export const PIECES_HUMAIN = {
   tennis: { nom: "Tennis", cat: 'chaussures' },
   bottes_motard: { nom: "Bottes de motard", cat: 'chaussures' },
   bottes_fourrees: { nom: "Bottes fourrées", cat: 'chaussures' },
+  // `aGagner` : à acheter ou à trouver ; la cabine ne propose pas ces pièces tant que les acquis ne sont pas branchés
+  combinaison_mecano: { nom: "Combinaison de mécanicien", cat: 'combinaison', aGagner: true },
+  combinaison_pilote: { nom: "Combinaison de pilote", cat: 'combinaison', aGagner: true },
+  veste_visible: { nom: "Veste haute visibilité", cat: 'veste', aGagner: true },
+  caban: { nom: "Caban", cat: 'veste', aGagner: true },
+  veste_cavalier: { nom: "Veste de cavalier", cat: 'veste', aGagner: true },
+  pantalon_visible: { nom: "Pantalon de chantier", cat: 'bas', aGagner: true },
+  chemise_brousse: { nom: "Chemise saharienne", cat: 'haut', aGagner: true },
+  bottines_daim: { nom: "Bottines de daim", cat: 'chaussures', aGagner: true },
+  bottes_cavalier: { nom: "Bottes de cavalier", cat: 'chaussures', aGagner: true },
+  bottes_caoutchouc: { nom: "Bottes de caoutchouc", cat: 'chaussures', aGagner: true },
+  richelieus: { nom: "Richelieus", cat: 'chaussures', aGagner: true },
+  chapeau_brousse: { nom: "Chapeau de brousse", cat: 'chapeau', aGagner: true },
   bottines: { nom: "Bottines", cat: 'chaussures' },
   chaussons_lutin: { nom: "Chaussons de lutin", cat: 'chaussures' },
   tongs: { nom: "Sandales de plage", cat: 'chaussures' },
@@ -329,8 +342,8 @@ export interface OptionHumain { groupe: string; cle: string; nom: string; genre:
 const choix = (t: Record<string, { nom: string }>): ChoixHumain[] => Object.entries(t).map(([id, v]) => ({ id, nom: v.nom }));
 export const NOMS_EMPLACEMENTS: Record<EmplacementHumain, string> = { haut: 'Haut', veste: 'Veste', bas: 'Bas', combinaison: 'Salopette ou ensemble', chaussettes: 'Chaussettes', chaussureG: 'Chaussure gauche', chaussureD: 'Chaussure droite', gants: 'Gants', lunettes: 'Lunettes', chapeau: 'Couvre-chef', montre: 'Montre', sac: 'Sac' };
 export const NOMS_MOTIFS: Record<MotifHumain, string> = { uni: 'Uni', rayures: 'Rayures', marin: 'Marin', carreaux: 'Carreaux', tartan: 'Tartan', pois: 'Pois', chevrons: 'Chevrons', camouflage: 'Camouflage', damier: 'Damier' };
-/** Pièces disponibles pour un emplacement. */
-export const piecesPour = (e: EmplacementHumain): ChoixHumain[] => choix(Object.fromEntries(Object.entries(PIECES_HUMAIN as Record<string, { nom: string; cat: string }>).filter(([, v]) => v.cat === EMPLACEMENTS_HUMAIN[e])));
+/** Pièces disponibles pour un emplacement, sans celles qui se gagnent. */
+export const piecesPour = (e: EmplacementHumain): ChoixHumain[] => choix(Object.fromEntries(Object.entries(PIECES_HUMAIN as Record<string, { nom: string; cat: string; aGagner?: true }>).filter(([, v]) => v.cat === EMPLACEMENTS_HUMAIN[e] && !v.aGagner)));
 export function optionsHumain(): OptionHumain[] {
   const l: OptionHumain[] = [], c = (groupe: string, cle: string, nom: string, min = 0, max = 1, pas = 0.01) => l.push({ groupe, cle, nom, genre: 'curseur', min, max, pas }), t = (groupe: string, cle: string, nom: string, teintes: readonly string[], vide = false) => l.push({ groupe, cle, nom, genre: 'couleur', teintes, ...(vide && { vide }) }), x = (groupe: string, cle: string, nom: string, ch: readonly ChoixHumain[], vide = false) => l.push({ groupe, cle, nom, genre: 'choix', choix: ch, ...(vide && { vide }) }), num1 = (n: number, nom: string) => Array.from({ length: n }, (_, i) => ({ id: String(i + 1), nom: `${nom} ${i + 1}` }));
   c('Corps', 'taille', 'Taille (m)', 1.45, 2.1); c('Corps', 'poids', 'Corpulence'); c('Corps', 'muscle', 'Musculature'); c('Corps', 'traits', 'Traits féminins à masculins'); c('Corps', 'age', 'Âge (adulte)'); for (let i = 0; i < 3; i++) c('Corps', `morpho.${i}`, `Morphologie ${i + 1}`); for (const k of REGLAGES_CORPS) c('Corps', `r.${k}`, NOMS_REGLAGES[k], -1); c('Corps', 'demarche', 'Démarche', -1); x('Corps', 'humeur', 'Humeur', HUMEURS_HUMAIN.map((id) => ({ id, nom: { neutre: 'Neutre', souriant: 'Souriant', grognon: 'Grognon', surpris: 'Surpris', reveur: 'Rêveur' }[id] })));

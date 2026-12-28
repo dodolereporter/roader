@@ -11,15 +11,17 @@ import { commandes, entree, enveloppe } from './valide.ts';
 interface Attache { session: Session; liaison: Liaison; fil: Fil; fautes: number; jeton: string; ip: string }
 /** Une place retenue sans venir la prendre se libère vite ; une même adresse n'en retient jamais assez pour fermer le monde. Une fois entrés, `parAdresse` joueurs au plus partagent une adresse (0 : sans limite) ; une adresse privée ne dit rien de personne, elle ne limite pas. */
 const PLACE_S = 8, PAR_ADRESSE = 8;
+/** Places en plus du maximum, pour ceux que le monde tient encore : une coupure ne fait pas perdre sa place à un présent. */
+const MARGE = 2;
 export function classeSalle(partie: Partie, com: Communication, comptes: Comptes, cle: string, max: number, parAdresse = 12) {
   let dit = false; const prevenir = (m: string) => { if (!dit) { dit = true; console.warn(m); } };
   let salle: Room | null = null, attentes: { joueur: string; ip: string; fin: number }[] = [];
-  const inconnu = (token: string) => (comptes.passee(token) ? new ServerError(4410, 'Cette partie est dans un compte, connectez-vous pour la retrouver') : new ServerError(4401, 'Jeton de profil inconnu'));
+  const inconnu = (token: string) => (comptes.corbeille.parJeton(token) ? new ServerError(4411, 'Cette partie est à la corbeille') : comptes.passee(token) ? new ServerError(4410, 'Cette partie est dans un compte, connectez-vous pour la retrouver') : new ServerError(4401, 'Jeton de profil inconnu'));
   return class Rives extends Room {
     attaches = new Map<string, Attache>();
     override onCreate(o: { cle?: string }) {
       if (o?.cle !== cle) throw new ServerError(4403, 'Le monde est complet pour l’instant');
-      salle = this; this.autoDispose = false; this.seatReservationTimeout = PLACE_S; this.maxClients = max; this.maxMessagesPerSecond = 120;
+      salle = this; this.autoDispose = false; this.seatReservationTimeout = PLACE_S; this.maxClients = max + MARGE; this.maxMessagesPerSecond = 120;
       this.onMessage('input', (c: Client, m: unknown) => {
         const a = this.attaches.get(c.sessionId); if (!a || a.session.liaison !== a.liaison) return; const q = commandes(m); if (!q) { this.faute(c, a); return; } partie.recevoir(a.session, q);
       });
@@ -43,7 +45,7 @@ export function classeSalle(partie: Partie, com: Communication, comptes: Comptes
     static override async onAuth(_t: string, options: unknown, x: AuthContext): Promise<{ joueur: string; ip: string }> {
       const o = entree(options); if (!o) throw new ServerError(4401, 'Jeton de profil illisible'); if (o.protocol !== PROTOCOL) throw new ServerError(4426, 'Une nouvelle version est arrivée, relance le jeu');
       const f = comptes.connaitre(o.token); if (!f) throw inconnu(o.token); const t = Date.now(), ip = cleAdresse(x.ip); attentes = attentes.filter((a) => a.fin > t);
-      if ((salle?.clients.length ?? 0) + attentes.length >= max) throw new ServerError(4403, 'Le monde est complet pour l’instant');
+      if ((salle?.clients.length ?? 0) + attentes.length >= max + (partie.sessions.has(f.id) ? MARGE : 0)) throw new ServerError(4403, 'Le monde est complet pour l’instant');
       if (attentes.filter((a) => a.joueur === f.id).length >= 2 || attentes.filter((a) => a.ip === ip).length >= PAR_ADRESSE) throw new ServerError(4429, 'Trop d’arrivées en même temps, on réessaie');
       if (parAdresse) {
         const la = new Set(attentes.filter((a) => a.ip === ip).map((a) => a.joueur)); for (const a of (salle as Rives | null)?.attaches.values() ?? []) if (a.ip === ip) la.add(a.session.f.id); la.delete(f.id);

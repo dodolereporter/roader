@@ -3,11 +3,11 @@ Usage : python3 habits.py dossier_sortie [id ...]"""
 import glob, json, os, re, sys
 import numpy as np
 from PIL import Image, ImageFilter
-import mh, outils, paquet
+import couture, mh, outils, paquet, retouches
 from garde_robe import PIECES
 
 OUT = sys.argv[1]; SEUL = set(sys.argv[2:])
-R = np.load('/home/dorian/.cache/roader-travail/humains/corps_ref.npz'); REF, W = R['ref'], R['W']
+R = np.load(__import__('os').environ.get('CORPS_REF', 'corps_ref.npz')); REF, W = R['ref'], R['W']
 BT = []
 for i, f in enumerate(mh.base()[2]):
     if mh.base()[4][i] == 'body': BT += [(f[0], f[1], f[2]), (f[0], f[2], f[3])]
@@ -47,7 +47,7 @@ def couverture(pos, tri, loin):
 
 def jambes(vu, er, bas, d, haut=0):
     """Sous un pantalon ou une jupe, toute la jambe est couverte jusque près de l'ourlet : une étoffe ample ou une foulée ne laisse plus percer la peau ni la chaussette."""
-    if d['id'] == 'bottes_fourrees': j = REF[:mh.NCORPS, 1] < haut - .08; return vu | j, er | j
+    if d.get('ferme') or d['id'] == 'bottes_fourrees': j = REF[:mh.NCORPS, 1] < haut - (.08 if d['id'] == 'bottes_fourrees' else .55); return vu | j, er | j
     if d['cat'] not in ('bas', 'combinaison'): return vu, er
     y, x = REF[:mh.NCORPS, 1], np.abs(REF[:mh.NCORPS, 0]); j = (y < (.4 if d.get('jupe') else -.5)) & (y > bas + (1.2 if d.get('jupe') else .4)) & (x < 2.6) & (W[:mh.NCORPS][:, [i for i, o in enumerate(R['os']) if 'leg' in str(o)]].sum(1) > .5)
     return vu | j, er | j
@@ -100,12 +100,45 @@ def traiter(d):
     src = os.path.join(mh.SOURCES, d['src']); mc = sorted(glob.glob(src + '/*.mhclo'))[0]; m = mh.lire_mhclo(mc)
     v0, vt, F, FT, _ = mh.lire_obj(os.path.join(src, m['meta'].get('obj_file', os.path.basename(mc)[:-6] + '.obj')))
     assert len(v0) == len(m['v']), (len(v0), len(m['v']))
+    composantes_d = composantes(len(v0), F) if d.get('gonfle') else None
     if d['c'] is not None: k = composantes(len(v0), F); g = [i for i in range(len(F)) if k[i] in d['c']]; F = [F[i] for i in g]; FT = [FT[i] for i in g]
     if not len(vt): vt = np.zeros((1, 2)); FT = [[0] * len(f) for f in F]
+    if d.get('plis'): _, i0, iv = np.unique(np.round(vt, 4), axis=0, return_index=True, return_inverse=True); vt = vt[i0]; iv = iv.ravel(); FT = [[int(iv[x]) for x in f] for f in FT]   # coutures écrites en double
+    if d.get('epais'):
+        p_ = mh.ajuster(m, REF); t_ = np.array([[f[0], f[i], f[i + 1]] for f in F for i in range(1, len(f) - 1)]); n_ = outils.normales(p_, t_); k_ = composantes(len(v0), F); g_ = [np.unique([x for i, f in enumerate(F) if k_[i] == c for x in f]) for c in range(max(k_) + 1)]; gr = np.concatenate([q for q in g_ if np.ptp(p_[q], 0).max() > 1.2])
+        for q in g_:   # un bouton suit l'étoffe qui le porte, il ne gonfle pas
+            if np.ptp(p_[q], 0).max() <= 1.2: n_[q] = n_[gr[np.argmin(((p_[gr] - p_[q].mean(0)) ** 2).sum(1))]]
+        m['d'] = m['d'] + n_ * d['epais'] * (1 - .9 * np.clip((np.abs(p_[:, 0]) - 1.1) / .5, 0, 1) * np.clip((p_[:, 1] - 4) / .6, 0, 1) * np.clip((3 - np.abs(p_[:, 0])) / .7, 0, 1))[:, None] * np.where((np.abs(p_[:, 0]) > 1.9) & (p_[:, 1] > 1.2), .3, 1)[:, None]   # l'épaule ne s'élargit pas
+    if d.get('mince'):   # cuisses trop bouffantes : l'étoffe revient vers la jambe, sans rien changer à la taille ni à l'ourlet
+        p_ = mh.ajuster(m, REF); y = p_[:, 1]; k = d['mince'] * np.clip((.6 - y) / 1.2, 0, 1) * np.clip((y + 6.6) / 1.5, 0, 1); b_ = REF[proche(p_)] ; e_ = p_ - b_; l_ = np.linalg.norm(e_, axis=1); m['d'] = m['d'] - e_ * (k * np.clip((l_ - .12) / np.maximum(l_, 1e-6), 0, 1))[:, None]
+    if d.get('couture'): p_ = mh.ajuster(m, REF); t_ = np.array([[f[0], f[i], f[i + 1]] for f in F for i in range(1, len(f) - 1)]); F, FT, vt, nb = couture.coudre(d['couture'], m, p_, F, FT, vt, outils.normales(p_, t_), t_, REF); v0 = np.zeros((nb, 3))
     carte, uv, tri = outils.par_uv(F, FT, vt)
     pos = mh.ajuster(m, REF)
+    if d.get('ourlets') or d.get('baisse'):   # col, poignets et bas de jambe : le bord ouvert est lissé le long de lui-même ; couvre-chef enfoncé
+        D = np.zeros_like(pos); D[:, 1] -= d.get('baisse', 0)
+        if d.get('ourlets'):
+            f = carte[tri]; e = np.concatenate([f[:, [0, 1]], f[:, [1, 2]], f[:, [2, 0]]]); q, n = np.unique(np.sort(e, 1), axis=0, return_counts=True); b = q[n == 1]; b = np.concatenate([b, b[:, ::-1]]); g = np.bincount(b[:, 0], minlength=len(pos)); bord = g > 0; r = pos.copy()
+            for _ in range(d['ourlets']): r[bord] += (np.stack([np.bincount(b[:, 0], r[b[:, 1], i], len(pos)) for i in range(3)], 1)[bord] / g[bord, None] - r[bord]) * .5
+            dep = r - pos; e2 = np.concatenate([q, q[:, ::-1]]); g2 = np.maximum(np.bincount(e2[:, 0], minlength=len(pos)), 1)
+            for _ in range(3): dep = np.where(bord[:, None], r - pos, np.stack([np.bincount(e2[:, 0], dep[e2[:, 1], i], len(pos)) for i in range(3)], 1) / g2[:, None])
+            D += dep
+        m['d'] = m['d'] + D; pos = pos + D
+    if d.get('gonfle') or d.get('lisse'):   # ceinture posée par-dessus l'étoffe ; épaules trop anguleuses adoucies
+        n = outils.normales(pos, carte[tri]); D = np.zeros_like(pos)
+        for c, e in d.get('gonfle', {}).items(): q = np.unique([x for i, f in enumerate(F) if composantes_d[i] == c for x in f]); D[q] += n[q] * e
+        if d.get('lisse'):
+            y0, x0, tours = d['lisse']; k = np.clip((pos[:, 1] - y0) / .5, 0, 1) * np.clip((np.abs(pos[:, 0]) - x0) / .3, 0, 1); f = carte[tri]; e = np.concatenate([f[:, [0, 1]], f[:, [1, 2]], f[:, [2, 0]]]); e = np.concatenate([e, e[:, ::-1]]); g = np.maximum(np.bincount(e[:, 0], minlength=len(pos)), 1); r = pos.copy()
+            for _ in range(tours): r += (np.stack([np.bincount(e[:, 0], r[e[:, 1], i], len(pos)) for i in range(3)], 1) / g[:, None] - r) * k[:, None]
+            D += r - pos
+        m['d'] = m['d'] + D; pos = pos + D
     # poids : mélange des sommets porteurs, avec lissage pour les étoffes
     w = (W[m['v']] * np.clip(m['w'], 0, None)[:, :, None]).sum(1); w /= np.maximum(w.sum(1, keepdims=True), 1e-9)
+    for o_, genre, nu, nv in m.get('nappes', []):   # l'étoffe flottante répartit le mouvement au lieu de se casser entre bras et buste
+        s_ = np.s_[o_:o_ + nu * nv]; g_ = w[s_].reshape(nu, nv, -1)
+        for _ in range(30 if genre == 'cape' else 12): q_ = np.pad(g_, ((1, 1), (1, 1), (0, 0)), 'edge'); q_ = (q_[:-2, 1:-1] + q_[2:, 1:-1] + q_[1:-1, :-2] + q_[1:-1, 2:]) / 4; q_[:, 0] = g_[:, 0]; g_ = q_
+        if genre == 'pan':
+            os_ = list(R['os']); p_ = pos[s_].reshape(nu, nv, 3); b = np.clip((.75 - p_[..., 1]) / 1.7, 0, 1); b = b * b * (3 - 2 * b); gx = np.clip(p_[..., 0] / 1.1 * .5 + .5, 0, 1); n_ = np.zeros_like(g_); n_[..., os_.index('upperleg01.L')] = b * gx; n_[..., os_.index('upperleg01.R')] = b * (1 - gx); n_[..., os_.index('root')] = 1 - n_.sum(-1); k = np.clip((1.2 - p_[..., 1]) / 1.2, 0, 1)[..., None]; g_ = g_ * (1 - k) + n_ * k
+        w[s_] = g_.reshape(nu * nv, -1)
     if d.get('jupe'):
         os_ = list(R['os']); ty = pos[:, 1]; b = np.clip((1.2 - ty) / 3.5, 0, 1)   # la jupe suit moitié moins chaque jambe, l'entrejambe s'équilibre
         gx = np.clip(pos[:, 0] / 1.1 * .5 + .5, 0, 1); n = np.zeros_like(w); r = os_.index('root')
@@ -114,9 +147,14 @@ def traiter(d):
     # au plus 4 influences
     jo = np.argsort(-w[u], 1)[:, :4]; jw = np.take_along_axis(w[u], jo, 1); jw /= jw.sum(1, keepdims=True); jq = np.round(jw * 255).astype(int); jq[:, 0] += 255 - jq.sum(1)
     # niveaux de détail ; chaussures : gauche d'abord
+    if d.get('plis'):   # boutons, glissières : finement modelés à l'origine, invisibles à cette taille
+        cf = composantes(len(v0), carte[tri].tolist() if 0 else [list(x) for x in carte[tri]]); garde = []
+        for k in range(cf.max() + 1):
+            g = tri[cf == k]; e_ = np.ptp(pos[carte[g]].reshape(-1, 3), 0).max(); garde.append(outils.simplifier(pos[carte] * .1, uv, g, [60 / len(g)], .5)[0] if e_ < .45 and len(g) > 80 else g)
+        plein, tri = tri, np.concatenate(garde)
     nt = len(tri); cible0 = d.get('max', 9000)
     lods = [tri]
-    if nt > cible0: lods = [outils.simplifier(pos[carte] * .1, uv, tri, [cible0 / nt], .01)[0]]
+    if nt > cible0: lods = [outils.simplifier(pos[carte] * .1, uv, tri, [cible0 / nt], .03 if d.get('plis') else .01)[0]]
     lods += outils.simplifier(pos[carte] * .1, uv, lods[0], [.4, .1], .03)
     if len(lods[2]) > max(700, .16 * len(lods[0])): lods[2] = amas(pos[carte], lods[1], 800)   # coutures trop nombreuses pour l'algorithme fin
     e = {'chaussures': 1, 'chaussettes': 1, 'gants': 1}.get(d['cat']); ng = [0, 0, 0]
@@ -126,6 +164,8 @@ def traiter(d):
     if d['cat'] not in ('corps', 'dents', 'cils', 'sourcils', 'lunettes'): vu, er = couverture(pos, carte[lods[0]], .55 if d.get('jupe') else .7 if d['cat'] == 'veste' else .45)
     if d['cat'] == 'chapeau': vu[:] = er[:] = False
     vu, er = jambes(vu, er, pos[u][:, 1].min(), d, pos[u][:, 1].max())
+    if any(q[1] == 'pan' for q in m.get('nappes', [])):   # sous les basques, la cuisse et son pantalon ne sont pas dessinés
+        y = REF[:mh.NCORPS, 1]; j = (y < .6) & (y > pos[u][:, 1].min() + 1.0) & (np.abs(REF[:mh.NCORPS, 0]) < 2.1) & (W[:mh.NCORPS][:, [i for i, o in enumerate(R['os']) if 'leg' in str(o) or str(o) in ('root', 'spine05')]].sum(1) > .5); vu, er = vu | j, er | j
     # textures
     meta = {'id': d['id'], 'nom': d['nom'], 'cat': d['cat'], 'couche': d['couche'], 'trame': d['trame'], 'rug': d['rug'], 'ech': [[m['ech'][k][0], m['ech'][k][1], m['ech'][k][2]] if k in m['ech'] else None for k in 'xyz'], 'ng': ng}
     A3 = np.linalg.norm(np.cross(pos[carte[tri[:, 1]]] - pos[carte[tri[:, 0]]], pos[carte[tri[:, 2]]] - pos[carte[tri[:, 0]]]), axis=1).sum() * .01
@@ -140,6 +180,8 @@ def traiter(d):
         ao = t.get('aomapTexture')
         rgb = arr[..., :3]
         if ao: rgb = rgb * (.55 + .45 * np.asarray(Image.open(ao).convert('L').resize((T, T), Image.LANCZOS)).astype(np.float32)[..., None] / 255)
+        if 'peint' in d: rgb = np.asarray(getattr(retouches, d['peint'])(rgb.copy()), np.float32)
+        if d.get('plis'): rgb = np.clip(rgb * retouches.plis(pos, plein, uv, carte, T, d['plis']), 0, 255)
         dom, p = dominante(rgb, uv[carte.argsort()] if 0 else uv); meta['dom'] = [round(float(x) / 255, 3) for x in dom]
         chroma = lambda q: q / np.maximum(q.sum(-1, keepdims=True), 40); meta['uni'] = round(float((np.abs(chroma(p) - chroma(dom)).sum(1) < .14).mean()), 2)
         meta['alpha'] = bool(d.get('alpha'))
@@ -148,7 +190,7 @@ def traiter(d):
         else: Image.fromarray(fin[..., :3]).save(f"{OUT}/habits/{d['id']}_c.webp", quality=82, method=6)
         if not d.get('poil') and not d.get('alpha') and d['cat'] not in ('corps', 'dents'):
             nm = t.get('normalmapTexture') or next((x for x in glob.glob(src + '/*') if re.search(r'(nrm|norm|normals?|_nor|NORMAL)(_opengl)?\.(png|jpg)$', x, re.I)), None)
-            if nm: n = np.asarray(Image.open(nm).convert('RGB').resize((T, T), Image.LANCZOS)).astype(np.float32); n[..., 2] = 255
+            if nm and not d.get('sansrelief'): n = np.asarray(Image.open(nm).convert('RGB').resize((T, T), Image.LANCZOS)).astype(np.float32); n[..., 2] = 255
             else:   # plis peints dans la couleur -> relief
                 L = rgb.mean(2) / max(rgb.mean(), 1); L = _flou(L, 2); gx = np.roll(L, -1, 1) - np.roll(L, 1, 1); gy = np.roll(L, -1, 0) - np.roll(L, 1, 0)
                 n = np.stack([127.5 - np.clip(gx * 5, -.8, .8) * 127, 127.5 + np.clip(gy * 5, -.8, .8) * 127, np.full_like(L, 255)], 2)

@@ -14,6 +14,7 @@ import { MOTIFS_HUMAIN, type PieceHumain } from './donnees.ts';
 import { GLSL_REPERE } from './peau.ts';
 
 /** Nombre de répétitions de la trame par mètre, et force du relief. */
+const MATS = ['laine', 'eponge', 'jersey', 'toile', 'denim'];
 const TRAMES: Record<string, [number, number]> = { toile: [50, 0.4], jersey: [60, 0.4], denim: [46, 0.5], laine: [34, 0.85], cuir: [14, 0.5], eponge: [24, 0.9], nylon: [30, 0.3], plastique: [6, 0.1], caoutchouc: [6, 0.15], peau: [46, 0.4] };
 export class Textures {
   private l = new Map<string, Texture>(); constructor(private envois: Envois, private url: string, /** côté le plus grand, selon la qualité */ public max = 1024) {}
@@ -80,9 +81,9 @@ normalW=normalize(b*vec3(x,1.));
   }
 }
 export function matiereTissu(scene: Scene, tx: Textures, m: MetaPiece, p: PieceHumain): PBRMaterial {
-  const r = pbr(`tissu_${m.id}`, scene); r.albedoTexture = tx.prendre(`habits/${m.id}_c.webp`); r.roughness = m.rug; r.metallic = m.metal ?? 0; r.backFaceCulling = false; r.twoSidedLighting = true;
+  const r = pbr(`tissu_${m.id}`, scene); r.albedoTexture = tx.prendre(`habits/${m.id}_c.webp`); { const mat = MATS.includes(m.trame), lui = ['cuir', 'nylon', 'caoutchouc'].includes(m.trame); /* coton, laine et toile restent mats au soleil ; ciré, cuir et caoutchouc luisent doucement */ r.roughness = mat ? Math.max(0.92, m.rug) : lui ? Math.max(m.trame === 'nylon' ? 0.5 : 0.42, m.rug) : m.rug; r.specularIntensity = mat ? 0.35 : lui ? 0.7 : 1; } r.metallic = m.metal ?? 0; r.backFaceCulling = false; r.twoSidedLighting = true;
   if (m.alpha) { r.albedoTexture.hasAlpha = true; r.useAlphaFromAlbedoTexture = true; r.transparencyMode = PBRMaterial.PBRMATERIAL_ALPHATESTANDBLEND; r.needDepthPrePass = false; }
-  if (['laine', 'eponge', 'jersey', 'toile', 'denim'].includes(m.trame)) { r.sheen.isEnabled = true; r.sheen.intensity = m.trame === 'laine' || m.trame === 'eponge' ? 0.35 : 0.14; r.sheen.color = p.c ? new Color3(...lin(hex(p.c))) : new Color3(0.4, 0.4, 0.4); r.sheen.roughness = 0.6; }
+  if (MATS.includes(m.trame)) { r.sheen.isEnabled = true; r.sheen.intensity = m.trame === 'laine' || m.trame === 'eponge' ? 0.35 : 0.14; r.sheen.color = p.c ? new Color3(...lin(hex(p.c))) : new Color3(0.4, 0.4, 0.4); r.sheen.roughness = 0.6; }
   const [e, k] = TRAMES[m.trame] ?? TRAMES.toile!, g = new PluginTissu(r, m.nor ? tx.prendre(`habits/${m.id}_n.webp`) : null, tx.prendre(`peau/trame_${TRAMES[m.trame] ? m.trame : 'toile'}.webp`));
   g.trameEch = Math.round(m.mpuv * e); g.trameK = k; g.dom = (m.dom as V | undefined) ?? [0.5, 0.5, 0.5]; g.seuil = 0.16 + (g.dom[0] + g.dom[1] + g.dom[2] < 0.6 ? 0.25 : 0); g.usure = p.u ?? 0.25; g.couvre = !!p.m && (m.uni ?? 1) < 0.85 && ['haut', 'bas', 'veste', 'combinaison'].includes(m.cat); g.actif = p.c ? 1 : 0; g.motif = p.m ? MOTIFS_HUMAIN.indexOf(p.m) : 0;
   if (p.c) g.teinte = lin(hex(p.c)); if (g.motif) { g.seconde = lin(hex(p.c2 ?? '#e8dcc4')); if (!p.c) { g.actif = 1; g.teinte = lin(g.dom); } g.echMotif = (m.mpuv * (g.couvre && m.cat === 'haut' ? 1.6 : 0.8)) / (p.em ?? 1); }
@@ -102,7 +103,7 @@ class PluginPoil extends MaterialPluginBase {
   override getCustomCode(type: string): Record<string, string> | null {
     if (type !== 'fragment') return null;
     return {
-      CUSTOM_FRAGMENT_DEFINITIONS: `vec3 hTan;float hVar;
+      CUSTOM_FRAGMENT_DEFINITIONS: `vec3 hTan;float hVar;float hProf;
 float hNiv(){return log2(max(length(vec2(dFdx(vAlbedoUV.x),dFdy(vAlbedoUV.x)))*1024.,.5));}
 ${GLSL_REPERE}`,
       '!vec3 surfaceAlbedo=albedoOpacityOut\\.surfaceAlbedo;float alpha=albedoOpacityOut\\.alpha;': `vec3 surfaceAlbedo=vec3(0.);float alpha=1.;{
@@ -113,7 +114,7 @@ float ha=albedoTexture.r;hVar=albedoTexture.g;float prof=albedoTexture.b*mix(.42
 #endif
 ha=clamp(ha*hG.y*(1.+.10*max(0.,hNiv())+.55*max(0.,hNiv()-3.2)),0.,1.);if(ha<.10)discard;alpha=ha;
 {float ni=hNiv();hVar=mix(.5,hVar,clamp(1.25-ni*.45,.12,1.));}float bout=1.-vAlbedoUV.y;vec3 c=mix(hC.rgb,hP.rgb,smoothstep(.2,1.,bout));float gr=smoothstep(1.-hC.a-.12,1.-hC.a+.12,fract(hVar*7.31+.13));if(hC.a>.01)c=mix(c,vec3(.44,.43,.42),gr*.85);
-c*=mix(.55,2.1,hVar*hVar);c*=mix(.35,1.,prof);surfaceAlbedo=c;}`,
+c*=mix(.55,2.1,hVar*hVar);c*=mix(.35,1.,prof);hProf=prof;surfaceAlbedo=c;}`,
       CUSTOM_FRAGMENT_BEFORE_LIGHTS: `{mat3 b=repereUV(normalW,vPositionW,vAlbedoUV);hTan=normalize(b[1]);float dec=(hVar-.5)*.5;normalW=normalize(normalW+hTan*dec*.35+b[0]*(hVar-.5)*.45);}`,
       CUSTOM_FRAGMENT_BEFORE_FINALCOLORCOMPOSITION: `
 #ifdef DIRLIGHT0
@@ -121,7 +122,7 @@ c*=mix(.55,2.1,hVar*hVar);c*=mix(.35,1.,prof);surfaceAlbedo=c;}`,
 #ifdef SHADOW0
 nl*=shadow;
 #endif
-finalDiffuse+=light0.vLightDiffuse.rgb*nl*(vec3(.045)*s1+surfaceAlbedo*.35*s2)*hG.x*vLightingIntensity.x;}
+finalDiffuse+=light0.vLightDiffuse.rgb*nl*((vec3(.010)+surfaceAlbedo*.30)*s1+surfaceAlbedo*.30*s2)*hProf*hG.x*vLightingIntensity.x;}
 #endif`,
     };
   }

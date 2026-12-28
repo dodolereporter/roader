@@ -2,7 +2,7 @@
 import { PANNEAUX, AUTOCOLLANTS, MAX_AUTOCOLLANTS, TAILLE_AUTOCOLLANT, type Autocollant, CARROSSERIE, type Carrosserie, type PlaceCarrosserie, ROUES, type Roues, FRESQUES, MOTIFS_BANDE, estGarniture, estRevetement, ZONE_LABEL, MODELES, MOTS, PLACE_LABEL, POSTE_LABEL, ORGANES, TOUS_OBJETS, KIND_LABEL, SLOT_LABEL, type Access, type DonneesHumain, type ItemKey, type ModuleKind, type ModuleSpec, type Opening, type Paint, type Slot, type Stripe, type Vec3, validerHumain , RECETTES } from '@roader/content';
 import { APPEL, EMOTES, RADIO, type Act, type ActMsg, type Cmd, type InputMsg, type JoinOptions, type TradeOffer } from '@roader/protocol';
 
-export class Refus extends Error {}
+export class Refus extends Error { /** de quoi aider à corriger */ data?: unknown }
 export const refuser = (pourquoi: string): never => { throw new Refus(pourquoi); };
 type Brut = Record<string, unknown>;
 const obj = (v: unknown): Brut => typeof v === 'object' && v !== null && !Array.isArray(v) ? v as Brut : refuser('Demande illisible');
@@ -64,10 +64,12 @@ export function acte(v: unknown): Act {
     case 'porte': return { k, module: id(o.module), open: bool(o.open) };
     case 'entrer': return { k, module: id(o.module) };
     case 'module': return { k, module: id(o.module), set: reglages(o.set, ['curtain', 'deployed', 'lamp', 'vitreG', 'vitreD']) };
+    case 'dehors': return { k };
+    case 'ramener': return { k, biens: liste(o.biens, 60, id), payer: bool(o.payer) };
     case 'prendre': case 'consigne': case 'sortir': case 'signer': case 'batterie': return { k, item: id(o.item) };
     case 'ranger': return { k, item: id(o.item), meuble: id(o.meuble) };
     case 'embarquer': return { k, item: id(o.item), module: id(o.module) };
-    case 'poser': return { k, item: id(o.item), module: o.module == null ? null : id(o.module), p: vec(o.p), yaw: lacet(o.yaw), on: o.on == null ? null : id(o.on) };
+    case 'poser': return { k, item: id(o.item), module: o.module == null ? null : id(o.module), p: vec(o.p), yaw: lacet(o.yaw), on: o.on == null ? null : id(o.on), ...(o.exact === true ? { exact: true as const } : {}) };
     case 'utiliser': return { k, item: id(o.item), set: reglages(o.set, ['on', 'open', 'feet']) };
     case 'teinter': return { k, item: id(o.item), color: hex(o.color) };
     case 'atteler': return { k, front: id(o.front), rear: id(o.rear) };
@@ -86,7 +88,8 @@ export function acte(v: unknown): Act {
     case 'reparer': return { k, module: id(o.module), mark: o.mark == null ? null : ent(o.mark, 0, 2 ** 31) };
     case 'garder': return { k, module: id(o.module), mark: ent(o.mark, 0, 2 ** 31) };
     case 'examiner': return { k, what: typeof o.what === 'string' && /^sherlock:[\w:,-]{1,40}$/.test(o.what) ? o.what : id(o.what) };
-    case 'avatar': return { k, avatar: avatar(o.avatar), name: texte(o.name, 20) };
+    case 'avatar': return { k, avatar: avatar(o.avatar) };
+    case 'pseudo': return { k, name: typeof o.name === 'string' && o.name.length <= 200 ? o.name : refuser('Texte trop long') };
     case 'reglage': return { k, set: reglages(o.set, ['calm', 'stunt']) };
     case 'rejoindre': return { k, player: id(o.player) };
     case 'radio': return { k, text: parmi(o.text, [...RADIO, APPEL] as const, 'Message radio inconnu') };

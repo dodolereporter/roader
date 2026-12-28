@@ -193,7 +193,7 @@ export function layoutOf(s: ModuleSpec): Layout {
 
 export interface ModuleState {
   door: boolean; curtain: boolean; deployed: boolean; lamp: boolean; parked: boolean;
-  /** Vitres des portières avant, baissées ; absent : fermées. */ vitreG?: boolean; vitreD?: boolean;
+  /** Vitres des portières avant, baissées ; absent : fermées. */ vitreG?: boolean; vitreD?: boolean; /** conducteur coupé en roulant : feux de détresse */ detresse?: true;
 }
 /** Marque laissée par un choc solo : zone, position le long du flanc, gravité 0..1. */
 export interface Mark { id: number; side: 'avant' | 'arriere' | 'gauche' | 'droite'; at: number; y: number; force: number; keep: boolean }
@@ -433,6 +433,7 @@ export * from './recolte.ts';
 export * from './garnitures.ts';
 export * from './habitacle.ts';
 export * from './revetements.ts';
+export * from './pseudo.ts';
 export { BOITES, chauffer, MOTEURS, RADIATEURS, T_CHAUD, T_PANNE, verserEau } from './mecanique.ts';
 export const START_CREDITS = 150;
 export const MAX_TRAILERS = 8;

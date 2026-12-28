@@ -147,10 +147,10 @@ Pas encore branché. Public : `packages/content/src/acquis.ts`. Serveur seul : `
 **Interrupteur** : `ACQUIS=1`, coupé tant qu'il n'y a pas un magasin de chaque sorte près du départ, des rayons et des trouvailles.
 
 ## Départs et affaires laissées loin (demande de l'utilisateur, 28/12/2026)
-Tableau validé, code pas encore écrit : à faire après la prochaine version. Règle : **rien ne se perd, rien ne se double, personne ne reste bloqué par un absent.** Les délais sont comptés en temps réel par le serveur et survivent à son redémarrage.
+En place : `apps/server/src/departs.ts`. Essais : `tests/departs.test.ts`, `tests/departs-bac.test.ts`, coût dans `tests/departs-mesure.test.ts`. La rubrique « Laissé dehors » attend son écran (ac2c9374177f84365). Règle : **rien ne se perd, rien ne se double, personne ne reste bloqué par un absent.** Les délais sont comptés en temps réel par le serveur et survivent à son redémarrage.
 
 **Quand quelqu'un est coupé**
-| Cas | Aujourd'hui | Règle retenue |
+| Cas | Avant | Règle en place |
 |---|---|---|
 | Coupure courte | Siège gardé 15 s | Inchangé : on revient exactement où l'on était |
 | Conducteur coupé en roulant | Commandes à zéro : le convoi ralentit et s'arrête où il est | Freinage doux, feux de détresse, il serre à droite si l'accotement est libre, moteur coupé à l'arrêt. Jamais de virage forcé en courbe, sur un pont ou un bac |
@@ -171,7 +171,8 @@ Tableau validé, code pas encore écrit : à faire après la prochaine version. 
 | Arrêt du serveur | Chaque action durable est enregistrée avant sa réponse | Inchangé. Au démarrage : objets sans meuble et emprunts en main rendus, ponts baissés, convoi en traversée remis à quai |
 
 **« Laissé dehors »** : rubrique au dépôt et au garage
-- Mes remorques, mes véhicules et mes objets qui sont dans le monde, à plus de 400 m de moi, ou dans le véhicule d'un autre. Chaque ligne : image, lieu, place sur la carte, depuis quand, chez qui.
+- Mes remorques, mes véhicules et mes objets qui sont dans le monde, à plus de 400 m de moi, ou dans le véhicule d'un autre. Chaque ligne : image, lieu, place sur la carte, depuis quand, ou chez qui.
+- Actes : `dehors` rend `Dehors[]` ; `ramener { biens, payer }`. Un bien rangé dans le véhicule d'un autre a `chez`, sans `p` ni `lieu`. `refus` : phrase à montrer à la place du bouton. `arrive` : heure d'arrivée d'un retour demandé.
 - **Faire ramener** : objets au dépôt, véhicules et remorques dans la cour où l'on est.
 
 | | Tout de suite, payé | Sans payer |

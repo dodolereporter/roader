@@ -39,7 +39,8 @@ function answer(a: Act): Omit<ActResult, 'n'> {
     case 'acces': patch(a.module, (m) => { m.access = a.access; }); break;
     case 'construire': ui.set({ modules: [...s.modules, { ...mod('n' + Date.now(), a.kind, a.name, 'moi', null, a.color) }], me: { ...me, credits: me.credits - TRAILER_PRICE[a.kind] } }); break;
     case 'reglage': ui.set({ me: { ...me, ...a.set } }); break;
-    case 'avatar': ui.set({ me: { ...me, avatar: a.avatar, name: a.name } }); break;
+    case 'avatar': ui.set({ me: { ...me, avatar: a.avatar } }); break;
+    case 'pseudo': if (a.name === 'Lou') return { ok: false, why: '« Lou » est déjà pris, ou trop proche d’un autre', data: { propositions: ['Lou du Lac', 'Lou des Pins', 'Lou du Col'] } }; ui.set({ me: { ...me, name: a.name, pseudoPris: undefined } }); break;
     case 'offre': ui.set({ trade: { ...s.trade!, offers: { ...s.trade!.offers, moi: a.offer }, locked: {}, confirmed: {} } }); break;
     case 'verrou': ui.set({ trade: { ...s.trade!, locked: { ...s.trade!.locked, moi: a.on }, confirmed: {} } }); break;
     case 'confirmer': ui.set({ trade: { ...s.trade!, confirmed: { moi: true } } }); break;
@@ -49,8 +50,8 @@ function answer(a: Act): Omit<ActResult, 'n'> {
 }
 const note = (k: string, v: unknown) => { log.calls.push([k, v]); };
 const api: GameApi = {
-  act: async (a) => { note('act', a); await new Promise((r) => setTimeout(r, 60)); return { n: 0, ...answer(a) }; }, open: (panel) => { note('open', panel); ui.set({ panel }); }, settings: (s) => { note('settings', s); setSettings({ ...settings, ...s }); }, waypoint: (waypoint) => { note('waypoint', waypoint); ui.set({ waypoint }); }, preview: (m) => note('preview', m && structuredClone(m.spec)),
-  touch: (t) => { note('touch', t); if (t.hand !== undefined) ui.set({ hand: t.hand }); }, look: (x, y) => note('look', [x, y]), press: (k) => note('press', k), ecart: () => 1, presenter: (p) => note('presenter', p), tourner: () => {}, zoomer: () => {}, vignette: async () => '', cotes: () => null, fluidite: async () => 'Essai', situer: () => null, coller: () => null, toucher: () => null, rotateHeld: (d) => note('rotateHeld', d), photo: () => note('photo', null), resume: () => { note('resume', null); ui.set({ panel: null }); },
+  act: async (a) => { note('act', a); await new Promise((r) => setTimeout(r, 60)); return { n: 0, ...answer(a) }; }, lier: () => {}, open: (panel) => { note('open', panel); ui.set({ panel }); }, settings: (s) => { note('settings', s); setSettings({ ...settings, ...s }); }, waypoint: (waypoint) => { note('waypoint', waypoint); ui.set({ waypoint }); }, preview: (m) => note('preview', m && structuredClone(m.spec)),
+  touch: (t) => { note('touch', t); if (t.hand !== undefined) ui.set({ hand: t.hand }); }, look: (x, y) => note('look', [x, y]), press: (k) => note('press', k), ecart: () => 1, presenter: (p) => note('presenter', p), tourner: () => {}, zoomer: () => {}, vignette: async () => '', cotes: () => null, fluidite: async () => 'Essai', situer: () => null, coller: () => null, toucher: () => null, rotateHeld: (d) => note('rotateHeld', d), basculerPose: () => note('basculerPose', null), photo: () => note('photo', null), resume: () => { note('resume', null); ui.set({ panel: null }); },
 };
 Object.assign(window, { essai: { log, ui } });
 mountUi(document.getElementById('ui')!, api);

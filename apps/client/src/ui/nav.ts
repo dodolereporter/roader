@@ -6,6 +6,8 @@ export const cibles = (r: ParentNode) => [...r.querySelectorAll<HTMLElement>(CIB
 export const moyen = (m: 'touches' | 'pointeur') => { const r = document.querySelector<HTMLElement>('.roader-ui'); if (r && r.dataset.moyen !== m) r.dataset.moyen = m; };
 export const planche = () => document.querySelector<HTMLElement>('.recu-papier') ?? document.querySelector<HTMLElement>('.fond [role=dialog]');
 
+/** Champ où l'on écrit : haut et bas en sortent, gauche et droite y déplacent le curseur. */
+export const ECRIT = 'input:not([type=range], [type=checkbox], [type=color])';
 /** Va vers l'élément le plus proche dans la direction demandée ; à défaut, fait défiler la page. */
 export function aller(dir: 'ArrowUp' | 'ArrowDown' | 'ArrowLeft' | 'ArrowRight') {
   const p = planche(); if (!p) return; const l = cibles(p), a = document.activeElement as HTMLElement | null;
@@ -28,7 +30,7 @@ export function manette(): () => void {
     const x = g.axes[0] ?? 0, y = g.axes[1] ?? 0, b = g.buttons.map((q) => q.pressed), etat = [b[0]!, b[1]!, b[4]!, b[5]!, b[12]! || y < -0.6, b[13]! || y > 0.6, b[14]! || x < -0.6, b[15]! || x > 0.6], neuf = avant.length === 0;
     tenu = etat.some((v, i) => i > 3 && v && avant[i]) ? tenu + 1 : 0; const va = (i: number) => etat[i] && !neuf && (!avant[i] || i > 3 && tenu > 6 && tenu % 2 === 0), actif = () => moyen('touches');
     (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'] as const).forEach((k, i) => { if (va(4 + i)) { actif(); touche(k); } });
-    if (va(0)) { actif(); const a = document.activeElement as HTMLElement | null; if (a && a !== planche() && planche()?.contains(a)) a.click(); else aller('ArrowDown'); }
+    if (va(0)) { actif(); const a = document.activeElement as HTMLElement | null; if (a && a !== planche() && planche()?.contains(a)) { /* un champ rempli se valide ; sans formulaire, on passe au bouton suivant */ if (a.matches(ECRIT)) { const f = (a as HTMLInputElement).form; if (f) f.requestSubmit(); else aller('ArrowDown'); } else a.click(); } else aller('ArrowDown'); }
     if (va(1)) touche('Escape');
     for (const [i, d] of [[2, -1], [3, 1]] as const) if (va(i)) { actif(); const o = [...(planche()?.querySelectorAll<HTMLElement>('[role=tab]') ?? [])], n = o.findIndex((q) => q.getAttribute('aria-selected') === 'true'), q = o[(n + d + o.length) % o.length]; q?.click(); q?.focus(); }
     avant = etat;

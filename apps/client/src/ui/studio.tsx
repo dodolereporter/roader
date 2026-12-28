@@ -1,12 +1,12 @@
 /** Langage commun de l'atelier et de la cabine d'essayage : le modèle occupe l'écran, on choisit en images dans une bande basse. */
 import { useEffect, useId, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import './studio.css';
-import type { Cadre, Sujet, Touche, Vise } from './store.ts';
+import { ui, type Cadre, type Sujet, type Touche, type Vise } from './store.ts';
 import { mat as matiere, Btn, enclos, Icon, Melange, PALETTE, Scene3D, useApi, useFermer, useUi, Vignette, type IconName } from './commun.tsx';
 
 export interface Rayon<T extends string> { id: T; nom: string; icone: IconName }
 /** Une planche de choix. Survol ou premier appui : essayé sur le modèle ; rien n'est payé avant « Poser ». */
-export function Studio<T extends string>({ titre, sous, rayons, rayon, onRayon, outils, volets, children, prix, mat = 0, valider, annuler, retablir, montre, avant, onAvant, noms, onZone, onPoint }: {
+export function Studio<T extends string>({ titre, sous, rayons, rayon, onRayon, outils, volets, children, prix, mat = 0, valider, annuler, retablir, montre, avant, onAvant, noms, onZone, onPoint, sansSortie, alerte }: { /** on s'en va sans avoir gardé : la question, et ses deux réponses */ alerte?: ReactNode; /** l'écran qui l'entoure a son propre retour */ sansSortie?: boolean;
   titre: string; sous?: ReactNode; rayons: Rayon<T>[]; rayon: NoInfer<T>; onRayon(r: NoInfer<T>): void; /** petits boutons au bord */ outils?: ReactNode; /** à droite des rayons : sous-rayons et teinte */ volets?: ReactNode; children: ReactNode;
   prix: number; /** matériaux demandés en plus */ mat?: number; valider: { nom: string; busy: boolean; actif: boolean; why?: string | null; faire(): void }; annuler: (() => void) | null; retablir: (() => void) | null;
   /** pièce soulignée un instant sur le modèle */ montre?: Vise | null; avant: boolean; onAvant(v: boolean): void; /** nom des parties qu'on peut toucher */ noms: Partial<Record<Touche['zone'], string>>; onZone(z: Touche['zone']): void; /** à la place des zones : le point touché, tel quel */ onPoint?(x: number, y: number): void;
@@ -16,6 +16,7 @@ export function Studio<T extends string>({ titre, sous, rayons, rayon, onRayon, 
   const viser = (x: number | null, y: number) => { if (onPoint) return; const t = performance.now(); if (x !== null && t - dernier.current < 40) return; dernier.current = t; const z = x === null ? null : api.toucher(x, y); setSur(z && noms[z.zone] ? { ...z, cx: x!, cy: y } : null); };
   // la caméra s'approche d'abord ; la pièce se souligne une fois qu'elle est devant nous
   const [pointe, setPointe] = useState<Touche | null>(null); useEffect(() => { setPointe(null); if (!montre) return; const t = setTimeout(() => setPointe(api.situer(montre)), 750); return () => clearTimeout(t); }, [montre, api]);
+  const choix = useGlisse(rayon);
   const [appris, setAppris] = useState(false); useEffect(() => { if (appris) try { localStorage.setItem('roader.aide', '1'); } catch { /* stockage refusé */ } }, [appris]);
   const relache = () => onAvant(false);
   // manette : le manche droit tourne autour, les gâchettes approchent, X maintenu remontre l'avant
@@ -24,16 +25,17 @@ export function Studio<T extends string>({ titre, sous, rayons, rayon, onRayon, 
   return <div className="studio" role="dialog" aria-labelledby={id} tabIndex={-1} ref={ref} onKeyDown={enclos}>
     <Scene3D aide={appris ? null : onPoint ? 'Touchez la carrosserie pour coller là' : Object.keys(noms).length ? 'Touchez une partie pour la changer, glissez pour tourner' : 'Glissez pour tourner'} onViser={viser} onToucher={(x, y) => { if (onPoint) return onPoint(x, y); const z = api.toucher(x, y); if (z && noms[z.zone]) { setSur(null); onZone(z.zone); } }}>
       <header className="studio-titre"><h2 id={id}>{titre}</h2>{sous && <p>{sous}</p>}</header>
-      <div className="studio-outils"><Btn kind="nu" icon="fermer" aria-label="Quitter sans garder les essais" data-nom="Quitter sans garder" onClick={fermer} />{outils}</div>
+      <div className="studio-outils">{!sansSortie && <Btn kind="nu" icon="fermer" aria-label="Quitter sans garder les essais" data-nom="Quitter sans garder" onClick={fermer} />}{outils}</div>
       {sur && <div key={sur.zone} className="studio-vise"><i className={'studio-cerne' + (sur.zone === 'roues' ? ' rond' : '')} style={sur.l ? { left: sur.x, top: sur.y, width: sur.l, height: sur.h } : { display: 'none' }} /><span className="studio-bulle" style={{ left: sur.cx, top: sur.cy }}>{noms[sur.zone]}</span></div>}
       {pointe && montre && <div key={montre} className="studio-vise"><i className="studio-cerne rond" style={{ left: pointe.x, top: pointe.y, width: pointe.l, height: pointe.h }} /></div>}
       {avant && <p className="studio-avant" role="status">Avant</p>}
     </Scene3D>
+    {alerte && <div className="studio-alerte" role="alertdialog" aria-label="Changements non gardés">{alerte}</div>}
     <section className="studio-bas" onClickCapture={() => setAppris(true)}>
-      {volets && <div className="studio-etage"><div>{volets}</div></div>}
+      {volets && <Etage>{volets}</Etage>}
       {valider.actif && valider.why && <p className="studio-gene" role="alert">{valider.why}</p>}
       <div className="studio-barre">
-        <div className="studio-choix"><div className="studio-rayons" role="tablist" aria-label="Rayons">{rayons.map((r) => <button type="button" role="tab" key={r.id} aria-selected={r.id === rayon} data-premier={r.id === rayon || undefined} onClick={() => onRayon(r.id)}><Icon n={r.icone} size={24} /><span>{r.nom}</span></button>)}</div></div>
+        <div className="studio-choix" ref={choix}><div className="studio-rayons" role="tablist" aria-label="Rayons">{rayons.map((r) => <button type="button" role="tab" key={r.id} aria-selected={r.id === rayon} data-premier={r.id === rayon || undefined} onClick={() => onRayon(r.id)}><Icon n={r.icone} size={24} /><span>{r.nom}</span></button>)}</div></div>
         <div className="studio-actes">
           <Btn kind="nu" icon="annuler" aria-label="Annuler" data-nom="Annuler" disabled={!annuler} onClick={() => annuler?.()} /><Btn kind="nu" icon="retablir" aria-label="Refaire" data-nom="Refaire" disabled={!retablir} onClick={() => retablir?.()} />
           <Btn kind="nu" icon="oeil" aria-label="Maintenir pour revoir l’état d’avant" data-nom="Maintenir : avant" aria-pressed={avant} disabled={!valider.actif} onPointerDown={() => onAvant(true)} onPointerUp={relache} onPointerLeave={relache} onPointerCancel={relache} onKeyDown={(e) => { if (e.key === ' ' || e.key === 'Enter') { e.preventDefault(); onAvant(true); } }} onKeyUp={relache} onBlur={relache} />
@@ -48,15 +50,28 @@ export function Studio<T extends string>({ titre, sous, rayons, rayon, onRayon, 
 export const Volets = <T extends string>({ l, v, on }: { l: readonly (readonly [NoInfer<T>, string])[]; v: T; on(v: NoInfer<T>): void }) => <div className="studio-volets" role="group">{l.map(([k, n]) => <button type="button" key={k} aria-pressed={k === v} onClick={() => on(k)}>{n}</button>)}</div>;
 
 export interface Choix { id: string; nom: string; sujet: Sujet; /** image toute faite, montrée d'emblée ; `fini` : elle suffit, `flou` : elle n'est pas ressemblante, on n'en voit que l'ombre */ fixe?: string; fini?: boolean; flou?: boolean; /** image toute faite, à la place du modèle */ image?: string; /** ce qui se lit sous l'image */ note?: string; /** état de 0 à 1, en jauge sur l'image */ jauge?: number; cadre?: Cadre; etat?: 'pose' | 'cher' }
+/** Une rangée plus large que l'écran montre de quel côté elle continue ; l'onglet choisi vient toujours en vue. */
+/** Sous-rayons : ils glissent s'ils ne tiennent pas, et le bord s'efface pour le dire. */
+function Etage({ children }: { children: ReactNode }) { return <div className="studio-etage"><div ref={useGlisse('')}>{children}</div></div>; }
+function useGlisse(vu: string) {
+  const ref = useRef<HTMLDivElement>(null), voir = useRef(() => {}); useEffect(() => { voir.current(); });
+  useEffect(() => { const e = ref.current!, f = voir.current = () => { e.toggleAttribute('data-avant', e.scrollLeft > 4); e.toggleAttribute('data-apres', e.scrollLeft + e.clientWidth < e.scrollWidth - 4); }, o = new ResizeObserver(f); f(); o.observe(e); e.addEventListener('scroll', f, { passive: true }); return () => { o.disconnect(); e.removeEventListener('scroll', f); }; }, []);
+  useEffect(() => { const e = ref.current!, t = e.querySelector<HTMLElement>('[aria-selected=true], [aria-pressed=true]'); if (t) { const a = t.getBoundingClientRect(), b = e.getBoundingClientRect(); if (a.left < b.left + 24) e.scrollLeft += a.left - b.left - 40; else if (a.right > b.right - 24) e.scrollLeft += a.right - b.right + 40; } }, [vu]);
+  return ref;
+}
+/** Où l'on vient de cliquer : une image apparue sous un curseur immobile n'est pas un choix, on ne l'essaie pas. */
+let clic = ''; globalThis.addEventListener?.('pointerdown', (q) => { const e = q as PointerEvent; clic = e.clientX + ',' + e.clientY; }, true);
 /** Rangée d'images : le vrai modèle, dans sa couleur du moment. */
-export function Rail({ nom, l, cadre, choisi, onEssai, onChoix }: { nom: string; l: Choix[]; cadre: Cadre; choisi: string; onEssai(id: string | null): void; onChoix(id: string): void }) {
-  const ref = useRef<HTMLDivElement>(null), t = useRef(0);
+export function Rail({ nom, l, cadre, choisi, complet, onEssai, onChoix }: { nom: string; l: Choix[]; cadre: Cadre; /** plusieurs : on coche et on décoche */ choisi: string | string[]; /** pourquoi on ne peut plus en ajouter */ complet?: string; onEssai(id: string | null): void; onChoix(id: string): void }) {
+  const ref = useRef<HTMLDivElement>(null), t = useRef(0), sur = useRef('');
+  const plusieurs = Array.isArray(choisi), pris = (id: string) => (plusieurs ? choisi.includes(id) : id === choisi);
+  const survol = (e: { pointerType: string; clientX: number; clientY: number }, id: string) => { if (e.pointerType !== 'mouse' || sur.current === id || clic === e.clientX + ',' + e.clientY) return; sur.current = id; essai(id, 110); };
   useEffect(() => { ref.current?.querySelector('[aria-checked=true]')?.scrollIntoView({ block: 'nearest', inline: 'center' }); }, [nom]); useEffect(() => () => clearTimeout(t.current), []);
   useEffect(() => { const e = ref.current!, w = (v: WheelEvent) => { if (e.scrollWidth <= e.clientWidth || Math.abs(v.deltaX) > Math.abs(v.deltaY)) return; v.preventDefault(); e.scrollLeft += v.deltaY; }; e.addEventListener('wheel', w, { passive: false }); return () => e.removeEventListener('wheel', w); }, []);
   // un survol bref ne déclenche rien : on n'essaie que ce sur quoi on s'arrête
   const essai = (id: string | null, ms: number) => { clearTimeout(t.current); t.current = window.setTimeout(() => onEssai(id), ms); };
-  return <div className="studio-rail" role="radiogroup" aria-label={nom} ref={ref} onPointerLeave={(e) => { if (e.pointerType === 'mouse') essai(null, 60); }}>{l.map((c) => <button type="button" role="radio" key={c.id} aria-checked={c.id === choisi} data-etat={c.etat} title={c.nom}
-    onPointerEnter={(e) => { if (e.pointerType === 'mouse') essai(c.id, 110); }} onFocus={(e) => { if (e.currentTarget.matches(':focus-visible, .roader-ui[data-moyen=touches] *')) essai(c.id, 110); }} onBlur={() => essai(null, 60)} onClick={() => { clearTimeout(t.current); onEssai(null); onChoix(c.id); }}>
+  return <div className="studio-rail" role={plusieurs ? 'group' : 'radiogroup'} aria-label={nom} ref={ref} onPointerLeave={(e) => { if (e.pointerType === 'mouse') { sur.current = ''; essai(null, 60); } }}>{l.map((c) => <button type="button" role={plusieurs ? 'checkbox' : 'radio'} key={c.id} aria-checked={pris(c.id)} data-etat={c.etat} title={c.note ? `${c.nom}, ${c.note}` : c.nom} aria-disabled={!!complet && !pris(c.id) || undefined}
+    onPointerEnter={(e) => survol(e, c.id)} onPointerMove={(e) => survol(e, c.id)} onFocus={(e) => { if (e.currentTarget.matches(':focus-visible, .roader-ui[data-moyen=touches] *')) essai(c.id, 110); }} onBlur={() => essai(null, 60)} onClick={() => { clearTimeout(t.current); onEssai(null); if (complet && !pris(c.id)) { ui.toast(complet); return; } onChoix(c.id); }}>
     {c.image ? <i className="vignette dessin"><img src={c.image} alt="" draggable={false} /></i> : <Vignette de={c.sujet} cadre={c.cadre ?? cadre} fixe={c.fixe} fini={c.fini} flou={c.flou} />}{c.jauge !== undefined && <span className="studio-jauge"><i data-n={c.jauge < 0.35 ? 'bas' : c.jauge < 0.75 ? 'mi' : 'haut'} style={{ width: `${c.jauge * 100}%` }} /></span>}<b>{c.nom}</b>{c.note && <small>{c.note}</small>}</button>)}</div>;
 }
 /** Bouton de teinte : les pastilles s'ouvrent au-dessus de la bande, le temps de choisir. */

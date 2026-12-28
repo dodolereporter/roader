@@ -4,7 +4,7 @@ import type { PosteGarniture, ZoneRevetement, VueTravaux, DonneesHumain, ItemEnt
 import type { Act, ActResult, Bac, FerryPhase, Player, PublicPlayer, Receipt, Trade } from '@roader/protocol';
 import type { Quality } from '../render/api.ts';
 
-export type Panel = null | 'arrivee' | 'menu' | 'secours' | 'carte' | 'carnet' | 'garage' | 'vestiaire' | 'troc' | 'consigne' | 'radio' | 'reglages' | 'inviter' | 'telephone' | 'personnes' | 'credits' | 'mots' | 'compte';
+export type Panel = null | 'arrivee' | 'menu' | 'secours' | 'carte' | 'carnet' | 'garage' | 'vestiaire' | 'troc' | 'consigne' | 'radio' | 'reglages' | 'inviter' | 'telephone' | 'personnes' | 'credits' | 'mots' | 'compte' | 'pseudo';
 /** Pont élévateur le plus proche, tel que l'atelier et le viseur le voient. */
 /** Ce que l'atelier cadre de près : une pièce, ou un poste d'observation. */
 export type Vise = Slot | 'dessous' | 'arriere' | 'pareChocsAR' | 'galerie' | 'phares';
@@ -16,7 +16,7 @@ export interface UiState {
   speed: number; hand: boolean; convoy: string[]; /** angles d'attelage en radians */ angles: number[]; surface: string;
   hour: number; rain: number; ping: number; fps: number;
   pos: [number, number, number]; heading: number; place: string;
-  hints: Hint[]; held: ItemEnt | null; toast: { id: number; text: string; action?: { nom: string; faire(): void } }[]; receipt: Receipt | null;
+  hints: Hint[]; held: ItemEnt | null; /** façon de poser ce qu'on tient ; null : rien à poser ici */ pose: 'libre' | 'alignee' | null; toast: { id: number; text: string; action?: { nom: string; faire(): void } }[]; receipt: Receipt | null;
   /** convoi dont on lit ou laisse les mots */ motSur: string | null;
   me: Player | null; players: (PublicPlayer & { pos: [number, number, number] | null })[]; modules: ModuleEnt[]; items: ItemEnt[];
   /** annonces en poche et papiers proches */ courses: VueTravaux | null; /** cases de carte dévoilées, clé « i,j » ; un nouvel ensemble à chaque ajout ; null : pas de voile sur ce serveur */ carteVue: Set<string> | null;
@@ -24,22 +24,22 @@ export interface UiState {
   /** test de fluidité : étape en cours, puis son résultat */ test: { etape: string; texte: string } | null;
   /** niveau de rendu réellement en service */ qualite: Quality | null; /** viseur de l'appareil photo sorti */ viseur: boolean; /** photos prises, pour l'éclair de l'obturateur */ photos: number; /** adresse locale de la dernière photo, pour l'aperçu */ photo: string;
 }
-export interface Settings { quality: Quality | 'auto'; fov: number; sens: number; invertY: boolean; volume: number; engine: number; radio: number; ambiance: number; motion: boolean; /** poussière, embruns, fumées ; traces de roues ; pluie, buée et saleté sur le pare-brise */ particules: boolean; traces: boolean; parebrise: boolean; /** ombre douce sous les véhicules ; rafales, neige qui tombe, lune, voie lactée, arc-en-ciel */ contact: boolean; ciel: boolean; assist: boolean; seat: number; keys: Record<string, string> }
+export interface Settings { quality: Quality | 'auto'; fov: number; sens: number; invertY: boolean; volume: number; engine: number; radio: number; ambiance: number; motion: boolean; /** poussière, embruns, fumées ; traces de roues ; pluie, buée et saleté sur le pare-brise */ particules: boolean; traces: boolean; parebrise: boolean; /** ombre douce sous les véhicules ; rafales, neige qui tombe, lune, voie lactée, arc-en-ciel */ contact: boolean; ciel: boolean; /** agrandissement du texte des planches */ texte: number; /** papiers et mots qui s'affichent d'eux-mêmes */ aides: boolean; assist: boolean; /** pose des objets : libre, ou alignée sur ce qui est à côté */ poseLibre: boolean; seat: number; keys: Record<string, string> }
 /** Codes physiques : ZQSD sur AZERTY, WASD sur QWERTY. */
 export const DEFAULT_KEYS: Record<string, string> = {
   avant: 'KeyW', arriere: 'KeyS', gauche: 'KeyA', droite: 'KeyD', frein: 'Space', main: 'KeyX', courir: 'ShiftLeft', accroupi: 'KeyC',
   agir: 'KeyE', secondaire: 'KeyF', carte: 'KeyM', carnet: 'KeyJ', garage: 'KeyG', radio: 'KeyR', klaxon: 'KeyH', menu: 'Escape',
-  telephone: 'KeyT', parler: 'KeyB', micro: 'KeyN', ecrire: 'Enter', geste: 'KeyV',
+  telephone: 'KeyT', parler: 'KeyB', micro: 'KeyN', ecrire: 'Enter', geste: 'KeyV', aligner: 'KeyZ',
 };
-export const DEFAULT_SETTINGS: Settings = { quality: 'auto', fov: 72, sens: 1, invertY: false, volume: 0.7, engine: 0.8, radio: 0.8, ambiance: 0.8, motion: true, particules: true, traces: true, parebrise: true, contact: true, ciel: true, assist: true, seat: 0, keys: { ...DEFAULT_KEYS } };
+export const DEFAULT_SETTINGS: Settings = { quality: 'auto', fov: 72, sens: 1, invertY: false, volume: 0.7, engine: 0.8, radio: 0.8, ambiance: 0.8, motion: true, particules: true, traces: true, parebrise: true, contact: true, ciel: true, texte: 1, aides: true, assist: true, poseLibre: false, seat: 0, keys: { ...DEFAULT_KEYS } };
 
 /** Vrai modèle montré à côté d'un écran, dans la place laissée par `.scene3d`. */
-export type Presente = { genre: 'joueur'; avatar: DonneesHumain; /** sur le tabouret, comme au volant */ assis?: boolean; /** angle voulu, en radians : 0 de face */ angle?: number; plan: 'pied' | 'visage' | 'coiffure' | 'chaussures' | 'jambes' | 'buste' | 'dos' } | { genre: 'objet'; item: ItemEnt } | { genre: 'module'; ent: ModuleEnt; /** reste de trois quarts avant, sans faire le tour */ pose?: boolean };
+export type Presente = { genre: 'joueur'; avatar: DonneesHumain; /** lèvres ouvertes, pour voir les dents */ sourire?: boolean; /** sur le tabouret, comme au volant */ assis?: boolean; /** angle voulu, en radians : 0 de face */ angle?: number; plan: 'pied' | 'visage' | 'coiffure' | 'chaussures' | 'jambes' | 'buste' | 'dos' } | { genre: 'objet'; item: ItemEnt } | { genre: 'module'; /** rien du monde autour : fond uni */ seul?: boolean; ent: ModuleEnt; /** reste de trois quarts avant, sans faire le tour */ pose?: boolean };
 /** Ce qu'on photographie pour une liste, et comment on le cadre. */
 /** Échantillon d'intérieur : la vraie pièce du véhicule, ou un carré de paroi, dans la matière choisie. */
 export interface Matiere { type: 'matiere'; module: ModuleEnt; ou: PosteGarniture | ZoneRevetement; cle: string | null }
 export type Sujet = ItemEnt | ModuleEnt | Matiere | { type: 'humain'; avatar: DonneesHumain; /** pris dans ce geste */ geste?: string };
-export type Cadre = /** pièce de carrosserie seule, comme sur un étal */ `seule-${PlaceCarrosserie}` | `piece-${Vise}` | /** un seul trait du visage, de près */ 'yeux' | 'nez' | 'bouche' | 'machoire' | 'oreilles' | 'matiere' | 'entier' | 'livree' | 'roue' | 'visage' | 'tete' | 'buste' | 'jambes' | 'pieds' | 'corps' | 'silhouette' | 'geste';
+export type Cadre = /** pièce de carrosserie seule, comme sur un étal */ `seule-${PlaceCarrosserie}` | `piece-${Vise}` | /** un seul trait du visage, de près */ 'yeux' | 'nez' | 'bouche' | 'machoire' | 'oreilles' | 'dents' | /** un bout de peau : tatouage, ongles */ `zone-${'bras' | 'epaule' | 'mollet' | 'cou' | 'main' | 'joue'}_${'G' | 'D'}` | 'matiere' | 'entier' | 'livree' | 'roue' | 'visage' | 'tete' | 'buste' | 'jambes' | 'pieds' | 'corps' | 'silhouette' | 'geste';
 /** Partie désignée du doigt sur le modèle, et son cadre à l'écran, en pixels. */
 export interface Touche { zone: 'roues' | 'toit' | 'caisse' | 'avant' | 'arriere' | 'cheveux' | 'visage' | 'haut' | 'bas' | 'chaussures'; x: number; y: number; l: number; h: number }
 /** Fourni par le jeu, utilisé par l'interface. */
@@ -50,12 +50,12 @@ export interface GameApi {
   /** Un seul modèle à la fois ; null range tout. */
   presenter(p: Presente | null): void; tourner(dx: number, dy: number): void; /** au-delà de 1, on recule */ zoomer(k: number): void;
   /** Photo d'un modèle du jeu, pour les listes. Chaîne vide si elle n'a pas pu être prise. */
-  vignette(q: Sujet, cadre?: Cadre): Promise<string>; /** Ce que désigne un point de l'écran sur le modèle montré. */ toucher(x: number, y: number): Touche | null; /** Où se trouve une pièce du véhicule à l'écran. */ /** Cotes du véhicule travaillé, à l'écran : longueur, largeur, hauteur, chacune en deux points. */ cotes(): [number, number, number, number][] | null; situer(q: Vise): Touche | null; /** L'endroit de la tôle peinte sous ce point de l'écran. */ coller(x: number, y: number, flanc?: boolean): { cote: Flanc; at: number; y: number } | null; /** Distance jusqu'à un objet posé ou rangé, en mètres ; null s'il n'est nulle part dans le monde. */ ecart(item: string): number | null;
+  /** Suit une invitation reçue : la liaison reprend avec elle. */ lier(code: string): void; vignette(q: Sujet, cadre?: Cadre): Promise<string>; /** Ce que désigne un point de l'écran sur le modèle montré. */ toucher(x: number, y: number): Touche | null; /** Où se trouve une pièce du véhicule à l'écran. */ /** Cotes du véhicule travaillé, à l'écran : longueur, largeur, hauteur, chacune en deux points. */ cotes(): [number, number, number, number][] | null; situer(q: Vise): Touche | null; /** L'endroit de la tôle peinte sous ce point de l'écran. */ coller(x: number, y: number, flanc?: boolean): { cote: Flanc; at: number; y: number } | null; /** Distance jusqu'à un objet posé ou rangé, en mètres ; null s'il n'est nulle part dans le monde. */ ecart(item: string): number | null;
   touch(t: Partial<{ steer: number; throttle: number; brake: number; hand: boolean; fwd: number; side: number; run: boolean; jump: boolean; crouch: boolean }>): void;
-  look(dx: number, dy: number): void; press(key: 'agir' | 'secondaire' | 'klaxon'): void; rotateHeld(d: number): void; photo(): void; resume(): void; /** mesure ce qui coûte, de jour puis de nuit ; tout est remis en place ensuite */ fluidite(avance: (part: number, etape: string) => void, arret: AbortSignal): Promise<string>;
+  look(dx: number, dy: number): void; press(key: 'agir' | 'secondaire' | 'klaxon'): void; rotateHeld(d: number): void; /** pose libre ou alignée ; le choix est gardé */ basculerPose(): void; photo(): void; resume(): void; /** mesure ce qui coûte, de jour puis de nuit ; tout est remis en place ensuite */ fluidite(avance: (part: number, etape: string) => void, arret: AbortSignal): Promise<string>;
 }
 let state: UiState = { status: 'chargement', test: null, progress: 'Ouverture de la route', avance: 0, error: '', mode: 'volant', panel: null, touch: false, speed: 0, hand: true, convoy: [], angles: [], surface: 'asphalte',
-  hour: 17.4, rain: 0, ping: 0, fps: 0, pos: [0, 0, 0], heading: 0, place: '', hints: [], held: null, toast: [], receipt: null, motSur: null, me: null, players: [], modules: [], items: [], courses: null, carteVue: null, bac: null, ferry: null, trade: null, invite: '', pont: null, roulant: false, travaux: null, target: null, waypoint: null, qualite: null, viseur: false, photos: 0, photo: '' };
+  hour: 17.4, rain: 0, ping: 0, fps: 0, pos: [0, 0, 0], heading: 0, place: '', hints: [], held: null, pose: null, toast: [], receipt: null, motSur: null, me: null, players: [], modules: [], items: [], courses: null, carteVue: null, bac: null, ferry: null, trade: null, invite: '', pont: null, roulant: false, travaux: null, target: null, waypoint: null, qualite: null, viseur: false, photos: 0, photo: '' };
 const subs = new Set<() => void>();
 let toastId = 0;
 export const ui = {

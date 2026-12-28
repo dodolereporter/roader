@@ -1,7 +1,5 @@
 # Comptes : retrouver sa partie de partout
 
-> **N'activez pas encore la connexion.** La corbeille et le retour d'une partie effacée, décrits plus bas, arrivent dans la prochaine version.
-
 On joue toujours sans compte. Se connecter avec Discord, Google ou Apple rattache la partie en cours, pour la reprendre sur un autre appareil. Tant que rien n'est réglé, aucun bouton n'apparaît et le jeu marche comme avant.
 
 Dans toute cette page, remplacez `https://jeu.exemple.fr` par l'adresse de votre jeu.
@@ -122,9 +120,11 @@ Le secret à durée limitée qu'Apple demande est fabriqué par le serveur à ch
 - **Deux appareils à la fois** : le dernier ouvert prend la main, l'autre affiche pourquoi il s'arrête.
 - **Déconnexion** : le navigateur commence une partie neuve ; celle du compte attend.
 - **Suppression** : pour garder la partie, le navigateur range d'abord sa nouvelle clé, puis demande. Une coupure au milieu ne la perd pas, et la demande peut être répétée. Si deux appareils s'y mettent ensemble, ou si la page se recharge, le doute garde la partie : seule une demande d'effacer l'efface. La page envoie la liste exacte des parties qu'elle a montrées : si l'une a changé entre-temps sur un autre appareil, rien n'est supprimé. La partie en cours peut redevenir une partie de ce navigateur, ou être effacée. Les parties de côté sont effacées dans les deux cas, et leur nom est écrit avant de confirmer.
-- **Corbeille** : une partie effacée quitte le monde aussitôt, et personne n'en voit plus rien. Ses données attendent 30 jours. Se reconnecter par la même connexion, ou garder la clé du navigateur qui l'ouvrait, permet de la récupérer dans Compte, avec son nom, ses véhicules, son carnet et ses messages. Le joueur peut aussi l'effacer pour toujours sans attendre, avec une seconde confirmation. Un seul autre cas mène ici : Apple annonce qu'un compte Apple est supprimé, et plus rien d'autre n'ouvre la partie. Une conversation à deux ne revient pas si l'autre personne a effacé sa partie aussi.
+- **Corbeille** : une partie effacée quitte le monde aussitôt, et personne n'en voit plus rien. Ses données attendent 30 jours. Tant que le compte existe, elle n'est qu'à lui : une connexion qu'on en a retirée ne la voit plus. Une fois le compte supprimé, se reconnecter par une connexion qu'il avait encore ce jour-là, ou garder la clé du navigateur qui l'ouvrait, permet de la récupérer dans Compte, avec son nom, ses véhicules, son carnet et ses messages. Le joueur peut aussi l'effacer pour toujours sans attendre, avec une seconde confirmation. Un seul autre cas mène ici : Apple annonce qu'un compte Apple est supprimé, et plus rien d'autre n'ouvre la partie. Une conversation à deux ne revient pas si l'autre personne a effacé sa partie aussi.
 - **Longue absence** : ne pas jouer n'efface jamais une partie commencée, même un an plus tard, même sans connexion liée. Le ménage ne touche que les sessions finies et les parties jamais commencées.
-- **Plus aucune connexion** (compte Apple supprimé, par exemple) : l'appareil encore connecté ne peut pas se déconnecter avant d'avoir ajouté une connexion, ou gardé les parties sur ce navigateur.
+- **Plus aucune connexion** (compte Apple supprimé, par exemple) : l'appareil encore connecté ne peut pas se déconnecter avant d'avoir ajouté une connexion, ou gardé les parties sur ce navigateur. Revenir avec le même compte Apple, sur n'importe quel appareil, rouvre la partie.
+- **Navigateur partagé** : si quelqu'un se connecte sur un navigateur qui tient un compte sans connexion, le jeu demande d'abord à qui est cette partie. Rien n'est lié sans réponse, et une réponse ne vaut que pour la question affichée. S'il ouvre la sienne, celle d'ici reste gardée et revient quand il se déconnecte. Sa clé se ferme dès que ce compte retrouve une connexion, d'ici ou d'ailleurs : son propriétaire peut alors entrer par là.
+- **Partie sans compte à côté d'un compte sans connexion** : rien n'est réuni d'office. Le jeu demande laquelle continuer, l'autre reste sur ce navigateur.
 - **Encore sur ce navigateur** : les autres parties dont ce navigateur tient la clé sont proposées dans Compte, connecté ou non. Une clé refusée par le serveur est mise de côté et réessayée, jamais jetée.
 
 ## Sécurité, en bref
@@ -132,13 +132,13 @@ Le secret à durée limitée qu'Apple demande est fabriqué par le serveur à ch
 - Parcours « authorization code » : le code est échangé par le serveur, jamais par la page. PKCE pour Discord et Google. Apple ne documente pas PKCE : le `nonce` signé dans son jeton joue ce rôle.
 - `state` à usage unique, dix minutes, lié au navigateur qui a fait la demande : elle voyage chiffrée dans son cookie, le serveur n'en garde rien que l'on puisse chasser. L'adresse de retour est fixe, et la page finale est toujours l'accueil du jeu.
 - Jetons d'identité de Google et Apple : signature RS256, émetteur, destinataire, fin et `nonce` contrôlés avec le module `crypto` de Node, sans dépendance ajoutée.
-- Session : 256 bits de hasard dans un cookie `__Host-`, `HttpOnly`, `Secure`, `SameSite=Lax`. La base n'en garde que l'empreinte. 90 jours, repoussés quand elle sert, un an au plus ; ensuite il faut se reconnecter. Exception : un compte qui n'a plus aucune connexion. Sa session est sa dernière clé, elle reste valable tant que le navigateur garde le cookie, 400 jours après la dernière connexion ou prolongation.
+- Session : 256 bits de hasard dans un cookie `__Host-`, `HttpOnly`, `Secure`, `SameSite=Lax`. La base n'en garde que l'empreinte. 90 jours, repoussés quand elle sert, un an au plus ; ensuite il faut se reconnecter. Exception : un compte qui n'a plus aucune connexion. Sa session est sa dernière clé, elle ne finit pas, et le cookie est reposé pour 400 jours à chaque visite.
 - **Le jeton du navigateur meurt au rattachement**, et la liaison qu'il tenait ouverte se ferme. Il n'ouvre plus rien, même volé avant. Avant le rattachement, en revanche, il est la seule clé de la partie : qui le vole peut la prendre.
 - Entrée en jeu : la page échange son cookie contre un billet valable deux minutes et une seule fois. Le cookie ne passe jamais par la liaison de jeu.
 - Actions : POST seulement, venues de l'adresse publique exacte. Un autre site du même domaine est refusé.
 - Une place dans le monde n'est retenue que pour un voyageur connu, huit secondes, et huit au plus à la fois par adresse. Douze joueurs présents au plus par adresse (`JOUEURS_PAR_ADRESSE`, 0 pour ne pas limiter). Quand le monde est plein, deux places de plus servent à ceux qu'il tient encore : une coupure ne fait pas perdre sa place.
 - Le jeu refuse de s'ouvrir dans la page d'un autre site.
-- Essais limités par adresse, et par réseau /64 en IPv6. Aucun code, jeton, cookie ni numéro d'utilisateur dans les journaux.
+- Essais limités par adresse, et par réseau /64 en IPv6 ; la lecture de son compte aussi, à 240 par minute. Aucun code, jeton, cookie ni numéro d'utilisateur dans les journaux.
 
 ## Ce qui est gardé
 
@@ -148,7 +148,8 @@ Le secret à durée limitée qu'Apple demande est fabriqué par le serveur à ch
 | Jeton de rappel d'Apple, chiffré avec votre clé Apple | pareil ; il sert seulement à prévenir Apple de la suppression |
 | Empreinte des cookies, dates | 90 jours sans usage, un an au plus ; tant que le compte existe s'il n'a plus aucune connexion |
 | Partie effacée, à la corbeille | 30 jours, ou effacée tout de suite à la demande |
-| Empreinte des connexions qui ouvraient cette partie, faite avec un secret du serveur (HMAC) | disparaît avec elle |
+| Empreinte des connexions qui ouvraient cette partie, faite avec un secret du serveur (HMAC), seulement si le compte est supprimé | disparaît avec elle |
+| Empreinte d'une connexion Apple disparue, faite de la même façon, pour la reconnaître si elle revient | 30 jours ; tant que le compte existe s'il n'a plus aucune connexion |
 | Nom, courriel, photo, amis chez le fournisseur | jamais demandés |
 
 Une partie effacée perd aussitôt, aux yeux de tous, nom, apparence, carnet, amis, position, numéro, messages et photos. Le nom est aussi retiré des objets signés, même cédés ou signés sous un ancien nom, des mots laissés sous un essuie-glace, du bac et du carnet des autres. Ses véhicules quittent la carte, sauf ceux où quelqu'un d'autre a des affaires. Restent, sans nom : ces véhicules, les objets posés dans le monde, et le journal des échanges, qui n'a que des numéros. Restent aussi le nom donné à un véhicule cédé depuis, et ce que d'autres ont écrit eux-mêmes. Une signature d'avant la version du 28 décembre 2026, faite sous un ancien nom sur un objet cédé, ne peut pas être reconnue. Un signalement garde sa durée de 180 jours. Les copies de sauvegarde que vous faites gardent l'ancien état jusqu'à leur suppression.
@@ -158,6 +159,88 @@ Une partie effacée perd aussitôt, aux yeux de tous, nom, apparence, carnet, am
 Il sert à reconnaître une connexion sans garder de quoi la deviner. Rien à faire : le serveur en tire un au premier démarrage et le range dans `secret-corbeille`, à côté des données. Pour le tenir hors du volume, réglez `SECRET_CORBEILLE` dans Dokploy, avec le résultat de `openssl rand -base64 32`.
 
 S'il change ou se perd, les parties à la corbeille ne se récupèrent plus par connexion. La clé du navigateur les rend toujours, et rien d'autre n'est touché.
+
+## Mettre à jour, et revenir en arrière
+
+Avant de poser une version qui apporte des migrations de comptes (014 à 016), **faites une copie de sauvegarde** et notez la version en place : voir juste après.
+
+Si vous devez revenir à la version d'avant, faites-le court : quelques heures, pas des semaines. L'ancien code démarre sur la base neuve et garde les parties, mais il ne connaît pas la corbeille :
+
+- ce qui est à la corbeille reste dans la base sans que personne puisse le récupérer ; les 30 jours continuent de compter, et une partie dont le délai passe pendant ce temps disparaît au retour de la version neuve ;
+- une partie effacée sous l'ancien code l'est pour de bon, sans corbeille ;
+- un compte supprimé sous l'ancien code emporte aussi sa corbeille : ce qu'elle gardait ne se récupère plus, même après le retour de la version neuve ;
+- un compte qui n'a plus aucune connexion serait effacé par l'ancien code à la fin de sa session. Pour l'éviter, la version neuve écrit que cette session finit en 2100 : l'ancien code la garde donc. En revanche, une connexion Apple qui disparaît *pendant* le retour en arrière n'a pas cette protection ;
+- ce même joueur sans connexion **ne doit pas cliquer sur « Se déconnecter »** sous l'ancien code : il l'accepte, et la partie est effacée pour de bon ;
+- s'il revient par le même compte Apple sous l'ancien code, il tombe sur un compte vide, et cela reste ainsi après le retour de la version neuve. Sa partie n'est pas perdue : elle s'ouvre toujours sur l'appareil où il était resté connecté ;
+- une partie laissée de côté sur un navigateur partagé n'y revient pas sous l'ancien code. Elle revient avec la version neuve.
+
+Préférez remettre la version neuve plutôt que la copie : la copie fait perdre tout ce qui a été joué depuis. Ne supprimez jamais à la main les tables ou colonnes ajoutées.
+
+## Copie de sauvegarde avec Dokploy
+
+### Faire la copie
+
+Tout est dans un seul volume, `donnees` : la base (dossier `pg`) et `secret-corbeille`. Il n'y a rien d'autre à copier. Tout se passe dans un terminal sur le serveur (en SSH). Si Docker refuse, mettez `sudo` devant `docker`.
+
+1. **Notez la version en place** : dans Dokploy, le dernier déploiement réussi et son commit.
+2. **Trouvez le vrai nom du volume.** Dokploy met le nom du service devant :
+
+```
+docker volume ls --quiet --filter name=donnees
+```
+
+La réponse ressemble à `roader-abc123_donnees`. S'il y en a plusieurs, prenez celui dont le début est le nom du service du jeu dans Dokploy. Donnez-le au terminal, avec **votre** nom :
+
+```
+V=roader-abc123_donnees
+docker volume inspect "$V" --format 'Volume trouvé : {{.Name}}'
+```
+
+Si « Volume trouvé » ne s'affiche pas, ne continuez pas : le nom est faux.
+
+3. **Arrêtez le jeu** : dans Dokploy, page du service, bouton **Stop**. Il enregistre la partie avant de s'éteindre, 40 secondes au plus. Vérifiez :
+
+```
+docker ps --filter volume="$V"
+```
+
+Il ne doit rester que la ligne des titres. S'il y a une ligne dessous, le jeu tourne encore : attendez.
+
+4. **Copiez** :
+
+```
+mkdir -p ~/sauvegardes-roader && chmod 700 ~/sauvegardes-roader
+docker run --rm -v "$V":/donnees:ro -v ~/sauvegardes-roader:/copie debian:stable-slim tar czpf /copie/roader-$(date +%F-%Hh%M).tar.gz --numeric-owner -C /donnees .
+```
+
+5. **Vérifiez** : la commande doit afficher deux lignes, `./pg/PG_VERSION` et `./secret-corbeille`. La seconde manque seulement si la version en place n'a pas encore les comptes, ou si vous réglez `SECRET_CORBEILLE` vous-même.
+
+```
+F=$(ls -t ~/sauvegardes-roader | head -1); echo "$F"
+docker run --rm -v ~/sauvegardes-roader:/copie:ro debian:stable-slim tar tzf "/copie/$F" | grep -E 'secret-corbeille|pg/PG_VERSION$'
+```
+
+6. **Relancez le jeu** : bouton **Start**, ou **Deploy** pour poser la version neuve.
+
+Gardez aussi une copie du fichier hors du serveur. Il contient toutes les parties et le secret de la corbeille : ne le partagez pas. Les réglages de Dokploy (`DISCORD_SECRET` et les autres) n'y sont pas.
+
+### Remettre la copie
+
+**Tout ce qui a été joué depuis la copie est perdu.** À faire seulement si la partie est abîmée.
+
+1. Arrêtez le jeu et vérifiez, comme au point 3. Si le terminal a été refermé, redonnez d'abord `V=…`.
+2. Refaites une copie de l'état actuel (point 4), même abîmé : on peut alors changer d'avis.
+3. Choisissez le fichier à remettre, puis lancez :
+
+```
+ls ~/sauvegardes-roader
+F=roader-2026-12-28-18h00.tar.gz
+docker run --rm -e F="$F" -v "$V":/donnees -v ~/sauvegardes-roader:/copie:ro debian:stable-slim sh -c 'tar tzf "/copie/$F" > /dev/null && find /donnees -mindepth 1 -delete && tar xzpf "/copie/$F" --numeric-owner -C /donnees && echo "Remise en place faite"'
+```
+
+Le fichier est relu en entier avant d'effacer quoi que ce soit : s'il est abîmé, rien ne bouge. Attendez de lire « Remise en place faite ».
+
+4. Dans Dokploy, remettez la version notée avec cette copie, ou gardez la version neuve : elle met la base à jour toute seule. Puis **Start**.
 
 ## Panne ou doute
 

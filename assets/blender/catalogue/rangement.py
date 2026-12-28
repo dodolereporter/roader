@@ -82,7 +82,7 @@ def mesure(f):
     """Places d'un objet : {'kg', 'places': [(x, y, z, partie)], 'dim'} ou None."""
     k = f['cle']
     if k in SANS or not (f.get('conteneur') or f.get('mobiles') or f.get('contenus') or k in BACS): return None
-    T = [(triangles(f['famille'], n), n) for n in [k] + [m['noeud'] for m in f['mobiles']]]; R_, lo = runs(T, k in BACS)
+    T = [(triangles(os.path.basename(f['fichier'])[:-4] if f.get('fichier') else f['famille'], n), n) for n in [k] + [m['noeud'] for m in f['mobiles']]]; R_, lo = runs(T, k in BACS)
     if not R_: return None
     nx, nz = max(r[0] for r in R_) + 1, max(r[1] for r in R_) + 1; Z = []; etages = {}
     for r in R_: etages.setdefault((round(r[2] / .012), r[4]), []).append(r)

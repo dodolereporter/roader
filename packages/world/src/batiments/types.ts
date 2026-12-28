@@ -58,7 +58,7 @@ export interface Corps {
 /** Pièce ouverte au public, livrée vide : centre au plancher, dimensions intérieures, porte sur le côté -z à l'abscisse `porteU` (repère de la pièce). */
 export interface Piece { usage: 'cafe' | 'epicerie' | 'poste' | 'chapelle'; x: number; y: number; z: number; yaw: number; w: number; d: number; /** sous plafond */ h: number; porteU: number; /** 0 bourg, 1 marin, 2 refuge, 3 soleil */ caractere: 0 | 1 | 2 | 3; nuance: 0 | 1 | 2; /** percements des murs de la salle, porte comprise : côté 0 = -z (la rue), 1 = +x, 2 = +z, 3 = -x ; u selon x (0, 2) ou z (1, 3) ; bas depuis le plancher */ ouvertures: { cote: 0 | 1 | 2 | 3; u: number; w: number; bas: number; h: number }[] }
 export type GenrePlan = 'casse' | 'maison' | 'garage' | 'motel' | 'pension' | 'cafe' | 'embarcadere' | 'poste' | 'ferme' | 'jardin';
-export interface Plan {
+export interface Plan {/** volées de marches le long d'une façade : rien ne s'y pose */ volees?: { x: number; z: number; yaw: number; w: number; d: number }[]; 
   id: string; genre: GenrePlan; graine: number; cadre: Cadre; /** emprise occupée, en repère local */ emprise: { x0: number; z0: number; x1: number; z1: number };
   objets: Objet[]; corps: Corps[]; epaves: Epave[]; solides: Solide[]; voies: Voie[]; sols: Sol[]; portes: Porte[]; lampes: Lampe[]; enseignes: Enseigne[]; places: Place[]; /** ponts élévateurs à déclarer dans PONTS (ponts.ts) : centre, dessus de dalle, axe de passage, hauteur libre */ ponts?: { x: number; y: number; z: number; yaw: number; libre: number }[]; terrassement: Terrassement | null; /** pièces où l'on entre, à meubler */ pieces?: Piece[];
 }

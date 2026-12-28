@@ -83,3 +83,14 @@ export class Chantier {
 }
 /** Terrain vu à travers une plate-forme : ce que rendra le générateur une fois le terrassement appliqué. */
 export const avecTerrassement = (t: Terrain, q: Terrassement): Terrain => ({ ...t, route: t.route.bind(t), eau: t.eau.bind(t), sol: (x, z) => terrasser(q, x, z, t.sol(x, z)) });
+/** Au-dessus du sol, en mètres : assez pour le couvrir, trop peu pour que les roues s'y enfoncent à l'œil (2 cm au plus). */
+export const LEVEE_COUR = 0.01, LEVEE_GRAVIER = 0.003;
+/** Mailles d'un sol de cour, en long et en large : 80 cm sur du plat, plus fines là où le relief se casse sous elles. */
+export function mailleCour(s: { x: number; z: number; w: number; d: number; yaw: number }, sol: (x: number, z: number) => number): [number, number] {
+  const c = Math.cos(s.yaw), k = Math.sin(s.yaw), H = (x: number, z: number) => sol(s.x + x * c + z * k, s.z - x * k + z * c);
+  for (let pas = 0.8; ; pas /= 2) {
+    const n = Math.max(2, Math.ceil(s.w / pas)), m = Math.max(2, Math.ceil(s.d / pas)); if (pas < 0.25) return [n, m]; let e = 0;
+    for (let j = 0; j < m && e < 0.006; j++) for (let a = 0; a < n; a++) { const x0 = (a / n - 0.5) * s.w, x1 = ((a + 1) / n - 0.5) * s.w, z0 = (j / m - 0.5) * s.d, z1 = ((j + 1) / m - 0.5) * s.d; e = Math.max(e, Math.abs((H(x1, z0) + H(x0, z1)) / 2 - H((x0 + x1) / 2, (z0 + z1) / 2))); }
+    if (e < 0.006) return [n, m];
+  }
+}

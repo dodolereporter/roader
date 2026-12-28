@@ -20,6 +20,6 @@ describe('comptes existants', () => {
     expect(humainDepuisAvatar({ ...defaultAvatar(0), hat: 'melon', hatColor: '#112233' }, 3).tenue.chapeau).toEqual({ id: 'chapeau_melon', c: '#112233' });
   });
   it('nettoie ce qui vient du réseau et refuse l’ancien format', () => {
-    const d = lou(); expect(acte({ k: 'avatar', avatar: { ...d, taille: 9, pirate: 1 }, name: 'Lou' })).toEqual({ k: 'avatar', avatar: { ...d, taille: 2.1 }, name: 'Lou' }); expect(() => acte({ k: 'avatar', avatar: defaultAvatar(1), name: 'Lou' })).toThrow(/Rechargez/); expect(() => acte({ k: 'avatar', avatar: {}, name: 'x' })).toThrow();
+    const d = lou(); expect(acte({ k: 'avatar', avatar: { ...d, taille: 9, pirate: 1 } })).toEqual({ k: 'avatar', avatar: { ...d, taille: 2.1 } }); expect(() => acte({ k: 'avatar', avatar: defaultAvatar(1), name: 'Lou' })).toThrow(/Rechargez/); expect(() => acte({ k: 'avatar', avatar: {}, name: 'x' })).toThrow();
   });
 });

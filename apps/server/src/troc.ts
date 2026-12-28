@@ -1,4 +1,5 @@
 /** Échanges entre joueurs : deux offres, deux verrous, deux confirmations, une seule exécution. */
+import { estSecret } from './secrets.ts';
 import { estFixe, isCar, itemDef, MAX_TRAILERS, PLAFOND_DECOR, type ItemEnt } from '@roader/content';
 import type { Receipt, Trade, TradeOffer } from '@roader/protocol';
 import { nouvelId, type Module } from './etat.ts';
@@ -32,8 +33,8 @@ export class Trocs {
   private verifier(j: string, o: TradeOffer): { items: ItemEnt[]; modules: Module[] } {
     const f = this.p.etat.joueurs.get(j)!; if (o.credits > f.credits) refuser('Pas assez de crédits');
     const items = o.items.map((k) => {
-      const i = this.p.etat.objets.get(k); if (!i || i.owner !== j) return refuser('Un objet de l’offre n’est plus à son propriétaire'); const d = itemDef(i.def);
-      if (i.def === 'demibatterie' || i.def === 'sherlock' || estFixe(i.def) || i.loc.at === 'installe') refuser(`${d.label} ne s’échange pas`);
+      const i = this.p.etat.objets.get(k); if (!i || i.owner !== j) return refuser('Un objet de l’offre n’est plus à son propriétaire'); this.p.departs.arrive(this.p.etat.porteur(i).id); const d = itemDef(i.def);
+      if (i.def === 'demibatterie' || i.def === 'sherlock' || estSecret(i.def) || estFixe(i.def) || i.loc.at === 'installe') refuser(`${d.label} ne s’échange pas`);
       const porte = this.p.etat.porteur(i); if (porte !== i && porte.loc.at === 'main' && porte.loc.player !== j) refuser(`${d.label} est dans un meuble que porte ${nomDe(this.p, porte.loc.player)}`);
       if (i.loc.at === 'main' && i.loc.player !== j) refuser(`${d.label} est dans les mains de ${nomDe(this.p, i.loc.player)}`); return i;
     });
@@ -90,7 +91,7 @@ export class Trocs {
     for (const s of [sa, sb]) s.origine = null;
     const r: Receipt = { id: e.t.id, at: Date.now(), a, b, offers: { [a]: oa, [b]: ob } }; p.etat.recu(r); for (const s of [sa, sb]) p.moi(s.f); p.chocs.regler(); return r;
   }
-  livrer(r: Receipt) { for (const j of [r.a, r.b]) { this.p.dire(j, 'trade', null); this.p.dire(j, 'ev', { k: 'recu', receipt: r }); } }
+  livrer(r: Receipt) { for (const j of [r.a, r.b]) { this.p.dire(j, 'trade', null); this.p.dire(j, 'ev', { k: 'recu', receipt: r }); const f = this.p.etat.joueurs.get(j); if (f && !this.p.present(j)) this.p.departs.noter(f, (b) => { (b.missions ??= []).push({ par: j === r.a ? r.b : r.a, texte: 'a conclu l’échange avec vous' }); }); } }
   surveiller() {
     for (const e of [...this.en.values()]) { const a = this.p.sessions.get(e.t.a), b = this.p.sessions.get(e.t.b), parti = [a, b].some((s) => !s || !s.liaison && this.p.t - s.depart > ABSENCE);
       if (parti) this.fermer(e, 'Échange abandonné, chacun garde ses affaires'); else if (!this.rapprocher(a!, b!)) this.fermer(e, 'Vous vous êtes éloignés, l’échange est annulé'); }

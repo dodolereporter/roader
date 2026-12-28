@@ -30,6 +30,8 @@ function abrite(c: Plan['corps'][number], p: Pose): boolean { const dx = p.x - c
 /** Objet posé dans l'épaisseur des murs d'un corps, ou plaqué dessus : fenêtre, volet, porte. */
 function garnit(c: Plan['corps'][number], p: Pose): boolean { const dx = p.x - c.x, dz = p.z - c.z, s = Math.sin(c.yaw), k = Math.cos(c.yaw); return Math.abs(dx * k - dz * s) < c.w / 2 + 0.3 && Math.abs(dx * s + dz * k) < c.d / 2 + 0.3 && p.y > c.y - 0.2 && p.y < c.y + c.niveaux.reduce((a, b) => a + b, 0); }
 /** Menuiseries d'un mur plein : de l'autre côté du bâtiment, personne ne les voit. */
+/** Derrière ces menuiseries, la coque peint une pièce. */
+const AJOURE = /^(fen_|vitrine$|porte_vitree$)/;
 const DE_FACE = /^(fen_|volet_|vitrine|baie_|porte_(bois|vitree|motel)|jardiniere$)/;
 interface Lieu { plan: Plan; poses: Pose[]; cours: Mesh[]; coques: Coques | null; prises: Set<string>; x: number; z: number; r: number }
 /** `ombre` : même géométrie, hors de l'image, pour la seule passe d'ombre. */
@@ -82,7 +84,7 @@ export class Batiments {
   }
   private demander(cle: string, n: number) {
     const l = this.lot(cle); if (l.demandes[n]) return; l.demandes[n] = true; this.attente++;
-    const mode = n === 3 ? lointain(cle) : null; void this.biblio.lire(cle, n === 3 ? this.biblio.fiche(cle)!.vaut[2] : n).then((b) => { if (!b || this.mort) { this.attente--; return; } this.envois.ajouter(0, () => { this.envoyer(cle, n, mode ? reduire(decoder(b), mode) : decoder(b), (v) => { this.attente--; l.niveaux[n] = v; this.sale = true; }); }); }, (e) => { this.attente--; console.warn('Modèle de bâtiment illisible :', cle, n, e); });
+    const mode = n === 3 ? lointain(cle) : null; void this.biblio.lire(cle, n === 3 ? this.biblio.fiche(cle)!.vaut[2] : n).then((b) => { if (!b || this.mort) { this.attente--; return; } this.envois.ajouter(0, () => { this.envoyer(cle, n, mode ? reduire(decoder(b), mode) : decoder(b, AJOURE.test(cle)), (v) => { this.attente--; l.niveaux[n] = v; this.sale = true; }); }); }, (e) => { this.attente--; console.warn('Modèle de bâtiment illisible :', cle, n, e); });
   }
   private mort = false;
   private lot(cle: string): Lot { let l = this.lots.get(cle); if (!l) this.lots.set(cle, l = { niveaux: [null, null, null, null], demandes: [false, false, false, false], listes: [[], [], [], []], ombres: [[], [], [], []] }); return l; }

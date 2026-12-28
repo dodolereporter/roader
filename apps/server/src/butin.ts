@@ -3,9 +3,12 @@
  * Un contenant s'ouvre pour tous, mais chacun y trouve son propre contenu : qui passe après n'arrive jamais devant un coffre vidé.
  * Rien n'existe tant que personne n'approche, et rien n'est enregistré tant que rien n'est pris : seules les prises se retiennent.
  */
-import { apresArret, aRendre, delaiRetour, heureRetour, plancherDe, presentsDe, MATIERE, RECOLTABLES, type Lot, CLE, contenuButin, ENSEMBLES, horsButin, itemDef, itemSize, LEVIERS, masseDe, PRIME_ENSEMBLE, suiteButin, teinteButin, tientLa, tirerButin, UNIQUES, etatNeuf, type ItemEnt, type ItemKey, type SpotButin, type Vec3 } from '@roader/content';
+import { CATALOGUE, apresArret, aRendre, delaiRetour, heureRetour, plancherDe, presentsDe, MATIERE, RECOLTABLES, type Lot, CLE, contenuButin, ENSEMBLES, horsButin, itemDef, itemSize, LEVIERS, masseDe, PRIME_ENSEMBLE, suiteButin, teinteButin, tientLa, tirerButin, UNIQUES, etatNeuf, type ItemEnt, type ItemKey, type SpotButin, type Vec3 } from '@roader/content';
 import { RAPIER, yawQuat } from '@roader/physics';
 import { butinAilleurs } from '@roader/world/annonces';
+import { rareteObjet } from '../../../packages/content/src/raretes.ts';
+import { PART_ACQUIS, porteurDe, teintePorteur, tirerAcquis } from './acquis-lieux.ts';
+import { acquisDe } from './acquis.ts';
 import type { Fiche } from './etat.ts';
 import { chevauche } from './lieux.ts';
 import { descendre } from './objets.ts';
@@ -19,7 +22,7 @@ export const RETOUR = { depart: 2 * H, commun: 20 * H, rare: 72 * H };
 /** Une place vidée ne se regarnit pas sous les yeux de quelqu'un ; un nouveau venu, ou qui roule depuis un quart d'heure sans rien trouver, a la prochaine pour lui, dix minutes. */
 const TEMOIN = 60, DISETTE = 900, RESERVE = 10 * 60_000;
 /** Près du départ, tout revient vite : c'est là que passent les nouveaux venus. */
-export const retourDe = (s: Pick<SpotButin, 'loin'>, def: ItemKey) => { const r = (itemDef(def) as { rarete?: string }).rarete; return s.loin < 0.05 ? RETOUR.depart : r === 'rare' || r === 'légendaire' ? RETOUR.rare : RETOUR.commun; };
+export const retourDe = (s: Pick<SpotButin, 'loin'>, def: ItemKey) => { const r = rareteObjet(def) ?? 'commun'; return s.loin < 0.05 ? RETOUR.depart : r !== 'commun' && r !== 'peu commun' ? RETOUR.rare : RETOUR.commun; };
 export interface Prises { /** place : quand elle se regarnit, et combien de fois elle a servi */ pris: Record<string, { r: number; n: number; /** vidée quand, par qui */ t?: number; j?: string }>; /** parties d'avant : une pièce unique est maintenant trouvable une fois par chacun */ uniques: Record<string, string>; /** dernier passage du serveur, pour étaler les retours tombés pendant un arrêt */ vu?: number; /** biens laissés dehors : depuis quand */ dehors?: Record<string, number> }
 
 export class Butin {
@@ -76,13 +79,17 @@ export class Butin {
       const u = h(), v = h(), c = h(), rare = UNIQUES.filter((q) => q.lieux.includes(s.lieu) && pour.some((f) => !this.aEu(f, q.cle)) && tientLa(s, q.def as ItemKey) && ![...this.la.values()].some((o) => o.i.nom === q.nom)); def = tirerButin(s, u); if (def) color = teinteButin(def, c);
       if (rare.length && v < 0.012) { const q = rare[Math.floor(v / 0.012 * rare.length)]!; def = q.def as ItemKey; nom = q.nom; color = q.color; }
     }
-    if (!def || horsButin(def)) return this.plusTard(s.id); const T = itemSize({ def, state: { on: false, open: false, feet: true } }), d = T[2] / 2 + 0.01, x = s.p[0] + Math.sin(s.yaw) * d, z = s.p[2] + Math.cos(s.yaw) * d, mur = s.genre === 'mur'; let y = this.p.sol([x, s.p[1], z], 0.9, 1.2); if (y === null) return this.plusTard(s.id, 5000);
+    const a = nom || s.genre === 'boite' ? null : this.acquerable(s, `${GRAINE}|${s.id}|${k?.n ?? 0}`); if (a) { def = a.def; color = a.color; } if (!def || !a && horsButin(def)) return this.plusTard(s.id); const T = itemSize({ def, state: { on: false, open: false, feet: true } }), d = T[2] / 2 + 0.01, x = s.p[0] + Math.sin(s.yaw) * d, z = s.p[2] + Math.cos(s.yaw) * d, mur = s.genre === 'mur'; let y = this.p.sol([x, s.p[1], z], 0.9, 1.2); if (y === null) return this.plusTard(s.id, 5000);
     if (mur) y = s.p[1] + Math.max(0.35, Math.min(1.55 - T[1] / 2, 2.25 - T[1])); const pos: Vec3 = [x, y, z], e = { x, z, hx: T[0] / 2, hz: T[2] / 2, yaw: s.yaw };
     // le décor calculé peut avoir changé : la place se vérifie toujours dans la simulation
     if (T[1] > 0.12 && this.p.sim.touche([x, y + T[1] / 2 + 0.06, z], yawQuat(s.yaw), new RAPIER.Cuboid(Math.max(0.02, T[0] / 2 - 0.06), Math.max(0.02, T[1] / 2 - 0.09), Math.max(0.02, T[2] / 2 - 0.06)))) return this.plusTard(s.id);
     if (this.p.emprises(new Set(), 0.1).some((v) => chevauche(v, e))) return this.plusTard(s.id, 60_000);
-    const i: ItemEnt = { id: 'b_' + this.neuf(), type: 'item', rev: 1, def, owner: null, loc: { at: 'monde', p: pos, yaw: s.yaw }, state: { on: false, open: false, feet: true }, color, tag: { origin: s.ou, km: 0, restored: 0, signed: [] }, ...this.meca(def, h()), ...(nom ? { nom } : {}), butin: { s: s.id, ...(s.genre === 'boite' ? { boite: true as const } : {}), ...(s.serrure ? { serrure: s.serrure } : {}) } };
+    const i: ItemEnt = { id: 'b_' + this.neuf(), type: 'item', rev: 1, def, owner: null, loc: { at: 'monde', p: pos, yaw: s.yaw }, state: { on: false, open: false, feet: true }, color, tag: { origin: s.ou, km: 0, restored: 0, signed: [] }, ...this.meca(def, h()), ...(nom ? { nom } : {}), ...(a && { acquis: a.acquis }), butin: { s: s.id, ...(s.genre === 'boite' ? { boite: true as const } : {}), ...(s.serrure ? { serrure: s.serrure } : {}) } };
     this.la.set(s.id, { i, vus: new Set(), contenu: new Set() }); this.e.ajouterObjet(i, false); this.p.sim.objet(i.id, i); return true;
+  }
+  /** Habit, pot ou pièce à la place de l'objet ordinaire, une fois sur quelques-unes. Rien tant que l'interrupteur est coupé ou que l'objet qui le porte n'existe pas. */
+  private acquerable(s: SpotButin, cle: string, eu?: () => ReadonlySet<string>): { def: ItemKey; acquis: string; color: string } | null {
+    if (!this.e.acquisOuverts) return null; const h = suiteButin(cle + '|acquis'); if (h() >= PART_ACQUIS[s.genre]) return null; const q = tirerAcquis(s, h(), eu?.()), def = q && porteurDe(q.famille) as ItemKey; return def && def in CATALOGUE && tientLa(s, def) ? { def, acquis: q.cle, color: teintePorteur(q.cle, h()) } : null;
   }
   private aEu(f: Fiche, cle: string) { return this.e.butin.uniques[cle] === f.id || !!f.uniques?.includes(cle); }
   private meca(def: ItemKey, u: number): Partial<ItemEnt> { const m = etatNeuf(def); if (!m) return {}; m.cond = Math.round((0.45 + u * 0.45) * 100) / 100; return { meca: m }; }
@@ -99,7 +106,7 @@ export class Butin {
     if ([...q.contenu].some((k) => this.e.objets.get(k)?.butin?.pour === v.f.id) || this.fait.get(q.i)?.has(v.f.id)) return; let vu = this.fait.get(q.i); if (!vu) this.fait.set(q.i, vu = new Set()); vu.add(v.f.id);
     const f = v.f, t = this.maintenant(), T = f.butin ??= {}, k = T[s.id], neuf = !k || k.r <= t; if (neuf) { T[s.id] = { r: t + delaiRetour(`${s.id}|${f.id}`, (k?.n ?? -1) + 1, (s.loin < 0.05 ? RETOUR.depart : RETOUR.commun) / H) * H, n: (k?.n ?? -1) + 1, p: [] }; this.servi(f); const l = Object.entries(T); if (l.length > PLEIN) for (const [c] of l.sort((a, b) => a[1].r - b[1].r).slice(0, l.length - PLEIN)) delete T[c]; this.e.sale('joueurs', f.id); }
     const cle = this.cle(s, f), pris = T[s.id]!.p, u = suiteButin(cle + '|mat');
-    for (const o of contenuButin(s, cle)) { if (pris.includes(o.rang)) continue; const i: ItemEnt = { id: 'b_' + this.neuf(), type: 'item', rev: 1, def: o.def, owner: null, loc: { at: 'meuble', meuble: q.i.id, rang: o.rang }, state: { on: false, open: false, feet: true }, color: o.color, tag: { origin: s.ou, km: 0, restored: 0, signed: [] }, ...this.meca(o.def, u()), butin: { s: s.id, pour: f.id } }; q.contenu.add(i.id); this.e.ajouterObjet(i, false); this.p.dire(f.id, 'item', i); }
+    for (const o of contenuButin(s, cle)) { if (pris.includes(o.rang)) continue; const a = o.def === CLE ? null : this.acquerable(s, `${cle}|${o.rang}`, () => new Set(acquisDe(this.p, f))); if (a) { o.def = a.def; o.color = a.color; } const i: ItemEnt = { id: 'b_' + this.neuf(), type: 'item', rev: 1, def: o.def, owner: null, loc: { at: 'meuble', meuble: q.i.id, rang: o.rang }, state: { on: false, open: false, feet: true }, color: o.color, tag: { origin: s.ou, km: 0, restored: 0, signed: [] }, ...this.meca(o.def, u()), ...(a && { acquis: a.acquis }), butin: { s: s.id, pour: f.id } }; q.contenu.add(i.id); this.e.ajouterObjet(i, false); this.p.dire(f.id, 'item', i); }
     // un peu de matière au fond, parfois ; ce que le sac ne prend pas attend là
     const e = T[s.id]!; if (neuf && u() < 0.35) e.l = { [u() < 0.5 ? 'cuivre' : 'tissu']: 1 + Math.floor(u() * 4) }; if (!e.l) return; const eu = ajouterSac(this.p, f, e.l), dit: string[] = [], reste: Lot = {}; for (const m of RECOLTABLES) { const n = eu[m] ?? 0, r = (e.l[m] ?? 0) - n; if (n) dit.push(`${n} de ${MATIERE[m].label.toLowerCase()}`); if (r > 0) reste[m] = r; }
     if (Object.keys(reste).length) e.l = reste; else delete e.l; this.p.moi(f); this.p.info(f.id, dit.length ? `Au fond : ${dit.join(', ')}` : 'Il reste de la matière au fond, mais votre sac est plein');

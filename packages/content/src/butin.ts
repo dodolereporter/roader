@@ -5,6 +5,7 @@
 import { CATALOGUE, type CatalogueDef } from './catalogue.ts';
 import { estFixe, itemDef, itemSize, pieceMeca, TOUS_OBJETS, type ItemEnt, type ItemKey, type Vec3 } from './index.ts';
 import { calage, rangeDe } from './rangement.ts';
+import { CHANCES, RARETES, rareteObjet, type RareteJeu } from './raretes.ts';
 
 export type LieuButin = 'garage' | 'hangar' | 'quai' | 'plage' | 'motel' | 'bourg' | 'aire' | 'hauteurs' | 'phare' | 'campagne' | 'oasis' | 'poste';
 export type SerrureButin = 'outil' | 'deux' | 'cle';
@@ -32,31 +33,40 @@ export const boitesDe = (l: LieuButin): ItemKey[] => BOITES[l].filter((k) => k i
 export const LEVIERS = ['cle_croix', 'hache', 'pelle', 'piolet', 'boite_outils', 'coffret_douilles', 'cric', 'fourche_foin'] as string[];
 /** Ce qui ne se trouve pas ainsi, et pourquoi. */
 export function horsButin(k: ItemKey): string | null {
-  if (k === 'sherlock') return 'il a ses propres cachettes'; if (k === 'demibatterie') return 'fret du bac, en réserve au poste'; if (k === 'carte') return 'indice du motel'; if (k === 'piece') return 'carrosserie : elle sort des épaves';
+  if (k === 'sherlock') return 'il a ses propres cachettes'; if (k.startsWith('acquis_')) return 'habit, pot ou pièce : tiré à part, avec ce qu’il fait acquérir'; if (['volant_tracteur', 'carte_ecrite', 'nain_voyageur'].includes(k)) return 'hors des coffres'; if (k === 'demibatterie') return 'fret du bac, en réserve au poste'; if (k === 'carte') return 'indice du motel'; if (k === 'piece') return 'carrosserie : elle sort des épaves';
+  if ((familleButin(k) as string) === 'magasin') return 'mobilier de magasin';
   if (familleButin(k) === 'origine') return 'pièce livrée : elle se démonte d’un véhicule';
   if (estFixe(k)) return 'scellé au sol, intransportable'; const m = pieceMeca(k); if (m?.genre === 'moteur') return 'moteur : sous le capot des épaves, ou à l’établi'; return null;
 }
 const DEFS = (CATALOGUE as Record<string, CatalogueDef>), neuf = (def: ItemKey): Pick<ItemEnt, 'def' | 'state'> => ({ def, state: { on: false, open: false, feet: true } });
 export const familleButin = (k: ItemKey) => DEFS[k]?.famille ?? (pieceMeca(k) ? 'mecanique' : 'base');
-const COURS = { commun: 1, 'peu commun': 0.45, rare: 0.12, épique: 0.05, 'légendaire': 0.02 } as Record<string, number>, GAIN = { commun: 0, 'peu commun': 0.8, rare: 2.5, épique: 3.5, 'légendaire': 5 } as Record<string, number>;
+/** La rareté se tire avant la chose, aux parts communes à tout le jeu. Le rare gagne avec l'éloignement et sous un couvercle coincé, sans jamais prendre toute la place. */
+export function rareteIci(loin: number, chance: number, u: number): RareteJeu {
+  const m = Math.min(4, (0.4 + 1.2 * loin) * chance), p = RARETES.map((r, i) => CHANCES[r] * (i > 1 ? m : i ? Math.min(1.6, chance) : 1)); let v = u * p.reduce((a, b) => a + b, 0); for (const [i, q] of p.entries()) if ((v -= q) < 0) return RARETES[i]!; return 'commun';
+}
+/** Cette rareté d'abord ; rien de tel ici, on descend, et l'on ne remonte qu'à défaut. */
+export function parRarete<T>(r: RareteJeu, l: readonly (readonly [T, number, RareteJeu])[]): (readonly [T, number, RareteJeu])[] {
+  const k = RARETES.indexOf(r); for (const i of [...Array.from({ length: k + 1 }, (_, j) => k - j), ...Array.from({ length: 4 - k }, (_, j) => k + 1 + j)]) { const q = l.filter((e) => e[2] === RARETES[i]); if (q.length) return q; } return [];
+}
 /** Vrai si l'objet tient à cette place. */
 export function tientLa(s: Pick<SpotButin, 'genre' | 'dim' | 'boite'>, k: ItemKey): boolean {
   const d = itemDef(k); if (s.genre === 'boite') { const r = rangeDe(s.boite!); return !!r && !rangeDe(k) && d.mass <= r.kg && !!calage(neuf(k), r.dim); }
   const t = itemSize(neuf(k)); return !!d.wall === (s.genre === 'mur') && t.every((v, i) => v <= s.dim[i]! + 0.005);
 }
 /** Une pièce rare ne se trouve que chez elle ; le reste voyage un peu. Ce qui est propre à un ou deux pays y domine. */
-const pays = (b: readonly string[] | undefined, rare: string, ici: string) => (!b?.length ? 1 : b.includes(ici) ? (b.length < 4 ? 2 : 1) : rare === 'rare' || rare === 'épique' || rare === 'légendaire' ? 0 : 0.12);
+const pays = (b: readonly string[] | undefined, rare: string, ici: string) => (!b?.length ? 1 : b.includes(ici) ? (b.length < 4 ? 2 : 1) : rare === 'commun' || rare === 'peu commun' ? 0.12 : 0);
 const d0 = (k: ItemKey) => itemSize(neuf(k));
-export function poidsButin(s: SpotButin, k: ItemKey, chance = 1): number {
-  if (horsButin(k) || !tientLa(s, k)) return 0; const d = DEFS[k], f = familleButin(k), rare: string = d?.rarete ?? 'commun', b = d?.biomes as readonly string[] | undefined;
+export function poidsButin(s: SpotButin, k: ItemKey): number {
+  if (horsButin(k) || !tientLa(s, k)) return 0; const d = DEFS[k], f = familleButin(k), rare: string = rareteObjet(k) ?? 'commun', b = d?.biomes as readonly string[] | undefined;
   // une grande place attend une grande chose
   const t = d0(k), ampleur = s.genre === 'boite' ? 1 : Math.max(t[0] / s.dim[0], t[1] / s.dim[1], t[2] / s.dim[2]);
-  return (ampleur < 0.35 ? 0.05 : ampleur < 0.55 ? 0.4 : 1) * (COURS[rare] ?? 0.3) * (1 + (GAIN[rare] ?? 1) * s.loin) * (rare === 'commun' ? 1 : chance) * (AIME[s.lieu][f] ?? RESTE) * pays(b, rare, s.biome) * (f === 'hiver' && !s.froid ? 0.25 : 1);
+  return (ampleur < 0.35 ? 0.05 : ampleur < 0.55 ? 0.4 : 1) * (AIME[s.lieu][f] ?? RESTE) * pays(b, rare, s.biome) * (f === 'hiver' && !s.froid ? 0.25 : 1);
 }
 /** Suite de nombres 0..1 tirée d'un texte : la même des deux côtés du réseau. */
 export function suiteButin(cle: string): () => number { let h = 2166136261; for (let i = 0; i < cle.length; i++) h = Math.imul(h ^ cle.charCodeAt(i), 16777619); return () => { h = (h + 0x6d2b79f5) | 0; let t = Math.imul(h ^ (h >>> 15), 1 | h); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
 export function tirerButin(s: SpotButin, u: number, chance = 1, sans?: ReadonlySet<ItemKey>): ItemKey | null {
-  let t = 0; const l: [ItemKey, number][] = []; for (const k of TOUS()) { if (sans?.has(k)) continue; const p = poidsButin(s, k, chance); if (p > 0) { l.push([k, p]); t += p; } } let v = u * t; for (const [k, p] of l) if ((v -= p) <= 0) return k; return l.at(-1)?.[0] ?? null;
+  const tout: [ItemKey, number, RareteJeu][] = []; for (const k of TOUS()) { if (sans?.has(k)) continue; const p = poidsButin(s, k); if (p > 0) tout.push([k, p, rareteObjet(k) ?? 'commun']); }
+  const h = suiteButin('r' + u), l = parRarete(rareteIci(s.loin, chance, h()), tout); let v = h() * l.reduce((a, e) => a + e[1], 0); for (const [k, p] of l) if ((v -= p) <= 0) return k; return l.at(-1)?.[0] ?? null;
 }
 let tous: ItemKey[] | null = null; /** au premier tirage : ce fichier se charge avant la liste */ const TOUS = () => (tous ??= [...new Set(TOUS_OBJETS)] as ItemKey[]);
 /** Une à quatre choses, aux premières places du contenant ; davantage et de meilleures sous un couvercle coincé. Poids total respecté. */

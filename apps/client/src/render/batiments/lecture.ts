@@ -27,7 +27,8 @@ export class Bibliotheque {
     const d = new Uint8Array(await new Response(new Blob([new Uint8Array(F.buf, F.base + b[0], b[1])]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).arrayBuffer()); return { d, b, niveau };
   }
 }
-export function decoder({ d, b, niveau }: Brut): Geo {
+/** `ajoure` : la fenêtre a une pièce peinte derrière elle ; dans les modèles simplifiés, son verre opaque la cacherait. */
+export function decoder({ d, b, niveau }: Brut, ajoure = false): Geo {
   const [, , n, ni, k, pas, dn] = b, court = n < 65536; let o = ni * 2; let idx: Uint16Array | Uint32Array = court ? new Uint16Array(ni) : new Uint32Array(ni);
   for (let i = 0, vus = 0; i < ni; i++) { const e = d[i]! | d[ni + i]! << 8; idx[i] = e ? vus - e : vus++; }
   const lire = (out: Float32Array | Int8Array | Uint8Array, c: number, s: number, large: boolean, m: number, signe = true) => { for (let e = 0; e < c; e++) { let v = 0; for (let i = 0; i < n; i++) { const z = large ? d[o + i]! | d[o + n + i]! << 8 : d[o + i]!; v += (z >>> 1) ^ -(z & 1); if (large) v = v << 16 >> 16; else if (!signe) v &= 255; out[i * s + e] = v * m; } o += large ? n * 2 : n; } };
@@ -36,5 +37,6 @@ export function decoder({ d, b, niveau }: Brut): Geo {
   // repère du jeu : z opposé à celui du glTF
   for (let i = 0; i < n; i++) { pos[i * 3 + 2] = -pos[i * 3 + 2]!; for (let e = 0; e < 3; e++) nor[i * 4 + e] = Math.max(-127, Math.min(127, e === 2 ? -N[i * 3 + 2]! : N[i * 3 + e]!)); usu[i * 4] = Math.min(255, usu[i * 4]! * 8); }
   let verre: Geo['verre'] = null; if (niveau === 0) { const op: number[] = [], ve: number[] = []; for (let t = 0; t < ni; t += 3) (estVerre(mat, idx[t]!) ? ve : op).push(idx[t]!, idx[t + 1]!, idx[t + 2]!); if (ve.length) { const T = court ? Uint16Array : Uint32Array; verre = new T(ve); idx = new T(op); } }
+  else if (ajoure) { const op: number[] = []; for (let t = 0; t < ni; t += 3) if (!estVerre(mat, idx[t]!)) op.push(idx[t]!, idx[t + 1]!, idx[t + 2]!); idx = court ? new Uint16Array(op) : new Uint32Array(op); }
   return { n, pos, nor, uv, tint, mat, usu, idx, verre };
 }

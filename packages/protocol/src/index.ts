@@ -27,7 +27,10 @@ export interface Session { player: string; token: string }
 /** Une partie en quelques chiffres, pour choisir laquelle continuer. `vu` : dernière fois, 0 si inconnu. */
 export interface ResumePartie { id: string; nom: string; credits: number; vehicules: number; objets: number; notes: number; vu: number }
 /** Ce que le navigateur sait de son compte. `fournisseurs` vide : connexion éteinte sur ce serveur. */
-export interface EtatCompte { fournisseurs: { cle: string; nom: string }[]; compte: { liens: string[]; partie: ResumePartie | null; gardees: ResumePartie[] } | null }
+export interface EtatCompte { fournisseurs: { cle: string; nom: string }[]; compte: { /** marque de ce compte, à rendre avec chaque action : une page qui en montre un autre n'y touche pas */ qui?: string; liens: string[]; partie: ResumePartie | null; gardees: ResumePartie[]; /** effacées depuis moins de 30 jours ; `fin` : disparition pour de bon */ corbeille: PartieJetee[] } | null; /** connexion prouvée, mais ce navigateur tient la partie d'un compte sans connexion : on demande d'abord à qui elle est. `autre` : elle ouvre déjà un autre compte */ attente?: { /** numéro de la question, à rendre avec la réponse */ no: string; fournisseur: string; autre: boolean } | null }
+export type PartieJetee = ResumePartie & { fin: number };
+/** Ce qu'une clé rangée dans un navigateur ouvre. `inconnue` : rien ici, pour l'instant. */
+export type ClefGardee = { etat: 'libre'; partie: ResumePartie } | { etat: 'corbeille'; partie: ResumePartie; fin: number } | { etat: 'compte' | 'inconnue' };
 /** Options de connexion à la salle. `invite` est le code contenu dans le lien /?i=CODE. */
 export interface JoinOptions { protocol: number; token: string; invite?: string }
 
@@ -40,11 +43,14 @@ export interface InputMsg { s: number; c: Cmd[] } // s = numéro du premier pas 
 // ---- état
 export interface Player {
   id: string; name: string; avatar: DonneesHumain; online: boolean; credits: number; mat: number;
-  calm: boolean; stunt: boolean; friends: string[]; /** Sherlock trouvés ; absent avant le premier */ sherlock?: CollectionSherlock; /** sac et outil ; absent avant la première récolte */ recolte?: Recolte; /** choix acquis, `famille:clé` ; absent : règle coupée, tout est libre */ acquis?: string[]; journal: JournalEntry[]; hosted: string | null;
+  calm: boolean; stunt: boolean; friends: string[]; /** Sherlock trouvés ; absent avant le premier */ sherlock?: CollectionSherlock; /** sac et outil ; absent avant la première récolte */ recolte?: Recolte; /** choix acquis, `famille:clé` ; absent : règle coupée, tout est libre */ acquis?: string[]; journal: JournalEntry[]; hosted: string | null; /** quelqu'un de plus ancien porte ce pseudo : invité à changer, sans blocage */ pseudoPris?: true;
   /** Demi-modules apportés au bac du départ, d'origine ou de rechange. */ batteries?: number;
+  /** Biens ramenés sans payer, encore en chemin : heure d'arrivée, temps réel. */ retours?: { bien: string; arrive: number }[];
 }
 /** Vue publique d'un joueur ; crédits, matériaux, carnet et amis ne partent qu'à l'intéressé. */
 export type PublicPlayer = Pick<Player, 'id' | 'name' | 'avatar' | 'online' | 'calm' | 'stunt'>;
+/** Bien laissé dehors. `p` et `lieu` absents quand il est chez quelqu'un (`chez`) ; `arrive` : déjà en chemin ; `refus` : pourquoi il ne peut pas venir. */
+export interface Dehors { id: string; type: 'item' | 'module'; p?: Vec3; lieu?: string; depuis?: number; chez?: string; prix?: number; refus?: string; arrive?: number }
 export interface JournalEntry { key: string; text: string; done: boolean; at: number }
 export interface Bac { type: 'bac'; id: 'bac'; rev: number; slots: (null | { item: string; by: string; name: string })[]; active: boolean; since: number }
 /** Pont élévateur : même forme que `PontPhase` de la physique, qui en déduit la hauteur (`pontA`). */
@@ -113,10 +119,12 @@ export type Act =
   | { k: 'prendre'; item: string }
   | { k: 'ramasser'; /** objet du décor : son lieu, son modèle, sa place */ lieu: string; cle: string; x: number; y: number; z: number }
   | { k: 'embarquer'; item: string; module: string } // objet tenu -> première place libre du véhicule à côté, choisie par le serveur
-  | { k: 'poser'; item: string; module: string | null; p: Vec3; yaw: number; on: string | null }
+  | { k: 'poser'; item: string; module: string | null; p: Vec3; yaw: number; on: string | null; /** la place montrée, ou rien : le serveur ne décale pas */ exact?: true }
   | { k: 'utiliser'; item: string; set: Partial<{ on: boolean; open: boolean; feet: boolean }> }
   | { k: 'teinter'; item: string; color: string }
   | { k: 'consigne'; item: string } | { k: 'sortir'; item: string }
+  | { k: 'dehors' } // réponse : `data: Dehors[]`, mes biens laissés loin ou chez quelqu'un
+  | { k: 'ramener'; biens: string[]; payer: boolean } // au dépôt ou au garage : tout de suite en payant, en 30 min sinon
   | { k: 'ranger'; item: string; meuble: string } // objet tenu ou à portée -> dans un meuble ; « prendre » l'en ressort
   | { k: 'signer'; item: string }
   | { k: 'atteler'; front: string; rear: string } | { k: 'deteler'; rear: string }
@@ -133,7 +141,9 @@ export type Act =
   | { k: 'garder'; module: string; mark: number }
   | { k: 'batterie'; item: string } // installe un demi-module dans le bac
   | { k: 'examiner'; what: string } // indices : 'bac', 'carte-garage', 'carte-postale'...
-  | { k: 'avatar'; avatar: DonneesHumain; name: string }
+  | { k: 'avatar'; avatar: DonneesHumain }
+  /** refus : `data.propositions`, trois pseudos libres */
+  | { k: 'pseudo'; name: string }
   | { k: 'reglage'; set: Partial<{ calm: boolean; stunt: boolean }> }
   | { k: 'degager' } // « Me dégager » : replace le convoi sur la dernière aire sûre
   | { k: 'voler'; p: Vec3 } // vol libre : se poser sous la caméra, seulement sur un serveur d'essai (VOL=1)

@@ -1,7 +1,7 @@
 /** Ce que le Worker du continent sème et bâtit, en coordonnées locales : arbres, herbe, rochers, bâti, glissières, choix d'un point de vue. */
 import { hash2, smooth, fbm, rng } from '@roader/world/noise';
 import * as G from '@roader/world/gen';
-import { corpsMaison, demandeDe, deplacer, detaillee, planMaison, type Corps, type Plan, type Terrain } from '@roader/world/batiments';
+import { corpsMaison, demandeDe, deplacer, detaillee, planMaison, routeDe, type Corps, type Plan, type Terrain } from '@roader/world/batiments';
 import type { Roof } from '@roader/world';
 import { Geometrie, hex, type Skin, type V3 } from '../world/geometrie.ts';
 import { house, lampadaire, roof, SKINS } from '../world/bati-formes.ts';
@@ -56,7 +56,7 @@ export class Semeur {
     const corps = new Set(S.houses.map((h) => h.x + ',' + h.z)); /* boîtes de collision des maisons : jamais dessinées, elles se confondent avec les façades */ for (const e of S.boxes) { if (e.nu || corps.has(e.x + ',' + e.z)) continue; const q = L(e), k = SKINS[q.mat]; b.at(q.x, q.y, q.z, q.yaw).box(0, -q.hy, 0, q.hx * 2, q.hy * 2, q.hz * 2, k); if (q.mat === 'lumiere') glows.push({ x: q.x, y: q.y - 0.15, z: q.z, c: [1, 0.7, 0.4], r: 12, always: true }); }
     for (const p of S.plans) if (fin) plans.push(deplacer(p, -this.ox, -this.oz)); else for (const c of p.corps) simple(b, lointain(c, this.ox, this.oz)); /* lieux bâtis : détail de près, volume et toit de loin */
     for (const e of S.houses) { const q = L(e), g = Math.floor(hash2(Math.floor(e.x), Math.floor(e.z), 77) * 1e6);
-      if (detaillee(e)) { if (fin) plans.push(deplacer(planMaison(demandeDe(e), { sol: (x, z) => m.ground(x, z).y, route: () => null, eau: () => 999 }), -this.ox, -this.oz)); else for (const c of corpsMaison({ ...demandeDe(e), plancher: e.y + e.socle - (e.pilotis || 0) }, SANS_SOL, rng(1)).corps) simple(b, lointain(c, this.ox, this.oz)); continue; }
+      if (detaillee(e)) { if (fin) plans.push(deplacer(planMaison(demandeDe(e), { sol: (x, z) => m.ground(x, z).y, route: (x, z, d) => routeDe(m, x, z, d), eau: () => 999 }), -this.ox, -this.oz)); else for (const c of corpsMaison({ ...demandeDe(e), plancher: e.y + e.socle - (e.pilotis || 0) }, SANS_SOL, rng(1)).corps) simple(b, lointain(c, this.ox, this.oz)); continue; }
       if (fin) house(b, q, g % 9973 + 1); else simple(b, q); }
     for (const e of S.roofs) roof(b, L(e)); if (fin) for (const e of S.lamps) { const n = m.nearestRoad(e.x, e.z, 16); if (/:(tunnel|tunnelcol|galerie):/.test(e.id)) continue; glows.push(lampadaire(b, L(e), n ? Math.atan2(n.sample.x - e.x, n.sample.z - e.z) : 0)); }
     if (fin) for (const { g, road } of m.glissieresDans(x0, z0, x0 + cote, z0 + cote)) for (let i = g.from; i < g.to; i++) { const q = road.samples[i]!; if (q.x < x0 || q.x >= x0 + cote || q.z < z0 || q.z >= z0 + cote || !road.samples[i + 1]) continue; glissiere(b, road, i, g.side, i === g.from, i === g.to - 1, this.ox, this.oz, m.voirie(road).genre === 'autoroute' || road.classe >= 3); }

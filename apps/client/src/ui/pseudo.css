@@ -1,0 +1,2 @@
+.pseudo { display: grid; gap: 10px; } .pseudo .champ input { width: 100%; } .pseudo > p { min-height: 2.7em; font-size: 16px; line-height: 1.35; color: var(--sourd); } .pseudo > p.faux { color: #8c2313; font-weight: 700; }
+.pseudo .champ input[aria-invalid=true] { border-bottom-color: #8c2313; }
