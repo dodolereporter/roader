@@ -12,6 +12,8 @@ const vide = (): TradeOffer => ({ items: [], modules: [], credits: 0 }), PORTEE 
 export class Trocs {
   private en = new Map<string, Echange>(); private refus = new Map<string, number>();
   constructor(private p: Partie) {}
+  /** Biens proposés dans l'échange de ce joueur : les deux les voient, où qu'ils soient. */
+  offert(j: string) { const e = this.de(j); return e ? new Set([...e.t.offers[e.t.a]!.items, ...e.t.offers[e.t.b]!.items]) : null; }
   de(j: string) { for (const e of this.en.values()) if (e.t.a === j || e.t.b === j) return e; return null; }
   private trouver(id: string, j: string) { const e = this.en.get(id); return e && (e.t.a === j || e.t.b === j) ? e : null; }
   private publier(e: Echange) { this.p.dire(e.t.a, 'trade', e.t); this.p.dire(e.t.b, 'trade', e.t); }
@@ -48,7 +50,7 @@ export class Trocs {
     return JSON.stringify([o, o.items.map((k) => { const i = this.p.etat.objets.get(k)!; return [i.owner, i.def, i.color, i.part, i.tag.signed, i.tag.restored]; }), o.modules.map((k) => { const m = this.p.etat.modules.get(k)!; return [m.e.owner, m.revPlan, m.e.marks.length]; })]);
   }
   offrir(id: string, j: string, o: TradeOffer) {
-    const e = this.trouver(id, j) ?? refuser('Cet échange est terminé'); this.verifier(j, o); e.t.offers[j] = o; this.rouvrir(e); this.publier(e);
+    const e = this.trouver(id, j) ?? refuser('Cet échange est terminé'); this.verifier(j, o); e.t.offers[j] = o; this.rouvrir(e); for (const k of [e.t.a, e.t.b]) { const s = this.p.sessions.get(k); if (s) this.p.portee.offrir(s, o.items); } this.publier(e);
   }
   verrouiller(id: string, j: string, on: boolean) {
     const e = this.trouver(id, j) ?? refuser('Cet échange est terminé'); if (on) { this.verifier(j, e.t.offers[j]!); e.vu[j] = this.empreinte(e.t.offers[j]!); } e.t.locked[j] = on; for (const k of [e.t.a, e.t.b]) e.t.confirmed[k] = false; this.publier(e);

@@ -51,6 +51,7 @@ function answer(a: Act): Omit<ActResult, 'n'> {
 const note = (k: string, v: unknown) => { log.calls.push([k, v]); };
 const api: GameApi = {
   act: async (a) => { note('act', a); await new Promise((r) => setTimeout(r, 60)); return { n: 0, ...answer(a) }; }, lier: () => {}, open: (panel) => { note('open', panel); ui.set({ panel }); }, settings: (s) => { note('settings', s); setSettings({ ...settings, ...s }); }, waypoint: (waypoint) => { note('waypoint', waypoint); ui.set({ waypoint }); }, preview: (m) => note('preview', m && structuredClone(m.spec)),
+  prechauffer: () => {},
   touch: (t) => { note('touch', t); if (t.hand !== undefined) ui.set({ hand: t.hand }); }, look: (x, y) => note('look', [x, y]), press: (k) => note('press', k), ecart: () => 1, presenter: (p) => note('presenter', p), tourner: () => {}, zoomer: () => {}, vignette: async () => '', cotes: () => null, fluidite: async () => 'Essai', situer: () => null, coller: () => null, toucher: () => null, rotateHeld: (d) => note('rotateHeld', d), basculerPose: () => note('basculerPose', null), photo: () => note('photo', null), resume: () => { note('resume', null); ui.set({ panel: null }); },
 };
 Object.assign(window, { essai: { log, ui } });

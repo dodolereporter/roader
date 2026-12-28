@@ -28,10 +28,10 @@ function peindre(g: CanvasRenderingContext2D, s: 1 | -1) {
 /** Marque de chaussée avant l'entrée : flèche qui tourne et « GARAGE », dans la voie de qui arrive. `s` : 1 à droite, -1 à gauche. */
 const ABORD = { w: 2.8, l: 21, /** mètres avant l'entrée, au bas de la marque : étirée, elle se lit de loin sous un angle rasant */ avant: [84, 36] } as const;
 function peindreAbord(g: CanvasRenderingContext2D, s: 1 | -1) {
-  const w = 256, h = 1024, ex = w / ABORD.w, ey = h / ABORD.l, blanc = '#f1ede0'; g.clearRect(0, 0, w, h); g.fillStyle = g.strokeStyle = blanc;
+  const w = 256, h = 1024, ex = w / ABORD.w, ey = h / ABORD.l, blanc = '#cfcabb'; g.clearRect(0, 0, w, h); g.fillStyle = g.strokeStyle = blanc;
   g.save(); g.translate(w / 2 - s * 0.45 * ex, 0); g.scale(s * ex * 1.2, ey * 1.75); g.lineWidth = 0.34; g.beginPath(); g.moveTo(0, 6.4); g.lineTo(0, 3.4); g.quadraticCurveTo(0, 1.75, 0.62, 1.75); g.stroke(); g.beginPath(); for (const [x, y] of [[0.55, 0.55], [1.35, 1.75], [0.55, 2.95]] as const) g.lineTo(x, y); g.fill(); g.restore();
   g.save(); g.translate(w / 2, 16.4 * ey); g.textAlign = 'center'; g.textBaseline = 'middle'; g.font = 'bold 100px "DejaVu Sans Condensed", "Arial Narrow", sans-serif'; const m = g.measureText('GARAGE').width; g.scale(2.65 * ex / m, 7.2 * ey / 74); g.fillText('GARAGE', 0, 4); g.restore();
-  let n = 11; const u = () => (n = (n * 16807) % 2147483647) / 2147483647; g.globalCompositeOperation = 'destination-out'; for (let i = 0; i < 1700; i++) { const r = u(); g.fillStyle = `rgba(0,0,0,${0.1 + u() * 0.4})`; g.fillRect(u() * w, u() * h, 1 + r * r * 5, 1 + u() * 7); } g.globalCompositeOperation = 'source-over';
+  let n = 11; const u = () => (n = (n * 16807) % 2147483647) / 2147483647; g.globalCompositeOperation = 'destination-out'; for (const k of [-0.75, 0.75]) for (let i = 0; i < 160; i++) { g.fillStyle = `rgba(0,0,0,${0.08 + u() * 0.16})`; g.fillRect(w / 2 + (k + (u() - 0.5) * 0.4) * ex, u() * h, 3 + u() * 8, 14 + u() * 50); } /* passages de roues */ for (let i = 0; i < 3400; i++) { const r = u(); g.fillStyle = `rgba(0,0,0,${0.12 + u() * 0.5})`; g.fillRect(u() * w, u() * h, 1 + r * r * 5, 1 + u() * 7); } g.globalCompositeOperation = 'source-over';
 }
 /** Bouts de la contre-allée d'un garage, là où ils touchent la route : les deux entrées dans chaque sens, car une aire voisine rejoint parfois la route entre les deux. */
 function abords(p: Pont): { q: { x: number; z: number; tx: number; tz: number }[]; half: number; /** sens de parcours des points */ sens: 1 | -1; /** rang du point d'entrée */ i: number; tourne: 1 | -1 }[] {
@@ -47,7 +47,7 @@ export class Guidage {
   private peints: PBRMaterial[] = [];
   private peinture(s: 1 | -1) {
     const k = s > 0 ? 1 : 0; if (this.peints[k]) return this.peints[k]!; const t = new DynamicTexture('abord garage', { width: 256, height: 1024 }, this.scene, true); peindreAbord(t.getContext() as CanvasRenderingContext2D, s); t.hasAlpha = true; t.anisotropicFilteringLevel = 8; t.wrapU = t.wrapV = Constants.TEXTURE_CLAMP_ADDRESSMODE; t.update(true);
-    const m = worldMaterial('abord garage', this.scene, this.air, 'SIGN'); m.albedoTexture = t; m.useAlphaFromAlbedoTexture = true; m.transparencyMode = PBRMaterial.PBRMATERIAL_ALPHABLEND; m.roughness = 0.6; m.backFaceCulling = false; m.disableDepthWrite = true; m.zOffset = -3; m.zOffsetUnits = -24; return this.peints[k] = m;
+    const m = worldMaterial('abord garage', this.scene, this.air, 'SIGN'); m.albedoTexture = t; m.useAlphaFromAlbedoTexture = true; m.transparencyMode = PBRMaterial.PBRMATERIAL_ALPHABLEND; m.roughness = 0.6; m.backFaceCulling = false; m.disableDepthWrite = true; m.useRadianceOverAlpha = m.useSpecularOverAlpha = false; /* sinon le ciel se reflète aussi là où il n'y a pas de peinture : une plaque claire */ m.zOffset = -3; m.zOffsetUnits = -24; return this.peints[k] = m;
   }
   /** Flèches sur la route, avant l'entrée : elles suivent la courbe et le bombé de la chaussée. */
   private flecher(p: Pont, v: { m: Mesh[] }) {
@@ -63,7 +63,7 @@ export class Guidage {
   constructor(private scene: Scene, private air: Air) {}
   private matiere(s: 1 | -1) {
     const k = s > 0 ? 1 : 0; if (this.mats[k]) return this.mats[k]!; const t = new DynamicTexture('guidage', { width: W, height: H }, this.scene, true); peindre(t.getContext() as CanvasRenderingContext2D, s); t.hasAlpha = true; t.anisotropicFilteringLevel = 8; t.wrapU = t.wrapV = Constants.TEXTURE_CLAMP_ADDRESSMODE; t.update(true);
-    const m = worldMaterial('guidage', this.scene, this.air, 'SIGN'); m.albedoTexture = t; m.useAlphaFromAlbedoTexture = true; m.transparencyMode = PBRMaterial.PBRMATERIAL_ALPHABLEND; m.roughness = 0.75; m.backFaceCulling = false; m.disableDepthWrite = true; m.zOffset = -3; m.zOffsetUnits = -24; return this.mats[k] = m;
+    const m = worldMaterial('guidage', this.scene, this.air, 'SIGN'); m.albedoTexture = t; m.useAlphaFromAlbedoTexture = true; m.transparencyMode = PBRMaterial.PBRMATERIAL_ALPHABLEND; m.roughness = 0.75; m.backFaceCulling = false; m.disableDepthWrite = true; m.useRadianceOverAlpha = m.useSpecularOverAlpha = false; /* sinon le ciel se reflète aussi là où il n'y a pas de peinture : une plaque claire */ m.zOffset = -3; m.zOffsetUnits = -24; return this.mats[k] = m;
   }
   /** Suit le sol réel, relu tant que le terrain se charge. */
   suivre(p: Pont) {

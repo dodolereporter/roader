@@ -9,10 +9,10 @@ import { lieuAutour, nearestRoad } from '@roader/world';
 import type { Bilan, Fiche, Module, Retour } from './etat.ts';
 import { accotement, aireSure, chaussee, courDe, emprise, endroit, lieu, lieuxAutour, placeAccotement, placeDans } from './lieux.ts';
 import { descendre, nomDe } from './objets.ts';
-import type { Partie, Session } from './partie.ts';
+import { GRACE_CONVOI, GRACE_SIEGE, type Partie, type Session } from './partie.ts';
 import { refuser } from './valide.ts';
 
-const JOUR = 24 * H_MS, SEMAINE = 7 * JOUR, TROIS_JOURS = 3 * JOUR, CHEZ_LUI = 400, TEMOIN = 60, ROUTE_MS = 30 * 60_000, PREAVIS = 30_000, EQUIPIER = 150;
+const JOUR = 24 * H_MS, SEMAINE = 7 * JOUR, TROIS_JOURS = 3 * JOUR, CHEZ_LUI = 400, TEMOIN = 60, ROUTE_MS = 30 * 60_000, PREAVIS = 30_000, EQUIPIER = 150, EMPRUNT = 5 * 60_000;
 /** Bornes d'un carré de 1 km : au total, et par joueur (prévenu avant). */
 export const PAR_SECTEUR = 60, PAR_JOUEUR = 25, ALERTE = 20;
 const plat = (a: Vec3, b: Vec3) => Math.hypot(a[0] - b[0], a[2] - b[2]), secteur = (p: Vec3) => Math.floor(p[0] / 1000) + ',' + Math.floor(p[2] / 1000);
@@ -56,7 +56,8 @@ export class Departs {
   }
   /** Trois fois par seconde : convois arrêtés sur la chaussée, et biens qui arrivent. */
   suivre() {
-    const p = this.p; for (const [id, a] of [...this.arrets]) {
+    const p = this.p; if (this.charges >= 0 && p.t > this.charges) { this.charges = -1; for (const i of [...this.e.objets.values()]) if (i.fret && i.loc.at === 'main' && !p.sessions.has(i.loc.player)) { const w = this.e.joueurs.get(i.loc.player)?.position?.monde; if (w) { p.chargerSol(w); p.poserCharge(i, w); } } }
+    for (const [id, a] of [...this.arrets]) {
       const b = p.corps(id), s = p.conducteur(id); if (!b || s?.liaison) { this.eteindre(id); continue; } if (s || p.t - a.t0 < 15_000 || p.vitesse(id) > 0.4 || b.carried) continue;
       const c = this.e.convoi(id); if (c.some((m) => p.aBord(m.e.id).length || p.bac.enTraversee(m.e.id) || p.ponts.tient(m.e.id))) continue;
       if (c.some((m) => { const q = this.pose(m); return !p.bac.surUnBac(q.p) && chaussee(q.p, m.e.spec.wid / 2 - 0.1); })) this.ranger(c); this.eteindre(id);
@@ -64,25 +65,47 @@ export class Departs {
     if (this.route.size && p.tick % 60 === 0) for (const [id, j] of [...this.route]) { const f = this.e.joueurs.get(j), r = f?.retours?.find((q) => q.bien === id); if (!f || !r) { this.route.delete(id); continue; } if (r.arrive <= this.h) this.arriver(f, r); }
   }
   /** Hors de la chaussée, au plus près : l'accotement, sinon l'aire voisine. */
-  private ranger(c: Module[]) { const p = this.p, g = p.gabarits(c), autres = p.emprises(new Set(c.map((m) => m.e.id))), q = this.pose(c[0]!).p; p.poserConvoi(c, placeAccotement(q, g, autres) ?? p.trouver(g, autres, q)); for (const m of c) m.e.state.parked = true; }
+  /** Le bien d'un absent ne barre pas la route : arrêté sur la chaussée, sans personne pour le conduire à côté, il passe au bord. */
+  private attente = new Map<string, number>();
+  voirie(c: Module[]) {
+    const p = this.p, id = c[0]!.e.id; if (this.arrets.has(id) || p.vitesse(id) > 0.4 || p.corps(id)?.carried || c.some((m) => p.present(m.e.owner) || p.t - (p.absents.get(m.e.owner) ?? -GRACE_CONVOI) < GRACE_CONVOI || p.aBord(m.e.id).length || p.bac.enTraversee(m.e.id) || p.ponts.tient(m.e.id))) return;
+    if (!c.some((m) => { const q = this.pose(m).p; return !p.bac.surUnBac(q) && chaussee(q, m.e.spec.wid / 2 - 0.1); }) || c.some((m) => this.pres(this.pose(m).p, TEMOIN, (s) => this.proche(s.f.id, m) && p.volant(s.f.id, c[0]!)))) { this.attente.delete(id); return; }
+    // quelqu'un juste à côté : on attend qu'il s'éloigne, trois minutes au plus
+    if (c.some((m) => this.pres(this.pose(m).p, 12))) { const t = this.attente.get(id); if (t === undefined) this.attente.set(id, p.t); if (p.t - (t ?? p.t) < 180_000) return; } this.attente.delete(id); this.ranger(c);
+  }
+  private ranger(c: Module[]) { const p = this.p, g = p.gabarits(c), autres = [...p.emprises(new Set(c.map((m) => m.e.id))), ...this.gens()], q = this.pose(c[0]!).p; p.poserConvoi(c, placeAccotement(q, g, autres, 90) ?? placeAccotement(q, g, autres, 300, 0.8) ?? placeAccotement(q, g, autres, 1200, 0.8) ?? p.trouver(g, autres, q)); for (const m of c) m.e.state.parked = true; }
 
   // -------------------------------------------------------------- retrait des convois
   /** Quelqu'un à bord peut prendre le volant : le convoi reste tant qu'il s'en sert. */
-  tenu(c: Module[]) { return c.some((m) => this.p.aBord(m.e.id).some((s) => s.liaison && this.p.volant(s.f.id, c[0]!))); }
-  /** Bien partagé dont quelqu'un d'autorisé s'est servi depuis moins de trois jours, ou près duquel quelqu'un se trouve. */
+  tenu(c: Module[]) {
+    const p = this.p, k = c[0]!.e.id, E = this.d.emprunts ??= {}; let l = E[k], garde = false;
+    for (const m of c) for (const s of p.aBord(m.e.id)) if (s.liaison && p.volant(s.f.id, c[0]!)) { l ??= E[k] = {}; if (p.t - (l[s.f.id] ?? -1e9) > 20_000) this.sale(); l[s.f.id] = p.t; garde = true; }
+    // descendu un instant : le convoi l'attend tant qu'il reste à côté, puis encore quelques minutes ; coupé, il a 30 s pour revenir, une minute si c'est le serveur qui s'est arrêté
+    for (const j in l ?? {}) { if (!p.volant(j, c[0]!)) continue; const s = p.sessions.get(j); if (!s?.liaison) { if (p.t - l![j]! < 30_000 || p.t - this.ouvert < 60_000 && this.ouvert - l![j]! < 3 * EMPRUNT) garde = true; continue; } if (p.t - l![j]! > EMPRUNT) continue; garde = true; if (p.t - l![j]! > 1000 && c.some((m) => plat(p.posMonde(s), this.pose(m).p) < TEMOIN)) { if (p.t - l![j]! > 20_000) this.sale(); l![j] = p.t; } }
+    return garde;
+  }
+  /** Le propriétaire ou un de ses amis : les seuls dont la présence compte comme un usage. */
+  private proche(j: string, m: Module) { return m.e.owner === j || !!this.e.joueurs.get(m.e.owner)?.friends.includes(j); }
+  /** Bien partagé dont quelqu'un d'autorisé s'est servi depuis moins de trois jours, ou près duquel un proche se trouve. Un inconnu à côté ne le retient qu'un jour de plus. */
   partage(c: Module[]) {
-    if (c.some((m) => this.pres(this.pose(m).p, TEMOIN) || this.p.aBord(m.e.id).length)) return true;
-    return c.some((m) => { const u = this.d.usage[m.e.id]; if (u === undefined) { this.d.usage[m.e.id] = this.h; this.sale(); return true; } return this.h - u < TROIS_JOURS; });
+    if (c.some((m) => this.pres(this.pose(m).p, TEMOIN, (s) => this.proche(s.f.id, m)) || this.p.aBord(m.e.id).length)) return true;
+    return c.some((m) => { const u = this.d.usage[m.e.id]; if (u === undefined) { this.d.usage[m.e.id] = this.h; this.sale(); return true; } return this.h - u < TROIS_JOURS + (this.pres(this.pose(m).p, TEMOIN) ? JOUR : 0); });
   }
   /** Un convoi s'en va : passagers prévenus puis déposés au sec, jamais au milieu du lac ni sur le pont du bac. */
   retirer(c: Module[], delai: (grace: number) => boolean) {
-    const p = this.p, id = c[0]!.e.id, dedans = c.flatMap((m) => p.aBord(m.e.id)), nom = nomDe(p, c[0]!.e.owner);
-    if (dedans.length) {
-      const vu = this.avertis.get(id); if (vu === undefined) { if (!delai(PREAVIS)) return; this.avertis.set(id, p.t); for (const s of dedans) p.info(s.f.id, `${nom} est parti : son véhicule se range dans 30 secondes, vous serez déposé au bord de la route`); return; }
+    const p = this.p, id = c[0]!.e.id, dedans = c.flatMap((m) => p.aBord(m.e.id)), nom = nomDe(p, c[0]!.e.owner), dehors = Object.keys(this.d.emprunts?.[id] ?? {}).flatMap((j) => { const s = p.sessions.get(j); return s?.liaison && !dedans.includes(s) && (p.t - this.d.emprunts![id]![j]! < 2 * EMPRUNT || c.some((m) => plat(p.posMonde(s), this.pose(m).p) < TEMOIN)) ? [s] : []; });
+    if (dedans.length || dehors.length) {
+      const vu = this.avertis.get(id); if (vu === undefined) { if (!delai(PREAVIS)) return; this.avertis.set(id, p.t); for (const s of dedans) p.info(s.f.id, `${nom} est parti : son véhicule se range dans 30 secondes, vous serez déposé au bord de la route`); for (const s of dehors) p.info(s.f.id, `${nom} est parti : le véhicule que vous conduisiez se range dans 30 secondes`); return; }
       if (p.t - vu < PREAVIS - 1000 || !delai(0)) return; for (const s of dedans) { p.mettreAPied(s, p.placeSeche(p.posMonde(s))); p.info(s.f.id, 'Vous voilà au bord de la route'); }
     } else if (!delai(0)) return;
     this.avertis.delete(id); if (c.some((m) => p.bac.surUnBac(this.pose(m).p))) { const q = this.pose(c[0]!).p; p.poserConvoi(c, p.trouver(p.gabarits(c), p.emprises(new Set(c.map((m) => m.e.id))), q)); }
-    this.eteindre(id); p.ranger(c);
+    this.eteindre(id); delete this.d.emprunts?.[id]; this.sale(); this.descendreCharges(c); p.ranger(c);
+  }
+  /** Place tenue par chaque personne à pied : aucun véhicule ne se pose dessus. */
+  private gens() { return [...this.p.sessions.values()].filter((s) => !s.siege && !s.walk.aboard).map((s) => { const w = this.p.posMonde(s); return { x: w[0], z: w[2], hx: 0.9, hz: 0.9, yaw: 0 }; }); }
+  /** La charge d'un travail que quelqu'un d'autre poursuit ne part pas avec le véhicule d'un absent : elle reste au bord, à portée. */
+  descendreCharges(c: Module[]) {
+    const p = this.p; let n = 0; for (const m of c) for (const i of this.e.toutDe(m.e.id)) { if (!i.fret) continue; const w = p.travaux.enCours.find((t) => t.o.id === i.fret!.travail); if (!w || w.par === c[0]!.e.owner && !p.travaux.poursuivie(w, EQUIPIER)) continue; const q = this.pose(m), y = yawOf(q.q), d = m.e.spec.wid / 2 + 1.2, l = (n++ % 4) * 0.9 - 1.3; p.poserCharge(i, [q.p[0] - Math.cos(y) * d + Math.sin(y) * l, q.p[1], q.p[2] + Math.sin(y) * d + Math.cos(y) * l]); }
   }
   oublierAvis(c: Module[]) { if (this.avertis.size) this.avertis.delete(c[0]!.e.id); }
 
@@ -96,7 +119,7 @@ export class Departs {
   /** Entre deux tranches, un objet a pu bouger, changer de mains ou disparaître : chacun est relu au moment d'agir. */
   private *passage(): Generator<void> {
     const p = this.p, e = this.e, t = this.h, D = this.d; let sale = false, n = 0; const pause = () => ++n % 50 === 0;
-    for (const c of p.convoisActifs()) if (c.some((m) => this.presents().some((s) => p.droit(s.f.id, m) && (s.siege?.module === m.e.id || s.walk.aboard === m.e.id || plat(p.posMonde(s), this.pose(m).p) < TEMOIN)))) for (const m of c) if (t - (D.usage[m.e.id] ?? 0) > 600_000) { D.usage[m.e.id] = t; sale = true; }
+    for (const c of p.convoisActifs()) if (c.some((m) => this.presents().some((s) => p.droit(s.f.id, m) && (s.siege?.module === m.e.id || s.walk.aboard === m.e.id || this.proche(s.f.id, m) && plat(p.posMonde(s), this.pose(m).p) < TEMOIN)))) for (const m of c) if (t - (D.usage[m.e.id] ?? 0) > 600_000) { D.usage[m.e.id] = t; sale = true; }
     for (const k in D.usage) if (!e.modules.has(k)) { delete D.usage[k]; sale = true; }
     const la = new Set<string>(), poses: ItemEnt[] = [], voitures = [...p.sim.mods.values()].map((b) => p.sim.pose(b).p);
     yield; for (const i of [...e.objets.values()]) { if (pause()) yield; if (i.loc.at === 'monde' && i.owner && !i.butin && !i.fret && i.def !== 'demibatterie') poses.push(i); }
@@ -163,7 +186,7 @@ export class Departs {
   /** Refuse de se servir d'un bien qui voyage encore. */
   arrive(id: string) { const r = this.route.size ? this.enRoute(id) : null; if (r) refuser(`Il est en chemin, encore ${Math.max(1, Math.ceil((r.arrive - this.h) / 60_000))} min`); }
   private refusModule(m: Module): string | null {
-    const p = this.p; if (m.e.travail) return 'Confiée pour un travail : elle se ramène par la route'; if (!m.actif) return null; const c = this.e.convoi(m.e.id);
+    const p = this.p; if (m.e.travail) return 'Confiée pour un travail : elle se ramène par la route'; const T = this.e.toutDe(m.e.id); if (T.some((i) => i.fret)) return 'Une charge confiée est à bord : elle se livre par la route'; if (T.some((i) => i.def === 'demibatterie')) return 'Le fret du bac est à bord : il voyage par la route'; if (!m.actif) return null; const c = this.e.convoi(m.e.id);
     if (p.bac.enTraversee(m.e.id)) return 'En pleine traversée du bac'; if (p.ponts.tient(m.e.id)) return 'Sur un pont élévateur levé'; if (c.some((q) => p.aBord(q.e.id).length)) return 'Quelqu’un est à bord'; if (p.vitesse(m.e.id) > 0.6) return 'Il roule encore'; return null;
   }
   private refusObjet(i: ItemEnt): string | null {
@@ -173,12 +196,12 @@ export class Departs {
   /** Mes biens restés au loin ou chez quelqu'un d'autre. Le lieu d'un absent n'est pas dit. */
   lister(s: Session): Dehors[] {
     const p = this.p, e = this.e, j = s.f.id, w = p.posMonde(s), out: Dehors[] = [];
-    for (const m of e.possede(j)) { const r = this.enRoute(m.e.id); if (r) { out.push({ id: m.e.id, type: 'module', arrive: r.arrive }); continue; } const q = this.pose(m).p, d = plat(q, w); if (d < CHEZ_LUI) continue; const non = this.refusModule(m); out.push({ id: m.e.id, type: 'module', p: q, lieu: endroit(q), depuis: this.d.usage[m.e.id], prix: prixRetour('module', d), ...(non && { refus: non }) }); }
+    for (const m of e.possede(j)) { const r = this.enRoute(m.e.id); if (r) { out.push({ id: m.e.id, type: 'module', nom: m.e.name, spec: m.e.spec, parts: m.e.parts, arrive: r.arrive }); continue; } const q = this.pose(m).p, d = plat(q, w); if (d < CHEZ_LUI) continue; const non = this.refusModule(m); out.push({ id: m.e.id, type: 'module', nom: m.e.name, spec: m.e.spec, parts: m.e.parts, p: q, lieu: endroit(q), depuis: this.d.usage[m.e.id], prix: prixRetour('module', d), ...(non && { refus: non }) }); }
     for (const i of e.objets.values()) {
-      if (i.owner !== j || i.butin) continue; const r = this.route.size ? this.enRoute(i.id) : null; if (r) { out.push({ id: i.id, type: 'item', arrive: r.arrive }); continue; }
+      if (i.owner !== j || i.butin) continue; const r = this.route.size ? this.enRoute(i.id) : null; if (r) { out.push({ id: i.id, type: 'item', nom: itemDef(i.def).label, def: i.def, color: i.color, arrive: r.arrive }); continue; }
       const m = i.loc.at === 'module' ? e.modules.get(i.loc.module) : null, autrui = m && m.e.owner !== j ? m.e.owner : i.loc.at === 'main' && i.loc.player !== j ? i.loc.player : null; if (i.loc.at !== 'monde' && !autrui) continue;
       const q = i.loc.at === 'monde' ? i.loc.p : m ? this.pose(m).p : w, d = plat(q, w); if (!autrui && d < CHEZ_LUI) continue; const non = this.refusObjet(i);
-      out.push({ id: i.id, type: 'item', depuis: this.d.dehors[i.id], prix: prixRetour('item', d), ...(autrui ? { chez: nomDe(p, autrui) } : { p: q, lieu: endroit(q) }), ...(non && { refus: non }) });
+      out.push({ id: i.id, type: 'item', nom: itemDef(i.def).label, def: i.def, color: i.color, depuis: this.d.dehors[i.id], prix: prixRetour('item', d), ...(autrui ? { chez: nomDe(p, autrui) } : { p: q, lieu: endroit(q) }), ...(non && { refus: non }) });
     }
     return out;
   }
@@ -214,6 +237,7 @@ export class Departs {
   /** Avant de poser : au plus tant d'affaires par joueur dans un même kilomètre. Rend combien il y en aura. */
   compter(i: ItemEnt, q: Vec3): number { if (!i.owner || i.fret) return 0; const k = secteur(q); let n = 1; for (const o of this.e.objets.values()) if (o !== i && o.owner === i.owner && o.loc.at === 'monde' && !o.butin && secteur(o.loc.p) === k) n++; if (n > PAR_JOUEUR) refuser(`Vous avez déjà ${PAR_JOUEUR} affaires posées dans ce coin. Rangez-en une à bord ou au dépôt`); return n; }
   annonce(n: number) { return n === PAR_JOUEUR ? `${PAR_JOUEUR} affaires posées ici : la suivante ira à bord ou au dépôt` : n === ALERTE ? `${ALERTE} affaires posées dans ce coin, sur ${PAR_JOUEUR} possibles` : undefined; }
-  /** Au démarrage : plus de feux de détresse, et la charge d'un absent est posée là où il était. */
-  ouvrir() { for (const m of this.e.modules.values()) if (m.e.state.detresse) { delete m.e.state.detresse; this.e.sale('modules', m.e.id); } }
+  /** Au démarrage : plus de feux de détresse. La charge que quelqu'un portait l'attend 15 s dans ses bras, puis est posée là où il était. */
+  private charges = -1; private ouvert = -1e9; ouvrir() { this.ouvert = this.p.t; this.charges = this.p.t + GRACE_SIEGE; for (const k in this.d.emprunts) if (!this.e.modules.has(k)) delete this.d.emprunts[k];
+    for (const m of this.e.modules.values()) if (m.e.state.detresse) { delete m.e.state.detresse; this.e.sale('modules', m.e.id); } }
 }

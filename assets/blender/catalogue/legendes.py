@@ -110,7 +110,7 @@ def _(p, o):
     p.boite((.030, .024, .024), (0, -.052, .234), 'laiton', .003)
 
 
-@fiche('lentille_phare', 'Lentille de phare', (.4, .66, .4), 16, 360, 'marin', 'légendaire', ('falaises', 'plages', 'delta'), 'laiton', ['laiton', 'cuivre', 'vert'], chez='mer', light=dict(color='#ffe2a6', power=1.))
+@fiche('lentille_phare', 'Optique de phare', (.4, .66, .4), 16, 360, 'marin', 'légendaire', ('falaises', 'plages', 'delta'), 'laiton', ['laiton', 'cuivre', 'vert'], chez='mer', light=dict(color='#ffe2a6', power=1.))
 def _(p, o):
     p.tour([(0, 0), (.190, 0), (.200, .006), (.200, .022), (.184, .030), (.150, .038), (.132, .050), (.128, .092), (.140, .104), (.172, .112), (.176, .118), (.176, .130), (.168, .134), (0, .134)], ['fonte'] * 7 + ['laiton'] * 6, 24); [p.cyl(.0062, .006, (.180 * cos(a), .180 * sin(a), .029), 'laiton', 6) for a in (2 * pi * i / 8 for i in range(8))]
     # optique : œil de verre cerné d'anneaux prismatiques, huit panneaux
@@ -181,20 +181,20 @@ def _(p, o):
     N = 6; T_ = 20; p.loft([[(.0165 * (1 + .16 * cos(3 * (t - .62 * j))) * cos(t), .0165 * (1 + .16 * cos(3 * (t - .62 * j))) * sin(t), .055 + (1.555 - .055) * j / T_) for t in (2 * pi * i / N for i in range(N))] for j in range(T_ + 1)], 'laiton'); p.boule(.030, (0, 0, 1.580), 'laiton', 10, 7); p.tour([(0, 0), (.180, 0), (.190, .006), (.190, .022), (.176, .032), (.060, .044), (.034, .060), (.024, .070), (0, .070)], ['vinyl_rouge', 'vinyl_rouge', 'laiton', 'vinyl_rouge', 'vinyl_rouge', 'laiton', 'laiton', 'laiton'], 24)
 
 
-@fiche('geode', 'Géode de cristaux violets', (.325, .415, .2), 11, 260, 'montagne', 'légendaire', (), 'noyer', ['noyer', 'noir', 'laiton'], chez='hiver', surface=False)
+@fiche('geode', 'Améthyste en géode', (.325, .415, .2), 11, 260, 'montagne', 'légendaire', (), 'noyer', ['noyer', 'noir', 'laiton'], chez='hiver', surface=False)
 def _(p, o):
     g = p.rnd; c = .235; F = lambda a: (1 + .08 * sin(2 * a + .6) + .05 * sin(3 * a + 2) + .03 * sin(5 * a)); B = lambda a, r: (.150 * F(a) * r * cos(a), .172 * F(a) * r * sin(a))
     gros = lambda a, v: 1 + .035 * sin(7 * a + 5 * v) * sin(3 * a - 4 * v) + .020 * sin(13 * a + 9 * v)
     # écorce de basalte, puis bandes d'agate sur la tranche, puis la cavité
-    p.nappe(lambda u, v: (lambda a, t: (-B(a, cos(t) * gros(a, t))[0], .045 - .135 * sin(t) * gros(a, t), c + B(a, cos(t) * gros(a, t))[1]))(2 * pi * (1 - u), v * pi / 2), 48, 7, 'terre')
+    p.nappe(lambda u, v: (lambda a, t: (-B(a, cos(t) * gros(a, t))[0], .045 - .135 * sin(t) * gros(a, t), c + B(a, cos(t) * gros(a, t))[1]))(2 * pi * (1 - u), v * pi / 2), 40, 6, 'terre')
     R_ = [1.0, .952, .930, .905, .885, .858, .832, .815]; C = ['pierre', 'agate_pale', 'agate', 'agate_pale', 'pierre', 'cristal_clair', 'cristal']; fil = lambda a, r: r + (.010 * sin(5 * a + 1) + .006 * sin(11 * a)) * (1 if .82 < r < .97 else 0)
-    for i, m in enumerate(C): p.nappe(lambda u, v, i=i: (lambda a, r: (-B(a, r)[0], .045 + .0015 * (i + v), c + B(a, r)[1]))(2 * pi * u, fil(2 * pi * u, R_[i] + (R_[i + 1] - R_[i]) * v) * (lambda k: gros(2 * pi * u, 0) * (1 - k) + k)((i + v) / 7)), 48, 1, m)
+    for i, m in enumerate(C): p.nappe(lambda u, v, i=i: (lambda a, r: (-B(a, r)[0], .045 + .0015 * (i + v), c + B(a, r)[1]))(2 * pi * u, fil(2 * pi * u, R_[i] + (R_[i + 1] - R_[i]) * v) * (lambda k: gros(2 * pi * u, 0) * (1 - k) + k)((i + v) / 7)), 40, 1, m)
     bosse = lambda a, t: 1 + .035 * sin(17 * a + 3 * t) * sin(9 * t + 2 * a) + .02 * sin(31 * a)
     cav = lambda a, t: Vector((-B(a, .815 * cos(t))[0], .055 - .105 * sin(t) * bosse(a, t), c + B(a, .815 * cos(t))[1])); NA, NT = 38, 8
     for i in range(NA):  # paroi entière en petites pointes serrées
         for j in range(NT):
             jit = lambda x, y: (2 * pi * (x + .32 * sin(x * 12.9 + y * 7.7)) / NA, pi / 2 * min(1, max(0, (y + (.30 * sin(x * 5.3 + y * 11.1) if 0 < y < NT else 0)) / NT) ** .85))
-            E = [cav(*jit(x % NA, y)) for x, y in ((i, j), (i + 1, j), (i + 1, j + 1), (i, j + 1))]; m_ = sum(E, Vector()) / 4; w = ((E[0] - E[2]).length + (E[1] - E[3]).length) / 2; n_ = (Vector((0, .060, c)) - m_).normalized(); k = 'cristal' if g.random() < .42 else 'cristal_sombre'
+            E = [cav(*jit(x % NA, y)) for x, y in ((i, j), (i + 1, j), (i + 1, j + 1), (i, j + 1))]; m_ = sum(E, Vector()) / 4; w = ((E[0] - E[2]).length + (E[1] - E[3]).length) / 2; n_ = (Vector((0, .060, c)) - m_).normalized(); g.random(); k = 'cristal' if sin(i * .5 + 1.1 * j) + sin(i * .21 - .8 * j) > .45 else 'cristal_sombre'
             S5 = m_ + n_ * w * g.uniform(.30, .75) + Vector((g.uniform(-.2, .2), 0, g.uniform(-.2, .2))) * w
             for e in range(4):
                 a_, b_ = E[e], E[(e + 1) % 4]

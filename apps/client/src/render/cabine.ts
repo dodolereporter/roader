@@ -3,7 +3,7 @@
  * L'œil est à la place de la glace. Elle vit sur son propre calque : tant qu'on s'y trouve, le monde n'est pas dessiné.
  */
 import { TransformNode } from '@babylonjs/core/Meshes/transformNode.js';
-import type { Mesh, Vector3 } from '@babylonjs/core';
+import type { AbstractMesh, Mesh, Vector3 } from '@babylonjs/core';
 import type { ItemEnt, ItemKey, Vec3 } from '@roader/content';
 import { itemDef } from '@roader/content';
 import { ball, box, cyl, surf, type Grp } from './entities/geo.ts';
@@ -15,6 +15,8 @@ export const CABINE = 1 << 31;
 const L = 1.62, FOND = -1.05, DEVANT = 6, H = 2.75, APPLIQUE = 1.33;
 const DECOR: [ItemKey, Vec3, number][] = [['tapis_rond', [0, 0.004, 0.02], 0.4], ['tabouret', [1.08, 0, -0.55], 0.7], ['valises', [-1.1, 0, -0.62], 0.35]];
 
+/** Prêt pour les lumières du moment : pendant qu'un nouveau programme se compile, Babylon dessine avec l'ancien, fait pour d'autres lampes. */
+export const aJour = (m: AbstractMesh) => m.isReady(true) && !m.subMeshes?.some((s) => (s.materialDefines as { isDirty?: boolean } | null)?.isDirty);
 export class Cabine {
   private root: TransformNode; private murs: Mesh[] = []; private objets: ItemView[] = []; private prete = false;
   constructor(private c: Ctx) {
@@ -39,12 +41,16 @@ export class Cabine {
   /** Les pieds du personnage sont l'origine ; la pièce regarde l'œil. */
   placer(pied: Vector3, cap: number, tour = 0, assis = false) {
     if (this.prete) { if (this.objets.length < DECOR.length) this.meubler(); } else this.prete = true;
-    this.root.position.copyFrom(pied); this.root.rotation.y = cap; const siege = this.objets[1]; if (siege) { const t = siege.root, d = DECOR[1]![1]; if (assis) t.position.set(-Math.sin(tour) * 0.04, 0, -Math.cos(tour) * 0.04); else t.position.set(...d); }
+    this.root.setEnabled(true); this.root.position.copyFrom(pied); this.root.rotation.y = cap; const siege = this.objets[1]; if (siege) { const t = siege.root, d = DECOR[1]![1]; if (assis) t.position.set(-Math.sin(tour) * 0.04, 0, -Math.cos(tour) * 0.04); else t.position.set(...d); }
     for (const m of [...this.murs, ...this.objets.flatMap((o) => o.meshes)]) { if (m.layerMask !== CABINE) { m.layerMask = CABINE; m.receiveShadows = false; m.isPickable = false; m.alwaysSelectAsActiveMesh = true; this.c.shadows?.removeShadowCaster(m, false); const h = metaOf(m).hab; if (h) h.amb = 0.8; } if (m.renderingGroupId !== 1) m.renderingGroupId = 1; }
   }
   lampes(pied: Vector3, cap: number, taille: number): Lampe[] {
     const s = Math.sin(cap), c = Math.cos(cap), au = (x: number, y: number, z: number): Vec3 => [pied.x + x * c + z * s, pied.y + y, pied.z - x * s + z * c];
     return [{ p: au(-0.6, taille + 0.3, 1.45), color: [1, 0.94, 0.86], power: 7.5, range: 9 }, { p: au(0.75, taille * 0.72, 1.5), color: [0.88, 0.94, 1], power: 3.6, range: 8 }, { p: au(0, 2.5, FOND + 0.6), color: [1, 0.82, 0.6], power: 1.6, range: 6 }];
   }
+  cacher() { this.root.setEnabled(false); }
+  /** Avant l'ouverture : un meuble de plus ; faux quand tout y est. */
+  garnir() { if (this.objets.length >= DECOR.length) return false; this.meubler(); return true; }
+  get maillages(): Mesh[] { return [...this.murs, ...this.objets.flatMap((o) => o.meshes)]; }
   dispose() { for (const o of this.objets) o.dispose(); for (const m of this.murs) m.dispose(); this.root.dispose(); }
 }

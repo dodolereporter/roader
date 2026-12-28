@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { humainParDefaut, optionsHumain, piecesPour, validerHumain } from '../apps/client/src/render/humains/donnees.ts';
+import { humainAleatoire, PIECES_HUMAIN } from '@roader/content';
 import { DECALQUES_HUMAIN } from '../apps/client/src/render/humains/donnees.ts';
-import { atteintes, lire, mettre, RUBRIQUES, type Contexte } from '../apps/client/src/ui/rubriques.ts';
+import { atteintes, lire, mettre, RUBRIQUES, TENUE_DEPART, type Contexte } from '../apps/client/src/ui/rubriques.ts';
 
 const base = validerHumain(humainParDefaut());
 describe('cabine en images', () => {
@@ -35,6 +36,16 @@ describe('cabine en images', () => {
       for (const i of r.images(c)) { const d = i.f(base), pris = r.choisi({ ...c, d }); if (/^visage-/.test(r.id) && i.id !== 'base' || i.id === 'base') continue; if (!(Array.isArray(pris) ? pris.includes(i.id) : pris === i.id)) rate.push(`${r.id} ${i.id} → ${String(pris)}`); }
     }
     expect(rate).toEqual([]);
+  });
+  it('rien de ce qui est à gagner n’apparaît, ni en image, ni au hasard', () => {
+    const interdits = new Set(Object.entries(PIECES_HUMAIN as Record<string, { aGagner?: true }>).filter(([, p]) => p.aGagner).map(([k]) => k)), vus = new Set<string>(); expect(interdits.size).toBeGreaterThan(5);
+    const voir = (d: typeof base, ou: string) => { for (const q of Object.values(d.tenue)) if (q && interdits.has(q.id)) vus.add(`${ou} ${q.id}`); };
+    for (const r of [...Object.values(RUBRIQUES).flat(), TENUE_DEPART]) for (const cote of (r.cotes ? ['deux', 'G', 'D'] : ['deux']) as Contexte['cote'][]) for (let graine = 0; graine < (r.id === 'tenue' ? 60 : 1); graine++) for (const i of r.images({ d: base, base, cote, graine })) { if (interdits.has(i.id)) vus.add(`${r.id} ${i.id}`); voir(i.f(base), r.id); }
+    for (let i = 0; i < 400; i++) voir(humainAleatoire(), 'au hasard'); expect([...vus]).toEqual([]);
+  });
+  it('un autre habit s’enfile dans sa couleur, celui qu’on porte garde la sienne', () => {
+    const haut = RUBRIQUES.haut[0]!, d = { ...base, tenue: { ...base.tenue, haut: { id: 'polo', c: '#4a6079', m: 'rayures', c2: '#d8d0c0' } } } as typeof base, i = haut.images({ d, base: d, cote: 'deux', graine: 0 });
+    expect(i.find((q) => q.id === 'polo')!.f(d).tenue.haut).toEqual(d.tenue.haut); expect(i.filter((q) => q.id && q.id !== 'polo').every((q) => Object.keys(q.f(d).tenue.haut!).join() === 'id')).toBe(true);
   });
   it('tatouages et cicatrices : tous là, une seule fois', () => {
     const l = RUBRIQUES.tatouages.flatMap((r) => r.images({ d: base, base, cote: 'deux', graine: 0 }).map((i) => i.id)); expect([...l].sort()).toEqual(Object.keys(DECALQUES_HUMAIN).sort());

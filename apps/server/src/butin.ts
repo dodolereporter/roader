@@ -3,7 +3,7 @@
  * Un contenant s'ouvre pour tous, mais chacun y trouve son propre contenu : qui passe après n'arrive jamais devant un coffre vidé.
  * Rien n'existe tant que personne n'approche, et rien n'est enregistré tant que rien n'est pris : seules les prises se retiennent.
  */
-import { CATALOGUE, apresArret, aRendre, delaiRetour, heureRetour, plancherDe, presentsDe, MATIERE, RECOLTABLES, type Lot, CLE, contenuButin, ENSEMBLES, horsButin, itemDef, itemSize, LEVIERS, masseDe, PRIME_ENSEMBLE, suiteButin, teinteButin, tientLa, tirerButin, UNIQUES, etatNeuf, type ItemEnt, type ItemKey, type SpotButin, type Vec3 } from '@roader/content';
+import { CATALOGUE, apresArret, aRendre, delaiRetour, heureRetour, plancherDe, presentsDe, MATIERE, RECOLTABLES, type Lot, CLE, contenuButin, ENSEMBLES, horsButin, itemDef, itemSize, TOUS_OBJETS, LEVIERS, masseDe, PRIME_ENSEMBLE, suiteButin, teinteButin, tientLa, tirerButin, UNIQUES, etatNeuf, type ItemEnt, type ItemKey, type SpotButin, type Vec3 } from '@roader/content';
 import { RAPIER, yawQuat } from '@roader/physics';
 import { butinAilleurs } from '@roader/world/annonces';
 import { rareteObjet } from '../../../packages/content/src/raretes.ts';
@@ -44,7 +44,7 @@ export class Butin {
     for (const [id, s] of this.spots) {
       const q = this.la.get(id); if (!q) { if (!pres(s.p, 400).length) { this.spots.delete(id); this.refus.delete(id); continue; } if (neufs < 4 && pres(s.p, VUE).length && this.poser(s, pres(s.p, VUE).map((e) => e.s.f), pres(s.p, TEMOIN).length > 0)) neufs++; continue; }
       const autour = new Set(pres(s.p, OUBLI).map(({ s }) => s.f.id)); if (!autour.size) { this.retirer(q.i); continue; }
-      for (const { s: v } of pres(s.p, VUE)) if (!q.vus.has(v.f.id)) { q.vus.add(v.f.id); P.dire(v.f.id, 'item', q.i); } for (const j of q.vus) if (!autour.has(j)) { q.vus.delete(j); P.dire(j, 'itemdel', q.i.id); }
+      for (const { s: v } of pres(s.p, VUE)) if (!q.vus.has(v.f.id)) { q.vus.add(v.f.id); P.portee.donner(v, q.i); } for (const j of q.vus) if (!autour.has(j)) { q.vus.delete(j); const o = P.sessions.get(j); if (o) P.portee.oter(o, q.i.id); }
       if (s.genre === 'boite' && q.i.state.open) { const la = pres(s.p, PRES); if (!la.length) { if (!pres(s.p, 25).length) { this.vider(q); q.i.state.open = false; q.i.state.on = false; P.majObjet(q.i); } } else for (const { s: v } of la) this.garnir(s, q, v); }
     }
   }
@@ -96,7 +96,7 @@ export class Butin {
   private neuf() { return Math.random().toString(36).slice(2, 12) + Date.now().toString(36); }
   private plusTard(id: string, ms = 20 * 60_000) { this.refus.set(id, this.maintenant() + ms); return false; }
   private retirer(i: ItemEnt) { const q = this.la.get(i.butin!.s); if (q) this.vider(q); descendre(this.p, i); this.la.delete(i.butin!.s); this.effacer(i); }
-  private effacer(i: ItemEnt) { this.e.effacer(i); this.p.sim.objet(i.id, null); this.p.diffuser('itemdel', i.id); }
+  private effacer(i: ItemEnt) { this.e.effacer(i); this.p.sim.objet(i.id, null); this.p.portee.effacer(i.id); }
 
   // ---------------------------------------------------------------- contenants
   private cle(s: SpotButin, f: Fiche) { const k = f.butin?.[s.id]; return `${GRAINE}|${s.id}|${f.id}|${k?.n ?? 0}`; }
@@ -105,10 +105,14 @@ export class Butin {
   private garnir(s: SpotButin, q: { i: ItemEnt; contenu: Set<string> }, v: Session) {
     if ([...q.contenu].some((k) => this.e.objets.get(k)?.butin?.pour === v.f.id) || this.fait.get(q.i)?.has(v.f.id)) return; let vu = this.fait.get(q.i); if (!vu) this.fait.set(q.i, vu = new Set()); vu.add(v.f.id);
     const f = v.f, t = this.maintenant(), T = f.butin ??= {}, k = T[s.id], neuf = !k || k.r <= t; if (neuf) { T[s.id] = { r: t + delaiRetour(`${s.id}|${f.id}`, (k?.n ?? -1) + 1, (s.loin < 0.05 ? RETOUR.depart : RETOUR.commun) / H) * H, n: (k?.n ?? -1) + 1, p: [] }; this.servi(f); const l = Object.entries(T); if (l.length > PLEIN) for (const [c] of l.sort((a, b) => a[1].r - b[1].r).slice(0, l.length - PLEIN)) delete T[c]; this.e.sale('joueurs', f.id); }
-    const cle = this.cle(s, f), pris = T[s.id]!.p, u = suiteButin(cle + '|mat');
-    for (const o of contenuButin(s, cle)) { if (pris.includes(o.rang)) continue; const a = o.def === CLE ? null : this.acquerable(s, `${cle}|${o.rang}`, () => new Set(acquisDe(this.p, f))); if (a) { o.def = a.def; o.color = a.color; } const i: ItemEnt = { id: 'b_' + this.neuf(), type: 'item', rev: 1, def: o.def, owner: null, loc: { at: 'meuble', meuble: q.i.id, rang: o.rang }, state: { on: false, open: false, feet: true }, color: o.color, tag: { origin: s.ou, km: 0, restored: 0, signed: [] }, ...this.meca(o.def, u()), ...(a && { acquis: a.acquis }), butin: { s: s.id, pour: f.id } }; q.contenu.add(i.id); this.e.ajouterObjet(i, false); this.p.dire(f.id, 'item', i); }
+    const cle = this.cle(s, f), e = T[s.id]!, u = suiteButin(cle + '|mat');
+    // tiré une fois, puis gardé : ni le catalogue ni les chances d'une nouvelle version ne changent un coffre déjà ouvert
+    // ouvert par une version qui n'enregistrait pas le contenu : ce qui a été pris ne revient pas, le reste est tiré une dernière fois
+    if (!e.c) { const dejaPris = new Set<ItemKey>(); if (!neuf) { for (const i of this.e.objets.values()) if (i.owner === f.id && !i.butin && i.tag.origin === s.ou) dejaPris.add(i.def); console.log(`Coffre ${s.id} ouvert avant cette version : contenu fixé, ${e.p.length} place(s) déjà vidée(s)`); }
+      e.c = contenuButin(s, cle).filter((o) => !e.p.includes(o.rang) && !dejaPris.has(o.def)).map((o) => { const a = o.def === CLE ? null : this.acquerable(s, `${cle}|${o.rang}`, () => new Set(acquisDe(this.p, f))); return a ? [o.rang, a.def, a.color, a.acquis] : [o.rang, o.def, o.color]; }); this.e.sale('joueurs', f.id); }
+    for (const [rang, def, color, acquis] of e.c) { if (!TOUS_OBJETS.includes(def)) continue; const i: ItemEnt = { id: 'b_' + this.neuf(), type: 'item', rev: 1, def, owner: null, loc: { at: 'meuble', meuble: q.i.id, rang }, state: { on: false, open: false, feet: true }, color, tag: { origin: s.ou, km: 0, restored: 0, signed: [] }, ...this.meca(def, suiteButin(`${cle}|etat|${rang}`)()), ...(acquis && { acquis }), butin: { s: s.id, pour: f.id } }; q.contenu.add(i.id); this.e.ajouterObjet(i, false); this.p.dire(f.id, 'item', i); }
     // un peu de matière au fond, parfois ; ce que le sac ne prend pas attend là
-    const e = T[s.id]!; if (neuf && u() < 0.35) e.l = { [u() < 0.5 ? 'cuivre' : 'tissu']: 1 + Math.floor(u() * 4) }; if (!e.l) return; const eu = ajouterSac(this.p, f, e.l), dit: string[] = [], reste: Lot = {}; for (const m of RECOLTABLES) { const n = eu[m] ?? 0, r = (e.l[m] ?? 0) - n; if (n) dit.push(`${n} de ${MATIERE[m].label.toLowerCase()}`); if (r > 0) reste[m] = r; }
+    if (neuf && u() < 0.35) e.l = { [u() < 0.5 ? 'cuivre' : 'tissu']: 1 + Math.floor(u() * 4) }; if (!e.l) return; const eu = ajouterSac(this.p, f, e.l), dit: string[] = [], reste: Lot = {}; for (const m of RECOLTABLES) { const n = eu[m] ?? 0, r = (e.l[m] ?? 0) - n; if (n) dit.push(`${n} de ${MATIERE[m].label.toLowerCase()}`); if (r > 0) reste[m] = r; }
     if (Object.keys(reste).length) e.l = reste; else delete e.l; this.p.moi(f); this.p.info(f.id, dit.length ? `Au fond : ${dit.join(', ')}` : 'Il reste de la matière au fond, mais votre sac est plein');
   }
   private fait = new WeakMap<ItemEnt, Set<string>>();
@@ -118,7 +122,7 @@ export class Butin {
   /** Avant d'ouvrir ou de refermer. Rend ce qu'il y a à dire. */
   avantOuvrir(v: Session, i: ItemEnt, open: boolean): string | void {
     const b = i.butin!; if (!b.boite || !open || !b.serrure) return;
-    if (b.serrure === 'cle') { const w = this.p.posMonde(v), k = [...this.e.objets.values()].find((q) => q.def === CLE && q.owner === v.f.id && (q.loc.at === 'main' ? q.loc.player === v.f.id : q.loc.at === 'monde' && Math.hypot(q.loc.p[0] - w[0], q.loc.p[2] - w[2]) < 4)); if (!k) return refuser('Fermé à clé : elle ne doit pas être loin'); this.e.oublier('objets', k.id); this.p.sim.objet(k.id, null); this.p.diffuser('itemdel', k.id); if (k.loc.at === 'main') v.origine = null; delete b.serrure; return 'La clé tourne, et reste dans la serrure'; }
+    if (b.serrure === 'cle') { const w = this.p.posMonde(v), k = [...this.e.objets.values()].find((q) => q.def === CLE && q.owner === v.f.id && (q.loc.at === 'main' ? q.loc.player === v.f.id : q.loc.at === 'monde' && Math.hypot(q.loc.p[0] - w[0], q.loc.p[2] - w[2]) < 4)); if (!k) return refuser('Fermé à clé : elle ne doit pas être loin'); this.e.oublier('objets', k.id); this.p.sim.objet(k.id, null); this.p.portee.effacer(k.id); if (k.loc.at === 'main') v.origine = null; delete b.serrure; return 'La clé tourne, et reste dans la serrure'; }
     const outil = this.levier(v), deux = b.serrure === 'deux' && this.aide(v, 4);
     if (!outil && !deux) refuser(b.serrure === 'deux' ? 'Coincé : à deux, ça viendrait. Ou avec un outil solide' : 'Coincé : il faudrait un outil solide, en main ou dans un véhicule tout près'); delete b.serrure; return deux && !outil ? 'À deux, le couvercle cède' : 'Le couvercle cède';
   }
@@ -137,7 +141,7 @@ export class Butin {
   /** L'objet devient un bien comme un autre, enregistré avec la prise dans la même écriture. */
   pris(v: Session, i: ItemEnt): string | void {
     const b = i.butin!, s = this.spots.get(b.s), q = this.la.get(b.s), f = v.f; delete i.butin;
-    if (b.pour) { q?.contenu.delete(i.id); if (i.loc.at === 'meuble') f.butin?.[b.s]?.p.push(i.loc.rang); this.e.sale('joueurs', f.id); }
+    if (b.pour) { q?.contenu.delete(i.id); const e = f.butin?.[b.s], rang = i.loc.at === 'meuble' ? i.loc.rang : -1; if (e && rang >= 0) { e.p.push(rang); if (e.c) e.c = e.c.filter((o) => o[0] !== rang); } this.e.sale('joueurs', f.id); }
     else { this.la.delete(b.s); const B = this.e.butin, n = (B.pris[b.s]?.n ?? 0) + 1; const t = this.maintenant(), { l: ici } = s ? this.secteur(s) : { l: [] }; B.pris[b.s] = { r: heureRetour(b.s, n, t, (s ? retourDe(s, i.def) : RETOUR.commun) / H, presentsDe([...ici.map((e) => e.q), { j: f.id, t }], t), ici.filter((e) => e.id !== b.s).map((e) => e.q.r)), n, t, j: f.id }; this.servi(f); const l = Object.keys(B.pris); if (l.length > 6000) { for (const k of l) if (B.pris[k]!.r < t - 30 * 24 * H) delete B.pris[k]; }
       const u = i.nom && UNIQUES.find((o) => o.nom === i.nom); if (u) { (f.uniques ??= []).push(u.cle); this.e.sale('joueurs', f.id); this.e.noter(f, 'unique-' + u.cle, `${u.nom}, trouvé à ${i.tag.origin}. Chacun ne le trouve qu’une fois.`); this.p.moi(f); } this.e.sale('monde', 'butin'); }
     return this.ensemble(f, i.def);

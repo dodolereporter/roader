@@ -7,12 +7,13 @@ import { REACH, type Act, type ActResult } from '@roader/protocol';
 import { actif, auGarage, cachettes, carcasses, distCarcasse, FERRY, litsBatis, surfaceY } from '@roader/world';
 import { checkPlace, courseDe, toWorld, wrap, yawOf } from '@roader/physics';
 import type { Fiche, Module } from './etat.ts';
-import { aireSure, chevauche, dansLieu, emprise, lieu, murs, placeDans, placeRoute, quais } from './lieux.ts';
+import { aireSure, airesParDistance, chaussee, chevauche, dansLieu, emprise, lieu, murs, placeDans, placeRoute, quais } from './lieux.ts';
 import { aPortee, descelle, descendre, embarquer, maniable, nomDe, portes, poser, ranger } from './objets.ts';
 import { comDe } from './communication.ts';
 import { capot, deposer, eau, deposerBoite, deposerLigne, reposer, reposerBoite, reposerLigne } from './meca.ts';
 import { equiper, garnir, revetir } from './habitacle.ts';
 import type { Partie, Session } from './partie.ts';
+import { bordDeRoute, redresser } from './redresser.ts';
 import { choisirPseudo } from './pseudos.ts';
 import { outiller } from './recolte.ts';
 import { acte, Refus, refuser } from './valide.ts';
@@ -219,7 +220,7 @@ function faire(p: Partie, s: Session, a: Act): Suite {
     case 'garnir': { const m = mien(p, s, a.module); pres(p, s, m, 6); arrete(p, m); travail(p, s, m); return garnir(p, m, a.poste, a.cle, (credits, mat) => payer(p, f, credits, mat, 'garniture', `${m.e.id} ${a.cle}`)); }
     case 'revetir': { const m = mien(p, s, a.module); pres(p, s, m, 6); arrete(p, m); travail(p, s, m); return revetir(p, m, a.zone, a.cle, (credits, mat) => payer(p, f, credits, mat, 'garniture', `${m.e.id} ${a.cle}`)); }
     case 'eau': return eau(p, s, usage(p, s, a.module));
-    case 'travail': return a.ordre === 'prendre' ? p.travaux.prendre(s, a.id) : a.ordre === 'finir' ? p.travaux.finir(s, a.id) : p.travaux.rendre(s, a.id);
+    case 'travail': return a.ordre === 'prendre' ? p.travaux.prendre(s, a.id) : a.ordre === 'finir' ? p.travaux.finir(s, a.id) : a.ordre === 'refaire' ? p.travaux.refaire(s, a.id) : p.travaux.rendre(s, a.id);
     default: { const oubli: never = a; void oubli; refuser('Action inconnue'); } // une action ajoutée au contrat sans traitement ne compile pas
   }
 }
@@ -230,17 +231,25 @@ const lacherAutrui = (p: Partie, s: Session) => { const i = p.etat.tenu(s.f.id);
 function seposer(p: Partie, s: Session, v: Vec3): Suite {
   if (!process.env.VOL) refuser('Le vol libre est réservé aux parties d’essai'); if (s.siege) refuser('Descendez d’abord'); const y = surfaceY(v[0], v[2]), n = p.sim.niveau(v[0], v[2]); s.chute = null; p.chargerSol([v[0], y, v[2]]); if (n !== null && n > y) { p.mettreAPied(s, [v[0], Math.max(y + 0.04, n - 1.3), v[2]]); s.walk.ground = false; } else p.mettreAPied(s, p.placeSure([v[0], y + 0.1, v[2]]));
 }
+/** Au-delà, un convoi laissé seul reste où il est : le rappeler de loin serait un raccourci, chargement compris. */
+const PRES_DU_CONVOI = 150;
 function degager(p: Partie, s: Session): Suite {
-  if (p.t - s.dernierDegagement < 5000) refuser('Un instant, on vient de vous déplacer'); s.chute = null; const m = s.siege ? p.etat.modules.get(s.siege.module) : null;
+  if (p.t - s.dernierDegagement < 5000) refuser('Un instant, on vient de vous déplacer'); const m = s.siege ? p.etat.modules.get(s.siege.module) : null, w = p.posMonde(s), porte = m?.e.id ?? s.walk.aboard, bac = p.bac.elan(w);
+  if (porte && p.bac.enTraversee(porte) || !porte && (bac?.x || bac?.z)) refuser('Attendez l’accostage');
+  // hors de la route, un convoi coincé peut être secoué fort : on l'aide quand même
+  if (m && s.siege!.seat === 0 && p.allure(m.e.id) > 5 && chaussee(p.sim.pose(p.corps(m.e.id)!).p)) refuser('Arrêtez-vous d’abord');
   // à pied ou passager : on ne déplace que soi, jamais le convoi d'un autre
-  const c = m && s.siege!.seat === 0 ? p.etat.convoi(m.e.id) : !m ? p.etat.convoi(p.etat.possede(s.f.id).find((q) => isCar(q.e.spec.kind) && q.actif)?.e.id ?? '') : [];
-  if (c.some((q) => p.bac.enTraversee(q.e.id))) refuser('Attendez l’accostage'); s.dernierDegagement = p.t; const w = p.posMonde(s);
-  if (!c.length || c.some((q) => p.aBord(q.e.id).some((o) => o !== s && !s.siege))) { s.siege = null; const f = lieu(s.f.aire)!; p.mettreAPied(s, p.placeSure([f.x, f.y + 0.1, f.z])); return `Vous voilà : ${f.label}`; }
-  // dans une casse ou contre des épaves, « le plus proche » serait encore dedans : on ressort sur la route
-  const g = p.gabarits(c), tout = p.emprises(new Set(c.map((q) => q.e.id))), route = carcasses(w[0], w[2]).some((q) => distCarcasse(q, w) < 14) ? placeRoute(w, g, tout) : null;
-  if (route) { p.poserConvoi(c, route); if (!s.siege) { const u = c[0]!; p.mettreAPied(s, p.placeSure(toWorld(u.e.pose, [-u.e.spec.wid / 2 - 0.8, 0.1, 0]))); } return 'Convoi replacé sur la route'; }
-  const poses = p.trouver(p.gabarits(c), p.emprises(new Set(c.map((q) => q.e.id))), w, s.f.aire); p.poserConvoi(c, poses); if (!s.siege) { const u = c[0]!; p.mettreAPied(s, p.placeSure(toWorld(u.e.pose, [-u.e.spec.wid / 2 - 0.8, 0.1, 0]))); }
-  return `Convoi replacé : ${lieu(s.f.aire)!.label}`;
+  const c = m && s.siege!.seat === 0 ? p.etat.convoi(m.e.id) : !m ? p.etat.convoi(p.etat.possede(s.f.id).find((q) => isCar(q.e.spec.kind) && q.actif)?.e.id ?? '') : [], b = c[0] && p.corps(c[0].e.id), la = b ? p.sim.pose(b) : null;
+  if (c.some((q) => p.bac.enTraversee(q.e.id)) && s.siege) refuser('Attendez l’accostage');
+  if (!la || !s.siege && (Math.hypot(la.p[0] - w[0], la.p[2] - w[2]) > PRES_DU_CONVOI || c.some((q) => p.bac.enTraversee(q.e.id) || p.vitesse(q.e.id) > 1.5 || p.aBord(q.e.id).some((o) => o !== s)))) {
+    const r = bordDeRoute(w), f = airesParDistance(w)[0]!; s.chute = null; s.dernierDegagement = p.t; s.siege = null; p.mettreAPied(s, p.placeSure(r ?? [f.x, f.y + 0.1, f.z])); return r ? 'Vous voilà au bord de la route' : `Aucune route près d’ici : vous voilà à ${f.label}`;
+  }
+  const g = p.gabarits(c), fixes = p.emprises(new Set(c.map((q) => q.e.id))), tout = [...fixes, ...p.dangers(c, s)], cap = yawOf(la.q), route = redresser(la.p, cap, g, tout);
+  // la place existe, quelqu'un y passe : on attend plutôt que de poser le convoi devant lui
+  if (!route && redresser(la.p, cap, g, fixes)) { s.dernierDegagement = p.t - 3500; refuser('Quelqu’un occupe la route à côté : réessayez dans un instant'); }
+  const poses = route ?? placeRoute(la.p, g, tout) ?? p.trouver(g, tout, la.p); s.chute = null; s.dernierDegagement = p.t; p.poserConvoi(c, poses);
+  if (!s.siege) { const u = c[0]!; p.mettreAPied(s, p.placeSure(toWorld(u.e.pose, [-u.e.spec.wid / 2 - 0.8, 0.1, 0]))); }
+  if (route || chaussee(poses[0]!.p)) return 'Convoi replacé sur la route'; return `Aucune place sur une route près d’ici : votre convoi est à ${airesParDistance(poses[0]!.p)[0]!.label}`;
 }
 function rejoindre(p: Partie, s: Session, id: string): Suite {
   const o = p.sessions.get(id); if (!o?.liaison || o === s) return refuser('Ce joueur n’est pas là'); if (!s.f.friends.includes(id)) refuser('Il faut être amis : partagez votre lien d’invitation'); if (s.siege && p.vitesse(s.siege.module) > 1.5) refuser('Arrêtez-vous d’abord'); lacherAutrui(p, s);

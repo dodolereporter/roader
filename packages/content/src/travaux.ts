@@ -10,7 +10,7 @@ export interface Offre {
 }
 /** Travail pris : l'offre entière voyage avec lui, le monde peut changer sans rien lui faire. */
 export interface Travail {
-  o: Offre; par: string; /** état de la charge, 0..1 */ etat: number; objets: string[]; module: string | null; /** la charge est apparue */ pret: boolean; /** mètres faits depuis la prise */ parcouru: number; /** mètres faits avec chaque compagnon, dont au volant d'un second véhicule */ aides: Record<string, { m: number; volant: number }>; /** étapes de réparation faites */ pas: number; /** temps de jeu restant avant que l'annonce soit rendue, ms */ reste: number;
+  o: Offre; par: string; /** état de la charge, 0..1 */ etat: number; objets: string[]; module: string | null; /** la charge est apparue */ pret: boolean; /** mètres faits depuis la prise */ parcouru: number; /** mètres faits par la charge ou la remorque ; absent des travaux pris avant cette mesure */ trajet?: number; /** mètres faits avec chaque compagnon, dont au volant d'un second véhicule */ aides: Record<string, { m: number; volant: number }>; /** étapes de réparation faites */ pas: number; /** temps de jeu restant avant que l'annonce soit rendue, ms */ reste: number;
 }
 /** Ce qu'un joueur sait des travaux. */
 export interface VueTravaux { miens: Travail[]; /** annonces déjà prises ou faites */ pris: string[]; /** courses payées récemment, par canton */ usure: Record<string, number>; /** papiers du lieu où l'on est */ tableau: { lieu: string; offres: Offre[] } | null; /** notes trouvées dans les carcasses proches */ notes: Offre[] }
@@ -36,5 +36,5 @@ export function paieDe(o: Pick<Offre, 'genre' | 'prime'>, etat: number, usure: n
   const soin = o.genre === 'fragile' ? 0.25 + 0.75 * etat : o.genre === 'lourde' || o.genre === 'remorque' ? 0.5 + 0.5 * etat : 1, base = o.prime * soin, duo = o.genre === 'convoi' ? volants ? 1.6 : aides ? 1.15 : 1 : aides ? 1.2 : 1;
   return { preneur: Math.max(1, Math.round(base * usure * duo)), aide: aides ? Math.max(1, Math.round(base * (o.genre === 'convoi' && volants ? 1.6 : 0.8))) : 0 };
 }
-/** Ce qu'un choc retire à la charge. `force` : changement brutal de vitesse, m/s. */
-export const casseDe = (g: GenreTravail, force: number) => g === 'fragile' ? Math.min(0.5, Math.max(0, force - 0.5) * 0.09) : g === 'lourde' || g === 'remorque' ? Math.min(0.3, Math.max(0, force - 1.5) * 0.035) : 0;
+/** Ce qu'un choc retire à la charge. `force` : changement brutal de vitesse, m/s. Un trottoir ou une manœuvre ratée ne casse rien, un gros choc n'emporte pas tout. */
+export const casseDe = (g: GenreTravail, force: number) => g === 'fragile' ? Math.min(0.35, Math.max(0, force - 1.5) * 0.085) : g === 'lourde' || g === 'remorque' ? Math.min(0.25, Math.max(0, force - 2) * 0.03) : 0;

@@ -47,7 +47,7 @@ function Roule() {
   return <p className="roule-encore" role="status"><span>Le convoi roule encore, {v} km/h</span><button type="button" onClick={() => api.touch({ hand: true })}><kbd>{keyName(settings.keys.main!)}</kbd>Frein à main</button></p>;
 }
 function App({ api }: { api: GameApi }) {
-  const debut = useAccueil().etape !== null, [{ texte }] = useSettings();
+  const etape = useAccueil().etape, debut = etape !== null, [{ texte }] = useSettings();
   useEffect(() => { document.documentElement.style.setProperty('--texte', String(texte)); }, [texte]);
   const panel = useUi((s) => s.panel), receipt = useUi((s) => s.receipt), status = useUi((s) => s.status), still = useRef<Element | null>(null), origine = useRef<Panel>(null), avant = useRef<Panel>(null);
   // d'où l'on vient : calculé avant le rendu de la planche, qui en dépend
@@ -77,7 +77,7 @@ function App({ api }: { api: GameApi }) {
   return <Api.Provider value={api}><Status />{status !== 'chargement' && status !== 'erreur' && <><Hud /><Touch /><Roue /><Parole /><TestFluidite />
     {P && !(debut && panel === 'arrivee') && <div className={`fond de-${panel}`} onPointerDown={(e) => { if (e.target === e.currentTarget && !libre) reculer(api); }}><Guard key={panel} onClose={() => api.open(null)}><P /></Guard></div>}<Roule />
     {receipt && <Recu r={receipt} />}</>}
-    <Accueil /><ChoixPartie /><Ailleurs />{status !== 'chargement' && status !== 'ailleurs' && <MotCompte />}
+    <Accueil /><ChoixPartie /><Ailleurs />{status !== 'chargement' && status !== 'ailleurs' && etape !== 'porte' && <MotCompte />}
     <Toasts /></Api.Provider>;
 }
 export function mountUi(root: HTMLElement, api: GameApi): () => void {

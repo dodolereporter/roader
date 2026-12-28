@@ -27,5 +27,5 @@ export const accueil = {
   retour() { const p = e.faites.at(-1); if (p) poser({ ...e, faites: e.faites.slice(0, -1), etape: p }); },
   finir() { poser(FINI); },
 };
-/** Retour du fournisseur de connexion : partie retrouvée, on y va ; compte tout neuf, on continue. */
-export function revenu() { const c = compte.get(); if (!e.etape || !c.compte || c.retrouvee === null) return; if (c.retrouvee) accueil.finir(); else if (e.etape === 'porte') accueil.suivant(); }
+/** Retour du fournisseur de connexion : partie retrouvée, on y va ; compte tout neuf, on continue. Page rechargée : on reste à son étape. */
+export function revenu() { const c = compte.get(); if (e.etape !== 'porte' || !c.compte || !c.revient || c.retrouvee === null) return; if (c.retrouvee) accueil.finir(); else accueil.suivant(); }

@@ -10,7 +10,7 @@ import type { Lot } from '@roader/content';
 /** Endroit exact d'un joueur : repère local du module, plus la position mondiale en secours. */
 export interface Position { s: SelfState; monde: Vec3; cap: number }
 export interface Fiche extends Omit<Player, 'online'> {
-  /** a déjà trouvé quelque chose : le premier objet d'un nouveau venu lui est gardé */ trouve?: boolean; /** secrets trouvés : cantons vidés pour ce joueur, objets reçus ; ne quitte jamais le serveur */ secrets?: { c: string[]; o: string[] }; /** pièces uniques déjà trouvées par ce joueur, que le journal peut oublier */ uniques?: string[]; /** Contenants ouverts : quand ils se regarnissent pour ce joueur, combien de fois, places déjà vidées. */ butin?: Record<string, { r: number; n: number; p: number[]; /** matière restée au fond */ l?: Lot }>; /** pièces trouvées de chaque ensemble */ ensembles?: Record<string, string[]>;
+  /** a déjà trouvé quelque chose : le premier objet d'un nouveau venu lui est gardé */ trouve?: boolean; /** secrets trouvés : cantons vidés pour ce joueur, objets reçus ; ne quitte jamais le serveur */ secrets?: { c: string[]; o: string[] }; /** pièces uniques déjà trouvées par ce joueur, que le journal peut oublier */ uniques?: string[]; /** Contenants ouverts : quand ils se regarnissent pour ce joueur, combien de fois, places déjà vidées. */ butin?: Record<string, { r: number; n: number; p: number[]; /** matière restée au fond */ l?: Lot; /** ce qui a été tiré à l'ouverture et reste à prendre : place, objet, couleur, choix acquis. Une mise à jour n'y change rien */ c?: [number, ItemKey, string, string?][] }>; /** pièces trouvées de chaque ensemble */ ensembles?: Record<string, string[]>;
   /** biens qui reviennent sans payer */ retours?: Retour[]; /** ce qui est arrivé pendant l'absence, dit au retour */ bilan?: Bilan;
   empreinte: string; code: string; /** dernier départ, heure du monde réel */ vu?: number; position: Position | null; retour: Position | null;
   /** Dernière aire sûre traversée. */ aire: string; fouilles: Record<string, number>; dote: boolean; numero: number; /** empreinte de la dotation, pour reconnaître une partie restée neuve */ debut?: string;
@@ -30,7 +30,7 @@ export interface Mouvement { genre: string; joueur?: string | null; credits?: nu
 export interface Retour { bien: string; arrive: number; cour?: Vec3 }
 export interface Bilan { objets?: number; ramenes?: string[]; /** `par` : identifiant, jamais un nom recopié */ rendus?: { par: string; quoi: string }[]; missions?: { par?: string; texte: string }[] }
 /** Suivi des absences, en temps réel : affaires laissées dehors ou prêtées, dernier usage des biens partagés, annonces d'absents. */
-export interface SuiviDeparts { dehors: Record<string, number>; usage: Record<string, number>; missions: Record<string, number> }
+export interface SuiviDeparts { dehors: Record<string, number>; usage: Record<string, number>; missions: Record<string, number>; /** qui s'est servi du convoi d'un absent, et quand (heure du monde) */ emprunts?: Record<string, Record<string, number>> }
 /** Travaux du monde : en cours, et numéros déjà pris ou payés avec leur date. */
 export interface Travaux { cours: Travail[]; faits: Record<string, number> }
 export interface Drapeaux { carte?: boolean; joueurs: number; graine?: boolean }
@@ -63,6 +63,8 @@ function ecrire(t: Table, lignes: unknown[]): Requete {
   return { sql: `insert into ${t} (${cols.join(', ')}) select ${cols.join(', ')} from jsonb_to_recordset($1::text::jsonb) as t(${COL[t]}) on conflict (${pk}) ${suite}`, params: [JSON.stringify(lignes)] };
 }
 
+/** Sol découpé en carrés, pour ne lire que les objets des environs. */
+export const SECTEUR = 100, secteur = (x: number, z: number) => `~${Math.floor(x / SECTEUR)},${Math.floor(z / SECTEUR)}`;
 export class Etat {
   /** Trouvailles prises : retour de chaque place, pièces uniques. */ butin: Prises = { pris: {}, uniques: {} }; /** décor emporté, par place */ decor: Emportes = {};
   joueurs = new Map<string, Fiche>(); modules = new Map<string, Module>(); objets = new Map<string, ItemEnt>(); recus = new Map<string, Receipt>();
@@ -228,8 +230,8 @@ export class Etat {
   }
   /** Trouvaille jamais prise : elle quitte la mémoire sans laisser de trace, la base ne l'a pas connue. */
   effacer(i: ItemEnt) { const c = this.ou(i.loc); if (c) this.casier(c).delete(i.id); this.objets.delete(i.id); this.sales.objets.delete(i.id); }
-  /** Véhicule ou meuble qui contient l'objet : une seule table, les identifiants ne se croisent pas. */
-  private ou(l: ItemLoc) { return l.at === 'module' ? l.module : l.at === 'meuble' ? l.meuble : null; }
+  /** Véhicule, meuble ou secteur du monde qui contient l'objet : une seule table, les identifiants ne se croisent pas. */
+  private ou(l: ItemLoc) { return l.at === 'module' ? l.module : l.at === 'meuble' ? l.meuble : l.at === 'monde' ? secteur(l.p[0], l.p[2]) : null; }
   private casier(m: string) { let s = this.contenu.get(m); if (!s) this.contenu.set(m, s = new Set()); return s; }
   /** Change l'unique emplacement d'un objet. */
   deplacer(i: ItemEnt, loc: ItemLoc) { const de = this.ou(i.loc), vers = this.ou(loc); if (de) this.casier(de).delete(i.id); i.loc = loc; if (vers) this.casier(vers).add(i.id); this.sale('objets', i.id); }

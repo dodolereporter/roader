@@ -5,7 +5,7 @@ export * from './communication.ts';
 
 export const ROOM = 'rives';
 /** À augmenter aussi quand l'atlas change : deux atlas différents ne décrivent pas les mêmes routes. */
-export const PROTOCOL = 3;
+export const PROTOCOL = 4;
 export const SERVER_PORT = 2567;
 export const SNAP_HZ = 20;
 /** Journée de 48 minutes réelles ; l'heure se déduit de l'horloge serveur, en millisecondes. */
@@ -50,7 +50,7 @@ export interface Player {
 /** Vue publique d'un joueur ; crédits, matériaux, carnet et amis ne partent qu'à l'intéressé. */
 export type PublicPlayer = Pick<Player, 'id' | 'name' | 'avatar' | 'online' | 'calm' | 'stunt'>;
 /** Bien laissé dehors. `p` et `lieu` absents quand il est chez quelqu'un (`chez`) ; `arrive` : déjà en chemin ; `refus` : pourquoi il ne peut pas venir. */
-export interface Dehors { id: string; type: 'item' | 'module'; p?: Vec3; lieu?: string; depuis?: number; chez?: string; prix?: number; refus?: string; arrive?: number }
+export interface Dehors { id: string; type: 'item' | 'module'; nom: string; /** objet */ def?: ItemKey; color?: string; /** véhicule ou remorque, à dessiner même retiré du monde */ spec?: ModuleSpec; parts?: ModuleEnt['parts']; p?: Vec3; lieu?: string; depuis?: number; chez?: string; prix?: number; refus?: string; arrive?: number }
 export interface JournalEntry { key: string; text: string; done: boolean; at: number }
 export interface Bac { type: 'bac'; id: 'bac'; rev: number; slots: (null | { item: string; by: string; name: string })[]; active: boolean; since: number }
 /** Pont élévateur : même forme que `PontPhase` de la physique, qui en déduit la hauteur (`pontA`). */
@@ -69,7 +69,7 @@ export interface Hello {
 /** État autoritaire du joueur : pieds, ou siège occupé. */
 export interface SelfState { p: Vec3; vy: number; ground: boolean; aboard: string | null; seat: { module: string; seat: number } | null; yaw: number; /** allongé : sous les hanches, repère du monde ou du module ; `yaw` va vers les pieds */ lit?: { p: Vec3; yaw: number; /** dans un hamac */ creux?: true } }
 
-/** id, px,py,pz, qx,qy,qz,qw, vx,vy,vz, wx,wy,wz, angle de braquage, frein(0/1) */
+/** id, px,py,pz, qx,qy,qz,qw, vx,vy,vz, wx,wy,wz, angle de braquage, feux : 1 frein, 2 marche arrière, 0 rien */
 export type ModSnap = [string, number, number, number, number, number, number, number, number, number, number, number, number, number, number, number];
 /** id, x,y,z (repère monde ou module), lacet, tangage, module à bord|'' , siège|-1, drapeaux (1 sol, 2 accroupi, 4 cascade, 8 aplati, 16 marche, 32 court, 64 émote, 128 allongé) */
 export type PlaySnap = [string, number, number, number, number, number, string, number, number];
@@ -100,7 +100,7 @@ export type Emote = (typeof EMOTES)[number];
 
 // ---- messages serveur -> client
 export interface ToClient {
-  hello: Hello; snap: Snap; mod: ModuleEnt; moddel: string; item: ItemEnt; itemdel: string; me: Player; player: PublicPlayer;
+  hello: Hello; snap: Snap; mod: ModuleEnt; moddel: string; item: ItemEnt; itemdel: string; /** objets des environs qui arrivent, et ceux qu'on laisse derrière soi */ lot: { plus: ItemEnt[]; moins: string[] }; me: Player; player: PublicPlayer;
   bac: Bac; ferry: FerryPhase; pont: PontPhase; trade: Trade | null; travaux: VueTravaux; ev: Ev; res: ActResult;
   /** un gisement change ; `reste` null : il a repoussé */ gisement: { id: string; reste: number | null }; /** cases tout juste dévoilées */ carte: string[];
   /** proximité, CB et téléphone */ com: ComAnnonce; comres: ComReponse;
@@ -160,6 +160,6 @@ export type Act =
   | { k: 'garnir'; module: string; poste: PosteGarniture; /** null : comme à l'origine */ cle: CleGarniture | null }
   | { k: 'revetir'; module: string; zone: ZoneRevetement; /** null : comme à l'origine */ cle: CleRevetement | null }
   | { k: 'eau'; module: string } // moteur trop chaud
-  | { k: 'travail'; ordre: 'prendre' | 'finir' | 'rendre'; id: string }; // annonce d'un tableau, d'une note ou de la CB ; `finir` : livrer, réparer, signer, selon le travail
+  | { k: 'travail'; ordre: 'prendre' | 'finir' | 'rendre' | 'refaire'; id: string }; // annonce d'un tableau, d'une note ou de la CB ; `finir` : livrer, réparer, signer, selon le travail ; `refaire` : des colis neufs, là où on les a pris
 export interface ActMsg { n: number; a: Act }
 export const REACH = 3.2;

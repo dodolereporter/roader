@@ -7,7 +7,7 @@ import { annonceAilleurs, noteAilleurs } from '@roader/world/annonces';
 import { actif, arrivee, cadre, cantonDe, carcasses, distCarcasse, lieuAutour, offreDe, surfaceY } from '@roader/world';
 import { comDe } from './communication.ts';
 import { type Fiche, type Module } from './etat.ts';
-import { placeDans, placeRoute } from './lieux.ts';
+import { chevauche, murs, placeDans, placeRoute } from './lieux.ts';
 import type { Partie, Session } from './partie.ts';
 import { refuser } from './valide.ts';
 
@@ -16,6 +16,8 @@ const plat = (a: Vec3, b: Vec3) => Math.hypot(a[0] - b[0], a[2] - b[2]), dans = 
 /** Canaux où passe le bulletin de fret. */
 const CANAUX_FRET = [17, 19];
 
+/** Travail pris avant que la route de la charge soit mesurée : ce que le preneur et ses compagnons ont fait. */
+const fait = (t: Travail) => t.parcouru + Object.values(t.aides).reduce((n, a) => n + a.m, 0);
 export class Travaux {
   private vu = new Map<string, Vec3>(); private radio = new Map<string, { quand: number; o: Offre | null; fin: number }>();
   constructor(private p: Partie) {}
@@ -39,7 +41,7 @@ export class Travaux {
     const miens = this.de(s.f.id); if (miens.some((t) => t.o.id === id)) refuser('Vous l’avez déjà en poche'); if (this.t.faits[id] !== undefined || PHYSIQUES.includes(o.genre) && this.t.cours.some((t) => t.o.id === id)) refuser('Quelqu’un s’en est déjà chargé');
     if (miens.length >= MAX) refuser('Deux travaux à la fois, pas plus. Finissez-en un, ou rendez-le depuis le carnet'); if (PHYSIQUES.includes(o.genre) && miens.some((t) => PHYSIQUES.includes(t.o.genre))) refuser('Une seule charge à la fois : livrez d’abord l’autre');
     if (o.genre === 'photo' && s.f.photos?.includes(o.vers.id)) refuser(`Vous avez déjà photographié ${o.vers.label}`);
-    const t: Travail = { o, par: s.f.id, etat: 1, objets: [], module: null, pret: !PHYSIQUES.includes(o.genre), parcouru: 0, aides: {}, pas: 0, reste: DUREE_TRAVAIL }; this.t.cours.push(t); if (dite) this.radio.delete(s.f.id); this.vu.set(s.f.id, w);
+    const t: Travail = { o, par: s.f.id, etat: 1, objets: [], module: null, pret: !PHYSIQUES.includes(o.genre), parcouru: 0, trajet: 0, aides: {}, pas: 0, reste: DUREE_TRAVAIL }; this.t.cours.push(t); if (dite) this.radio.delete(s.f.id); this.vu.set(s.f.id, w);
     p.etat.noter(s.f, 'premier-travail', 'Première annonce décrochée. La route paie, à qui prend son temps.', false); p.moi(s.f); this.charger(t, s); this.sale(); this.publier();
     return `${o.titre}${o.genre === 'fragile' || o.genre === 'lourde' ? `, pour ${o.vers.label}` : ''}. ${o.genre === 'reparer' ? `Il faudra ${o.mat} matériaux` : o.genre === 'remorque' ? 'Elle vous attend, le GPS sait où' : t.pret && o.fret ? `${o.fret.n > 1 ? `Les ${o.fret.n} colis sont` : 'La charge est'} à vos pieds` : o.vers.label}, ${o.prime} crédits`;
   }
@@ -50,6 +52,12 @@ export class Travaux {
     return l.length > 0 && [...p.sessions.values()].some((s) => s.liaison && s.f.id !== t.par && this.equipier(t, s.f.id) && l.some((q) => plat(q, p.posMonde(s)) < rayon));
   }
   private equipier(t: Travail, j: string) { return !!t.aides[j] || !!this.p.etat.joueurs.get(t.par)?.friends.includes(j); }
+  /** Route faite par la charge elle-même, qui que ce soit qui la porte ou la conduise ; un saut n'est pas un trajet. */
+  private ouCharge = new Map<string, Vec3>();
+  private rouler(t: Travail) {
+    const p = this.p, m = t.module ? p.corps(t.module) : null, i = t.objets[0] ? p.etat.objets.get(t.objets[0]) : null, q = i?.loc.at === 'main' ? p.sessions.get(i.loc.player) : null, w = m ? p.sim.pose(m).p : q ? p.posMonde(q) : i ? p.posObjet(i) : null; if (!w || ![w[0], w[2]].every(Number.isFinite)) return;
+    const a = this.ouCharge.get(t.o.id), d = a ? plat(a, w) : 0; if (a && d < 0.3) return; this.ouCharge.set(t.o.id, [w[0], w[1], w[2]]); if (a && d <= 25) { t.trajet = (t.trajet ?? fait(t)) + d; if (p.tick % 600 < 20) this.sale(); }
+  }
   /** Route faite par un équipier avec la charge d'un absent : elle compte pour sa part. */
   private relais(t: Travail) {
     const p = this.p; for (const q of p.sessions.values()) { if (!q.liaison || !this.equipier(t, q.f.id)) continue; const k = t.o.id + ' ' + q.f.id, w = p.posMonde(q), a = this.vu.get(k), d = a ? plat(a, w) : 0; if (!a || d > 25) { this.vu.set(k, w); continue; } if (d < 0.3) continue; this.vu.set(k, w); if (!this.poursuivie(t, 8)) continue; const r = t.aides[q.f.id] ??= { m: 0, volant: 0 }; r.m += d; if (q.siege?.seat === 0) r.volant += d; }
@@ -58,12 +66,18 @@ export class Travaux {
   /** Annonce d'un absent rendue au tableau, sans paie ni pénalité ; faux s'il faut encore attendre. */
   abandonner(t: Travail): boolean { const m = t.module ? this.p.etat.modules.get(t.module) : null; if (m) try { this.libre(m); } catch { return false; } this.clore(t); this.publier(); return true; }
   rendre(s: Session, id: string): string { const t = this.de(s.f.id).find((q) => q.o.id === id) ?? refuser('Vous n’avez pas ce travail'); const m = t.module ? this.p.etat.modules.get(t.module) : null; if (m) this.libre(m); this.clore(t); this.publier(); return 'Annonce rendue. Quelqu’un d’autre s’en chargera'; }
+  /** Colis abîmés ou perdus : des neufs, sans frais, là où l'on avait pris les premiers. La route est à refaire. */
+  refaire(s: Session, id: string): string {
+    const p = this.p, t = this.de(s.f.id).find((q) => q.o.id === id) ?? this.reprises(s.f.id).find((q) => q.o.id === id) ?? refuser('Vous n’avez pas ce travail'), o = t.o; if (!o.fret || !t.pret) refuser('Il n’y a rien à remplacer'); if (s.siege) refuser('Descendez d’abord'); if (!dans(p.posMonde(s), o.de)) refuser(`Les neufs sont à ${o.de.label}`);
+    if (t.etat > 0.995 && t.objets.every((k) => p.etat.objets.has(k))) refuser('Rien n’est abîmé'); this.oterCharge(t); Object.assign(t, { etat: 1, objets: [], pret: false, parcouru: 0, trajet: 0, aides: {} }); this.ouCharge.delete(o.id); this.charger(t, s); this.sale(); this.publier(); return `${o.fret!.n > 1 ? 'Des colis neufs' : 'Une charge neuve'}. Cette fois, tout en douceur`;
+  }
   /** Une remorque confiée ne disparaît ni en roulant, ni sous les pieds de quelqu'un, ni avec ce qui n'est pas à elle. */
   private libre(m: Module) {
     const p = this.p; if (m.actif && p.vitesse(m.e.id) > 0.6) refuser('Arrêtez d’abord le convoi'); if (m.actif && p.bac.enTraversee(m.e.id)) refuser('Attendez l’accostage'); if (p.aBord(m.e.id).length) refuser('Il y a encore quelqu’un dedans'); if (p.ponts.tient(m.e.id)) refuser('Baissez d’abord le pont'); if (p.etat.toutDe(m.e.id).some((i) => i.fret)) refuser('Déchargez d’abord la charge d’un autre travail');
   }
+  private oterCharge(t: Travail) { const p = this.p, e = p.etat; for (const id of t.objets) { const i = e.objets.get(id); if (!i) continue; const m = i.loc.at === 'module' ? i.loc.module : null; e.oublier('objets', id); p.sim.objet(id, null); p.portee.effacer(id); if (m) p.charge(m); } }
   private clore(t: Travail) {
-    for (const k of this.vu.keys()) if (k.startsWith(t.o.id + ' ')) this.vu.delete(k); const p = this.p, e = p.etat; for (const id of t.objets) { const i = e.objets.get(id); if (!i) continue; const m = i.loc.at === 'module' ? i.loc.module : null; e.oublier('objets', id); p.sim.objet(id, null); p.diffuser('itemdel', id); if (m) p.charge(m); }
+    for (const k of this.vu.keys()) if (k.startsWith(t.o.id + ' ')) this.vu.delete(k); const p = this.p, e = p.etat; this.oterCharge(t);
     const m = t.module ? e.modules.get(t.module) : null; if (m) {
       for (const i of e.objetsDe(m.e.id)) p.rendre(i, null); const suite = e.suivant(m.e.id); if (suite) { if (p.corps(suite.e.id)) p.sim.unhitch(suite.e.id); suite.e.tow = null; suite.e.state.parked = true; p.majModule(suite); }
       const avant = m.e.tow; if (avant && m.actif) p.sim.unhitch(m.e.id); m.e.tow = null; if (m.actif) { p.ranger([m]); if (avant) p.sim.wake(avant); } e.oublier('modules', m.e.id);
@@ -85,11 +99,11 @@ export class Travaux {
     }
     t.pret = true; this.sale(); this.publier(t.par);
   }
-  /** Places au sol pour des caisses, devant quelqu'un : ni l'une dans l'autre, ni dans un mur, ni en l'air. */
+  /** Places au sol pour des caisses, devant quelqu'un : ni l'une dans l'autre, ni dans un mur, ni en l'air, ni cachées derrière un panneau. */
   private places(w: Vec3, n: number, cap: number): Vec3[] {
     const p = this.p, out: Vec3[] = []; for (const r of [1.3, 2, 2.8, 3.6, 4.6, 6]) for (const a of [0, 0.5, -0.5, 1, -1, 1.6, -1.6, 2.3, -2.3, 3.1]) {
       if (out.length >= n) return out; const q: Vec3 = [w[0] + Math.sin(cap + a) * r, w[1], w[2] + Math.cos(cap + a) * r], y = p.sol(q, 1.2, 1.6); if (y === null || Math.abs(y - w[1]) > 0.7) continue; q[1] = y;
-      if (out.some((o) => plat(o, q) < 0.85) || !p.debout([q[0], y + 0.04, q[2]], 0.12)) continue; let obstacle = false; for (const o of p.sim.obstacles.values()) if (Math.hypot(o.x - q[0], o.z - q[2]) < 0.45 + Math.max(o.hx, o.hz)) obstacle = true; if (!obstacle) out.push(q);
+      if (out.some((o) => plat(o, q) < 0.85) || !p.debout([q[0], y + 0.04, q[2]], 0.12)) continue; let obstacle = false; for (const o of p.sim.obstacles.values()) if (Math.hypot(o.x - q[0], o.z - q[2]) < 0.45 + Math.max(o.hx, o.hz)) obstacle = true; const d = plat(q, w); if (!obstacle && !murs((q[0] + w[0]) / 2, (q[2] + w[2]) / 2, d / 2 + 1, w[1]).some((m) => chevauche(m, { x: (q[0] + w[0]) / 2, z: (q[2] + w[2]) / 2, hx: 0.3, hz: d / 2 + 0.3, yaw: cap + a }))) out.push(q);
     }
     return out;
   }
@@ -99,7 +113,7 @@ export class Travaux {
   choc(module: string, force: number) {
     const p = this.p; for (const t of this.t.cours) {
       const n = t.module === module ? 1 : t.objets.length ? t.objets.filter((id) => { const i = p.etat.objets.get(id); return i?.loc.at === 'module' && i.loc.module === module; }).length / t.objets.length : 0, c = casseDe(t.o.genre, force) * n; if (c < 0.01) continue;
-      t.etat = Math.max(0, Math.round((t.etat - c) * 100) / 100); this.sale(); this.publier(t.par); p.info(t.par, `${t.o.fret ? t.o.fret.nom.replace(/^./, (q) => q.toUpperCase()) : t.o.remorque!.nom} : ${Math.round(t.etat * 100)} % intact`);
+      t.etat = Math.max(0, Math.round((t.etat - c) * 100) / 100); this.sale(); this.publier(t.par); p.info(t.par, `${t.o.fret ? t.o.fret.nom.replace(/^./, (q) => q.toUpperCase()) : t.o.remorque!.nom} : ${Math.round(t.etat * 100)} % intact, ${paieDe(t.o, t.etat, 1).preneur} crédits à l’arrivée${t.o.fret && t.etat < 0.5 ? `. Des neufs vous attendent à ${t.o.de.label}` : ''}`);
     }
   }
 
@@ -122,6 +136,8 @@ export class Travaux {
       case 'photo': { const non = cadre(o.vers, w, p.positionDe(s).cap); if (non) refuser(non); break; }
       case 'convoi': if (!sur) refuser(`L’arrivée est à ${o.vers.label}`); if (s.siege?.seat !== 0) refuser('C’est au volant que l’on signe l’arrivée'); break;
     }
+    // une charge ou une remorque a fait la route avec quelqu'un : amenée autrement, elle ne se paie pas
+    if ((o.genre === 'fragile' || o.genre === 'lourde' || o.genre === 'remorque') && (t.trajet ?? fait(t)) < plat(o.de.p, o.vers.p) * 0.5) refuser('Cela se livre par la route : le trajet n’a pas été fait');
     return this.payer(t, s, w);
   }
   private coup = new Map<string, number>();
@@ -137,7 +153,7 @@ export class Travaux {
   // -------------------------------------------------------------- trois fois par seconde
   suivre(dt: number) {
     const p = this.p; for (const t of [...this.t.cours]) {
-      const s = p.sessions.get(t.par); if (!s?.liaison) { this.vu.delete(t.par); this.relais(t); continue; } t.reste -= dt * 1000; if (!t.pret && p.tick % 60 === 0) this.charger(t, s);
+      this.rouler(t); const s = p.sessions.get(t.par); if (!s?.liaison) { this.vu.delete(t.par); this.relais(t); continue; } t.reste -= dt * 1000; if (!t.pret && p.tick % 60 === 0) this.charger(t, s);
       if (t.reste <= 0) { const m = t.module ? p.etat.modules.get(t.module) : null; if (m) try { this.libre(m); } catch { t.reste = 30_000; continue; } this.clore(t); this.publier(); p.info(t.par, `${t.o.titre} : trop tard, l’annonce est repartie`); }
     }
     const faits = new Set(this.t.cours.map((t) => t.par)); for (const j of faits) {

@@ -100,24 +100,26 @@ export function Garage() {
 
 /** Commandes du pont, les mêmes qu'à son boîtier. */
 function Levage({ m, all }: { m: ModuleEnt; all: ModuleEnt[] }) {
-  const { run, busy } = useAct(), k = useUi((s) => s.pont), assis = useUi((s) => s.mode !== 'pied'); if (!k) return null;
+  const { run, busy } = useAct(), k = useUi((s) => s.pont), assis = useUi((s) => s.mode !== 'pied'), ouvert = useUi((s) => m.owner === s.me?.id || m.access === 'tous' || m.access === 'amis' && !!s.me?.friends.includes(m.owner)); if (!k) return null;
   const suite = m.tow ? m : all.find((q) => q.tow === m.id), ordre = (o: 'monter' | 'baisser' | 'arreter') => () => void run({ k: 'pont', pont: k.id, ordre: o }), why = assis && 'Descendez d’abord : le pont se commande à pied';
   const B = ({ n, i, o }: { n: string; i: 'monte' | 'descend' | 'arret'; o(): void }) => <Btn kind="nu" icon={i} aria-label={n} data-nom={why || n} busy={busy} disabled={!!why} onClick={o} />;
   if (k.mouvement !== 0) return <B n="Arrêter le pont" i="arret" o={ordre('arreter')} />;
+  // le véhicule d'un autre se redescend, il ne se lève pas
+  if (!ouvert) return k.leve ? <B n="Baisser le pont" i="descend" o={ordre('baisser')} /> : null;
   return <>{!k.leve && suite ? <B n={`Dételer ${suite.name} pour le lever`} i="monte" o={() => void run({ k: 'deteler', rear: suite.id })} /> : !k.haut && <B n="Monter le pont" i="monte" o={ordre('monter')} />}{k.leve && <B n="Baisser le pont" i="descend" o={ordre('baisser')} />}</>;
 }
 /** Rien à travailler : on dit pourquoi, et comment amener un véhicule. Papiers et construction n'ont pas besoin du pont. */
 function Vide({ me, mine, dessus, onConstruire }: { me: Player | null; mine: ModuleEnt[]; dessus: ModuleEnt | undefined; onConstruire(): void }) {
-  const k = useUi((s) => s.pont), all = useUi((s) => s.modules), joueurs = useUi((s) => s.players), [tab, setTab] = useState<'pont' | 'papiers'>('pont'), pres = k?.approche && all.find((q) => q.id === k.approche!.id), { run, busy } = useAct(), proches = mine.filter((q) => k?.cour.includes(q.id));
+  const k = useUi((s) => s.pont), all = useUi((s) => s.modules), joueurs = useUi((s) => s.players), [tab, setTab] = useState<'pont' | 'papiers'>('pont'), pres = k?.approche && all.find((q) => q.id === k.approche!.id), { run, busy } = useAct(), proches = mine.filter((q) => k?.cour.includes(q.id)), api = useApi(), /* on va au plus proche, l'atelier s'ouvre à côté de lui */ rejoindre = (q: ModuleEnt) => () => { api.waypoint([q.pose.p[0], q.pose.p[2]]); api.open(null); };
   if (!me) return <Sheet title="Atelier" shape="tablette"><Note>L’atelier ouvre dès que la liaison est établie.</Note></Sheet>;
-  return <Sheet title="Atelier" sub={<Soldes />} shape="tablette" onglets={<>{dessus && <div className="rangee"><Levage m={dessus} all={all} /></div>}<Tabs label="Travaux" tabs={[['pont', 'Pont élévateur'], ['papiers', 'Papiers']]} value={tab} onChange={setTab} /><Btn icon="plus" onClick={onConstruire}>Construire</Btn></>}>
+  return <Sheet title="Atelier" sub={<Soldes />} shape="tablette" onglets={<>{dessus && <div className="rangee levage"><Levage m={dessus} all={all} /></div>}<Tabs label="Travaux" tabs={[['pont', 'Pont élévateur'], ['papiers', 'Papiers']]} value={tab} onChange={setTab} /><Btn icon="plus" onClick={onConstruire}>Construire</Btn></>}>
     <div className="onglet" key={tab}>
       {tab === 'pont' && <>
-        {dessus ? <><Note tone="alerte">{dessus.name}{(() => { const j = joueurs.find((q) => q.id === dessus.owner); return j ? `, à ${j.name},` : ''; })()} occupe le pont. Pas besoin d’attendre : garez votre véhicule dans la cour et tenez-vous à côté, il se répare au sol.</Note></>
+        {dessus ? <><Note tone="alerte">{dessus.name}{(() => { const j = joueurs.find((q) => q.id === dessus.owner); return j ? `, à ${j.name},` : ''; })()} occupe le pont. {proches.length ? 'Pas besoin d’attendre : le vôtre se répare au sol, là où il est garé.' : 'Pas besoin d’attendre : garez votre véhicule dans la cour et tenez-vous à côté, il se répare au sol.'}</Note>{proches[0] && <div className="rangee"><Btn kind="fort" icon="cle" onClick={rejoindre(proches[0])}>Rejoindre {proches[0].name}</Btn></div>}</>
           : pres ? <Note tone="alerte">{pres.name} n’est pas bien posé : {k!.approche!.why}.</Note> : <Note>{k?.pres ? 'Le pont élévateur est vide.' : 'On travaille sur le véhicule ou la remorque posé sur le pont élévateur, dans la halle du garage.'}</Note>}
-        {proches.length > 0 && <><h3>Garé dans la cour</h3><div className="rangee">{proches.map((q) => <Btn key={q.id} busy={busy} onClick={() => void run({ k: 'amener', pont: k!.id, module: q.id })}>Pousser {q.name} sur le pont</Btn>)}</div></>}
-        <h3>L’avancer soi-même</h3>
-        <ul><li>Entrez au pas dans la halle, bien droit, entre les quatre colonnes.</li><li>Arrêtez-vous quand toutes les roues reposent sur les deux chemins d’acier.</li><li>Pour une remorque, avancez jusqu’à ce qu’elle soit à son tour entre les colonnes. Elle peut rester attelée ; il faut seulement la dételer pour la lever.</li></ul>
+        {!dessus && proches.length > 0 && <><h3>Garé dans la cour</h3><div className="rangee">{proches.map((q) => <Btn key={q.id} busy={busy} onClick={() => void run({ k: 'amener', pont: k!.id, module: q.id })}>Pousser {q.name} sur le pont</Btn>)}</div></>}
+        {!dessus && <><h3>L’avancer soi-même</h3>
+        <ul><li>Entrez au pas dans la halle, bien droit, entre les quatre colonnes.</li><li>Arrêtez-vous quand toutes les roues reposent sur les deux chemins d’acier.</li><li>Pour une remorque, avancez jusqu’à ce qu’elle soit à son tour entre les colonnes. Elle peut rester attelée ; il faut seulement la dételer pour la lever.</li></ul></>}
         <p className="aide">En panne ou coincé ? Ailleurs qu’ici, garez une remorque atelier à côté : on y travaille sans pont.</p></>}
       {tab === 'papiers' && mine.map((q) => <div className="cadre" key={q.id}><Papiers m={q} /></div>)}
     </div></Sheet>;

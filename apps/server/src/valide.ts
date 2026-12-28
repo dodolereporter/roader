@@ -114,7 +114,7 @@ export function acte(v: unknown): Act {
     case 'garnir': return { k, module: id(o.module), poste: parmi(o.poste, cles(POSTE_LABEL), 'Garniture inconnue'), cle: o.cle == null ? null : estGarniture(o.cle) ? o.cle : refuser('Garniture inconnue') };
     case 'revetir': return { k, module: id(o.module), zone: parmi(o.zone, cles(ZONE_LABEL), 'Revêtement inconnu'), cle: o.cle == null ? null : estRevetement(o.cle) ? o.cle : refuser('Revêtement inconnu') };
     case 'eau': return { k, module: id(o.module) };
-    case 'travail': return { k, ordre: parmi(o.ordre, ['prendre', 'finir', 'rendre']), id: typeof o.id === 'string' && /^\d{1,9}\|[0-9a-z]{1,4}\|[\w:,.|-]{3,90}$/.test(o.id) ? o.id : refuser('Annonce inconnue') };
+    case 'travail': return { k, ordre: parmi(o.ordre, ['prendre', 'finir', 'rendre', 'refaire']), id: typeof o.id === 'string' && /^\d{1,9}\|[0-9a-z]{1,4}\|[\w:,.|-]{3,90}$/.test(o.id) ? o.id : refuser('Annonce inconnue') };
     default: { const jamais: never = k; void jamais; return refuser('Action inconnue'); }
   }
 }

@@ -44,9 +44,9 @@ export type CreateWorldView = (scene: Scene, quality: Quality) => Promise<WorldV
 /** Rendu des entités : reconstruit un module seulement si sa révision change. */
 export interface EntityView {
   setModule(e: ModuleEnt): void; removeModule(id: string): void;
-  poseModule(id: string, pose: Pose, motion: { speed: number; steer: number; brake: boolean; /** gaz de 0 à 1, connu du seul poste local */ gaz?: number | undefined; lights: boolean; wheelSpin: number[]; wheelComp: number[]; /** rapport engagé, à partir de 1 */ rapport?: number }): void;
+  poseModule(id: string, pose: Pose, motion: { speed: number; steer: number; brake: boolean; /** marche arrière engagée */ recul?: boolean; /** gaz de 0 à 1, connu du seul poste local */ gaz?: number | undefined; lights: boolean; wheelSpin: number[]; wheelComp: number[]; /** rapport engagé, à partir de 1 */ rapport?: number }): void;
   setItem(e: ItemEnt): void; removeItem(id: string): void;
-  setPlayer(id: string, avatar: DonneesHumain, name: string): void; removePlayer(id: string): void;
+  setPlayer(id: string, avatar: DonneesHumain, name: string): void; removePlayer(id: string): void; /** bâti mais hors de vue, jusqu'à la prochaine pose */ masquerJoueur(id: string): void; /** se bâtit caché, avant d'être posé */ batirJoueur(id: string): void;
   /** corps complet et affiché */ corpsParu(id: string): boolean;
   posePlayer(id: string, s: { p: Vec3; yaw: number; /** lacet de la tête par rapport au buste */ tete?: number; /** portrait : regarde droit devant */ droit?: boolean; /** montre ses dents */ sourire?: boolean; pitch: number; /** allongé dans un hamac */ creux?: boolean; speed: number; crouch: boolean; seated: boolean; driver: boolean; emote: string | null; ragdoll: null | { t: number; flat: boolean; v: Vec3 }; holding: boolean; visible: boolean; /** allongé : `p` sur le matelas, `yaw` vers les pieds */ couche?: boolean; /** en l'air */ saut?: boolean; /** profondeur des pieds sous la surface */ eau?: number; nage?: boolean; vy?: number }): void;
   /** Fait jouer un geste au joueur le plus proche de ce point, s'il y en a un à portée. */

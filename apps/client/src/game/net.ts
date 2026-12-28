@@ -5,7 +5,7 @@ import { PROTOCOL, ROOM, type Act, type ActResult, type Cmd, type InputMsg, type
 
 const INV = 'roader.invitation';
 type Handlers = { [K in keyof ToClient]?: (m: ToClient[K]) => void };
-const KINDS: (keyof ToClient)[] = ['hello', 'snap', 'mod', 'moddel', 'item', 'itemdel', 'me', 'player', 'bac', 'ferry', 'pont', 'trade', 'travaux', 'gisement', 'carte', 'ev', 'res'];
+const KINDS: (keyof ToClient)[] = ['hello', 'snap', 'mod', 'moddel', 'item', 'itemdel', 'lot', 'me', 'player', 'bac', 'ferry', 'pont', 'trade', 'travaux', 'gisement', 'carte', 'ev', 'res'];
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 /** Le code d'invitation survit au chargement, à un rechargement et à la création du profil. */

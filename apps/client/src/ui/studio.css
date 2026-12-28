@@ -18,7 +18,7 @@
 .studio-volets { flex: none; display: flex; gap: 2px; } .studio-volets button { flex: none; min-height: 44px; padding: 3px 14px; font: 700 17px/1 var(--titre); color: #cfd8c6; border-bottom: 3px solid transparent; } .studio-volets [aria-pressed=true] { color: var(--jaune); border-color: var(--jaune); }
 .studio-rail { display: flex; gap: 8px; overflow-x: auto; padding: 3px 3px 7px; scrollbar-width: thin; scrollbar-color: rgba(255, 214, 140, .5) transparent; scroll-padding: 40px; }
 .studio-rail > button { position: relative; flex: 0 0 124px; display: grid; align-content: start; justify-items: center; padding: 4px 4px 8px; text-align: center; color: var(--ivoire); background: linear-gradient(#8d8f7e, #5d6a60 76%, #24403b 77%); border-radius: 5px; box-shadow: 0 0 0 1.5px rgba(255, 248, 223, .16); }
-.studio-rail b { font: 700 16px/1.1 var(--titre); padding-top: 6px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 100%; } .studio-rail small { font: 600 14px/1.25 var(--titre); color: #ffdc93; }
+.studio-rail b { font: 700 16px/1.1 var(--titre); padding-top: 5px; max-width: 100%; text-wrap: balance; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; } .studio-rail small { font: 600 14px/1.25 var(--titre); color: #ffdc93; }
 .studio-rail [data-etat=pose] small { color: #a9d8b4; } .studio-rail [data-etat=cher] small { color: #ffab8c; }
 .studio-rail > [aria-checked=true] { box-shadow: 0 0 0 3px var(--jaune); } @media (hover: hover) { .studio-rail > button:hover:not([aria-checked=true]) { box-shadow: 0 0 0 2.5px rgba(255, 248, 223, .75); } }
 .studio-rail .vignette { width: 100%; height: 100px; aspect-ratio: auto; }
@@ -69,5 +69,14 @@
 .studio-etage:has(> div[data-apres])::after, .studio-etage:has(> div[data-avant])::before { content: ''; position: absolute; z-index: 1; top: 2px; bottom: 0; width: 40px; pointer-events: none; } .studio-etage:has(> div[data-apres])::after { right: 0; background: linear-gradient(90deg, transparent, #0c211f); } .studio-etage:has(> div[data-avant])::before { left: 0; background: linear-gradient(270deg, transparent, #0c211f); }
 /* de près, l'image remplit sa case */
 .studio-rail .vignette[data-plein] { border-radius: 3px; overflow: hidden; } .studio-rail .vignette[data-plein] img { width: 100%; height: 100%; object-fit: cover; filter: none; }
-/* dix rayons : sans leurs icônes, ils tiennent sur un écran d'ordinateur */
-@media (max-width: 1750px) { .studio-rayons:has(> :nth-child(9)) svg { display: none; } }
+/* l'image seule : elle prend la place du nom */
+.studio-rail > [data-muet] { background: linear-gradient(#8d8f7e, #5d6a60); padding-bottom: 4px; align-content: stretch; } .studio-rail > [data-muet] .vignette { height: 100%; min-height: 100px; }
+@media (max-width: 700px) { .studio-rail > [data-muet] .vignette { min-height: 84px; } }
+/* téléphone couché : la personne garde toute la hauteur, les choix se rangent à sa droite */
+@media (max-height: 520px) and (orientation: landscape) {
+  .studio[data-debout] { flex-direction: row; } .studio[data-debout] .studio-bas { flex: 0 0 56%; display: flex; flex-direction: column; gap: 4px; min-height: 0; padding: 4px max(8px, var(--hd)) max(4px, env(safe-area-inset-bottom)) 8px; box-shadow: inset 2px 0 0 rgba(255, 201, 88, .55); }
+  .studio[data-debout] .studio-etage { position: static; order: 2; max-width: 100%; background: none; box-shadow: none; } .studio[data-debout] .studio-etage::before, .studio[data-debout] .studio-etage::after { display: none; } .studio[data-debout] .studio-etage > div { padding: 0; }
+  .studio[data-debout] .studio-barre { display: contents; } .studio[data-debout] .studio-choix { flex: none; order: 1; } .studio[data-debout] .studio-actes { order: 4; justify-content: flex-end; } .studio[data-debout] .studio-poser { flex: 1 1 auto; }
+  .studio[data-debout] .studio-rail { order: 3; flex: 1 1 0; min-height: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(88px, 1fr)); grid-auto-rows: max-content; gap: 6px; overflow: hidden auto; } .studio[data-debout] .studio-rail .vignette { height: 72px; min-height: 72px; }
+  .studio[data-debout] .studio-nuances { left: 8px; right: max(8px, var(--hd)); top: 100px; bottom: 52px; width: auto; max-width: none; align-content: start; overflow-y: auto; background: #0c211f; } /* à la place des images : la personne reste visible */ .studio[data-debout] .studio-teintes > div:not(.studio-godet) { flex-wrap: wrap; } .studio[data-debout] .studio-regles { grid-template-columns: 1fr; max-height: none; }
+}

@@ -1,16 +1,16 @@
 /** Cabine d'essayage : le vrai personnage en grand, tout se choisit en images et s'essaie en direct. */
 import { useEffect, useMemo, useState } from 'react';
 import { DECALQUES_HUMAIN, humainAleatoire, validerHumain, type DonneesHumain } from '../render/humains/donnees.ts';
-import { Btn, garde, PALETTE, Rule, useAct, useFermer, usePresenter, useUi, type IconName } from './commun.tsx';
+import { Btn, garde, Rule, useAct, useFermer, usePresenter, useUi, type IconName } from './commun.tsx';
 import { DEPARTS, OPTIONS, type D, type E, type F } from './habits.ts';
-import { enlever, lire, mettre, porte, RUBRIQUES, TENUE_DEPART, type Contexte, type Cote, type R, type Vue } from './rubriques.ts';
+import { nomTeinte, enlever, lire, mettre, porte, RUBRIQUES, TENUE_DEPART, type Contexte, type Cote, type R, type Vue } from './rubriques.ts';
 import { Couleur, Pastilles, Rail, Studio, usePosee, Volets, type Rayon } from './studio.tsx';
 import type { Presente } from './store.ts';
 
 const RAYONS: Rayon<R>[] = ([['tenues', 'Tenues', 'garage'], ['haut', 'Haut', 'tenue'], ['bas', 'Bas', 'courir'], ['pieds', 'Chaussures', 'sol'], ['acces', 'Accessoires', 'oeil'], ['cheveux', 'Coiffure', 'ciseaux'], ['visage', 'Visage', 'personnes'], ['maquillage', 'Maquillage', 'pinceau'], ['tatouages', 'Tatouages', 'encre'], ['corps', 'Corps', 'accroupi']] as [R, string, IconName][]).map(([id, nom, icone]) => ({ id, nom, icone }));
 const ARRIVEE: Rayon<R>[] = (['visage', 'corps', 'cheveux', 'tenues'] as const).map((k) => ({ ...RAYONS.find((q) => q.id === k)!, ...(k === 'tenues' && { nom: 'Tenue', icone: 'tenue' as const }) }));
-const POILS = ['Noir', 'Brun noir', 'Brun foncé', 'Brun', 'Châtain', 'Châtain clair', 'Blond foncé', 'Blond', 'Blond clair', 'Auburn', 'Roux'], O = new Map(OPTIONS.map((o) => [o.cle, o]));
-const palette = (cle: string): [string, string][] => O.get(cle)!.teintes!.map((c, i) => [c, /^(cheveux|pilosite|sourcils)/.test(cle) ? POILS[i] ?? `Teinte ${i + 1}` : PALETTE.find(([q]) => q === c)?.[1] ?? `Teinte ${i + 1}`]);
+const O = new Map(OPTIONS.map((o) => [o.cle, o]));
+const palette = (cle: string): [string, string][] => O.get(cle)!.teintes!.map((c) => [c, nomTeinte(c)]);
 const nombre = (d: D, cle: string) => { const v = lire(d, cle); return typeof v === 'number' ? v : cle.endsWith('.em') ? 1 : /^maquillage\..*I$/.test(cle) ? 0.6 : 0; };
 const mesure = (cle: string, min: number) => (v: number) => (cle === 'taille' ? `${Math.round(v * 100)} cm` : cle === 'age' ? `${Math.round(20 + v * 65)} ans environ` : cle.endsWith('.em') ? `× ${v.toFixed(1).replace('.', ',')}` : `${v > 0 && min < 0 ? '+' : ''}${Math.round(v * 100)}`);
 
@@ -28,10 +28,10 @@ export function Cabine({ depart, accueil }: { depart: DonneesHumain; /** premiè
   const vue = essai?.vue ?? zone ?? rub.vue, tete = vue.plan === 'visage' || vue.plan === 'coiffure', cache = seul ? vue.cache : [], cachees = (vue.cache ?? []).some((e) => d.tenue[e]), angle = tourne ?? vue.angle, plan = assis && !tete ? 'pied' : vue.plan;
   const montre = enlever(cache)(avant ? base : essai?.d ?? d); usePresenter(useMemo(() => ({ genre: 'joueur', avatar: montre, assis: assis && !tete, plan, angle, sourire: vue.sourire }) as Presente, [JSON.stringify(montre), plan, assis, angle, vue.sourire]));
   // les images attendent que le geste soit fini ; une seule rangée existe à la fois
-  const pose = usePosee(d), cp: Contexte = { ...c, d: pose }, images = useMemo(() => rub.images(rub.plusieurs ? { ...cp, d: { ...pose, marques: [] } } /* chaque dessin se montre posé, même déjà porté */ : cp).map((i) => { const v = i.vue ?? rub.vue, q = i.f({ ...pose, marques: rub.plusieurs ? [] : pose.marques }); return { id: i.id, nom: i.nom, note: i.note, fixe: `h-${i.fixe}`, flou: i.flou, cadre: i.cadre, sujet: { type: 'humain' as const, avatar: enlever(seul ? v.cache : [])(rub.image ? rub.image(q) : q) } }; }), [rub, cote, graine, seul, pose, base]);
+  const pose = usePosee(d), cp: Contexte = { ...c, d: pose }, images = useMemo(() => rub.images(rub.plusieurs ? { ...cp, d: { ...pose, marques: [] } } /* chaque dessin se montre posé, même déjà porté */ : cp).map((i) => { const v = i.vue ?? rub.vue, q = i.f({ ...pose, marques: rub.plusieurs ? [] : pose.marques }); return { id: i.id, nom: i.nom, muet: / \d+$/.test(i.nom), note: i.note, fixe: `h-${i.fixe}`, flou: i.flou, cadre: i.cadre, sujet: { type: 'humain' as const, avatar: enlever(seul ? v.cache : [])(rub.image ? rub.image(q) : q) } }; }), [rub, cote, graine, seul, pose, base]);
   const vues = rub.images(c), faire = (id: string) => vues.find((q) => q.id === id)!, teintes = rub.teintes?.(c) ?? [], reglages = rub.fins?.(c) ?? [], marques = rub.plusieurs ? d.marques.filter((m) => vues.some((q) => q.id === m.id)) : [], hasard = rayon === 'visage' || rayon === 'corps';
   const essayer = (f: F | null, v?: Vue) => setEssai(f ? { d: f(d), vue: v } : null);
-  return <Studio titre={me.name} sous="Cabine d’essayage" sansSortie={!!accueil} rayons={accueil ? ARRIVEE : RAYONS} rayon={rayon} onRayon={setRayon} prix={0} avant={avant} onAvant={setAvant}
+  return <Studio debout titre={me.name} sous="Cabine d’essayage" sansSortie={!!accueil} rayons={accueil ? ARRIVEE : RAYONS} rayon={rayon} onRayon={setRayon} prix={0} avant={avant} onAvant={setAvant}
     alerte={quitter && dirty ? <><p>Ces changements ne sont pas gardés.</p><Btn onClick={() => { garde.sortir = null; fermer(); }}>Les laisser</Btn><Btn kind="vif" premier busy={busy} onClick={() => void garder().then((ok) => { if (ok) { garde.sortir = null; fermer(); } })}>Les garder</Btn></> : null}
     annuler={hist.avant.length ? () => { setHist({ avant: hist.avant.slice(0, -1), apres: [d, ...hist.apres], tag: null }); setD(hist.avant.at(-1)!); } : null} retablir={hist.apres.length ? () => { setHist({ avant: [...hist.avant, d], apres: hist.apres.slice(1), tag: null }); setD(hist.apres[0]!); } : null}
     noms={{ cheveux: 'Coiffure', visage: 'Visage', ...(!accueil && { haut: 'Haut', bas: 'Bas', chaussures: 'Chaussures' }) }} onZone={(z) => { if (z === 'chaussures') setRayon('pieds'); else if (z === 'cheveux' || z === 'visage' || z === 'haut' || z === 'bas') setRayon(z); }}

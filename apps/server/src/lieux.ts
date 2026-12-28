@@ -56,7 +56,7 @@ export interface Gabarit { spec: ModuleSpec; lay: Layout }
 export function enLigne(tete: Pose, g: Gabarit[]): Pose[] { const out = [tete]; for (let i = 1; i < g.length; i++) out.push(behind(out[i - 1]!, g[i - 1]!.lay, g[i]!.lay)); return out; }
 /** Un pont élévateur reste dégagé : on n'y dépose personne d'autorité, il sert à tout le monde. */
 const reserve = (p: Pose, e: Emprise) => PONTS.some((q) => Math.abs(p.p[1] - q.y) < 4 && chevauche(e, { x: q.x, z: q.z, hx: PONT.hx, hz: PONT.hz, yaw: q.yaw }));
-const libre = (poses: Pose[], g: Gabarit[], autres: Emprise[], marge: number) => poses.every((p, i) => {
+export const libre = (poses: Pose[], g: Gabarit[], autres: Emprise[], marge: number) => poses.every((p, i) => {
   const e = emprise(p, g[i]!.spec, marge); return !reserve(p, e) && !autres.some((o) => chevauche(e, o)) && !obstacles(e.x, e.z, 8, p.p[1]).some((o) => chevauche(e, o));
 });
 
@@ -79,7 +79,7 @@ export function placeDans(f: Flat, g: Gabarit[], autres: Emprise[], vers: [numbe
 /** Sur la chaussée, bord compris : `demi` ajoute la moitié de la largeur du véhicule. */
 export const chaussee = (p: Vec3, demi = 0) => { const n = nearestRoad(p[0], p[2], 12); return !!n && Math.abs(n.sample.y - p[1]) < 3 && n.dist < n.road.half + demi; };
 /** Sol au bord de la route : presque à la même hauteur, au sec, et pas sur une autre chaussée. */
-const bordPlat = (r: Road, x: number, z: number, y: number) => { if (Math.abs(ground(x, z).y - y) > 0.4) return false; const e = niveauEau(x, z); if (e !== null && e > y - 0.3) return false; const n = nearestRoad(x, z, 12); return !n || n.dist > n.road.half - 0.3 || n.road === r && n.dist > r.half - 0.6; };
+const bordPlat = (r: Road, x: number, z: number, y: number, pente = 0.4) => { if (Math.abs(ground(x, z).y - y) > pente) return false; const e = niveauEau(x, z); if (e !== null && e > y - 0.3) return false; const n = nearestRoad(x, z, 12); return !n || n.dist > n.road.half - 0.3 || n.road === r && n.dist > r.half - 0.6; };
 /** Accotement droit, plat et libre sur `long` mètres devant : de quoi s'y ranger en roulant. */
 export function accotement(r: Road, s: number, dir: 1 | -1, long: number, demi: number, autres: Emprise[]): boolean {
   const at = (d: number) => r.samples[Math.round((s + dir * d) / 2)], a = at(0), b = at(long); if (!a || !b || a.tunnel || b.tunnel || a.tx * b.tx + a.tz * b.tz < 0.988) return false;
@@ -87,11 +87,11 @@ export function accotement(r: Road, s: number, dir: 1 | -1, long: number, demi: 
   return true;
 }
 /** Convoi rangé hors de la chaussée, au plus près d'un point. */
-export function placeAccotement(p: Vec3, g: Gabarit[], autres: Emprise[], loin = 240): Pose[] | null {
+export function placeAccotement(p: Vec3, g: Gabarit[], autres: Emprise[], loin = 240, /** dénivelé toléré sous les roues : davantage quand rien de plat n'est proche */ pente = 0.4): Pose[] | null {
   const n = nearestRoad(p[0], p[2], 30); if (!n || Math.abs(n.sample.y - p[1]) > 12) return null; const r = n.road, long = g.reduce((a, q) => a + q.spec.len + 1.3, 0), large = Math.max(...g.map((q) => q.spec.wid / 2 + Math.max(0, q.spec.fender)));
   for (let e = 0; e <= loin; e += 6) for (const [sens, dir] of [[1, 1], [1, -1], [-1, 1], [-1, -1]] as const) {
     const s = n.sample.s + e * sens; if (!e && sens < 0 || (dir > 0 ? s < long + 4 || s > r.length - 6 : s > r.length - long - 4 || s < 6)) continue; const poses = alongRoad(r, s, dir, g.map((q) => q.lay), r.half + large + 0.35);
-    if (!poses.every((q, i) => { const f = emprise(q, g[i]!.spec), c = Math.cos(f.yaw), t = Math.sin(f.yaw); if (r.samples[Math.round(s / 2)]?.tunnel || chaussee(q.p, g[i]!.spec.wid / 2)) return false; let haut = -1e9; for (const [x, z] of [[1, 1], [1, -1], [-1, 1], [-1, -1], [0, 0]] as const) { const X = q.p[0] + c * x * f.hx + t * z * f.hz, Z = q.p[2] - t * x * f.hx + c * z * f.hz; if (!bordPlat(r, X, Z, q.p[1])) return false; haut = Math.max(haut, ground(X, Z).y); } q.p[1] = haut + 0.06; return true; }) || !libre(poses, g, autres, 0.3)) continue;
+    if (!poses.every((q, i) => { const f = emprise(q, g[i]!.spec), c = Math.cos(f.yaw), t = Math.sin(f.yaw); if (r.samples[Math.round(s / 2)]?.tunnel || chaussee(q.p, g[i]!.spec.wid / 2)) return false; let haut = -1e9; for (const [x, z] of [[1, 1], [1, -1], [-1, 1], [-1, -1], [0, 0]] as const) { const X = q.p[0] + c * x * f.hx + t * z * f.hz, Z = q.p[2] - t * x * f.hx + c * z * f.hz; if (!bordPlat(r, X, Z, q.p[1], pente)) return false; haut = Math.max(haut, ground(X, Z).y); } q.p[1] = haut + 0.06; return true; }) || !libre(poses, g, autres, 0.3)) continue;
     return poses;
   }
   return null;

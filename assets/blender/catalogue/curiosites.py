@@ -60,9 +60,9 @@ def _(p, o):
     # clé de remontage
     p.cyl(.0035, .020, (.088, 0, .018), 'laiton', 10, 'X'); p.tube(cercle(.0075, (.1015, .0075, .018), 14, 'yz'), .0018, 'laiton', 6, ferme=True); p.tube(cercle(.0075, (.1015, -.0075, .018), 14, 'yz'), .0018, 'laiton', 6, ferme=True)
     # de loin : huit barreaux plus épais, un cerceau, le socle et la tache claire de l'oiseau ; la cage reste ajourée
-    d = o.lointain(); d.tour([(0, 0), (.082, 0), (.078, .034), (.064, .042), (0, .042)], ['noyer', 'noyer', 'laiton', 'laiton'], 8)
+    d = o.lointain(); d.tour([(0, 0), (.082, 0), (.074, .042), (0, .042)], ['noyer', 'noyer', 'laiton'], 8)
     for i in range(8): a = 2 * pi * i / 8; d.tube([(r * cos(a), r * sin(a), .040), (r * cos(a), r * sin(a), z1), (r * .74 * cos(a), r * .74 * sin(a), z1 + h * .68), (.004 * cos(a), .004 * sin(a), z1 + h)], .0021, 'laiton', 3, bouts=False)
-    d.tube(cercle(r, (0, 0, z1), 8), .0024, 'laiton', 3, ferme=True); d.boule(.0190, (.004, 0, .128), 'fleur_jaune', 6, 4, (.9, .9, 1.35)); d.tube(cercle(.013, (0, 0, .290), 6, 'xz'), .0024, 'laiton', 3, ferme=True)
+    d.tube(cercle(r, (0, 0, z1), 8), .0024, 'laiton', 3, ferme=True); d.boule(.0190, (.004, 0, .128), 'fleur_jaune', 5, 4, (.9, .9, 1.35)); d.tube(cercle(.013, (0, 0, .290), 4, 'xz'), .0024, 'laiton', 3, ferme=True)
 
 
 @fiche('kaleidoscope', 'Kaléidoscope de laiton', (.275, .22, .1), 1.1, 120, 'voyageur', 'épique', (), 'cuir', ['cuir', 'velours_vert', 'velours', 'noir'], chez='deco', sans_volume=True, anim='helice')
@@ -400,7 +400,7 @@ def _(p, o):
     p.boite((.020, .004, .0045), (0, .0785, .129), 'cadran', .001); q = o.mobile('trappe', (0, .0790, .0655), 'X', -48); q.facade(.040, .034, .0035, (0, .0808, .0485), 'chrome', .006, .001, n=2); q.cyl(.0022, .044, (0, .0790, .0655), 'chrome', 8, 'X'); q.boite((.018, .006, .003), (0, .0850, .036), 'chrome', .001); p.boite((.034, .003, .028), (0, .0785, .048), 'cadran', 0)
 
 
-@fiche('fleche_neon', 'Flèche lumineuse de motel', (.815, .45, .12), 7.5, 230, 'route', 'épique', ('canyon', 'saline', 'dunes', 'volcan'), 'bleu', ['bleu', 'rouge', 'vert', 'creme', 'ocre'], chez='commerce', wall=True, light=dict(color='#ffb070', power=.8))
+@fiche('fleche_neon', 'Enseigne en flèche de motel', (.815, .45, .12), 7.5, 230, 'route', 'épique', ('canyon', 'saline', 'dunes', 'volcan'), 'bleu', ['bleu', 'rouge', 'vert', 'creme', 'ocre'], chez='commerce', wall=True, light=dict(color='#ffb070', power=.8))
 def _(p, o):
     # grande flèche recourbée qui plonge, étoile en tête : tôle émaillée, tubes et ampoules
     c = .28; L = [Vector(q) for q in courbe([(-.36, .13, 0), (-.20, .205, 0), (.02, .200, 0), (.200, .110, 0), (.262, -.030, 0)], 5)]; n = len(L)

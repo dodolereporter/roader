@@ -5,6 +5,7 @@
  *   lou.placer(x, y, z, cap); lou.etat.vitesse = 1.4;  // puis, à chaque image :
  *   humains.animer(dt, camera);
  */
+import { changerIndices } from '../indices.ts';
 import type { Camera } from '@babylonjs/core/Cameras/camera';
 import { VertexBuffer } from '@babylonjs/core/Buffers/buffer';
 import { BoundingInfo } from '@babylonjs/core/Culling/boundingInfo';
@@ -212,7 +213,7 @@ export class Humain {
   /** Donne à une partie les triangles d'un niveau de détail ; renvoie leur nombre. */
   private tailler(p: Partie, n: 0 | 1): number {
       let t: Uint16Array; if (p.piece) { t = p.piece.triangles(n, ['sourcils'].includes(p.piece.m.cat) ? 0 : p.cote, p.dessus); if (p.piece.m.cat === 'sourcils' && p.cote) t = trier(t, (i) => (p.pos[p.carte[i]! * 3]! < 0 ? 1 : 2) === p.cote); } else t = this.triCorps(n, this.options.premierePersonne ? 'sans' : 'tout');
-      p.mesh.setIndices(t, p.carte.length, false); return t.length;
+      changerIndices(p.mesh, t); return t.length;
   }
   private triCorps(n: 0 | 1 | 2, quoi: 'tout' | 'sans' | 'tete') {
     const c = this.usine.corps, he = this.sq.idx.head!, ne = this.sq.idx.neck01!; const tete = (v: number) => { let w = 0; for (let e = 0; e < 4; e++) { const o = c.jo[v * 4 + e]!; if (o >= ne && o <= he + 3) w += c.jw[v * 4 + e]!; } return w > 90; };

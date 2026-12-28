@@ -286,8 +286,11 @@ export class Sim {
       for (const k of want) { if (g.tuiles.has(k) || this.promise(k)) continue; if (left <= 0) return false; if (this.addTile(g, k, budget > 50)) left--; else tout = false; } }
     return tout;
   }
-  /** Vrai si la tuile de sol sous ce module est en service dans son groupe : sans elle, il tomberait dans le vide. */
-  solPret(m: Mod): boolean { if (!m.g) return true; const p = this.pose(m).p; return m.g.tuiles.has(Math.floor(p[0] / TILE) + ',' + Math.floor(p[2] / TILE)); }
+  /** Vrai si le sol est en service sous tout ce module, coins compris : sans lui, il tomberait dans le vide ou piquerait du nez au bord. */
+  solPret(m: Mod): boolean {
+    const g = m.g; if (!g) return true; const { p, q } = this.pose(m), y = yawOf(q), l = m.spec.len / 2 + 0.5, w = m.spec.wid / 2 + 0.3, s = Math.sin(y), c = Math.cos(y);
+    for (const [a, b] of [[l, w], [l, -w], [-l, w], [-l, -w]] as const) if (!g.tuiles.has(Math.floor((p[0] + a * s + b * c) / TILE) + ',' + Math.floor((p[2] + a * c - b * s) / TILE))) return false; return true;
+  }
   /** Clés des tuiles en service. */
   tuilesEnPlace() { const s = new Set<string>(); for (const g of this.groupes) for (const k of g.tuiles.keys()) s.add(k); return s; }
   private chargee(k: string) { return this.groupes.some((g) => g.tuiles.has(k)) || this.morts.some((g) => g.tuiles.has(k)); }

@@ -85,6 +85,10 @@ describe('CB', () => {
 });
 
 describe('téléphone', () => {
+  test('demande faite avant que l’autre ait son téléphone : elle l’attend ; partie entre-temps, on le dit', async () => {
+    const x = await Bavard.arriver(), v = await Voyageur.arriver(PORT); b.placer(x.v, aGarage(0)); b.placer(v, aGarage(1.5)); const r = await x.dem({ k: 'numero', a: v.id }); expect(r.ok, r.why).toBe(true); const y = await new (Bavard as unknown as new (v: Voyageur) => Bavard)(v).brancher(); await jusqua(() => y.an.some((m) => m.k === 'demande' && m.de === x.id), 'demande gardée'); await y.faire({ k: 'numero-reponse', de: x.id, oui: true }); await jusqua(() => x.tel.contacts.some((c) => c.id === y.id), 'contact');
+    const z = await Bavard.arriver(); await z.v.partir(); await jusqua(() => !b.serveur.com.presents.has(z.id), 'départ'); expect((await x.dem({ k: 'numero', a: z.id })).why).toMatch(/plus là/); await x.v.partir(); await y.v.partir();
+  });
   test('numéros : accord nécessaire, distance, numéro composé', async () => {
     const [x, y] = await deux(); expect(x.tel.numero).toMatch(/^\d{8}$/); b.placer(x.v, aGarage(0)); b.placer(y.v, aGarage(12)); expect((await x.dem({ k: 'numero', a: y.id })).ok).toBe(false); expect((await y.dem({ k: 'numero-reponse', de: x.id, oui: true })).ok).toBe(false);
     b.placer(y.v, aGarage(1.5)); await x.faire({ k: 'numero', a: y.id }); await y.faire({ k: 'numero-reponse', de: x.id, oui: false }); expect(x.tel.contacts.length).toBe(0); await amis(x, y); expect(y.tel.contacts[0]).toMatchObject({ id: x.id, numero: x.tel.numero });

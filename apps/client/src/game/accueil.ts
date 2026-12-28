@@ -7,3 +7,6 @@ export function premierAccueil<T>(joint: Promise<unknown>, lire: () => T | null,
   p.catch(() => {}); // l'échec de connexion est rendu à ceux qui attendent, jamais perdu dans la console
   return p;
 }
+
+/** Le parcours d'arrivée attend derrière l'écran de chargement (même clé que ui/accueil.ts). */
+export const premiereFois = () => { try { return localStorage.getItem('roader.accueil') !== 'fini'; } catch { return false; } };

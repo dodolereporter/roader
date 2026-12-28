@@ -6,7 +6,7 @@ import { useState } from 'react';
 import { FLATS, garageProche } from '@roader/world';
 import { settings, ui, type Panel } from './store.ts';
 import { Btn, Filets, Icon, Note, Sheet, Vignette, useAct, useApi, useUi, type IconName, enclos } from './commun.tsx';
-import { derniereAire, keyName } from './hud.tsx';
+import { keyName } from './hud.tsx';
 import { nomDe, useGuide } from './suivi.ts';
 import { km, mins } from './topo.ts';
 
@@ -25,7 +25,7 @@ const MotObjectif = () => { const e = useGuide((g) => g.etape), m = useGuide((g)
 export function Arrivee() {
   const mot = useMotCompte(), api = useApi(), me = useUi((s) => s.me), amis = useUi((s) => s.players.filter((p) => p.online && p.id !== s.me?.id).length);
   return <div className="pochette arrivee" role="dialog" aria-label="Accueil" tabIndex={-1} onKeyDown={enclos}><div className="rabat"><Enseigne><p>{me ? `Bonjour ${me.name}` : 'Un continent à traverser, seul ou en convoi'}</p></Enseigne>
-    <ul className="lignes"><Ligne icon="devant" nom="Prendre la route" fort premier faire={() => api.resume()} /><Ligne icon="tenue" nom="Se préparer" etat="Nom, visage, tenue" faire={() => api.open('vestiaire')} /><Ligne icon="inviter" nom="Voyager à plusieurs" etat={amis ? `${amis} en ligne` : 'Inviter un ami'} faire={() => api.open('inviter')} />
+    <ul className="lignes"><Ligne icon="devant" nom="Prendre la route" fort premier faire={() => api.resume()} /><Ligne icon="tenue" nom="Se préparer" etat="Visage, corps, tenue" faire={() => api.open('vestiaire')} /><Ligne icon="inviter" nom="Voyager à plusieurs" etat={amis ? `${amis} en ligne` : 'Inviter un ami'} faire={() => api.open('inviter')} />
       {mot && <Ligne icon="verrou" nom="Compte" etat={mot} faire={() => api.open('compte')} />}
       <Ligne icon="reglages" nom="Réglages" faire={() => api.open('reglages')} /></ul></div><Ici /></div>;
 }
@@ -47,10 +47,10 @@ export function Menu() {
 }
 /** Bon de dépannage : on sait où l'on va et avec quoi avant de signer. */
 export function Secours() {
-  const api = useApi(), { run, busy } = useAct(), pos = useUi((s) => s.pos), mode = useUi((s) => s.mode), convoy = useUi((s) => s.convoy), mods = useUi((s) => s.modules), me = useUi((s) => s.me), roule = useUi((s) => Math.abs(s.speed) > 5), g = useGuide((q) => q), [signe, setSigne] = useState(false), a = derniereAire(), d = Math.hypot(a.x - pos[0], a.z - pos[2]);
-  const suite = mode === 'passager' ? [] : convoy.map((id) => mods.find((m) => m.id === id)).filter((m) => m?.owner === me?.id), wp = ui.get().waypoint, apres = wp ? Math.hypot(wp[0] - a.x, wp[1] - a.z) - Math.hypot(wp[0] - pos[0], wp[1] - pos[2]) : 0;
-  return <Sheet title="Dépannage" sub="Coincé, retourné, perdu" foot={<><Btn onClick={() => (ui.get().panel === 'secours' ? api.resume() : 0)}>Rester ici</Btn><Btn kind="vif" icon="secours" premier busy={busy} why={roule && 'Arrêtez-vous d’abord'} onClick={async () => { setSigne(true); const r = await run({ k: 'degager' }, `Vous voilà à ${a.label}.`); if (r.ok) setTimeout(() => api.resume(), 420); else setSigne(false); }}>Me dégager</Btn></>}>
-    <div className="bon"><p className="bon-titre">Bon de remorquage</p><dl><dt>Destination</dt><dd><b>{a.label}</b>dernière aire sûre traversée</dd><dt>Distance</dt><dd><b>{km(d)}</b>{apres > 150 ? `environ ${km(apres)} de plus jusqu’à ${wp ? nomDe(wp) ?? 'votre repère' : ''}` : d < 60 ? 'vous y êtes presque' : g.route ? 'sans vous éloigner du but' : 'à vol d’oiseau'}</dd><dt>Prix</dt><dd><b>Gratuit</b>rien n’est perdu à bord</dd>
+  const api = useApi(), { run, busy } = useAct(), mode = useUi((s) => s.mode), convoy = useUi((s) => s.convoy), mods = useUi((s) => s.modules), me = useUi((s) => s.me), roule = useUi((s) => Math.abs(s.speed) > 5), [signe, setSigne] = useState(false);
+  const suite = mode === 'passager' ? [] : convoy.map((id) => mods.find((m) => m.id === id)).filter((m) => m?.owner === me?.id);
+  return <Sheet title="Dépannage" sub="Coincé, retourné, perdu" foot={<><Btn onClick={() => (ui.get().panel === 'secours' ? api.resume() : 0)}>Rester ici</Btn><Btn kind="vif" icon="secours" premier busy={busy} why={roule && 'Arrêtez-vous d’abord'} onClick={async () => { setSigne(true); const r = await run({ k: 'degager' }); if (r.ok) ui.toast(r.why || 'De retour sur la route.'); if (r.ok) setTimeout(() => api.resume(), 420); else setSigne(false); }}>Me dégager</Btn></>}>
+    <div className="bon"><p className="bon-titre">Bon de remorquage</p><dl><dt>Destination</dt><dd><b>La route la plus proche</b>dans le bon sens</dd><dt>Prix</dt><dd><b>Gratuit</b>rien n’est perdu à bord</dd>
       <dt>Convoi</dt><dd>{suite.length ? <ul className="bon-convoi">{suite.map((m) => <li key={m!.id}><Vignette de={m!} /><span>{m!.name}</span></li>)}</ul> : <b>Vous seul</b>}</dd></dl>{signe && <span className="coup-tampon vert">Accordé</span>}</div>
     {mode === 'passager' && <Note>En passager, vous seul êtes ramené. Le véhicule reste à la personne qui conduit.</Note>}
   </Sheet>;

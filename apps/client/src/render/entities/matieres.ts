@@ -33,13 +33,13 @@ export const LOOKS: Record<string, Look> = {
   peau: { c: '#d09470', r: 0.58 }, cheveux: { c: '#3a2a1e', r: 0.7, t: T.maille }, haut: { c: '#c4562f', r: 0.9, t: T.toile }, bas: { c: '#33415c', r: 0.9, t: T.toile }, chaussure_G: { c: '#f2f2ee', r: 0.65 }, chaussure_D: { c: '#f2f2ee', r: 0.65 },
   chapeau: { c: '#6f8f3a', r: 0.85, t: T.toile }, feuille: { c: '#4d8a4b', r: 0.6 }, fleur: { c: '#d56aa0', r: 0.7 }, papier: { c: '#efe4c8', r: 0.9 }, email: { c: '#f1efe6', r: 0.18 }, cadran: { c: '#121416', r: 0.5 },
   lampe: { c: '#ffc46b', r: 0.4, e: 1 }, rouille: { c: '#7a3f22', r: 0.95, t: T.patine }, fonte: { c: '#5b524b', r: 0.6, m: 0.6 }, terre: { c: '#4a3524', r: 1 }, terre_cuite: { c: '#b8653f', r: 0.85 }, carton: { c: '#a9824f', r: 0.95 }, bleu: { c: '#1f6592', r: 0.6 }, eau_dormante: { c: '#1d2624', r: 0.04 }, maille: { c: '#e6d9c0', r: 0.98, t: T.maille },
-  recul: { c: '#e9e6dc', r: 0.12 }, parquet: { c: '#b98a56', r: 0.45, t: T.parquet }, paroi: { c: '#d6b184', r: 0.55, t: T.bois }, plafond: { c: '#eadfc6', r: 0.8, t: T.patine }, plafonnier: { c: '#ffe2ae', r: 0.4, e: 7 }, rideau: { c: '#d39a2f', r: 0.95, t: T.toile }, neon_cadran: { c: '#f2b632', r: 0.4, e: 6 },
+  recul: { c: '#e9e6dc', r: 0.12, e: 8 }, parquet: { c: '#b98a56', r: 0.45, t: T.parquet }, paroi: { c: '#d6b184', r: 0.55, t: T.bois }, plafond: { c: '#eadfc6', r: 0.8, t: T.patine }, plafonnier: { c: '#ffe2ae', r: 0.4, e: 7 }, rideau: { c: '#d39a2f', r: 0.95, t: T.toile }, neon_cadran: { c: '#f2b632', r: 0.4, e: 6 },
 };
 const lin = (hex: string): Vec3 => { const c = Color3.FromHexString(/^#[0-9a-f]{6}$/i.test(hex) ? hex : '#888888').toLinearSpace(); return [c.r, c.g, c.b]; };
 
 /** Valeurs propres à un maillage, relues à chaque dessin. */
-export interface Hab { amb: number; glow: number; night: number; fade: number; red: number; left: number; right: number; head: number; lamp: number; dome: number; pivot: Vec3; dust: number }
-export const newHab = (): Hab => ({ amb: 1, glow: 0, night: 0, fade: 1, red: 0, left: 0, right: 0, head: 0, lamp: 1, dome: 0, pivot: [0, 0, 0], dust: 0.2 });
+export interface Hab { amb: number; glow: number; night: number; fade: number; red: number; left: number; right: number; head: number; /** feux de recul */ recul: number; lamp: number; dome: number; pivot: Vec3; dust: number }
+export const newHab = (): Hab => ({ amb: 1, glow: 0, night: 0, fade: 1, red: 0, left: 0, right: 0, head: 0, recul: 0, lamp: 1, dome: 0, pivot: [0, 0, 0], dust: 0.2 });
 export interface Meta { pick?: Pick; hab?: Hab; ombre?: boolean; [k: string]: unknown }
 export const metaOf = (m: { metadata: unknown }): Meta => (m.metadata ??= {}) as Meta;
 
@@ -172,7 +172,7 @@ float ps=uHabC.w*smoothstep(1.35,.25,P.y+n1.r*.35)*(.35+.65*n2.g);if(ty==5||ty==
 #ifndef COURT
 if(h!=0.)normalW=bosse(normalW,h,vPositionW);
 #endif
-if(em==1)gEmi=col*uHabB.x;else if(em==2)gEmi=vec3(1.,.035,.012)*uHabA.w;else if(em==3)gEmi=vec3(1.,.33,.015)*uHabC.x;else if(em==4)gEmi=vec3(1.,.33,.015)*uHabC.y;else if(em==5)gEmi=vec3(1.,.86,.60)*uHabC.z;else if(em==6)gEmi=col*uHabA.z;else if(em==7)gEmi=col*uHabB.y;
+if(em==1)gEmi=col*uHabB.x;else if(em==2)gEmi=vec3(1.,.035,.012)*uHabA.w;else if(em==3)gEmi=vec3(1.,.33,.015)*uHabC.x;else if(em==4)gEmi=vec3(1.,.33,.015)*uHabC.y;else if(em==5)gEmi=vec3(1.,.86,.60)*uHabC.z;else if(em==6)gEmi=col*uHabA.z;else if(em==7)gEmi=col*uHabB.y;else if(em==8)gEmi=vec3(1.,.95,.84)*uHabB.w;
 surfaceAlbedo=col;
 }
 `;
@@ -189,7 +189,7 @@ export class Habillage extends MaterialPluginBase {
   override hasTexture(t: BaseTexture) { return t === this.noise || t === this.atlas || t === this.livree; }
   override hardBindForSubMesh(_u: UniformBuffer, _s: Scene, _e: AbstractEngine, sub: SubMesh) {
     const e = sub.effect; if (!e) return; const h = (sub.getRenderingMesh().metadata as Meta | null)?.hab ?? VOID;
-    e.setFloat4('uHabA', h.amb, h.glow, h.night, h.red); e.setFloat4('uHabB', h.lamp, h.dome, h.fade, 0); e.setFloat4('uHabC', h.left, h.right, h.head, h.dust); e.setFloat4('uHabD', h.pivot[0], h.pivot[1], h.pivot[2], 0);
+    e.setFloat4('uHabA', h.amb, h.glow, h.night, h.red); e.setFloat4('uHabB', h.lamp, h.dome, h.fade, h.recul); e.setFloat4('uHabC', h.left, h.right, h.head, h.dust); e.setFloat4('uHabD', h.pivot[0], h.pivot[1], h.pivot[2], 0);
     e.setTexture('uBruit', this.noise); e.setTexture('uAtlas', this.atlas); if (this.livree) e.setTexture('uLivree', this.livree);
   }
   override getCustomCode(type: string): { [k: string]: string } | null {

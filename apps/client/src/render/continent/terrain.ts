@@ -9,10 +9,11 @@ import { WORLD_LAYER } from '../world/air.ts';
 import { flip } from '../world/geometrie.ts';
 import type { Pool } from '../world/pool.ts';
 import type { Req } from '../world/sol.ts';
+import { visible } from '../batiments/groupes.ts';
 import { depuisFile, ORIGINE, type Rendu } from './sol.ts';
 
 const FEUILLE = 256, N = 65, SPAN = 2;
-interface Noeud { /** tête de tunnel : maille fine de plus loin, l'ouverture n'existe qu'à ce niveau */ tete?: boolean; ombre?: boolean; size: number; ix: number; iz: number; mailles: Mesh[] | null; y: Float32Array | null; asked: boolean; kids: Noeud[] | null; seen: number; lo: number; hi: number; mort?: boolean }
+interface Noeud { /** tête de tunnel : maille fine de plus loin, l'ouverture n'existe qu'à ce niveau */ tete?: boolean; ombre?: boolean; size: number; ix: number; iz: number; mailles: Mesh[] | null; y: Float32Array | null; asked: boolean; kids: Noeud[] | null; seen: number; lo: number; hi: number; mort?: boolean; /** programmes prêts : elle peut remplacer sa mère ou ses filles */ pret?: boolean; voit?: ((m: Mesh) => boolean)[] }
 export class Relief {
   tiles = 0; onLeaf: ((m: Mesh, on: boolean) => void) | null = null; private roots: Noeud[] = []; private shown = new Set<Noeud>(); private frame = 0; private cam: [number, number, number] = [0, 0, 0]; private factor = 1.7;
   constructor(private scene: Scene, private mats: { sol: PBRMaterial; voie: PBRMaterial; eau: PBRMaterial }, private pool: Pool, q: Quality) { this.setQuality(q); }
@@ -44,9 +45,11 @@ export class Relief {
     if (r.eau) { const m = this.maille('eau ' + k, r.eau.pos, null, r.eau.idx, this.mats.eau, [['tdata', r.eau.data, 4]]); m.alphaIndex = 0; M.push(m); }
     n.mailles = M;
   }
+  /** Reçue ne suffit pas : tant que son programme se prépare, la tuile ne se dessine pas, et sa mère doit rester. */
+  private dessinable(n: Noeud) { if (!n.pret) { n.voit ??= n.mailles!.map(() => visible()); n.pret = n.mailles!.map((m, i) => n.voit![i]!(m)).every(Boolean); } return n.pret; }
   private walk(n: Noeud, out: Noeud[]): boolean {
     n.seen = this.frame; if (n.size > FEUILLE && this.dist(n) < this.seuil(n.size, n.tete)) { n.kids ??= [0, 1, 2, 3].map((k) => this.noeud(n.size / 2, n.ix * 2 + (k & 1), n.iz * 2 + (k >> 1))); const at = out.length; let ok = true; for (const k of n.kids) ok = this.walk(k, out) && ok; if (ok) return true; out.length = at; }
-    if (n.mailles) { out.push(n); return true; } this.ask(n); return false;
+    if (n.mailles && this.dessinable(n)) { out.push(n); return true; } this.ask(n); return false;
   }
   update(x: number, y: number, z: number) {
     this.cam = [x, y, z]; this.racines(x, z); this.frame++; const out: Noeud[] = []; for (const r of this.roots) this.walk(r, out); const next = new Set(out);

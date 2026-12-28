@@ -18,8 +18,8 @@ export function lireModeles(dossier: string, niveau = 0): Map<string, Maille> {
   } return M;
 }
 /** Objet posé : sa maille amenée dans le monde. */
-export function placer(m: Maille, o: { x: number; y: number; z: number; yaw: number; ech: readonly number[]; tangage?: number }, ox = 0, oz = 0): Maille {
-  const s = Math.sin(o.yaw), c = Math.cos(o.yaw), S = Math.sin(o.tangage ?? 0), C = Math.cos(o.tangage ?? 0), v = new Float64Array(m.v.length); for (let i = 0; i < v.length; i += 3) { const x = m.v[i]! * o.ech[0]!, y0 = m.v[i + 1]! * o.ech[1]!, z0 = m.v[i + 2]! * o.ech[2]!, y = y0 * C - z0 * S, z = y0 * S + z0 * C; v[i] = o.x - ox + x * c + z * s; v[i + 1] = o.y + y; v[i + 2] = o.z - oz - x * s + z * c; } return maille(v);
+export function placer(m: Maille, o: { x: number; y: number; z: number; yaw: number; ech: readonly number[]; tangage?: number; roulis?: number }, ox = 0, oz = 0): Maille {
+  const s = Math.sin(o.yaw), c = Math.cos(o.yaw), S = Math.sin(o.tangage ?? 0), C = Math.cos(o.tangage ?? 0), sr = Math.sin(o.roulis ?? 0), cr = Math.cos(o.roulis ?? 0), v = new Float64Array(m.v.length); for (let i = 0; i < v.length; i += 3) { const xa = m.v[i]! * o.ech[0]!, ya = m.v[i + 1]! * o.ech[1]!, x = xa * cr - ya * sr, y0 = xa * sr + ya * cr, z0 = m.v[i + 2]! * o.ech[2]!, y = y0 * C - z0 * S, z = y0 * S + z0 * C; v[i] = o.x - ox + x * c + z * s; v[i + 1] = o.y + y; v[i + 2] = o.z - oz - x * s + z * c; } return maille(v);
 }
 const E = 1e-9;
 function triTri(A: Float64Array, a: number, B: Float64Array, b: number, d: readonly number[]): boolean {

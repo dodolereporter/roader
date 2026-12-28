@@ -23,3 +23,4 @@
 @media (max-height: 520px) { .tete-pont { padding: 3px 12px 5px; } .tete-pont p { font-size: 15px; } .postes button { font-size: 15px; padding: 3px 10px; } .constat { font-size: 13px; } .constat b { font-size: 15px; } }
 /* sur la toile sombre, les boutons gardent leur papier : l'encre y reste lisible */
 .tete-pont .btn.simple:enabled { color: var(--encre); background-color: #f6ebcd; } .tete-pont .btn.simple:disabled { color: rgba(255, 248, 223, .6); }
+.rangee.levage:empty { display: none; } .rangee.levage .btn { color: var(--ivoire); }

@@ -37,8 +37,8 @@ export function humainsDe(scene: Scene, q: Quality) {
 export const prechargerJoueurs = (scene: Scene, q: Quality) => void humainsDe(scene, q).catch(() => {});
 /** Pour un portrait : ni coup d'œil au hasard ni balancement. À rappeler tant que dure le portrait. */
 export function regarderDroit(h: Humain) {
-  const a = h.anim as unknown as { appui: number; appuiBut: number; appuiT: number; coupOeil: number; coupOeilT: number; depuis: number; lac: number; laV: number; cible: { l: number; t: number }; yeux: { l: number; t: number } };
-  a.appui = a.appuiBut = a.coupOeil = a.lac = a.laV = a.cible.l = a.cible.t = a.yeux.l = a.yeux.t = 0; a.appuiT = a.coupOeilT = a.depuis = 9;
+  const a = h.anim as unknown as { tan: number; taV: number; coulants: { coup: boolean }[]; appui: number; appuiBut: number; appuiT: number; coupOeil: number; coupOeilT: number; depuis: number; lac: number; laV: number; cible: { l: number; t: number }; yeux: { l: number; t: number } };
+  if (!h.etat.geste) a.coulants.length = 0; /* un geste qui finit pencherait encore la tête */ a.tan = a.taV = a.appui = a.appuiBut = a.coupOeil = a.lac = a.laV = a.cible.l = a.cible.t = a.yeux.l = a.yeux.t = 0; a.appuiT = a.coupOeilT = a.depuis = 9;
 }
 /** Une fois par image, quand toutes les poses sont données. */
 export const animerJoueurs = (scene: Scene, dt: number, camera: Camera) => { if (usine?.scene === scene) usine.h?.animer(dt, camera); };
@@ -61,6 +61,7 @@ export class PlayerView {
   private couvrir(oui: boolean) { if (oui === !this.nuTete || !this.avatar?.tenue.chapeau) return; this.nuTete = !oui; void this.h?.modifier(this.habille()); }
   /** Le corps n'est bâti que pour qui peut être vu, et selon qu'il est le nôtre ou celui d'un autre. */
   incarner() { if (!this.cree && this.avatar) this.batir(true); }
+  preparer() { if (!this.cree && this.avatar) { this.root.setEnabled(false); this.batir(false); } }
   private batir(soi: boolean) {
     this.cree = true; this.soi = soi; const a = this.avatar!, old = this.h; this.h = null; if (old) { this.ombres(old, false); old.dispose(); }
     void humainsDe(this.c.scene, this.c.quality).then(async (u) => {
@@ -90,6 +91,7 @@ export class PlayerView {
   }
   /** Corps complet à l'écran ; tant qu'il ne l'est pas, l'écran de chargement ne l'attend pas. */ get paru() { return this.venue >= 0; }
   poser(s: PlayerPose) { this.s = s; }
+  cacher() { this.s = null; this.root.setEnabled(false); }
   /** Il monte ou descend : la main va à la poignée, puis referme. */ private seuil: { m: ModuleView; place: number; entre: boolean; t: number } | null = null;
   passer(m: ModuleView, place: number, entre: boolean) { this.seuil = { m, place, entre, t: 0 }; }
   /** Main sur la portière : dehors pour ouvrir en montant et refermer en descendant, dedans pour l'inverse. */

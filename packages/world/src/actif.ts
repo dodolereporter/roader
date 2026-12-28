@@ -19,6 +19,7 @@ export interface MondeActif {
   /** distance signée à la rive, négative dans l'eau */ rive(x: number, z: number): number; /** niveau de l'eau à la verticale, null à sec */ niveau(x: number, z: number): number | null;
   /** collisions d'une tuile de 256 m ; null tant que le calcul se poursuit ailleurs, sauf si `tout de suite` */ tuile(i: number, j: number, toutDeSuite?: boolean): Collisions | null;
   /** commence le calcul de tuiles qui serviront bientôt ; `vite` : hors du plafond de calculs en cours */ prevoir(i: number, j: number, vite?: boolean): void;
+  /** Erreur d'une tuile de sol manquée à moins de `r` : le chargement s'arrête dessus au lieu d'attendre toujours. */ ratee(x: number, z: number, r: number): Error | null;
   /** voitures bâchées et tas à fouiller des garages voisins ; `null` là où l'habillage se calcule ailleurs */ tas(x: number, z: number): Carcasse[] | null;
   /** fait bâtir ailleurs les cantons à moins de `r` mètres ; tenu quand ils sont tous là. Sans effet si le calcul se fait sur place. */ preparer(x: number, z: number, r: number): Promise<void>; /** carcasses des cours de garage dont le plan est à moins de `r` mètres */ epaves(x: number, z: number, r: number): EpaveDe[]; /** lits des chambres dont le plan est à moins de `r` mètres ; null tant qu'un canton manque */ lits(x: number, z: number, r: number): LitDe[] | null;
   /** garages à moins de `r` mètres, avec leur pont élévateur */ garages(x: number, z: number, r: number): Garage[]; /** bacs des bourgs à moins de `r` mètres, sauf celui du départ */ bacs(x: number, z: number, r: number): FicheBac[];
@@ -28,7 +29,7 @@ export interface MondeActif {
 export let actif: MondeActif | null = null;
 export const activer = (m: MondeActif) => { actif = m; };
 /** Calcul des collisions hors du fil principal : fourni par l'hôte (Worker du navigateur ou fil de Node). */
-export const fabrique: { collisions: ((i: number, j: number) => Promise<Collisions>) | null; /** cantons bâtis par un Worker : quand il est là, le fil d'affichage répond « rien ici » en attendant plutôt que de s'arrêter */ canton: ((i: number, j: number, /** appelé dans le temps que l'hôte accorde à chaque image */ recu: (c: CantonEnvoye) => void) => void) | null } = { collisions: null, canton: null };
+export const fabrique: { collisions: ((i: number, j: number) => Promise<Collisions>) | null; /** cantons bâtis par un Worker : quand il est là, le fil d'affichage répond « rien ici » en attendant plutôt que de s'arrêter */ canton: ((i: number, j: number, /** appelé dans le temps que l'hôte accorde à chaque image */ recu: (c: CantonEnvoye) => void, /** calcul impossible */ rate: (e: Error) => void) => void) | null } = { collisions: null, canton: null };
 
 export function ground(x: number, z: number): R.Ground { return actif ? actif.ground(x, z) : R.ground(x, z); }
 export function nearestRoad(x: number, z: number, max = 40): R.NearRoad | null { return actif ? actif.nearestRoad(x, z, max) : R.nearestRoad(x, z, max); }

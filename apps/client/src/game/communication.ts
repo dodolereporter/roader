@@ -5,7 +5,7 @@
 import type { FreeCamera } from '@babylonjs/core/Cameras/freeCamera';
 import type { Room } from '@colyseus/sdk';
 import { isCar, type ItemEnt, type ModuleEnt, type Pose, type Vec3 } from '@roader/content';
-import { CANAL_DEPART, CANAUX, lireTrame, trameMontante, VOIX, type CanalVoix, type ComAnnonce, type ComDemande, type ComReponse, type Ev, type EtatTelephone, type Message, type PosteCb } from '@roader/protocol';
+import { CANAL_DEPART, CANAUX, lireTrame, PORTEE_NUMERO, trameMontante, VOIX, type CanalVoix, type ComAnnonce, type ComDemande, type ComReponse, type Ev, type EtatTelephone, type Message, type PosteCb } from '@roader/protocol';
 import { toWorld } from '@roader/physics';
 import type { Pick } from '../render/api.ts';
 import type { EntityViewPlus } from '../render/entities/index.ts';
@@ -43,6 +43,10 @@ export interface CommandesCom {
 type Pick3 = { allume: boolean; canal: number; volume: number };
 let commandes: CommandesCom | null = null; export const agirCom = () => commandes!;
 
+/** Regarde-t-on cette personne ? `t` : sa tête. Plus près du centre, meilleure note ; null au-delà de trois mètres ou à côté d'elle. */
+export function regarde(e: Vec3, f: Vec3, t: Vec3): { note: number; d: number } | null {
+  let mieux: { note: number; d: number } | null = null; for (const bas of [0, 0.2, 0.4, 0.6]) { const d: Vec3 = [t[0] - e[0], t[1] - bas - e[1], t[2] - e[2]], l = Math.hypot(...d), a = d[0] * f[0] + d[1] * f[1] + d[2] * f[2]; if (l > PORTEE_NUMERO - 1 || a <= 0) continue; const cote = Math.sqrt(Math.max(0, l * l - a * a)), k = a / (l || 1); if (k < 0.93 && cote > 0.24) continue; if (!mieux || k > mieux.note) mieux = { note: Math.max(k, 0.01), d: l }; } return mieux;
+}
 export class Communication implements CommandesCom {
   private room: Room | null = null; private n = 0; private attente = new Map<number, (r: ComReponse) => void>(); private vx: Voix; private poste: PosteVue | null = null; private tel3d: Telephone3d | null = null; private bulleN = 0; private els = new Map<number, HTMLElement>(); private el: HTMLElement | null = null; private rect: { x: number; y: number; w: number; h: number } | null = null; private mesure = 0; private images = new Map<string, Promise<string | null>>(); private sortis = new Set<string>(); private touche: string | null = null; private murs = new Map<string, { t: number; v: number }>(); private lent = 0; private envoi = 0; private avant: Panel = null; private clicheN = 0; private derniers = new Map<string, number>();
   constructor(private h: Hote) {
@@ -138,19 +142,19 @@ export class Communication implements CommandesCom {
 
   // -------------------------------------------------------------- dans le monde
   /** Complète ce que le regard propose : poste de CB, antenne, numéros échangés. */
-  proposer(c: Choice, pick: Pick | null, roule: boolean, molette: number) {
+  proposer(c: Choice, pick: Pick | null, roule: boolean, molette: number, /** distance de ce que l'on vise */ loin = Infinity) {
     const d = etat.demandes[0], held = this.h.held(), quoi = pick?.t === 'lieu' ? pick.what : ''; if (d && d.fin < Date.now()) com.set({ demandes: etat.demandes.slice(1) });
     if (d && !roule) { const rep = (oui: boolean) => { com.set({ demandes: etat.demandes.filter((q) => q !== d) }); void this.demander({ k: 'numero-reponse', de: d.de, oui }).then((r) => ui.toast(r.ok ? oui ? `${d.nom} est dans vos contacts` : 'Numéro gardé pour vous' : r.why!)); }; c.primary = { label: `Échanger vos numéros avec ${d.nom}`, run: () => rep(true) }; c.secondary = { label: 'Non merci', run: () => rep(false) }; delete c.info; return; }
     if (quoi === 'cb' && this.auPoste()) { const p = posteDe(this.auPoste())!; if (molette) this.tourner(molette); c.primary = p.allume ? { label: `Régler la CB, canal ${p.canal}`, run: () => this.h.open('radio') } : { label: 'Allumer la CB', run: () => { this.h.son('attelage'); this.cb({ allume: true }); } }; c.secondary = p.allume ? { label: 'Éteindre la CB', run: () => { this.h.son('attelage'); this.cb({ allume: false }); } } : null; c.pick = pick; return; }
     if (quoi.startsWith('antenne:')) { const id = quoi.slice(8), m = this.h.modules().get(id); c.primary = null; c.secondary = null; delete c.info; if (m?.owner === this.h.me() && !this.h.seat() && !held) c.primary = { label: 'Démonter l’antenne', run: () => this.antenne(id, false) }; else c.info = 'Antenne de CB'; return; }
     if (held?.def === 'antenne' && !this.h.seat()) { const id = pick && 'module' in pick ? pick.module : null, m = id ? this.h.modules().get(id) : null; if (m && isCar(m.spec.kind) && m.owner === this.h.me() && !posteDe(id)!.antenne) { c.secondary = c.primary; c.primary = { label: `Fixer l’antenne sur ${m.name}`, run: () => this.antenne(id!, true) }; delete c.info; } return; }
-    if (c.primary || held || roule || !etat.pret) return; const q = this.enFace(); if (!q) return; const connu = etat.tel.contacts.some((k) => k.id === q);
-    c.primary = connu ? { label: `Écrire à ${nomDe(q)}`, run: () => { void this.ecrireA(q); } } : { label: `Échanger vos numéros avec ${nomDe(q)}`, run: () => { void this.demander({ k: 'numero', a: q }).then((r) => ui.toast(r.ok ? 'Demande envoyée' : r.why!)); } }; c.secondary ??= { label: 'Couper, bloquer, signaler', run: () => this.telephone({ e: 'personne', id: q, retour: { e: 'contacts' } }) }; c.pick = null;
+    if (held || roule || !etat.pret || c.primary && c.secondary) return; const vu = this.enFace(); if (!vu || c.primary && vu.d > loin) return; const q = vu.id, connu = etat.tel.contacts.some((k) => k.id === q);
+    const o: NonNullable<Choice['primary']> = connu ? { label: `Écrire à ${nomDe(q)}`, run: () => { void this.ecrireA(q); } } : { label: `Échanger vos numéros avec ${nomDe(q)}`, run: () => { void this.demander({ k: 'numero', a: q }).then((r) => ui.toast(r.ok ? 'Demande envoyée' : r.why!)); } }; if (c.primary) { c.secondary = o; return; } /* quelqu'un devant une porte : la porte garde sa touche */ c.primary = o; c.secondary ??= { label: 'Couper, bloquer, signaler', run: () => this.telephone({ e: 'personne', id: q, retour: { e: 'contacts' } }) }; c.pick = null;
   }
   async ecrireA(id: string) { const r = await this.demander({ k: 'ouvrir', avec: [id] }); if (r.ok) this.telephone({ e: 'conv', id: (r.data as { conv: string }).conv }); else ui.toast(r.why!); }
   private antenne(module: string, poser: boolean) { void this.demander({ k: 'antenne', module, poser }).then((r) => { if (r.ok) { this.h.son('attelage'); ui.toast(poser ? 'Antenne fixée : la CB porte plus loin' : 'Antenne démontée'); } else { this.h.son('refus'); ui.toast(r.why!); } }); }
-  /** Personne à moins de trois mètres dans l'axe du regard. */
-  private enFace(): string | null { const e = this.h.eye(), f = this.h.forward(); let mieux: string | null = null, note = 0.93; for (const p of ui.get().players) { if (!p.pos || etat.tel.bloques.some((b) => b.id === p.id)) continue; const t = this.tete(p.id); if (!t) continue; const d: Vec3 = [t[0] - e[0], t[1] - 0.25 - e[1], t[2] - e[2]], l = Math.hypot(...d); if (l > 3 || l < 0.2) continue; const k = (d[0] * f[0] + d[1] * f[1] + d[2] * f[2]) / l; if (k > note) { note = k; mieux = p.id; } } return mieux; }
+  /** Personne en ligne à moins de trois mètres, que l'on regarde quelque part entre la taille et les cheveux : de tout près, son visage remplit l'écran et compte aussi. */
+  private enFace(): { id: string; d: number } | null { const e = this.h.eye(), f = this.h.forward(); let mieux: { id: string; d: number } | null = null, note = 0; for (const p of ui.get().players) { if (!p.pos || !p.online || etat.tel.bloques.some((b) => b.id === p.id)) continue; const t = this.tete(p.id); if (!t) continue; const k = regarde(e, f, t); if (k && k.note > note) { note = k.note; mieux = { id: p.id, d: k.d }; } } return mieux; }
   /** Tête de quelqu'un, telle qu'on la voit. */
   private tete(id: string): Vec3 | null { const p = ui.get().players.find((q) => q.id === id); return p?.pos ? [p.pos[0], p.pos[1] + (this.h.assis(id) ? 0.72 : 1.72), p.pos[2]] : null; }
   private parleur(id: string): Parleur {

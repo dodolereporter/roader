@@ -27,7 +27,7 @@ function rochers(cx: number, cz: number, flats: [number, number, number][]): num
   cailloux.set(cle, out); return out;
 }
 self.onmessage = (ev: MessageEvent<Req>) => {
-  const m = ev.data;
+  const m = ev.data; self.postMessage({ debut: m.id });
   if (m.t === 'tuile') { const r = grid(m.size, m.ix, m.iz); post({ t: 'tuile', id: m.id, ...r }, [r.pos.buffer, r.nor.buffer, r.data.buffer, r.idx.buffer]); }
   else if (m.t === 'arbres') { // un bloc de n × n cellules
     const out: number[] = []; for (let a = 0; a < m.n; a++) for (let b = 0; b < m.n; b++) for (const q of treesIn(m.cx * m.n + a, m.cz * m.n + b)) out.push(q.x, q.y, q.z, q.s, q.yaw, q.kind);

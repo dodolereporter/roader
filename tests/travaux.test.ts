@@ -1,9 +1,9 @@
 /** Travaux du continent : annonces tirées de la graine, charge réelle, paie unique, coupure, à deux. Le client ne fait que demander. */
 import { afterAll, beforeAll, expect, test, vi } from 'vitest';
 vi.hoisted(() => { process.env.MONDE = 'continent'; });
-import { masseDe, paieDe, periodeTravaux, usureDe, type Offre, type Travail, type Vec3 } from '@roader/content';
+import { casseDe, masseDe, paieDe, periodeTravaux, usureDe, type Offre, type Travail, type Vec3 } from '@roader/content';
 import { actif, annonces, FLATS, lieuAutour, noteDe, surfaceY } from '@roader/world';
-import { placeRoute } from '../apps/server/src/lieux.ts';
+import { chevauche, murs, placeRoute } from '../apps/server/src/lieux.ts';
 import { banc, jusqua, pause, Voyageur, type Banc } from './serveur.outils.ts';
 
 let b: Banc; beforeAll(async () => { b = await banc(2585); }, 60_000); afterAll(() => b.fermer());
@@ -13,7 +13,7 @@ function trouver(genre: Offre['genre']): Offre { const g = actif!.gen, x = G().x
 /** Lieu où l'annonce est lue : pour une remorque, c'est l'arrivée. */
 const tableau = (o: Offre) => o.genre === 'remorque' ? o.vers : o.de;
 const aller = (v: Voyageur, p: Vec3) => b.placer(v, [p[0], surfaceY(p[0], p[2]) + 0.1, p[2]]);
-const cours = (v: Voyageur) => b.serveur.etat.travaux.cours.filter((t) => t.par === v.id), route = (t: Travail) => { t.parcouru = t.o.metres; };
+const cours = (v: Voyageur) => b.serveur.etat.travaux.cours.filter((t) => t.par === v.id), route = (t: Travail) => { t.parcouru = t.trajet = t.o.metres; };
 async function pieton() { const v = await Voyageur.arriver(b.port); await v.faire({ k: 'descendre' }); return v; }
 
 test('les annonces sont les mêmes pour tous, changent avec l’heure et mènent toutes quelque part', () => {
@@ -31,24 +31,24 @@ test('livrer : la charge existe, se casse, se paie une seule fois, et l’invent
   expect((await v.envoyer({ k: 'travail', ordre: 'finir', id: o.id })).ok).toBe(false); // pas arrivé
   for (const id of t.objets) { const i = b.serveur.etat.objets.get(id)!; P().deplacer(i, { at: 'module', module: v.caravane().id, p: [0, 0.6, 0], yaw: 0, on: null }); } const m = P().corps(v.caravane().id)!; expect(m.load).toBeGreaterThanOrEqual(o.fret!.n * o.fret!.kg);
   P().travaux.choc(v.caravane().id, 4); expect(t.etat).toBeLessThan(0.8); expect(t.etat).toBeGreaterThan(0.4);
-  aller(v, o.vers.p); for (const [k, id] of t.objets.entries()) P().deplacer(b.serveur.etat.objets.get(id)!, { at: 'monde', p: [o.vers.p[0] + k, surfaceY(o.vers.p[0] + k, o.vers.p[2]), o.vers.p[2]], yaw: 0 }); await pause(500);
+  aller(v, o.vers.p); route(t); for (const [k, id] of t.objets.entries()) P().deplacer(b.serveur.etat.objets.get(id)!, { at: 'monde', p: [o.vers.p[0] + k, surfaceY(o.vers.p[0] + k, o.vers.p[2]), o.vers.p[2]], yaw: 0 }); await pause(500);
   const avant = b.fiche(v).credits, r = await Promise.all([1, 2, 3, 4].map(() => v.envoyer({ k: 'travail', ordre: 'finir', id: o.id }))); expect(r.filter((q) => q.ok).length).toBe(1); await pause(100);
   expect(v.me.credits - avant).toBe(paieDe(o, t.etat, 1).preneur); expect(b.serveur.etat.objets.has(colis.id)).toBe(false); expect(v.items.has(colis.id)).toBe(false);
   aller(v, o.de.p); await pause(100); expect((await v.envoyer({ k: 'travail', ordre: 'prendre', id: o.id })).ok).toBe(false); await v.partir(); await w.partir();
 }, 60_000);
 test('coupure : la charge en main et le travail survivent à un redémarrage, la paie aussi', async () => {
   let v = await pieton(); const o = trouver('fragile'); aller(v, o.de.p); await pause(200); await v.faire({ k: 'travail', ordre: 'prendre', id: o.id }); const t = await jusqua(() => cours(v)[0]?.pret && cours(v)[0], 'charge'), i = b.serveur.etat.objets.get(t.objets[0]!)!; P().deplacer(i, { at: 'main', player: v.id }); const s = v.session;
-  await b.redemarrer(); v = await Voyageur.arriver(b.port, undefined, s); expect(v.hello.travaux.miens[0]!.o.id).toBe(o.id); expect(v.tenu()?.id).toBe(i.id); const u = cours(v)[0]!; aller(v, o.vers.p);
+  await b.redemarrer(); v = await Voyageur.arriver(b.port, undefined, s); expect(v.hello.travaux.miens[0]!.o.id).toBe(o.id); expect(v.tenu()?.id).toBe(i.id); const u = cours(v)[0]!; aller(v, o.vers.p); route(u);
   for (const id of u.objets) if (id !== i.id) P().deplacer(b.serveur.etat.objets.get(id)!, { at: 'monde', p: [o.vers.p[0], surfaceY(o.vers.p[0], o.vers.p[2]), o.vers.p[2]], yaw: 0 }); await pause(150); const avant = v.me.credits; await v.faire({ k: 'travail', ordre: 'finir', id: o.id }); await pause(100); const apres = v.me.credits; expect(apres).toBe(avant + o.prime);
   await b.redemarrer(); v = await Voyageur.arriver(b.port, undefined, s); expect(v.me.credits).toBe(apres); expect(v.hello.travaux.miens.length).toBe(0); expect(v.hello.items.some((q) => q.fret)).toBe(false); expect((await v.envoyer({ k: 'travail', ordre: 'finir', id: o.id })).ok).toBe(false); await v.partir();
 }, 90_000);
 test('ramener une remorque : confiée, jamais gardée', async () => {
   const v = await pieton(), o = trouver('remorque'); aller(v, tableau(o).p); await pause(200); await v.faire({ k: 'travail', ordre: 'prendre', id: o.id }); expect(cours(v)[0]!.module).toBe(null); aller(v, o.de.p); const id = await jusqua(() => cours(v)[0]?.module, 'remorque sur place', 15_000); await pause(300);
   const m = b.serveur.etat.modules.get(id)!; expect(m.e.owner).toBe(v.id); expect(v.modules.get(id)?.travail).toBe(o.id); expect((await v.envoyer({ k: 'nommer', module: id, name: 'À moi' })).ok).toBe(false); expect((await v.envoyer({ k: 'travail', ordre: 'finir', id: o.id })).ok).toBe(false);
-  const g = P().gabarits([m]), q = o.vers.p; P().poserConvoi([m], [{ p: [q[0] + 3, surfaceY(q[0] + 3, q[2]) + 0.1, q[2]], q: [0, 0, 0, 1] }]); void g; aller(v, [q[0] - 3, 0, q[2]]); await pause(2500); const avant = v.me.credits, r = await v.envoyer({ k: 'travail', ordre: 'finir', id: o.id }); expect(r.why).toMatch(/Remorque rendue/); await pause(100); expect(v.me.credits).toBeGreaterThan(avant); expect(b.serveur.etat.modules.has(id)).toBe(false); expect(v.modules.has(id)).toBe(false); await v.partir();
+  const g = P().gabarits([m]), q = o.vers.p; P().poserConvoi([m], [{ p: [q[0] + 3, surfaceY(q[0] + 3, q[2]) + 0.1, q[2]], q: [0, 0, 0, 1] }]); void g; aller(v, [q[0] - 3, 0, q[2]]); await pause(2500); expect((await v.envoyer({ k: 'travail', ordre: 'finir', id: o.id })).why).toMatch(/par la route/); route(cours(v)[0]!); const avant = v.me.credits, r = await v.envoyer({ k: 'travail', ordre: 'finir', id: o.id }); expect(r.why).toMatch(/Remorque rendue/); await pause(100); expect(v.me.credits).toBeGreaterThan(avant); expect(b.serveur.etat.modules.has(id)).toBe(false); expect(v.modules.has(id)).toBe(false); await v.partir();
 }, 60_000);
 test('réparer coûte des matériaux et se fait en trois gestes ; sans matériaux, on le dit', async () => {
-  const v = await pieton(), o = trouver('reparer'), f = b.fiche(v); aller(v, o.de.p); await pause(150); await v.faire({ k: 'travail', ordre: 'prendre', id: o.id }); aller(v, o.vers.p); await pause(150); expect((await v.envoyer({ k: 'travail', ordre: 'finir', id: o.id })).why).toMatch(/par la route/); route(cours(v)[0]!);
+  const v = await pieton(), o = trouver('reparer'), f = b.fiche(v); aller(v, o.de.p); await pause(150); await v.faire({ k: 'travail', ordre: 'prendre', id: o.id }); aller(v, o.vers.p); await pause(700); /* la prime de découverte du lieu tombe avant le relevé des crédits */ expect((await v.envoyer({ k: 'travail', ordre: 'finir', id: o.id })).why).toMatch(/par la route/); route(cours(v)[0]!);
   b.serveur.etat.solde(f, 0, -f.mat, { genre: 'essai' }); expect((await v.envoyer({ k: 'travail', ordre: 'finir', id: o.id })).why).toMatch(/matériaux/); b.serveur.etat.solde(f, 0, 10, { genre: 'essai' }); const avant = f.credits;
   for (let k = 0; k < 3; k++) { await v.faire({ k: 'travail', ordre: 'finir', id: o.id }); expect((await v.envoyer({ k: 'travail', ordre: 'finir', id: o.id })).ok).toBe(false); await pause(1700); } expect(f.mat).toBe(10 - o.mat!); expect(f.credits).toBe(avant + o.prime); await v.partir();
 }, 60_000);
@@ -63,4 +63,18 @@ test('à deux : la course se partage, chacun gagne plus ; un passant de dernièr
 }, 60_000);
 test('la paie s’use au même endroit sans jamais s’éteindre ; les notes existent', () => {
   expect([0, 1, 2, 3, 9].map(usureDe)).toEqual([1, 1, 0.85, 0.7, 0.4]); let n = 0; for (let p = 0; p < 60; p++) { if (noteDe('epave:essai', [G().x, G().y, G().z], p)) n++; expect(noteDe('tas:moteur_sol:essai', [G().x, G().y, G().z], p)).toBeNull(); } expect(n).toBeGreaterThan(8); expect(n).toBeLessThan(35);
+});
+test('un petit choc abîme un peu, un grand ne détruit pas tout', () => {
+  for (const g of ['fragile', 'lourde', 'remorque'] as const) { expect(casseDe(g, 1.4), 'un cahot').toBe(0); expect(casseDe(g, 2.5), 'un frôlement').toBeLessThan(0.1); expect(casseDe(g, 4), 'un vrai choc se paie').toBeGreaterThan(0.05); expect(casseDe(g, 40), 'même très fort').toBeLessThanOrEqual(0.35); }
+});
+test('colis abîmés : des neufs au point de départ, sans frais ni double ; à refaire en entier', async () => {
+  const v = await pieton(), o = trouver('fragile'), ordre = (q: 'prendre' | 'finir' | 'refaire') => v.envoyer({ k: 'travail', ordre: q, id: o.id }); aller(v, o.de.p); await pause(200); expect((await ordre('refaire')).ok, 'pas encore pris').toBe(false); await ordre('prendre'); const t = await jusqua(() => cours(v)[0]?.pret && cours(v)[0], 'charge'); expect((await ordre('refaire')).why, 'rien d’abîmé').toMatch(/abîmé/);
+  const vieux = [...t.objets], credits = b.fiche(v).credits; P().deplacer(b.serveur.etat.objets.get(vieux[0]!)!, { at: 'module', module: v.caravane().id, p: [0, 0.6, 0], yaw: 0, on: null }); t.etat = 0; route(t); aller(v, [o.de.p[0] + 900, 0, o.de.p[2]]); await pause(150); expect((await ordre('refaire')).why, 'trop loin').toContain(o.de.label);
+  aller(v, o.de.p); await pause(200); const r = await ordre('refaire'); expect(r.ok, r.why).toBe(true); await jusqua(() => t.pret, 'neufs'); expect(t).toMatchObject({ etat: 1, parcouru: 0 }); expect(t.objets.length).toBe(o.fret!.n); expect(vieux.some((id) => b.serveur.etat.objets.has(id)), 'les abîmés sont repris').toBe(false); expect(t.trajet, 'la route est à refaire').toBe(0); expect([...b.serveur.etat.objets.values()].filter((i) => i.fret?.travail === o.id).length).toBe(o.fret!.n); expect(b.fiche(v).credits, 'une prime de découverte a pu tomber').toBeGreaterThanOrEqual(credits);
+  aller(v, o.vers.p); await pause(150); expect((await ordre('finir')).ok, 'il faut refaire la route').toBe(false); b.serveur.etat.objets.delete(t.objets[0]!); aller(v, o.de.p); await pause(200); expect((await ordre('refaire')).ok, 'perdu : pareil').toBe(true); await v.partir();
+}, 60_000);
+test('les colis apparaissent toujours à la vue de qui les attend, jamais derrière un mur ou un panneau', () => {
+  const g = actif!.gen, x = G().x + actif!.ox, z = G().z + actif!.oz, places = (P().travaux as unknown as { places(w: Vec3, n: number, cap: number): Vec3[] }); let n = 0; const caches: string[] = [];
+  for (const l of g.lieuxDans(x - 2500, z - 2500, x + 2500, z + 2500).slice(0, 12)) { const q = lieuAutour([l.x - actif!.ox, l.y, l.z - actif!.oz], 5); if (!q) continue; P().chargerSol([l.x - actif!.ox, l.y, l.z - actif!.oz]); for (const o of annonces(q, 100)) { if (!o.fret) continue; for (let c = 0; c < 8; c++) { const w: Vec3 = [o.de.p[0], surfaceY(o.de.p[0], o.de.p[2]), o.de.p[2]]; for (const p of places.places(w, 4, c * Math.PI / 4)) { n++; const d = Math.hypot(p[0] - w[0], p[2] - w[2]), m = { x: (p[0] + w[0]) / 2, z: (p[2] + w[2]) / 2, hx: 0.05, hz: d / 2, yaw: Math.atan2(p[0] - w[0], p[2] - w[2]) }; if (murs(m.x, m.z, d / 2 + 1, w[1]).some((k) => chevauche(k, m))) caches.push(`${o.de.label} ${p.map((k) => k.toFixed(1))}`); } } } }
+  expect(n).toBeGreaterThan(30); expect(caches).toEqual([]);
 });

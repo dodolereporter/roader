@@ -6,7 +6,7 @@ from PIL import Image
 import mh, outils, paquet, zones
 
 OUT = sys.argv[1]; SEUL = set(sys.argv[2:])
-R = np.load('/home/dorian/.cache/roader-travail/humains/corps_ref.npz'); REF, W, OS = R['ref'][:mh.NCORPS], R['W'], list(R['os'])
+R = np.load(__import__('os').environ.get('CORPS_REF', 'corps_ref.npz')); REF, W, OS = R['ref'][:mh.NCORPS], R['W'], list(R['os'])
 BT = []
 for i, f in enumerate(mh.base()[2]):
     if mh.base()[4][i] == 'body': BT += [(f[0], f[1], f[2]), (f[0], f[2], f[3])]
@@ -76,14 +76,14 @@ def racines(g, dens, n):
     return P[pris], N[pris]
 def visage(p): return zones.ss(.75, 1.0, p[:, 2]) * zones.ss(1.0, .8, np.abs(p[:, 0])) * zones.ss(4.2, 4.6, p[:, 1]) * zones.ss(8.12, 7.95, p[:, 1])
 
-def pousser(g, P, N, flux, L, h, seg, levee=.35, poids=.3, suivi=.5, desordre=.12, onde=0., tours=2., frange=False, colle=.8):
+def pousser(g, P, N, flux, L, h, seg, levee=.35, poids=.3, suivi=.5, desordre=.12, onde=0., tours=2., frange=False, colle=.8, axe=0.):
     """Courbes de mèches. L longueur par mèche, h hauteur minimale au-dessus de la peau."""
     n = len(P); wp = (np.arange(seg) + 1.) ** (.9 if seg > 6 else .2); wp /= wp.sum(); ds = (L / seg)[:, None]; d = nrm(N * levee + flux(P, N) * (1 - levee) + g.normal(0, desordre, (n, 3))); p = P - N * .01; l = [p]; ph = g.uniform(0, 6.3, n); biais = g.normal(0, desordre, (n, 3))
     e1 = nrm(np.cross(N, g.normal(0, 1, (n, 3)))); e2 = nrm(np.cross(N, e1))
     for s in range(seg):
         ds = (L * wp[s])[:, None]   # pas courts près du crâne, pour en suivre l'arrondi
         Nc = nrm(HN[proche(p)] * .8 + N * .2) if s else N; f = flux(p, Nc); d = nrm(d + f * suivi * (1.2 / seg) * 2 + np.array([0, -1, 0]) * poids * ds * 2.2 + biais * .5)
-        if not frange: k = visage(p)[:, None]; d = nrm(d + k * np.stack([np.sign(p[:, 0] + 1e-6) * 1.4, np.zeros(n), -np.full(n, .5)], 1))
+        if not frange: k = visage(p)[:, None]; d = nrm(d + k * np.stack([np.sign(P[:, 0] - axe + 1e-6 if axe else p[:, 0] + 1e-6) * 1.4, np.zeros(n), -np.full(n, .5)], 1))
         q = p + d * ds; hh = h * min(1, (s + 1) / max(1, seg * .35)); hh = np.maximum(hh, zones.ss(5.85, 5.4, q[:, 1]) * .30); i = proche(q); e = ((q - HP[i]) * HN[i]).sum(1); k = colle * zones.ss(6.2, 6.9, q[:, 1]); q = q + HN[i] * np.where(e < hh, hh - e, (hh * 1.15 - e) * k * (e < 1.2))[:, None]; d = nrm(q - p); p = q; l.append(p)
     for _ in range(1 if seg < 6 else 2):
         for i in range(2, seg): l[i] = l[i] * .5 + (l[i - 1] + l[i + 1]) * .25
@@ -116,7 +116,10 @@ def ech():
     return [ECH[k] for k in range(3)]
 
 def ecrire(id, nom, cat, tas, coque=None, garde1=.5, garde2=.0):
-    p, uv, t, rac, car = (np.concatenate(x) for x in (tas.p, tas.uv, tas.t, tas.rac, tas.car)); g = np.random.default_rng(1); nc = car.max() + 1; al = g.random(max(nc, 1) + 1)
+    p, uv, t, rac, car = (np.concatenate(x) for x in (tas.p, tas.uv, tas.t, tas.rac, tas.car)); f_ = p[:, 2] > .85
+    # mèche perdue : tombée sur le front d'une coupe dressée, passée devant la gorge, ou raide au-dessus de l'épaule
+    perdu = (f_ & (np.abs(p[:, 0]) < .62) & (p[:, 1] < 7.95)) if id in ('afro', 'crepu') else ((np.abs(p[:, 0]) < .3) & (p[:, 1] < 6.6) & (p[:, 2] > .2)) | ((np.abs(p[:, 0]) > 1.5) & (p[:, 1] > 5.35) & (p[:, 1] < 7) & (id == 'long_lisse')) if cat == 'cheveux' else np.zeros(len(p), bool)
+    ok = ~np.isin(car, np.unique(car[(car >= 0) & perdu[t].any(1)])); t, car = t[ok], car[ok]; g = np.random.default_rng(1); nc = car.max() + 1; al = g.random(max(nc, 1) + 1)
     t1 = t[(car < 0) | (al[car] < garde1)]; t2 = t[al[car] < garde2] if garde2 else t[:0]
     if coque is not None:   # calotte pleine, vue de loin seulement
         dens, ep = coque; k = np.where(dens(REF) > .5)[0]; m = -np.ones(len(REF), int); m[k] = np.arange(len(k)) + len(p); T = BT[(m[BT] >= 0).all(1)]; q = REF[k] + BN[k] * ep(REF[k])[:, None]
@@ -147,12 +150,16 @@ CUIR = lambda recul=0., flou=.09: (lambda p: zones.cuir_chevelu(p, flou, recul))
 haut = lambda p, a=7.75, b=7.98: zones.ss(a, b, p[..., 1])
 def tete(g, tas, dens, n, flux, L, vol, seg=5, larg=.17, cols=(0, 1), sous=.4, trait=None, var=(.78, 1.12), effile=.55, **k):
     """Deux nappes : dessous plaqué et dense, dessus plus fin et désordonné."""
+    if trait: k['axe'] = trait   # devant le visage, chaque mèche s'écarte du côté de la raie où elle est née
     for part, c, cl, h0, h1, la in ((sous, 0, (0,) if max(cols) < 4 else cols, .0, .45, 1.3), ((1 - sous) * .5, 2, cols, .35, .8, 1.), ((1 - sous) * .5, 3, cols, .6, 1., .85)):
         P, N = racines(g, dens, int(n * part)); l = (L(P) if callable(L) else np.full(len(P), L)) * g.uniform(*var, len(P)); v = (vol(P) if callable(vol) else np.full(len(P), vol)); h = .02 + v * g.uniform(h0, h1, len(P)); C = pousser(g, P, N, flux, l, h, seg, **k); tas.cartes(g, C, larg * la * g.uniform(.8, 1.25, len(P)), list(cl), c, torsion=k.get('desordre', .12) * 3, effile=effile)
     if trait is not None:   # raie : racines serrées de part et d'autre, une ligne fine reste visible
         P, N = racines(g, lambda p: dens(p) * np.exp(-((p[..., 0] - trait) / .16) ** 2) * haut(p, 7.7, 7.9), 300); l = (L(P) if callable(L) else np.full(len(P), L)) * g.uniform(.8, 1.05, len(P)); C = pousser(g, P, N, flux, l, .03 + (vol(P) if callable(vol) else vol) * g.uniform(.3, .9, len(P)), seg, **{**k, 'levee': .3}); tas.cartes(g, C, larg * .8 * g.uniform(.8, 1.2, len(P)), list(cols), 2, torsion=.1)
     # lisière : poils fins et courts le long de l'implantation, pour qu'aucune mèche ne commence d'un trait
-    P, N = racines(g, lambda p: dens(p) * (1 - zones.cuir_chevelu(p, .05, .16)) * (zones.azimut(p) < 110), 420); l = np.minimum(L(P) if callable(L) else np.full(len(P), L), .55) * g.uniform(.5, 1.05, len(P)); C = pousser(g, P, N, flux, l, g.uniform(.015, .05, len(P)), 4, levee=.2, desordre=.10, poids=.1); tas.cartes(g, C, np.full(len(P), .075), [1, 2] if max(cols) < 4 else [2, 4], 1, torsion=.2, effile=.7)
+    P, N = racines(g, lambda p: dens(p) * (1 - zones.cuir_chevelu(p, .05, .16)) * (zones.azimut(p) < 110), 420); l = np.minimum(L(P) if callable(L) else np.full(len(P), L), .55) * g.uniform(.5, 1.05, len(P)); C = pousser(g, P, N, flux, l, g.uniform(.015, .05, len(P)), 4, levee=.2, desordre=.10, poids=.1, axe=trait or 0.); tas.cartes(g, C, np.full(len(P), .075), [1, 2] if max(cols) < 4 else [2, 4], 1, torsion=.2, effile=.7)
+    if trait is not None:   # la raie se referme : mèches plaquées qui partent au ras de la ligne, et bord du front doublé, sans quoi la peau se voit à travers
+        P, N = racines(g, lambda p: dens(p) * zones.ss(.06, .03, np.abs(p[..., 0] - trait)) * haut(p, 7.55, 7.7), 280); l = np.minimum(L(P) if callable(L) else np.full(len(P), L), 1.1) * g.uniform(.7, 1., len(P)); C = pousser(g, P, N, flux, l, g.uniform(.02, .06, len(P)), 6, **{**k, 'levee': .1, 'desordre': .03}); tas.cartes(g, C, np.full(len(P), .17), list(cols), 1, torsion=.06, effile=.4)
+        P, N = racines(g, lambda p: dens(p) * (1 - zones.cuir_chevelu(p, .05, .22)) * (zones.azimut(p) < 100), 320); l = np.minimum(L(P) if callable(L) else np.full(len(P), L), .8) * g.uniform(.7, 1.05, len(P)); C = pousser(g, P, N, flux, l, g.uniform(.02, .06, len(P)), 5, levee=.12, desordre=.05, poids=.2, axe=trait); tas.cartes(g, C, np.full(len(P), .13), list(cols), 1, torsion=.1, effile=.5)
 S = {}
 def style(nom, rase=.75, ligne=None):
     def d(f): S[f.__name__] = (nom, rase, f); return f

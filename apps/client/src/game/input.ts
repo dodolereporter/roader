@@ -1,5 +1,6 @@
 /** Entrées : clavier par codes physiques, souris capturée, manette et tactile, fondus en un seul état à chaque pas. */
 import { settings } from '../ui/store.ts';
+import { aiderRecul, cadenceVolant, gazRecul } from './aide-conduite.ts';
 import { clamp } from './sync.ts';
 
 export type Key = 'agir' | 'secondaire' | 'klaxon' | 'klaxon-fin' | 'main' | 'menu' | 'carte' | 'carnet' | 'garage' | 'radio' | 'photo' | 'geste' | 'geste-fin' | 'vol' | 'aligner';
@@ -78,14 +79,16 @@ export class Input {
     this.pad = b;
   }
   /** État à appliquer au pas courant. La direction au clavier monte et revient progressivement. */
-  step(dt: number, speed: number): Axes {
+  step(dt: number, speed: number, /** angle de la première remorque attelée, au volant seulement */ pli: number | null = null): Axes {
     if (this.blocked) { this.steer *= Math.exp(-dt * 6); return { throttle: 0, brake: 0, steer: this.steer, fwd: 0, side: 0, run: false, jump: false, crouch: false }; }
     const t = this.touch, p = this.padAx, up = this.is('avant') || this.down.has('ArrowUp'), dn = this.is('arriere') || this.down.has('ArrowDown'), lf = this.is('gauche') || this.down.has('ArrowLeft'), rt = this.is('droite') || this.down.has('ArrowRight');
     const kx = (rt ? 1 : 0) - (lf ? 1 : 0), ky = (up ? 1 : 0) - (dn ? 1 : 0), an = t.steer || p.sx;
     if (an && !kx) this.steer += clamp(an - this.steer, -7 * dt, 7 * dt);
-    else { const back = kx === 0 || Math.sign(kx) !== Math.sign(this.steer), rate = (back ? 3.6 : 1.9 / (1 + Math.abs(speed) * 0.035)) * dt; this.steer += clamp(kx - this.steer, -rate, rate); }
+    else { const back = kx === 0 || Math.sign(kx) !== Math.sign(this.steer), rate = (back ? 3.6 : cadenceVolant(speed, settings.assist)) * dt; this.steer += clamp(kx - this.steer, -rate, rate); }
+    const gaz = clamp(ky + t.throttle + p.gas - p.rev, -1, 1), volant = clamp(this.steer, -1, 1); // au doigt ou à la manette, le geste dose déjà : pas d'aide
+    const aide = settings.assist && !an && !t.throttle && !p.rev, r = aide ? gazRecul(gaz, speed, pli) : { throttle: gaz, brake: 0 };
     return {
-      steer: clamp(this.steer, -1, 1), throttle: clamp(ky + t.throttle + p.gas - p.rev, -1, 1), brake: clamp((this.is('frein') ? 1 : 0) + t.brake, 0, 1),
+      steer: aide ? aiderRecul(volant, kx !== 0, speed, gaz, pli) : volant, throttle: r.throttle, brake: clamp((this.is('frein') ? 1 : 0) + t.brake + r.brake, 0, 1),
       fwd: clamp(ky + t.fwd - p.sy, -1, 1), side: clamp(kx + t.side + p.sx, -1, 1),
       run: this.is('courir') || t.run || p.run, jump: this.is('frein') || t.jump || !!this.pad[11], crouch: this.is('accroupi') || t.crouch || !!this.pad[13],
     };

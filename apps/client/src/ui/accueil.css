@@ -38,3 +38,4 @@
   .accueil > .accueil-pas { width: auto; grid-template-columns: auto auto; gap: 8px; } .accueil > .accueil-pas ol { display: none; }
 }
 @media (max-width: 420px) { .roader-ui .accueil .btn.marque { min-width: 0; padding: 0 8px 0 50px; font-size: 17px !important; } .accueil .btn.marque img { left: 6px; } }
+.accueil-mot { margin: 0; padding: 10px 14px; border-left: 4px solid var(--orange, #f2793a); background: rgba(0, 0, 0, .22); color: var(--ivoire); font-size: 17px; }

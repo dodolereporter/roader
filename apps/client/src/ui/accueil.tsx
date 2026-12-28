@@ -1,7 +1,8 @@
 /** Première arrivée : une chose à la fois, sur la scène du jeu. Chaque étape se passe, et tout se change plus tard au menu. */
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { accueil, ETAPES, revenu, useAccueil, type EtapeAccueil } from './accueil.ts';
-import { Btn, Choice, enclos, Filets, Icon, Rule, Scene3D, Toggle, useApi, usePresenter, useSettings, useUi } from './commun.tsx';
+import { Btn, Choice, enclos, Filets, Icon, precharger, Rule, Scene3D, Toggle, useApi, usePresenter, useSettings, useUi } from './commun.tsx';
+import { compte } from '../game/compte.ts';
 import { Connexions, useCompte } from './compte.tsx';
 import { keyName } from './hud.tsx';
 import { Pseudo } from './pseudo.tsx';
@@ -24,10 +25,11 @@ function Volet({ etape, titre, mot, passer, children }: { etape: EtapeAccueil; t
   return <div className="accueil-volet" role="dialog" aria-label={NOMS[etape]} tabIndex={-1} ref={ref} onKeyDown={enclos}><Pas etape={etape} passer={passer} /><div className="accueil-corps"><header>{titre}{mot && <p>{mot}</p>}</header>{children}</div></div>;
 }
 function Porte() {
-  const f = useCompte((c) => c.fournisseurs.length), { ancien } = useAccueil();
+  const f = useCompte((c) => c.fournisseurs.length), lie = useCompte((c) => !!c.compte), mot = useCompte((c) => c.mot), { ancien } = useAccueil();
   return <Volet etape="porte" passer={null} titre={<div className="enseigne"><h1>Roader</h1><Filets /></div>} mot="Un continent à traverser, seul ou en convoi">
-    <div className="accueil-choix"><Btn kind="vif" icon="devant" premier onClick={() => accueil.suivant()}>{ancien ? 'Continuer ma partie' : f ? 'Jouer sans compte' : 'Commencer'}</Btn>{f > 0 && <small>La partie reste dans ce navigateur</small>}</div>
-    {f > 0 && <section className="accueil-compte"><h3>Garder ou reprendre ma partie partout</h3><Connexions etape="pseudo" /></section>}</Volet>;
+    <div className="accueil-choix"><Btn kind="vif" icon="devant" premier onClick={() => { compte.dire(null); accueil.suivant(); }}>{ancien || lie ? 'Continuer ma partie' : f ? 'Jouer sans compte' : 'Commencer'}</Btn>{(lie || f > 0) && <small>{lie ? 'Elle est gardée sur votre compte' : 'La partie reste dans ce navigateur'}</small>}</div>
+    {mot && <p className="accueil-mot" role="status">{mot}</p>}
+    {!lie && f > 0 && <section className="accueil-compte"><h3>Garder ou reprendre ma partie partout</h3><Connexions etape="pseudo" /></section>}</Volet>;
 }
 function Commandes() {
   const doigt = useUi((s) => s.touch), [manette, setManette] = useState(false), k = settings.keys; useEffect(() => { const f = () => setManette([...(navigator.getGamepads?.() ?? [])].some((g) => g?.connected)); f(); const t = setInterval(f, 800); return () => clearInterval(t); }, []);
@@ -62,7 +64,7 @@ const Attente = ({ etape }: { etape: EtapeAccueil }) => { const p = useUi((s) =>
 
 export function Accueil() {
   const { etape } = useAccueil(), charge = useUi((s) => s.status === 'chargement'), avance = useUi((s) => s.avance), erreur = useUi((s) => s.status === 'erreur' || s.status === 'ailleurs'), me = useUi((s) => s.me), retrouvee = useCompte((c) => c.retrouvee), lie = useCompte((c) => !!c.compte), choix = useCompte((c) => !!c.choix);
-  useEffect(() => { revenu(); }, [retrouvee, lie]);
+  useEffect(() => { revenu(); }, [retrouvee, lie]); useEffect(() => { if (etape) precharger(/^h-(visage-0|corps|cheveux|depart|teint)-/); }, [!etape]); const api = useApi(); useEffect(() => { if (!charge && me) { const t = setTimeout(() => api.prechauffer(), etape ? 300 : 12_000); return () => clearTimeout(t); } }, [charge, !me, !etape]);
   if (!etape || erreur || choix) return null; const pret = !charge && !!me, voir = etape === 'perso' || etape === 'vehicule';
   return <div className="fond accueil" data-etape={etape} data-charge={charge || undefined}>
     {voir && !pret ? <Attente etape={etape} /> : etape === 'porte' ? <Porte /> : etape === 'pseudo' ? me ? <Neuf etape="pseudo" /> : <Attente etape="pseudo" />

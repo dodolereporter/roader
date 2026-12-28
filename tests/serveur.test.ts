@@ -12,7 +12,7 @@ describe('arrivée', () => {
     const a = await Voyageur.arriver(b.port), u = a.voiture(), c = a.caravane();
     expect(a.hello.spawn.seat).toEqual({ module: u.id, seat: 0 }); expect(c.tow).toBe(u.id); expect(a.me.credits).toBe(START_CREDITS);
     expect(u.parts.siege!.cond).toBeLessThan(0.2); expect(u.parts.aileD!.color).toBeTruthy(); expect(u.parts.porteG!.color).toBeTruthy(); expect(c.parts.coque!.cond).toBeLessThan(0.6);
-    expect(a.objet('lampe', null)).toBeTruthy(); expect(a.objet('banquette', null)).toBeTruthy(); expect([...a.items.values()].filter((i) => i.def === 'demibatterie').length).toBe(2);
+    const monde = [...b.serveur.etat.objets.values()].filter((i) => !i.owner); expect(monde.some((i) => i.def === 'lampe')).toBe(true); expect(monde.filter((i) => i.def === 'demibatterie').length).toBe(2); const motel = monde.find((i) => i.def === 'banquette')!; expect(motel).toBeTruthy(); expect(a.items.has(motel.id), 'à l’autre bout : on ne le reçoit pas').toBe(false);
     expect((await fetch(`http://localhost:${b.port}/api/etat`).then((r) => r.json())).ok).toBe(true); await a.partir();
   });
   test('seule l’empreinte du jeton est stockée, un jeton faux est refusé', async () => {
@@ -61,7 +61,7 @@ describe('objets et droits', () => {
     b.pres(a, u.id, [1.6, 0, -2.3]); await a.faire({ k: 'deteler', rear: r.id }); await jusqua(() => c.modules.get(r.id)!.tow === null, 'dételage vu'); expect((await a.envoyer({ k: 'atteler', front: r.id, rear: r.id })).ok).toBe(false); await a.faire({ k: 'atteler', front: u.id, rear: r.id }); expect((await a.envoyer({ k: 'atteler', front: r.id, rear: u.id })).ok).toBe(false); await a.partir(); await c.partir();
   });
   test('la banquette ne passe la porte qu’une fois ses pieds démontés', async () => {
-    const a = await Voyageur.arriver(b.port), q = a.objet('banquette')!, M = flat('motel'); b.placer(a, [M.x + 14.6, M.y, M.z + 1.4]); const o = await a.faire({ k: 'utiliser', item: q.id, set: { open: true } }); expect(o.why).toMatch(/carte postale/); await a.faire({ k: 'examiner', what: 'carte-postale' });
+    const a = await Voyageur.arriver(b.port), q = [...b.serveur.etat.objets.values()].find((i) => i.def === 'banquette' && !i.owner)!, M = flat('motel'); b.placer(a, [M.x + 14.6, M.y, M.z + 1.4]); const o = await a.faire({ k: 'utiliser', item: q.id, set: { open: true } }); expect(o.why).toMatch(/carte postale/); await a.faire({ k: 'examiner', what: 'carte-postale' });
     expect((await a.envoyer({ k: 'prendre', item: q.id })).why).toMatch(/Repliez/); await a.faire({ k: 'utiliser', item: q.id, set: { open: false } }); await a.faire({ k: 'prendre', item: q.id }); expect(a.items.get(q.id)!.owner).toBe(a.id);
     const m = a.caravane(), lit = [...a.items.values()].find((i) => i.def === 'lit' && i.owner === a.id)!; await a.faire({ k: 'consigne', item: q.id }); b.aBord(a, m.id, [0, 0.52, 1]); await a.faire({ k: 'consigne', item: lit.id }); b.pres(a, m.id, [1.7, 0, -1.2]); await a.faire({ k: 'sortir', item: q.id }); await a.faire({ k: 'porte', module: m.id, open: true });
     const pose = { k: 'poser', item: q.id, module: m.id, p: [0.15, 0.52, 1.39] as Vec3, yaw: Math.PI, on: null } as const; b.aBord(a, m.id, [0, 0.52, 0]); expect((await a.envoyer(pose)).why).toMatch(/pieds/); await a.faire({ k: 'utiliser', item: q.id, set: { feet: false } }); await a.faire(pose); await a.partir();
@@ -98,7 +98,7 @@ describe('garage', () => {
     // la fresque se peint élément par élément, chacun à son tour sur le pont, sans rupture du motif
     const fresque = { k: 'fresque' as const, module: u.id, motif: 'sommets' as const, colors: ['#d9552b', '#1f5a4c', '#e8dcc0'] as [string, string, string] }; await a.faire(fresque); expect(a.voiture().spec.paint.mural!.phase).toBe(0); expect(a.caravane().spec.paint.mural).toBeFalsy(); b.surPont(c.id); await pause(1200);
     const baie = { id: 'neuve', side: 'gauche' as const, z: 0.75, y: 1.1, w: 0.5, h: 0.4 }, sp = { ...c.spec, openings: [c.spec.openings[1]!, baie] }; b.aBord(a, c.id); expect((await a.envoyer({ k: 'plan', module: c.id, rev: 1e6, spec: sp })).why).toMatch(/masque/);
-    await a.faire({ k: 'plan', module: c.id, rev: 1e6, spec: { ...c.spec, wid: 2.3, len: 4.5 } }); const j = b.serveur.partie, h = toWorld(j.sim.pose(j.corps(u.id)!), j.corps(u.id)!.lay.rear), t = toWorld(j.sim.pose(j.corps(c.id)!), j.corps(c.id)!.lay.front!); expect(Math.hypot(h[0] - t[0], h[1] - t[1], h[2] - t[2])).toBeLessThan(0.08); expect(a.items.size).toBeGreaterThan(3);
+    await a.faire({ k: 'plan', module: c.id, rev: 1e6, spec: { ...c.spec, wid: 2.3, len: 4.5 } }); const j = b.serveur.partie, h = toWorld(j.sim.pose(j.corps(u.id)!), j.corps(u.id)!.lay.rear), t = toWorld(j.sim.pose(j.corps(c.id)!), j.corps(c.id)!.lay.front!); expect(Math.hypot(h[0] - t[0], h[1] - t[1], h[2] - t[2])).toBeLessThan(0.08); expect(a.items.size).toBeGreaterThan(2);
     await a.faire({ ...fresque, module: c.id }); const mu = a.voiture().spec, mc = a.caravane().spec; expect(mu.paint.mural!.phase).toBe(0); expect(mc.paint.mural!.phase).toBeCloseTo(mu.len + 1.21, 5); expect(mc.paint.mural!.total).toBeCloseTo(mu.len + 1.21 + 4.5, 5); await a.partir();
   });
   test('restaurer coûte des matériaux, la casse en donne et une pièce se monte sans rien perdre', async () => {
@@ -137,7 +137,7 @@ describe('collisions', () => {
 describe('bac', () => {
   test('un joueur seul répare le bac, garde l’excédent, traverse, et le bac survit au redémarrage', async () => {
     const a = await Voyageur.arriver(b.port), S = flat('poste'), quai: Vec3 = [flat('quai').x + 30, flat('quai').y, flat('quai').z + 7]; await jusqua(() => b.serveur.partie.vitesse(a.voiture().id) < 0.5, 'convoi posé'); await a.faire({ k: 'descendre' });
-    const prendre = async () => { b.placer(a, [S.x + 2.8, S.y, S.z + 1.2]); const i = await jusqua(() => a.objet('demibatterie', null), 'réserve', 30000); await a.faire({ k: 'prendre', item: i.id }); return i.id; };
+    const prendre = async () => { b.placer(a, [S.x + 2.8, S.y, S.z + 1.2]); const i = await jusqua(() => [...a.items.values()].find((q) => q.def === 'demibatterie' && q.loc.at === 'monde'), 'réserve', 30000); await a.faire({ k: 'prendre', item: i.id }); return i.id; };
     const un = await prendre(); expect((await a.envoyer({ k: 'batterie', item: un })).ok).toBe(false); b.placer(a, quai); await a.faire({ k: 'examiner', what: 'bac' }); await a.faire({ k: 'batterie', item: un }); expect(a.bac.slots[0]!.by).toBe(a.id); expect(a.bac.active).toBe(false);
     await b.redemarrer(); await a.entrer(); expect(a.bac.slots[0]!.by).toBe(a.id); expect(a.bac.active).toBe(false); // la première contribution a survécu
     const deux = await prendre(), P = b.serveur.partie; b.placer(a, quai); const cr = a.me.credits; await a.faire({ k: 'batterie', item: deux }); await jusqua(() => a.bac.active, 'mise en service'); expect(a.me.credits).toBe(cr + 60); expect(a.me.journal.find((j) => j.key === 'bac')!.done).toBe(true);

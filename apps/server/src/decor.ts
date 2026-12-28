@@ -39,7 +39,7 @@ export class Decor {
   /** Reposé là où il était : il redevient du décor, et la place n'est plus à regarnir. */
   rendre(i: ItemEnt): string | void {
     const k = i.ramasse, l = i.loc; if (!k || !this.l[k] || l.at !== 'monde' || i.state.open || i.tag.restored || i.tag.signed.length) return; const [x, , z] = lieuDecor(k); if (Math.hypot(l.p[0] - x, l.p[2] - z) > 0.35 || Math.abs(l.p[1] - this.l[k]!.y) > 0.4) return;
-    this.p.etat.oublier('objets', i.id); this.p.sim.objet(i.id, null); this.p.diffuser('itemdel', i.id); this.revenir(k); return 'Remis à sa place';
+    this.p.etat.oublier('objets', i.id); this.p.sim.objet(i.id, null); this.p.portee.effacer(i.id); this.revenir(k); return 'Remis à sa place';
   }
   private revenir(k: string) { delete this.l[k]; this.p.etat.sale('monde', 'decor'); if (this.effaces.has(k)) return; this.p.sim.remettre(k); this.dire([k], false); }
   /** Une mise à jour a mis du décor là où un joueur avait posé quelque chose : le décor cède la place. */

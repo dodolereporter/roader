@@ -29,6 +29,7 @@ import { type Glb, loadGlb } from '../entities/models.ts';
 import { type Air, WORLD_LAYER, worldMaterial } from './air.ts';
 import { depuisRepere } from './repere.ts';
 import { SHELTERS_MAX } from './glsl.ts';
+import { visible } from '../batiments/groupes.ts';
 import type { Pool } from './pool.ts';
 import type { Req } from './sol.ts';
 
@@ -107,7 +108,7 @@ const OMBRE = 0;
 
 const CH = 4, CHM = TREE_CELL * CH, GR = 16;
 const flatsGrass = FLATS.map((f): [number, number, number] => [f.x, f.z, f.id === 'quai' || f.id === 'est' ? f.r - 6 : f.r - 14]), flatsRock = FLATS.map((f): [number, number, number] => [f.x, f.z, f.r + 4]);
-type Chunk = { x: number; z: number; d: Float32Array | null; m: Uint8Array | null; mesh: Mesh | null; part?: number; demande?: boolean };
+type Chunk = { x: number; z: number; d: Float32Array | null; m: Uint8Array | null; mesh: Mesh | null; part?: number; demande?: boolean; /** bloc remplacé, à l'écran tant que `mesh` ne sait pas se dessiner */ avant?: Mesh | null; voit?: (m: Mesh) => boolean };
 type Photo = { l: number; h: number; vues: [number, number, number, number][] };
 interface Forme { feuilles: Mesh; ecorce: Mesh | null; /** nœud du GLB déjà lu */ lu: boolean; f: Fichier | 'lointains'; noeud: string; code: number }
 
@@ -191,14 +192,14 @@ export class Vegetation {
   update(x: number, y: number, z: number) {
     this.abrite(); this.eye = [x, y, z]; this.air.veg = [x, y, z, this.R]; this.portee = this.range * (1 - 0.6 * this.pool.allure); this.air.misc[3] = this.portee; const n = Math.ceil(this.portee / CHM), cx = Math.floor(x / CHM), cz = Math.floor(z / CHM);
     for (let i = -n; i <= n; i++) for (let j = -n; j <= n; j++) { const a = cx + i, b = cz + j, k = a + ',' + b; if (this.chunks.has(k) || this.gap(a, b) > this.portee) continue; const c: Chunk = { x: a, z: b, d: null, m: null, mesh: null }; this.chunks.set(k, c); this.demander(c); }
-    for (const [k, c] of this.chunks) { if (!c.d) continue; const g = this.gap(c.x, c.z); if (g > this.range + CHM * 1.5) { c.mesh?.dispose(); this.chunks.delete(k); } else if (!c.demande && (c.part ?? 1) < 1 && this.part(g) > c.part!) this.demander(c); }
+    for (const [k, c] of this.chunks) { if (!c.d) continue; if (c.avant && (!c.mesh || c.voit!(c.mesh))) { c.avant.dispose(); c.avant = null; c.mesh?.setEnabled(true); } const g = this.gap(c.x, c.z); if (g > this.range + CHM * 1.5) { c.avant?.dispose(); c.mesh?.dispose(); this.chunks.delete(k); } else if (!c.demande && (c.part ?? 1) < 1 && this.part(g) > c.part!) this.demander(c); }
     if (this.ready && (this.dirty || (x - this.at[0]!) ** 2 + (y - this.at[1]!) ** 2 + (z - this.at[2]!) ** 2 > 25)) { this.dirty = false; this.at = [x, y, z]; this.close(); }
     if (this.pool.allure > 0.02) return; // en vol rapide, herbe et cailloux ne se voient pas
     if (this.G) this.lawn(x, z); this.scree(x, z);
   }
   private portee = 0; private part(d: number) { const a = this.pool.allure, p = this.partDe(d); return a > 0.5 ? Math.min(p, d < 380 ? 0.5 : 0.2) : a > 0.05 ? Math.min(p, d < 660 ? 1 : 0.2) : p; }
   private demander(c: Chunk) { const part = this.part(this.gap(c.x, c.z)); c.demande = true;
-    this.pool.ask<Extract<Req, { t: 'arbres' }>>({ t: 'arbres', cx: c.x, cz: c.z, n: CH, part }, () => this.gap(c.x, c.z) > this.portee * 1.1 + CHM * 0.5 ? Infinity : 0.35 + (this.pool.allure > 0 ? Math.min(this.gap(c.x, c.z), this.pool.loin((c.x + 0.5) * CHM, (c.z + 0.5) * CHM)) : this.gap(c.x, c.z)) / 500, (r) => { if (r.t === 'arbres' && !this.mort) { c.demande = false; if (![...this.chunks.values()].includes(c)) return; c.part = part; c.mesh?.dispose(); c.mesh = null; c.d = r.d; c.m = Uint8Array.from({ length: r.d.length / 6 }, (_, e) => modeleDe(r.d, e * 6)); if (this.ready) this.plant(c); /* un bloc trop loin pour les arbres proches ne change pas leur rangement */ if (this.gap(c.x, c.z) <= Math.max(this.R + 7, this.RR)) this.dirty = true; } }, () => { if (c.d) c.demande = false; else if (this.chunks.get(c.x + ',' + c.z) === c) this.chunks.delete(c.x + ',' + c.z); }); }
+    this.pool.ask<Extract<Req, { t: 'arbres' }>>({ t: 'arbres', cx: c.x, cz: c.z, n: CH, part }, () => this.gap(c.x, c.z) > this.portee * 1.1 + CHM * 0.5 ? Infinity : 0.35 + (this.pool.allure > 0 ? Math.min(this.gap(c.x, c.z), this.pool.loin((c.x + 0.5) * CHM, (c.z + 0.5) * CHM)) : this.gap(c.x, c.z)) / 500, (r) => { if (r.t === 'arbres' && !this.mort) { c.demande = false; if (![...this.chunks.values()].includes(c)) return; c.part = part; if (c.avant) c.mesh?.dispose(); else c.avant = c.mesh; c.mesh = null; c.d = r.d; c.m = Uint8Array.from({ length: r.d.length / 6 }, (_, e) => modeleDe(r.d, e * 6)); if (this.ready) this.plant(c); /* un bloc trop loin pour les arbres proches ne change pas leur rangement */ if (this.gap(c.x, c.z) <= Math.max(this.R + 7, this.RR)) this.dirty = true; } }, () => { if (c.d) c.demande = false; else if (this.chunks.get(c.x + ',' + c.z) === c) this.chunks.delete(c.x + ',' + c.z); }); }
   private gap(a: number, b: number) { const dx = Math.max(a * CHM - this.eye[0]!, 0, this.eye[0]! - (a + 1) * CHM), dz = Math.max(b * CHM - this.eye[2]!, 0, this.eye[2]! - (b + 1) * CHM); return Math.sqrt(dx * dx + dz * dz); }
   /** Photos d'un bloc. La matrice d'instance est détournée : largeur, hauteur, u, étendue u | v, étendue v, part de la portée | position. */
   private plant(c: Chunk) {
@@ -210,7 +211,7 @@ export class Vegetation {
       m[o] = p.l * s * M.l; m[o + 1] = p.h * s; m[o + 2] = miroir ? b : a; m[o + 3] = miroir ? a - b : b - a; m[o + 4] = v1; m[o + 5] = v0 - v1; m[o + 6] = M.genre === 2 ? 0.45 : 1; m[o + 7] = couvert(d[q]!, d[q + 2]!, M.genre); m[o + 10] = 1; m[o + 12] = d[q]!; m[o + 13] = d[q + 1]!; m[o + 14] = d[q + 2]!; m[o + 15] = 1;
       lo.x = Math.min(lo.x, d[q]! - 7); lo.y = Math.min(lo.y, d[q + 1]! - 1); lo.z = Math.min(lo.z, d[q + 2]! - 7); hi.x = Math.max(hi.x, d[q]! + 7); hi.y = Math.max(hi.y, d[q + 1]! + 20); hi.z = Math.max(hi.z, d[q + 2]! + 7); }
     const b = new Mesh(`foret ${c.x} ${c.z}`, this.scene), v = new VertexData(); v.positions = [-0.5, 0, 0, 0.5, 0, 0, 0.5, 1, 0, -0.5, 1, 0]; v.normals = [0, 0, -1, 0, 0, -1, 0, 0, -1, 0, 0, -1]; v.uvs = [0, 0, 1, 0, 1, 1, 0, 1]; v.indices = [0, 1, 2, 0, 2, 3]; v.applyToMesh(b);
-    b.material = this.mats.lointains; b.layerMask |= WORLD_LAYER; b.isPickable = false; b.thinInstanceSetBuffer('matrix', m, 16, true); b.setBoundingInfo(new BoundingInfo(lo, hi)); b.doNotSyncBoundingInfo = true; b.freezeWorldMatrix(); b.setBoundingInfo(new BoundingInfo(lo, hi)); c.mesh = b; this.doux(b);
+    b.material = this.mats.lointains; b.layerMask |= WORLD_LAYER; b.isPickable = false; b.thinInstanceSetBuffer('matrix', m, 16, true); b.setBoundingInfo(new BoundingInfo(lo, hi)); b.doNotSyncBoundingInfo = true; b.freezeWorldMatrix(); b.setBoundingInfo(new BoundingInfo(lo, hi)); c.mesh = b; this.doux(b); if (c.avant) { c.voit = visible(); b.setEnabled(false); }
   }
   /** tampon d'instances gardé avec de la marge et mis à jour sur place : le recréer à chaque rangement en fabriquait des dizaines par image */ private places = new WeakMap<Mesh, Float32Array>();
   private fill(meshes: (Mesh | null)[], lists: number[][]) { meshes.forEach((m, i) => { if (!m) return; const l = lists[i]!; if (!l.length || !m.geometry) { m.setEnabled(false); return; } let M = this.places.get(m); if (M && M.length >= l.length) { M.set(l); m.thinInstanceCount = l.length / 16; m.thinInstanceBufferUpdated('matrix'); } else { this.places.set(m, M = new Float32Array(Math.ceil(l.length / 16 * 1.4 + 4) * 16)); M.set(l); m.thinInstanceSetBuffer('matrix', M, 16, false); m.thinInstanceCount = l.length / 16; } m.setEnabled(true); }); }
@@ -260,5 +261,5 @@ export class Vegetation {
     for (const [k, d] of this.rocks) { const [a, b] = k.split(',').map(Number) as [number, number]; if (a < a0 - 1 || a > a1 + 1 || b < b0 - 1 || b > b1 + 1) { this.rocks.delete(k); continue; } if (d) for (let i = 0; i < d.length; i += 6) { const s = d[i + 3]!, h = d[i + 5]!; if (s < 0.9 && (d[i]! - x) ** 2 + (d[i + 2]! - z) ** 2 > 16000) continue; Vegetation.push(lists[Math.floor(h * 2.999)]!, d[i]!, d[i + 1]!, d[i + 2]!, s, d[i + 4]!, s * (0.7 + h * 0.7)); } }
     this.fill(this.stones, lists);
   }
-  dispose() { this.mort = true; this.tonte = null; for (const c of this.chunks.values()) c.mesh?.dispose(); for (const f of [...this.proche, ...this.moyen, ...this.ombreM, ...this.ombreL, ...this.herbeP, ...this.herbeM]) { f?.feuilles.dispose(); f?.ecorce?.dispose(); } for (const m of this.stones) m.dispose(); for (const m of [...Object.values(this.mats), ...Object.values(this.ombres), ...Object.values(this.fonds)]) m.dispose(false, true); for (const u of this.urls) URL.revokeObjectURL(u); this.glb.clear(); }
+  dispose() { this.mort = true; this.tonte = null; for (const c of this.chunks.values()) { c.avant?.dispose(); c.mesh?.dispose(); } for (const f of [...this.proche, ...this.moyen, ...this.ombreM, ...this.ombreL, ...this.herbeP, ...this.herbeM]) { f?.feuilles.dispose(); f?.ecorce?.dispose(); } for (const m of this.stones) m.dispose(); for (const m of [...Object.values(this.mats), ...Object.values(this.ombres), ...Object.values(this.fonds)]) m.dispose(false, true); for (const u of this.urls) URL.revokeObjectURL(u); this.glb.clear(); }
 }

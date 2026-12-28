@@ -318,7 +318,7 @@ def _calage(o):
 
 
 LIMITE, LIMITE_GROS, GROS = 6000, 10000, 1.5  # triangles proches ; une pièce d'au moins 1,5 m a droit au second plafond
-SOUPLES = {'geode': 2600, 'pile_pneus': 2600, 'roue_secours': 2000, 'ventilateur': 2200, 'rideaux': 2600, 'etendoir': 2600, 'transat': 2200, 'aromates': 2400}  # étoffes à deux faces : moins de points, et l'envers traverse l'endroit
+SOUPLES = {'pile_pneus': 2600, 'roue_secours': 2000, 'ventilateur': 2200, 'rideaux': 2600, 'etendoir': 2600, 'transat': 2200, 'aromates': 2400}  # étoffes à deux faces : moins de points, et l'envers traverse l'endroit
 LEGERS = {}  # plafond propre à une pièce qui en remplace une autre : jamais plus lourde que celle d'origine
 MOYEN = 1400  # plancher du niveau moyen : en dessous, un meuble simple perdrait ses arêtes
 GARDE = ('imprime', 'vitrail', 'lampe', 'tube_froid', 'neon', 'braise', 'flamme', 'gaz', 'ecran', 'optique', 'feu_')

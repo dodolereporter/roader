@@ -197,6 +197,26 @@ En place : `apps/server/src/departs.ts`. Essais : `tests/departs.test.ts`, `test
 **Actes** : `dehors` (liste, à la demande), `ramener` (`biens[]`, `payer`). Fiche : `retours: { bien, arrive }[]`, `bilan`. Un bien en route n'est plus dans le monde : il ne peut être ni pris, ni compté deux fois. Écran : ac2c9374177f84365.
 **Essais** : une ligne du tableau, un essai ; coupure du serveur au milieu de chaque retour ; total des biens identique avant et après ; mesure du temps de calcul, de la mémoire et de l'accueil d'un joueur avec 500 joueurs passés.
 
+### Ajouts après relecture (28/12/2026)
+- **Route libre** : un convoi arrêté sur la chaussée, dont tous les propriétaires sont absents depuis plus de 2 min, passe au bord. Exceptions : quelqu'un qui peut le conduire est à moins de 60 m ; une personne à moins de 12 m fait attendre trois minutes au plus. Il ne se pose jamais sur quelqu'un.
+- **Usage** : seuls le propriétaire, ses amis ou quelqu'un à bord prolongent un bien partagé. Un inconnu à côté ne le retient qu'un jour de plus.
+- **Amis descendus** du véhicule d'un absent : il les attend tant que l'un d'eux reste à moins de 60 m, puis 5 min. Les emprunts survivent à un arrêt du serveur (`departs.emprunts`, une minute pour revenir). Ils sont prévenus 30 s avant le retrait, et la charge d'un travail qu'un autre joueur poursuit est posée au sol.
+- **Rapatriement** refusé si une charge confiée ou du fret du bac est à bord.
+- **Charge en main à l'arrêt du serveur** : elle attend son porteur 15 s, puis est posée là où il était.
+- **Livraison** : payée si la charge elle-même a fait au moins la moitié du vol d'oiseau (`trajet`), qui que ce soit qui la porte.
+
+## Objets envoyés : les environs seulement (`apps/server/src/portee.ts`)
+Le client ne connaît pas toute la carte. Un objet lui arrive à 280 m et repart à 360 m ; le plus grand du catalogue se voit à 191 m.
+- **Toujours connus** : mes biens où qu'ils soient, ce que je tiens, mon dépôt, la charge de mes travaux, les biens d'un échange en cours, les pièces du site du bac.
+- **Un convoi compte d'un bloc**, à la distance de son élément le plus proche. Ce qui porte est envoyé avant ce qui est porté, et retiré après.
+- **Messages** : `lot { plus, moins }`, par paquets, en plus de `item`. Côté client, `game.ts` étale l'arrivée (2 ms par image), sauf au-delà de 120 objets ou pour un objet en main.
+- **Trouvailles** (`butin`) : distances plus courtes, inchangées (90 et 135 m).
+- **Pour les écrans** : ne pas chercher un bien lointain d'autrui dans les objets connus. `Dehors` porte `nom`, `def`, `color`, `spec` et `parts` pour dessiner sa vignette.
+- Essais : `tests/portee.test.ts`, taille de l'accueil dans `tests/departs-mesure.test.ts`.
+
+## Coffres déjà ouverts
+Le contenu est tiré à la première ouverture puis gardé dans la fiche (`butin[place].c`) jusqu'au regarnissage. Une nouvelle version du catalogue ou des chances n'y change rien. Une fiche d'avant cet enregistrement est fixée à la réouverture, sans ce qui a déjà été pris (`tests/coffre-ancien.test.ts`, partie enregistrée par la version a8901ca).
+
 ## Règles communes serveur / prédiction (`packages/physics/src/regles.ts`, ajout du lot 6)
 - `driveOf(cmd, vitesse)` : commande réseau vers `Drive`. Le serveur et le client doivent passer par elle, sinon la prédiction diverge.
 - `ferryAt(phase, maintenant)` et `FERRY_MS` : position du bac déduite de l'horloge serveur (`Snap.t`, `Hello.now`).

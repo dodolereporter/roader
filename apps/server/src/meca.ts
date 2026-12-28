@@ -1,6 +1,6 @@
 /** Mécanique vivante : capot, pièces démontées et remontées à la main, moteur au palan, chauffe, batterie, boîte. Le serveur décide de tout. */
 import { bruitEchappement, echappementDe, LIGNE_ECHAPPEMENT, MOTEURS, chauffer, chaud, boiteForcee, etatNeuf, froidDe, isCar, itemDef, mecaDe, montageDe, muet, nomPiece, objetDe, ORGANE_LABEL, ORGANES, pieceMeca, PORTES, recharge, verserEau, T_CHAUD, T_PANNE, prevenirBoite, type CleBoite, type CleMoteur, type CleRadiateur, type EtatPiece, type GenrePiece, type ItemEnt, type ItemKey, type Meca, type Montee, type Organe, type Vec3 } from '@roader/content';
-import { sousPont, toWorld } from '@roader/physics';
+import { driveSans, sousPont, toWorld } from '@roader/physics';
 import { rainAt } from '@roader/protocol';
 import type { Module } from './etat.ts';
 import type { Partie, Session } from './partie.ts';
@@ -96,8 +96,8 @@ export function vivre(p: Partie, dt: number) {
     if (!isCar(b.spec.kind)) continue; const m = p.etat.modules.get(b.id)!, s = b.tow ? null : p.conducteur(b.id), dire = (t: string) => { for (const q of p.aBord(b.id)) p.info(q.f.id, t); };
     if (!m.e.meca && !s) continue; const v = p.sim.speed(b);
     if (m.e.meca?.capot && Math.abs(v) > 1.5) { m.e.meca.capot = false; p.majModule(m); dire('Le capot est retombé'); }
-    const non = muet(m.e.meca ?? mecaDe(m.e)), gaz = s ? Math.abs(s.cmd[1]) : 0, tourne = !!s && !non; if (!m.e.meca && !gaz) continue; const k = ouvrir(m), avant = p.chaleur.get(b.id) ?? k.t, dehors = 20 - rainAt(p.t) * 6;
-    if (s && non && gaz > 0.3 && (p.muets.get(b.id) ?? -1e9) < p.t - 12_000) { p.muets.set(b.id, p.t); p.info(s.f.id, non); }
+    const non = muet(m.e.meca ?? mecaDe(m.e)), pied = s ? Math.abs(s.cmd[1]) : 0, gaz = s ? Math.abs(driveSans(s.cmd, s.jeune, v, !!s.liaison).throttle) : 0 /* « arrière » en roulant freine : ni chauffe ni usure */, tourne = !!s && !non; if (!m.e.meca && !pied) continue; const k = ouvrir(m), avant = p.chaleur.get(b.id) ?? k.t, dehors = 20 - rainAt(p.t) * 6;
+    if (s && non && pied > 0.3 && (p.muets.get(b.id) ?? -1e9) < p.t - 12_000) { p.muets.set(b.id, p.t); p.info(s.f.id, non); }
     if (!tourne && avant <= dehors + 0.5) continue; const q = montageDe(k, m.e.spec.modele); let t = dehors, panne = false, change = false;
     if (q) { const c = tourne ? chauffer(q, { t: avant, panne: k.panne, pannes: k.pannes }, gaz, v, dt, dehors, froidDe(k)) : { t: dehors + (avant - dehors) * Math.exp(-dt / 240), panne: k.panne && avant > 88, pannes: k.pannes }; t = c.t; panne = c.panne; if (c.pannes > k.pannes) { k.pannes = c.pannes; m.e.parts.moteur!.cond = Math.max(0.12, m.e.parts.moteur!.cond - 0.05); } }
     p.chaleur.set(b.id, t); const etaitChaud = chaud(k);

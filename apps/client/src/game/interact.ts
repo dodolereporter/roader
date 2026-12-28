@@ -8,7 +8,7 @@ import type { Pick } from '../render/api.ts';
 import { aLaSoute } from './placement.ts';
 import { casierVise, ui, type Panel, type PontVu } from '../ui/store.ts';
 
-export interface Option { label: string; run: () => void; /** Pose de l'objet tenu : la silhouette reste visible. */ place?: boolean }
+export interface Option { label: string; run: () => void; /** Pose de l'objet tenu : la silhouette reste visible. */ place?: boolean; /** s'asseoir, entrer, ouvrir : les bras pris, cela passe après le rangement */ passage?: boolean }
 export interface Choice { primary: Option | null; secondary: Option | null; pick: Pick | null; info?: string }
 export interface Ctx {
   /** allongé */ couche: boolean; me: string; pick: Pick | null; at: Vec3; seated: boolean; aboard: string | null; speed: number; held: ItemEnt | null; /** pont élévateur proche */ pont: PontVu | null; /** même règle que le serveur : sur le pont, ou près d'une remorque atelier */ travail: (module: string) => boolean; /** comme `travail`, et au sol quand un autre occupe le pont : remettre en état, monter une pièce */ reparable: (module: string) => boolean; /** module levé sous lequel on se tient : le capot et le moteur s'y attraperont par en dessous */ dessous: string | null; radio: boolean; seat: { module: string; seat: number } | null;
@@ -81,10 +81,10 @@ function trouvaille(x: Ctx, i: ItemEnt, out: Choice): boolean {
 }
 /** Même règle que le serveur : l'objet passe-t-il par une ouverture ? */
 export const tientPorte = (i: ItemEnt, s: ModuleEnt['spec']) => { const d = layoutOf(s).door, v = itemSize(i); return !d || d.side === 'arriere' && !aPorte(s) || fitsThrough(v, d.w, d.h) || s.openings.some((o) => fitsThrough(v, o.w, o.h)); };
-/** Les bras chargés, à côté d'un véhicule qui a la place : on propose de ranger. Devant sa portière, ça passe avant le volant, qu'on ne prend pas les bras pris. */
+/** Les bras chargés, à côté d'un véhicule qui a la place : on range d'abord. S'asseoir ou entrer reste possible, en second ; une place visée où l'objet tient passe avant tout. */
 export function versLeBord(c: Choice, m: ModuleEnt | null, h: ItemEnt, act: (a: Act, son?: string) => void): Choice {
-  if (!m) return c; const o: Option = { label: `Ranger à bord : ${m.name}`, run: () => act({ k: 'embarquer', item: h.id, module: m.id }, 'poser') }, volant = c.primary?.label === 'Prendre le volant';
-  if (!c.primary) return { ...c, primary: o, info: c.info?.startsWith('Avancez') ? c.info : undefined }; if (volant && Math.max(...itemSize(h)) > 0.53) return { ...c, primary: o, secondary: c.secondary, info: 'Les bras pris, on ne conduit pas' };
+  if (!m) return c; const o: Option = { label: `Ranger à bord : ${m.name}`, run: () => act({ k: 'embarquer', item: h.id, module: m.id }, 'poser') };
+  if (!c.primary) return { ...c, primary: o, info: c.info?.startsWith('Avancez') ? c.info : undefined }; if (c.primary.passage) return { ...c, primary: o, secondary: c.primary };
   return !c.secondary || c.secondary.label === 'Remettre à sa place' ? { ...c, secondary: o } : c;
 }
 export function choose(x: Ctx): Choice {
@@ -109,7 +109,7 @@ export function choose(x: Ctx): Choice {
     if (meuble && !meuble.butin && rangeDe(meuble.def) && (meuble.state.open || !itemDef(meuble.def).open)) { const r = placeLibre(meuble, h, dedans(x.items.values(), meuble.id)); if ('non' in r) out.info = r.non; else { out.primary = opt(`Ranger dans ${avecArticle(itemDef(meuble.def).label)}`, { k: 'ranger', item: h.id, meuble: meuble.id }, 'poser'); if (x.canPlace === null) out.secondary = { label: 'Poser à côté', run: x.place, place: true }; return out; } }
     // les mains pleines, on ouvre encore une porte, on tire un rideau et on s'assied
     const other = x.canPlace !== null && !x.seated && p && (p.t === 'porte' || p.t === 'rideau' || p.t === 'siege') ? choose({ ...x, held: null }) : null;
-    if (other?.primary) out.primary = other.primary; else if (x.canPlace === null) out.primary = { label: h.def === 'sherlock' ? x.seated ? 'Poser Sherlock sur le tableau de bord' : 'Poser Sherlock' : x.seated && posteBord(h.def) === 'retro' ? 'Accrocher au rétroviseur' : x.seated && posteBord(h.def) ? 'Poser sur le tableau de bord' : `Poser ${avecArticle(d.label)}`, run: x.place, place: true }; else if (x.canPlace) out.info ??= x.canPlace;
+    if (other?.primary) out.primary = { ...other.primary, passage: true }; else if (x.canPlace === null) out.primary = { label: h.def === 'sherlock' ? x.seated ? 'Poser Sherlock sur le tableau de bord' : 'Poser Sherlock' : x.seated && posteBord(h.def) === 'retro' ? 'Accrocher au rétroviseur' : x.seated && posteBord(h.def) ? 'Poser sur le tableau de bord' : `Poser ${avecArticle(d.label)}`, run: x.place, place: true }; else if (x.canPlace) out.info ??= x.canPlace;
     if (d.light && !eclaireEnOuvrant(h.def)) out.secondary = opt(h.state.on ? 'Éteindre' : 'Allumer', { k: 'utiliser', item: h.id, set: { on: !h.state.on } }, 'lampe');
     else if (seBoit(h.def)) out.secondary = opt('Boire', { k: 'emote', emote: 'boire' });
     else if (d.feet) out.secondary = opt(h.state.feet ? 'Démonter les pieds' : 'Remonter les pieds', { k: 'utiliser', item: h.id, set: { feet: !h.state.feet } }, 'outil');

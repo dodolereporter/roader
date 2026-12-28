@@ -2,7 +2,7 @@
 import { Renverses } from './renverses.ts';
 import { chargement, chargeVrac, couchagesDe, defaultSpec, isCar, itemDef, TOUS_OBJETS, layoutOf, masseDe, mecaOrigine, modeleDe, slotsOf, specModele, tiredParts, type CleModele, type CleMoteur, type ItemEnt, type ItemKey, type ItemLoc, type ModuleEnt, type ModuleKind, type Parts, type Pose, type Vec3 } from '@roader/content';
 import { BTN, cielImpose, wetnessAt, type ActResult, type Cmd, type Ev, type Hello, type InputMsg, type ModSnap, type PlaySnap, type SelfState, type Snap, type ToClient } from '@roader/protocol';
-import { checkPlace, driveSans, RAPIER, Sim, toLocal, toWorld, WalkerCtl, walkWorld, wrap, yawOf, type Drive, type Mod, type WalkState } from '@roader/physics';
+import { checkPlace, driveSans, engage, RAPIER, Sim, toLocal, toWorld, WalkerCtl, walkWorld, wrap, yawOf, type Drive, type Mod, type WalkState } from '@roader/physics';
 import { actif, nearestRoad, niveauEau, PONTS, surfaceY } from '@roader/world';
 import { TraverseeBac } from './bac.ts';
 import { Butin } from './butin.ts';
@@ -11,12 +11,14 @@ import { premiers, Rangement } from './ranger.ts';
 import { Decor } from './decor.ts';
 import { Chocs } from './chocs.ts';
 import { Degagement } from './degager.ts';
+import { dangers, type Mobile } from './redresser.ts';
 import { Departs } from './departs.ts';
 import { nouvelId, type Etat, type Fiche, type Module, type Position, type Renommes } from './etat.ts';
 import { aireSure, airesParDistance, chaussee, chevauche, emprise, lieu, lieuxAutour, placeDans, placeRoute, type Emprise, type Gabarit } from './lieux.ts';
 import { vivre } from './meca.ts';
 import { nomLibre } from './noms.ts';
 import { Ponts } from './ponts.ts';
+import { Portee } from './portee.ts';
 import { Travaux } from './travaux.ts';
 import { Recoltes } from './recolte.ts';
 import { Trocs } from './troc.ts';
@@ -41,10 +43,10 @@ const lieuProche = (p: Vec3) => lieuxAutour(p[0], p[2], 0).find((f) => Math.abs(
 
 export class Partie {
   sim = new Sim(); sessions = new Map<string, Session>(); tick = 0; /** horloge du monde, en millisecondes depuis sa première ouverture */ t: number;
-  absents = new Map<string, number>(); chocs: Chocs; bac: TraverseeBac; ponts: Ponts; trocs: Trocs; travaux: Travaux; recolte: Recoltes; degagement: Degagement; renverses = new Renverses(this); butin = new Butin(this); secrets = new Secrets(this); rangement = new Rangement(this); decor = new Decor(this); departs: Departs; durees = new Float32Array(1200); private kn = 0;
+  absents = new Map<string, number>(); chocs: Chocs; bac: TraverseeBac; ponts: Ponts; trocs: Trocs; travaux: Travaux; recolte: Recoltes; degagement: Degagement; renverses = new Renverses(this); butin = new Butin(this); secrets = new Secrets(this); rangement = new Rangement(this); decor = new Decor(this); departs: Departs; readonly portee: Portee; durees = new Float32Array(1200); private kn = 0;
   private fige = new Map<string, boolean>(); private vuA = new Map<string, Vec3>(); dernierPilote = new Map<string, string>(); private bouge = new Set<string>(); private eau = new Map<string, number>();
   constructor(public etat: Etat) {
-    this.t = this.reel(); this.departs = new Departs(this); this.sim.recolter(etat.recolteOuverte); this.chocs = new Chocs(this); this.trocs = new Trocs(this); this.travaux = new Travaux(this); this.recolte = new Recoltes(this); this.degagement = new Degagement(this); this.bac = new TraverseeBac(this); this.ponts = new Ponts(this);
+    this.t = this.reel(); this.departs = new Departs(this); this.portee = new Portee(this); this.sim.recolter(etat.recolteOuverte); this.chocs = new Chocs(this); this.trocs = new Trocs(this); this.travaux = new Travaux(this); this.recolte = new Recoltes(this); this.degagement = new Degagement(this); this.bac = new TraverseeBac(this); this.ponts = new Ponts(this);
   }
   reel() { return Date.now() - this.etat.epoque; }
 
@@ -64,7 +66,7 @@ export class Partie {
   /** Un nom a changé là où il avait été recopié. */
   montrerNoms(v: Renommes) { for (const i of v.objets) this.majObjet(i); for (const m of v.modules) this.majModule(m); for (const o of v.joueurs) this.moi(o); if (v.bac) this.diffuser('bac', this.etat.bac); }
   majModule(m: Module, plan = false) { m.e.rev++; if (plan) m.revPlan = m.e.rev; const b = this.sim.mods.get(m.e.id); if (b) m.e.pose = this.sim.pose(b); this.etat.sale('modules', m.e.id); if (m.actif) this.diffuser('mod', m.e); }
-  majObjet(i: ItemEnt) { if (i.loc.at === 'monde') this.departs.servi(i); i.rev++; this.sim.objet(i.id, i); this.etat.sale('objets', i.id); for (const s of this.sessions.values()) if (this.visible(i, s.f.id)) s.liaison?.envoyer('item', i); else s.liaison?.envoyer('itemdel', i.id); }
+  majObjet(i: ItemEnt) { if (i.loc.at === 'monde') this.departs.servi(i); i.rev++; this.sim.objet(i.id, i); this.etat.sale('objets', i.id); this.portee.dire(i); }
   charge(id: string) { if (!this.sim.mods.has(id)) return; const { kg, c } = chargement([...this.etat.toutDe(id).map((i) => { const l = this.etat.porteur(i).loc; return { kg: masseDe(i), p: l.at === 'module' ? l.p : null }; }), ...chargeVrac(this.etat.modules.get(id)?.e.vrac)]), m = this.sim.mods.get(id)!; if (m.load !== kg || c.some((v, i) => v !== m.centre[i])) this.sim.setLoad(id, kg, c); }
   /** Le contenu d'un meuble le suit partout : sa vue est renvoyée avec lui. */
   deplacer(i: ItemEnt, loc: ItemLoc) {
@@ -83,6 +85,14 @@ export class Partie {
   aBord(module: string) { return [...this.sessions.values()].filter((s) => s.siege?.module === module || s.walk.aboard === module && !s.siege); }
   conducteur(tete: string) { return this.occupant(tete, 0); }
   /** Vitesse ressentie : un convoi porté par le bac ou un pont élévateur est à l'arrêt. */
+  /** Vitesse au sol, sans la chute. */
+  allure(id: string) { const m = this.corps(id); if (!m || m.carried) return 0; const v = m.body.linvel(); return Math.hypot(v.x, v.z); }
+  /** Places à éviter pour ne tomber ni sur quelqu'un ni devant lui. */
+  dangers(c: Module[], sauf: Session): Emprise[] {
+    const ids = new Set(c.map((m) => m.e.id)), l: Mobile[] = [];
+    for (const m of this.sim.mods.values()) if (!ids.has(m.id) && !m.carried) { const q = this.sim.pose(m), v = m.body.linvel(), e = emprise(q, m.spec); l.push({ p: q.p, v: [v.x, v.y, v.z], yaw: e.yaw, hx: e.hx, hz: e.hz, occupe: isCar(m.spec.kind) && this.aBord(m.id).some((o) => !!o.siege) }); }
+    return dangers(l, [...this.sessions.values()].filter((o) => o !== sauf && !o.siege && !o.walk.aboard).map((o) => this.posMonde(o)));
+  }
   vitesse(id: string) { const m = this.corps(id); if (!m || m.carried) return 0; const v = m.body.linvel(); return Math.hypot(v.x, v.y, v.z); }
   /** Droit d'usage d'un module : propriétaire, ami autorisé, ou module ouvert à tous. */
   /** Monter n'est pas conduire : le propriétaire peut garder le volant pour lui. */
@@ -168,7 +178,7 @@ export class Partie {
     c.forEach((m, i) => { if (poses) m.e.pose = poses[i]!; m.actif = true; this.incarner(m); this.etat.sale('modules', m.e.id); });
     for (const m of c) if (m.e.tow) this.sim.hitch(m.e.tow, m.e.id);
     if (poses) this.chargerSol(c[0]!.e.pose.p); else for (const m of c) this.sim.freeze(this.corps(m.e.id)!, true);
-    for (const m of c) { this.fige.set(m.e.id, !poses); this.diffuser('mod', m.e); for (const i of this.etat.toutDe(m.e.id)) this.diffuser('item', i); }
+    for (const m of c) { this.fige.set(m.e.id, !poses); this.diffuser('mod', m.e); for (const i of this.etat.toutDe(m.e.id)) this.portee.dire(i); }
   }
   /** Place pour un convoi : l'aire la plus proche qui peut l'accueillir. */
   trouver(g: Gabarit[], autres: Emprise[], vers: Vec3, aire?: string): Pose[] {
@@ -186,7 +196,7 @@ export class Partie {
   ranger(c: Module[]) {
     for (const m of c) this.ponts.lacher(m.e.id);
     for (const m of c) { const b = this.corps(m.e.id); if (b) m.e.pose = this.sim.pose(b); m.actif = false; this.etat.sale('modules', m.e.id); }
-    for (const m of c) { this.sim.remove(m.e.id); this.chocs.oublier(m.e.id); this.vuA.delete(m.e.id); this.fige.delete(m.e.id); this.diffuser('moddel', m.e.id); for (const i of this.etat.toutDe(m.e.id)) this.diffuser('itemdel', i.id); }
+    for (const m of c) { this.sim.remove(m.e.id); this.chocs.oublier(m.e.id); this.vuA.delete(m.e.id); this.fige.delete(m.e.id); this.diffuser('moddel', m.e.id); for (const i of this.etat.toutDe(m.e.id)) this.portee.effacer(i.id); }
   }
   /** Refait le corps physique après un changement de forme, attelages compris. */
   reconstruire(m: Module) {
@@ -221,7 +231,7 @@ export class Partie {
     for (const i of [...this.etat.objets.values()]) if (i.loc.at === 'meuble' && !this.etat.objets.has(i.loc.meuble)) this.rendre(i, null);
     // un objet emprunté, encore en main à l'arrêt du serveur, rentre chez son propriétaire : l'emprunteur ne reviendra peut-être jamais
     for (const i of [...this.etat.objets.values()]) if (i.loc.at === 'main' && i.owner && i.owner !== i.loc.player) this.rendre(i, null);
-    const vus = new Set<string>(); for (const m of this.etat.modules.values()) { if (vus.has(m.e.id)) continue; const c = this.etat.convoi(m.e.id); for (const q of c) vus.add(q.e.id); if (!c.some((q) => this.departs.enRoute(q.e.id)) && this.resteDehors(c)) this.activer(c); }
+    const vus = new Set<string>(); for (const m of this.etat.modules.values()) { if (vus.has(m.e.id)) continue; const c = this.etat.convoi(m.e.id); for (const q of c) vus.add(q.e.id); if (!c.some((q) => this.departs.enRoute(q.e.id)) && this.resteDehors(c)) this.activer(c); else this.departs.descendreCharges(c); }
     this.degagement.ouvrir();
   }
 
@@ -280,9 +290,9 @@ export class Partie {
     const joueurs = new Set([...this.sessions.keys(), ...f.friends]); for (const m of this.etat.modules.values()) if (m.actif) joueurs.add(m.e.owner);
     for (const m of this.etat.modules.values()) if (m.actif) m.e.pose = this.sim.pose(this.corps(m.e.id)!);
     const hello: Hello = { ciel: cielImpose(), you: f.id, now: this.t, me: this.etat.prive(f), players: [...joueurs].flatMap((k) => { const q = this.etat.joueurs.get(k); return q ? [this.etat.public(q, this.present(k))] : []; }), modules: [...this.etat.modules.values()].filter((m) => m.actif).map((m) => m.e),
-      items: [...this.etat.objets.values()].filter((i) => this.visible(i, f.id)), bac: this.etat.bac, ferry: this.bac.phase, traversees: this.bac.phases(), ponts: this.ponts.phases(), invite: f.code, spawn: this.selfDe(s), travaux: this.travaux.vue(f.id), recolte: this.recolte.ouverte, gisements: this.recolte.etats(), carte: this.recolte.carte(f) };
+      items: this.portee.ouvrir(s), bac: this.etat.bac, ferry: this.bac.phase, traversees: this.bac.phases(), ponts: this.ponts.phases(), invite: f.code, spawn: this.selfDe(s), travaux: this.travaux.vue(f.id), recolte: this.recolte.ouverte, gisements: this.recolte.etats(), carte: this.recolte.carte(f) };
     liaison.envoyer('hello', hello); this.decor.annoncer(s); this.trocs.rappeler(f.id); if (arrive) this.info(f.id, arrive); if (bilan) this.info(f.id, bilan); { const n = this.etat.possede(f.id).reduce((k, m) => k + (m.e.mots?.length ?? 0), 0); if (n) this.info(f.id, n > 1 ? `${n} mots vous attendent sous l’essuie-glace` : 'Un mot vous attend sous l’essuie-glace'); }
-    this.diffuser('player', this.etat.public(f, true), (q) => q !== s); const main = this.etat.tenu(f.id); if (main) this.diffuser('item', main, (q) => q !== s);
+    this.diffuser('player', this.etat.public(f, true), (q) => q !== s); const main = this.etat.tenu(f.id); if (main) this.portee.dire(main, s);
     return s;
   }
   /** Remet le joueur exactement où il était, ou au plus près si la place n'existe plus. */
@@ -299,10 +309,10 @@ export class Partie {
   quitter(id: string, liaison: Liaison) {
     const s = this.sessions.get(id); if (!s || s.liaison !== liaison) return; // un autre écran a déjà repris la partie
     this.departs.lacher(s); s.liaison = null; s.depart = this.t; s.file = []; s.f.position = this.positionDe(s); s.f.vu = Date.now(); this.absents.set(id, this.t); this.etat.sale('joueurs', id);
-    this.diffuser('player', this.etat.public(s.f, false)); const i = this.etat.tenu(id); if (i) this.diffuser('itemdel', i.id);
+    this.diffuser('player', this.etat.public(s.f, false)); const i = this.etat.tenu(id); if (i) this.portee.effacer(i.id);
   }
   /** Une charge confiée ne reste pas dans les bras d'un absent : posée à ses pieds, un compagnon peut la reprendre. */
-  private poserCharge(i: ItemEnt, w: Vec3) { const q = this.placeSeche(w); this.deplacer(i, { at: 'monde', p: [q[0], this.sol(q) ?? q[1], q[2]], yaw: 0 }); }
+  poserCharge(i: ItemEnt, w: Vec3) { const q = this.placeSeche(w); this.deplacer(i, { at: 'monde', p: [q[0], this.sol(q) ?? q[1], q[2]], yaw: 0 }); }
   /** Délai écoulé : la place se libère, un objet emprunté retourne d'où il vient. */
   private liberer(s: Session) {
     s.f.position = this.positionDe(s); const i = this.etat.tenu(s.f.id); if (i?.fret) this.poserCharge(i, this.posMonde(s)); else if (i && i.owner !== s.f.id) { this.rendre(i, s.origine); const f = i.owner ? this.etat.joueurs.get(i.owner) : null; if (f) this.departs.rendu(f, s.f.id, i); }
@@ -369,7 +379,7 @@ export class Partie {
     if (this.tick % 3600 === 1500) this.rangement.veiller(true); this.departs.avancer();
     if (this.tick % 3 === 1) this.recolte.veiller();
     if (this.tick % 300 === 11) this.recolte.repousser();
-    if (this.tick % 3 === 0) this.instantane();
+    if (this.tick % 3 === 0) { this.portee.veiller(this.tick); this.instantane(); }
     this.durees[this.kn++ % this.durees.length] = performance.now() - debut;
   }
   mesures() { const n = Math.min(this.kn, this.durees.length), d = [...this.durees.subarray(0, n)].sort((a, b) => a - b), a = (v: number) => Math.round(v * 100) / 100; return n ? { moyenne: a(d.reduce((x, y) => x + y, 0) / n), p95: a(d[Math.floor(n * 0.95)]!), max: a(d[n - 1]!) } : { moyenne: 0, p95: 0, max: 0 }; }
@@ -400,7 +410,7 @@ export class Partie {
       this.decouvrir(s, p); if (this.tick % 60 === 0) this.recolte.devoiler(s);
     }
     this.departs.suivre(); this.trocs.surveiller(); this.travaux.suivre(1 / 3); this.bac.region(); this.bac.reserve(); this.ponts.veiller(); vivre(this, 1 / 3);
-    if (this.tick % 300 === 0) for (const c of this.convoisActifs()) if (this.resteDehors(c, 30_000)) this.departs.oublierAvis(c); else this.departs.retirer(c, (a) => !this.resteDehors(c, a));
+    if (this.tick % 300 === 0) for (const c of this.convoisActifs()) { const tenu = this.departs.tenu(c); if (tenu || this.resteDehors(c, 30_000)) { this.departs.oublierAvis(c); this.departs.voirie(c); } else this.departs.retirer(c, (a) => !this.resteDehors(c, a)); }
   }
   /** Un véhicule à l'eau : on prévient, puis le moteur étouffé s'abîme. */
   private mouille = new Map<string, number>();
@@ -425,8 +435,8 @@ export class Partie {
   private instantane() {
     const k = this.tick / 3, mods: { s: ModSnap; p: Vec3; fige: boolean; tete: string }[] = [], pl: { s: PlaySnap; p: Vec3 }[] = [];
     for (const m of this.sim.mods.values()) {
-      const { p, q } = this.sim.pose(m), v = m.body.linvel(), w = m.body.angvel(), h = this.sim.head(m.id)!, c = this.conducteur(h.id), frein = c ? c.jeune > 15 || c.cmd[3] > 0.05 || !!(c.cmd[0] & BTN.hand) || c.cmd[1] < 0 && this.sim.speed(h) > 0.8 : false;
-      mods.push({ s: [m.id, ...p, ...q, v.x, v.y, v.z, w.x, w.y, w.z, m.steer, frein ? 1 : 0], p, fige: m.frozen, tete: h.id });
+      const { p, q } = this.sim.pose(m), v = m.body.linvel(), w = m.body.angvel(), h = this.sim.head(m.id)!, c = this.conducteur(h.id), frein = c ? c.jeune > 15 || c.cmd[3] > 0.05 || !!(c.cmd[0] & BTN.hand) || c.cmd[1] < 0 && this.sim.speed(h) > 0.8 : false, recul = !!c && !frein && engage(c.cmd, this.sim.speed(h));
+      mods.push({ s: [m.id, ...p, ...q, v.x, v.y, v.z, w.x, w.y, w.z, m.steer, frein ? 1 : recul ? 2 : 0], p, fige: m.frozen, tete: h.id });
     }
     for (const s of this.sessions.values()) if (s.liaison) {
       const p = this.posMonde(s), m = s.siege && this.corps(s.siege.module)!.lay.seats[s.siege.seat]!, lit = this.couche(s) ? s.lit : null, l: Vec3 = m ? [m.x, m.y, m.z] : lit ? lit.p : s.walk.p, marche = !lit && !s.siege && !s.chute && Math.hypot(s.cmd[1], s.cmd[2]) > 0.1 && s.jeune < 10;

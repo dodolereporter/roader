@@ -20,6 +20,7 @@ import { buildStructures } from './bati.ts';
 import { Foudre } from './foudre.ts';
 import { BacsVue, furnish, loadPieces } from './decor.ts';
 import { LAMPS_MAX, SHELTERS_MAX } from './glsl.ts';
+import { Relais } from './relais.ts';
 import { Lake } from './lac.ts';
 import { Rain } from './pluie.ts';
 import { Remous } from './remous.ts';
@@ -134,7 +135,7 @@ export class World implements WorldView {
     const key = lum(this.sky.avg) * 1.0 + astre * Math.max(0.1, a.sun[1]!) * 0.14 + 0.0035, target = Math.min(26, 0.70 / Math.pow(key, 0.80)) * (1 + this.under * 0.9) * (1 + Math.max(this.shade * 0.6, this.sousbois * 0.55)) * this.lampe;
     this.exposure = this.first ? target : this.exposure * Math.pow(target / this.exposure, 1 - Math.exp(-dt * (target < this.exposure ? 2.4 : 0.9))); this.post.update(this.exposure); this.post.ambiance(env.day, env.rain, Math.max(0, env.froid ?? 0), (env.lune ?? 0) < 0, env.region);
     const k = (1 - this.under * 0.93) * (1 - this.toit * night * 0.6) /* la nuit plus claire du dehors n'entre ni dans une pièce ni dans une cabine */; s.environmentIntensity = k * 1.35; for (const m of a.materials) (m as unknown as { _environmentIntensity: number })._environmentIntensity = 1 / k; // champ direct : le mutateur recompilerait tout
-    this.lamps(x, y, z); this.terrain.update(x, y, z); this.veg.update(x, y, z); this.ferry.update(dt, env.time, x, z); for (const [id, q] of this.wantFerry) this.ferry.set(id, ...q); this.wantFerry.clear();
+    this.lamps(x, y, z, dt); this.terrain.update(x, y, z); this.veg.update(x, y, z); this.ferry.update(dt, env.time, x, z); for (const [id, q] of this.wantFerry) this.ferry.set(id, ...q); this.wantFerry.clear();
     this.rain.update(env.rain, inside > 0); { const x = this.post.pipe ? null : this.exposure, r = 0.6 + 0.4 * Math.sin(env.time * 0.55), v = (1 + env.rain * 5) * r; this.remous.update(dt, x); this.poussieres.update(dt, x, [v, v * 0.25]); this.traces.update(dt, x); } this.roofs(x, z);
     if (this.tick % 10 === 1) { const near = this.pays.miroir(x, z); const list: AbstractMesh[] = near && this.q === 'haut' ? [...this.reflect.filter((m) => m.isEnabled()), ...this.ferry.meshes, ...s.meshes.filter((m) => m.metadata?.relief && m.isEnabled() || m.name.startsWith('foret '))] : []; this.lake.update(y, near && y < 260, list); }
     a.caler(); this.first = false;
@@ -149,13 +150,18 @@ export class World implements WorldView {
   private hidden = 0; private shade = 0; private sousbois = 0;
   /** 1 quand une montagne cache le soleil à l'œil : la pupille s'ouvre un peu. */
   private behind(x: number, y: number, z: number) { const s = this.air.sun; if (s[3]! < 0.5 || s[1]! < 0.01) return 0; const h = Math.hypot(s[0]!, s[2]!) || 1e-3, up = s[1]! / h; for (let d = 20; d < 450; d *= 1.13) if (this.pays.sol(x + (s[0]! / h) * d, z + (s[2]! / h) * d) > y + up * d) return 1; return 0; }
-  /** Les lampes les plus proches éclairent le décor ; l'intensité s'annule à la limite, sans à-coup quand la liste change. */
-  private lamps(x: number, y: number, z: number) {
+  /** Les lampes les plus proches éclairent le décor ; elles se passent les places en fondu (relais.ts), sans à-coup quand la liste change. */
+  private lamps(x: number, y: number, z: number, dt: number) {
     const a = this.air, on = a.lampK[0]!, oeil = 1 / Math.max(0.12, this.exposure), feu = (g: Glow) => (g.always ? (9.4 + (g.salle ? -3.4 : 5) * on) * oeil : 7 * on) /* l'œil s'ouvre d'après le ciel : une lampe intérieure garde le même éclat à midi, à l'aube et la nuit ; dans une petite salle meublée, un peu moins le soir, sinon les nappes brûlent */, kiosques: Glow[] = [] /* une petite lampe sous l'auvent de chaque panneau d'affichage */, all: { g: Glow; d: number }[] = []; for (const o of this.panneaux?.() ?? []) if (Math.hypot(o.x - x, o.z - z) < 45) kiosques.push({ x: o.x + Math.sin(o.yaw) * 0.5, y: o.y + 2.2, z: o.z + Math.cos(o.yaw) * 0.5, c: [0.036, 0.026, 0.015], r: 5, always: false }); for (const p of PONTS) if (Math.hypot(p.x - x, p.z - z) < 30) { const H = halle(p); if (!H) continue; const q = surMur(p, H, 'dedans', 0.5).p; kiosques.push({ x: q[0], y: q[1] + 0.82, z: q[2], c: [0.036, 0.026, 0.015], r: 5, always: false }); /* et une au-dessus du tableau de chaque halle */ } for (const g of [...this.glows, ...kiosques, ...this.ferry.glow()]) { if (!g.always && on < 0.02) continue; const d = Math.hypot(g.x - x, g.y - y, g.z - z); if (d < 170) all.push({ g, d }); }
-    all.sort((p, q) => p.d - q.d); const lim = Math.min(170, all[LAMPS_MAX]?.d ?? 170);
-    for (let i = 0; i < LAMPS_MAX; i++) { const e = all[i]; if (!e) { a.lampC[i * 4] = 0; continue; } const f = Math.min(1, Math.max(0, (lim - e.d) / Math.max(1, lim * 0.25))) * feu(e.g); a.lampP.splice(i * 4, 4, e.g.x, e.g.y, e.g.z, e.g.r); a.lampC.splice(i * 4, 4, e.g.c[0] * f + 1e-5, e.g.c[1] * f, e.g.c[2] * f, 0); }
-    this.lights.forEach((l, i) => { const e = all[i]; if (!e) { l.intensity = 0; return; } l.position.set(e.g.x, e.g.y, e.g.z); l.diffuse = l.specular = new Color3(e.g.c[0], e.g.c[1], e.g.c[2]); l.intensity = a.lampC[i * 4]! > 0 ? feu(e.g) : 0; });
+    // ce qui vient devant compte plus que ce qu'on laisse derrière : le rang se mesure depuis la place où l'œil sera dans une seconde
+    const A = this.avant, bond = this.first || Math.hypot(x - A.x, z - A.z) > 40, v = bond || dt <= 0 ? 0 : 1 - Math.exp(-dt * 3); if (bond) A.vx = A.vz = 0; else if (dt > 0) { A.vx += ((x - A.x) / dt - A.vx) * v; A.vz += ((z - A.z) / dt - A.vz) * v; } A.x = x; A.z = z;
+    const va = Math.hypot(A.vx, A.vz), k = va > 1 ? Math.min(1, 25 / va) : 0, ax = x + A.vx * k, az = z + A.vz * k, rang = (e: { g: Glow; d: number }) => k ? Math.min(e.d, Math.hypot(e.g.x - ax, e.g.y - y, e.g.z - az)) : e.d;
+    const pres = all.sort((p, q) => p.d - q.d).slice(0, 12).map((e) => ({ g: e.g, rang: e.d })), vus = all.map((e) => ({ g: e.g, rang: rang(e) })).sort((p, q) => p.rang - q.rang), bord = (g: Glow) => Math.min(1, Math.max(0, (170 - Math.hypot(g.x - x, g.y - y, g.z - z)) / 40)); let i = 0;
+    for (const p of this.rues.suivre(vus, dt, bond)) { if (!p) continue; const { g } = p, f = p.part * bord(g) * feu(g); a.lampP.splice(i * 4, 4, g.x, g.y, g.z, g.r); a.lampC.splice(i * 4, 4, g.c[0] * f + 1e-5, g.c[1] * f, g.c[2] * f, 0); i++; }
+    for (; i < LAMPS_MAX; i++) a.lampC[i * 4] = 0; // les places vides à la fin : la première dit au nuanceur s'il y a des lampes
+    const reelles = this.reelles.suivre(pres, dt, bond); this.lights.forEach((l, n) => { const p = reelles[n]; if (!p) { l.intensity = 0; return; } const { g } = p; l.position.set(g.x, g.y, g.z); l.diffuse = l.specular = new Color3(g.c[0], g.c[1], g.c[2]); l.intensity = p.part * bord(g) * feu(g); });
   }
+  /** lampes lues par le décor, et les deux qui éclairent véhicules, personnes et objets */ private rues = new Relais<Glow>(LAMPS_MAX, 0.6); private reelles = new Relais<Glow>(2, 0.5); private avant = { x: 0, z: 0, vx: 0, vz: 0 };
   private shelters: { m: ArrayLike<number>; d: number }[] = [];
   /** Volumes sans pluie ni feuillage (caisse d'un véhicule) : matrice monde → cube unité [-1, 1], 16 réels en colonnes ; d = distance au carré. Au-delà de 8 m, les toits proches passent d'abord. */
   setShelters(s: { m: ArrayLike<number>; d: number }[]) { this.shelters = s; }

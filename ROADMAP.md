@@ -42,7 +42,11 @@ Cette liste fait foi. Les cases des étapes plus bas datent parfois du 27/12 et 
    - [~] Cinquième partie de Codex (28/12) : « Me dégager », mains pleines, GPS, colis, échange de numéros, aide au débutant ; voir docs/retours-codex/rapport-5.md
    - [~] Relecture indépendante (28/12, sixième) : Discord et Google « activer » avec la prochaine grosse version, après une copie de sauvegarde ; Apple « activer » après une connexion réelle et un vrai avis de suppression
    - [ ] Déconnexion et affaires laissées loin (demande du 28/12) : rien n'est perdu ; liste « Laissé dehors » et rapatriement au dépôt, retour automatique après une semaine sans dépendre de la récolte, convoi qui s'arrête si le conducteur est coupé, passagers en sûreté, affaires chez un absent récupérables
-   - [ ] Accueil de la première arrivée (demande du 28/12) : tout réuni au même endroit, connexion ou jeu sans compte, pseudo, personnage, réglages, invitation, puis départ dans la cour ; moins de 2 minutes, chaque étape peut se passer, jamais remontré
+   - [x] Accueil de la première arrivée (demande du 28/12) : six étapes, chacune peut se passer ; vu aussi une fois par ceux qui ont déjà une partie ; joué du début à la fin sur ordinateur et téléphone, publié le 28/12 (`43ed17c`)
+   - [x] Maisons et décor qui clignotent au loin pendant le chargement (retour du 28/12) : 0 disparition au contrôle, de jour, de nuit et en cabine. Reste à voir dans les rétroviseurs
+   - [x] Écran vide au changement de netteté et lampes de nuit qui sautaient (retours du 28/12)
+   - [ ] Qualité d'image jugée insuffisante (retour du 28/12) : herbe et netteté en « Légère », lumière de jour et du soir, bitume, feuillages, peau ; à comparer aux références avant chaque envoi
+   - [ ] Personnalisation du personnage et des véhicules lente à ouvrir et saccadée sur petit PC (retour du 28/12)
    - [ ] Pseudo (demande du 28/12) : demandé à la première partie, modifiable depuis le menu, unique, suivi par le compte ; aujourd'hui caché dans le vestiaire
    - [ ] Skins et rareté (demande du 28/12) : tenues complètes et habillages complets de véhicule, posés d'un coup, pièces utilisables séparément ; rareté sur chaque objet (commun à légendaire), qui règle fréquence et prix sans donner d'avantage ; rien d'affiché pour un secret non trouvé
    - [ ] Autres easter eggs (demande du 28/12) : habits Sherlock (casquette, écharpe, manteau, chaussures), peintures de véhicule et quelques secrets sans rapport ; seulement à trouver, jamais vendus ni annoncés, emplacements écrits nulle part

@@ -243,16 +243,16 @@ export class Communication {
   private faire(q: Present, d: ComDemande): unknown {
     const id = q.s.f.id, t = this.tel(id), maintenant = Date.now();
     switch (d.k) {
-      case 'bonjour': { q.ouvert = true; q.barres = barres(this.pos(q)); const l = new Set([...this.postes.keys(), ...this.antennes.keys()]); q.fil.json('com', { k: 'tel', tel: this.etatTel(id), barres: q.barres, postes: [...l].map((m) => this.poste(m)), sortis: [...this.presents.values()].filter((o) => o.sorti && o !== q).map((o) => o.s.f.id) }); this.acheminer(q); return; }
+      case 'bonjour': { q.ouvert = true; q.barres = barres(this.pos(q)); const l = new Set([...this.postes.keys(), ...this.antennes.keys()]); q.fil.json('com', { k: 'tel', tel: this.etatTel(id), barres: q.barres, postes: [...l].map((m) => this.poste(m)), sortis: [...this.presents.values()].filter((o) => o.sorti && o !== q).map((o) => o.s.f.id) }); this.acheminer(q); for (const [c, fin] of this.demandes) { const [de, pour] = c.split('|') as [string, string]; if (pour === id && fin > maintenant) this.vers(id, { k: 'demande', de, nom: this.nom(de) }); } return; }
       case 'dire': { const x = texte(d.texte, DIRE_MAX, true) || refuser('Message vide'); if (!this.prend(q, 'dire')) refuser('Laissez-leur le temps de lire'); this.dire(q, x); return; }
       case 'cb': { const p = this.posteDe(q.s) ?? refuser('La CB est dans votre véhicule'), v = { allume: d.allume ?? p.allume, canal: d.canal ?? p.canal, volume: d.volume ?? p.volume }; this.postes.set(p.module, v); this.sales.postes.add(p.module); this.listes.clear(); this.tous({ k: 'cb', poste: this.poste(p.module) }); return; }
       case 'antenne': return this.antenne(q, d.module, d.poser);
       case 'sortir': if (q.sorti !== d.on) { q.sorti = d.on; for (const o of this.presents.values()) if (o !== q && o.ouvert) o.fil.json('com', { k: 'sorti', id, on: d.on }); } return;
       case 'numero': {
-        const a = this.autre(q, d.a), o = this.presents.get(a); if (!o?.ouvert || dist(this.pos(q), this.pos(o)) > PORTEE_NUMERO) refuser('Approchez-vous pour échanger vos numéros'); if (t.contacts.has(a)) refuser(`${this.nom(a)} est déjà dans vos contacts`); if (!this.prend(q, 'numero')) refuser('Attendez un peu avant de redemander');
+        const a = this.autre(q, d.a), o = this.presents.get(a); if (!o) return refuser(`${this.nom(a)} n’est plus là`); if (dist(this.pos(q), this.pos(o)) > PORTEE_NUMERO) refuser('Approchez-vous pour échanger vos numéros'); if (t.contacts.has(a)) refuser(`${this.nom(a)} est déjà dans vos contacts`); if (!this.prend(q, 'numero')) refuser('Attendez un peu avant de redemander');
         // l'autre avait déjà demandé : c'est un oui
         if ((this.demandes.get(`${a}|${id}`) ?? 0) > maintenant) { this.demandes.delete(`${a}|${id}`); this.lier(id, a); return; }
-        if (!this.sourd(a, id)) { this.demandes.set(`${id}|${a}`, maintenant + 60_000); this.vers(a, { k: 'demande', de: id, nom: this.nom(id) }); } return;
+        if (!this.sourd(a, id)) { this.demandes.set(`${id}|${a}`, maintenant + 60_000); this.vers(a, { k: 'demande', de: id, nom: this.nom(id) }); /* téléphone pas encore ouvert : elle l'attend */ } return;
       }
       case 'numero-reponse': { const c = `${d.de}|${id}`; if ((this.demandes.get(c) ?? 0) < maintenant) refuser('La demande a expiré'); this.demandes.delete(c); if (d.oui && !this.bloque(id, d.de)) this.lier(id, d.de); return; }
       case 'contact': { if (!this.prend(q, 'numero')) refuser('Trop d’essais, patientez'); const a = this.parNumero.get(d.numero); if (!a || a === id || this.bloque(id, a)) return refuser('Ce numéro ne répond pas'); if (t.contacts.size >= CONTACTS_MAX) refuser('Carnet d’adresses plein'); t.contacts.add(a); this.direGens(id); return { id: a, nom: this.nom(a) }; }

@@ -111,7 +111,7 @@ export const chaud = (m: Meca) => m.t > T_CHAUD || m.panne;
 
 // ---------------------------------------------------------------- pièces en objets
 export type GenrePiece = Organe | 'moteur' | 'boite';
-export const pieceMeca = (k: ItemKey): { genre: GenrePiece; cle: string } | null => { const r = /^mec_(batterie|radiateur|courroie|alternateur|bougies|boite)(?:_(\w+))?$/.exec(k); if (r) return { genre: r[1] as Organe | 'boite', cle: r[2] ?? '' }; const q = /^moteur_(\w+)$/.exec(k); return q ? { genre: 'moteur', cle: q[1]! } : null; };
+export const pieceMeca = (k: ItemKey): { genre: GenrePiece; cle: string } | null => { const r = /^mec_(batterie|radiateur|courroie|alternateur|bougies|boite)(?:_(\w+))?$/.exec(k); if (r) return { genre: r[1] as Organe | 'boite', cle: r[2] ?? '' }; const q = /^moteur_(\w+)$/.exec(k); return q && q[1]! in MOTEURS ? { genre: 'moteur', cle: q[1]! } : null; };
 export const objetDe = (m: Meca, g: GenrePiece): ItemKey => (g === 'moteur' ? `moteur_${m.moteur!.cle}` : g === 'boite' ? `mec_boite_${m.boite!.cle}` : g === 'radiateur' ? `mec_radiateur_${m.radiateur!.cle}` : `mec_${g}`) as ItemKey;
 /** État d'une pièce mécanique posée quelque part ; un moteur emporte ses organes. */
 export interface EtatPiece { cond: number; charge?: number; organes?: Partial<Record<Organe, Montee | null>> }

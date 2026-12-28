@@ -19,7 +19,7 @@ import { Baie } from './moteur.ts';
 import { etatGarniture, garniture, Poste, type Hote, revetement } from './poste.ts';
 
 export interface Ctx { scene: Scene; mats: Materials; lib: Library; shadows: ShadowGenerator | null; quality: Quality; /** compteur : les ombres figées doivent être redessinées */ dirty: number; pivot(name: string, parent: TransformNode, p: Vec3): TransformNode }
-export interface Motion { speed: number; steer: number; brake: boolean; /** gaz de 0 à 1, connu du seul poste local */ gaz?: number | undefined; lights: boolean; wheelSpin: number[]; wheelComp: number[]; /** rapport engagé par la physique, à partir de 1 */ rapport?: number }
+export interface Motion { speed: number; steer: number; brake: boolean; /** marche arrière engagée */ recul?: boolean; /** gaz de 0 à 1, connu du seul poste local */ gaz?: number | undefined; lights: boolean; wheelSpin: number[]; wheelComp: number[]; /** rapport engagé par la physique, à partir de 1 */ rapport?: number }
 export interface Lampe { p: Vec3; color: Vec3; power: number; range: number }
 interface Roue { pivot: TransformNode; spin: TransformNode; fin: Mesh; loin: Mesh; steer: boolean; i: number; y: number; dir: number }
 /** Ordre des pièces fixes et emplacement de restauration correspondant. */
@@ -120,7 +120,7 @@ export class ModuleView {
   }
   /** Un morceau d'intérieur seul, pour sa photo : la pièce de ce véhicule-ci, ou un carré de paroi. */
   echantillon(ou: PosteGarniture | ZoneRevetement, cle: string | null): { m: Mesh; c: Vec3; s: Vec3 } {
-    const S = this.source, plat = PLAT[ou], nom = ou === 'siege' ? ['siege_av', 'banquette_av'] : ou === 'volant' ? ['volant'] : ou === 'planche' ? ['tableau_de_bord'] : ou === 'porte' ? ['garniture_porte_G', 'garniture_porte'] : [], p = nom.map((n) => S.get(n)).find((q) => q), g = p?.groups ?? [box(plat ?? 'habitacle_clair', [0.8, 0.8, 0.05], [0, 0, 0], 0.012)], b = bounds(g);
+    const S = this.source, plat = PLAT[ou], nom = ou === 'siege' ? ['siege_av', 'banquette_av'] : ou === 'volant' ? ['volant'] : ou === 'planche' ? ['tableau_de_bord'] : ou === 'porte' ? ['garniture_porte_G', 'garniture_porte'] : [], p = nom.map((n) => S.get(n)).find((q) => q) ?? nom.map((n) => this.c.lib.get(n)).find((q) => q) /* une cabine aux pièces nommées autrement : la pièce courante, sinon l'échantillon serait gris */, g = p?.groups ?? [box(plat ?? (ou === 'siege' || ou === 'porte' ? 'velours' : ou === 'volant' ? 'noir' : 'habitacle'), [0.8, 0.8, 0.05], [0, 0, 0], 0.012)], b = bounds(g);
     const paroi = Object.hasOwn(ZONE_LABEL, ou), h = paroi ? undefined : { garnitures: cle ? { [ou]: cle } : {} } as Habitacle, r = paroi && cle ? { [ou]: cle } as Revetements : undefined;
     const m = this.c.mats.mesh('echantillon', g, { cond: (q) => (r ? revetement(r, q)?.etat : h && garniture(h, ou as PosteGarniture, q) ? etatGarniture(h, ou as PosteGarniture) : null) ?? 0.95, look: (q) => (r ? revetement(r, q) : h ? garniture(h, ou as PosteGarniture, q) : null) });
     return { m, c: [(b.min[0] + b.max[0]) / 2, (b.min[1] + b.max[1]) / 2, (b.min[2] + b.max[2]) / 2], s: [b.max[0] - b.min[0], b.max[1] - b.min[1], b.max[2] - b.min[2]] };
@@ -298,7 +298,7 @@ export class ModuleView {
       this.coque = null; out.push(...pont(s)); if (s.kind === 'plateau') { const y = Math.max(0.4, (s.hei - l.floorY) / 0.35); if (lib.has('plateau_ridelles')) out.push(...at('plateau_ridelles', [0, l.floorY * (1 - y), 0], [0, 0, 0], [s.wid / 1.95, y, s.len / 3.8])); else out.push(...ridelle(s)); } yield* this.add('pont', out, { paint: true, bosse: true, cond: (m) => (m === 'parquet' ? 0.35 + cc(m) * 0.5 : cc(m)) }); if (s.kind === 'terrasse') yield* this.terrasse(); else yield* this.plateau();
     }
     yield* this.add('fleche', at('fleche', [0, 0, hl]), { pick: { t: 'attelage', module: id, end: 'avant' }, cond: cc });
-    yield* this.add('chassis', at('chassis_remorque', [0, 0, 0], [0, 0, 0], [s.wid / 2.1, 1, s.len / 3.9]), { cond: cc }); yield* this.add('feux', at('feux_remorque', [0, 0, -hl], [0, 0, 0], [s.wid / 2.1, 1, 1]), { cond: 1, look: (m) => (m === 'optique' ? { e: 0 } : null) });
+    yield* this.add('chassis', at('chassis_remorque', [0, 0, 0], [0, 0, 0], [s.wid / 2.1, 1, s.len / 3.9]), { cond: cc }); yield* this.add('feux', at('feux_remorque', [0, 0, -hl], [0, 0, 0], [s.wid / 2.1, 1, 1]), { cond: 1, look: (m) => (m === 'optique' ? { e: 8 } : null) }); // le verre blanc est le feu de recul
     if (!e.tow) for (const k of [-1, 1]) yield* this.add('bequille', at(k < 0 ? 'beq_ARG' : 'beq_ARD', [k * (hw - 0.25), 0.44, -hl + 0.2]), { cond: cc });
     yield* this.add('boule', [box('acier', [0.07, 0.05, 0.2], [0, l.rear[1] - 0.05, l.rear[2] + 0.1], 0.01), ball('chrome', 0.026, [l.rear[0], l.rear[1], l.rear[2] + 0.02], 12)], { pick: { t: 'attelage', module: id, end: 'arriere' } });
     this.hit('attelage-ar', [0.36, 0.3, 0.4], [l.rear[0], l.rear[1] + 0.02, l.rear[2] + 0.06], { t: 'attelage', module: id, end: 'arriere' }); this.hit('attelage-av', [0.34, 0.32, 0.6], [l.front![0], l.front![1] + 0.04, l.front![2] - 0.2], { t: 'attelage', module: id, end: 'avant' }); void M;
@@ -435,7 +435,7 @@ export class ModuleView {
     // clignotants : braquage franc et maintenu à faible allure
     this.blinkT = Math.abs(m.steer) > 0.2 && Math.abs(m.speed) < 11 && m.lights ? Math.sign(m.steer) * Math.min(1, Math.abs(this.blinkT) + dt * 2.5) : Math.abs(this.blinkT) < 0.05 ? 0 : this.blinkT * (1 - dt * 3); this.blink = (this.blink + dt * 1.5) % 1; const on = Math.abs(this.blinkT) > 0.6 && this.blink < 0.5 ? 1 : 0, night = 1 - env.day, dark = 1 - env.day * 0.75;
     const lit = m.lights && (env.day < 0.75 || env.rain > 0.25) ? 1 : m.lights ? 0.35 : 0, red = (m.brake ? 5 : 0) + lit * (0.5 + night * 0.7), dome = s.lamp ? 1 : 0; this.nuit = night;
-    for (const x of this.meshes) { const h = (x.metadata as { hab?: Hab } | null)?.hab; if (!h) continue; h.red = red; h.left = s.detresse ? +(this.blink < 0.5) * 4 : this.blinkT < 0 ? on * 4 : 0; h.right = s.detresse ? +(this.blink < 0.5) * 4 : this.blinkT > 0 ? on * 4 : 0; h.head = lit * (2.2 + night * 5); h.dome = dome * (1.6 + dark * 2.2); h.night = Math.max(0.5 * env.day, 0.05 + lit * (0.25 + night * 0.9)); // de jour, les chiffres clairs restent lisibles dans l'ombre de la casquette
+    for (const x of this.meshes) { const h = (x.metadata as { hab?: Hab } | null)?.hab; if (!h) continue; h.red = red; h.left = s.detresse ? +(this.blink < 0.5) * 4 : this.blinkT < 0 ? on * 4 : 0; h.right = s.detresse ? +(this.blink < 0.5) * 4 : this.blinkT > 0 ? on * 4 : 0; h.head = lit * (2.2 + night * 5); h.recul = m.recul ? 5 : 0; h.dome = dome * (1.6 + dark * 2.2); h.night = Math.max(0.5 * env.day, 0.05 + lit * (0.25 + night * 0.9)); // de jour, les chiffres clairs restent lisibles dans l'ombre de la casquette
       h.dust = this.dirt * (1 - env.wetness * 0.6); }
     if (this.puits) metaOf(this.puits).hab!.dome = dome * dark * 0.7 + env.day * (1 - env.rain * 0.5) * 0.9;
     for (const q of this.curtains) metaOf(q.m).hab!.lamp = this.curA * (Math.min(1.3, dome + this.lueur * 0.8) * 0.32 * dark + env.day * (this.inside ? 0.22 : 0.02));
@@ -456,7 +456,7 @@ export class ModuleView {
   /** Puissance des lampes posées et allumées dans ce module : elle transparaît par les rideaux tirés. */
   lueur = 0;
   /** Ramène les émissions à l'exposition de la scène : un feu garde son éclat de jour comme de nuit. */
-  eclat(g: number) { for (const x of this.meshes) { const h = (x.metadata as { hab?: Hab } | null)?.hab; if (h) { h.red *= g; h.left *= g; h.right *= g; h.head *= g; h.dome *= g; h.night *= g; } } for (const q of this.curtains) metaOf(q.m).hab!.lamp *= g; }
+  eclat(g: number) { for (const x of this.meshes) { const h = (x.metadata as { hab?: Hab } | null)?.hab; if (h) { h.red *= g; h.left *= g; h.right *= g; h.head *= g; h.recul *= g; h.dome *= g; h.night *= g; } } for (const q of this.curtains) metaOf(q.m).hab!.lamp *= g; }
   /** Sources lumineuses réelles demandées à la réserve commune. */
   lampes(): Lampe[] { const out: Lampe[] = [], s = this.ent.state; if (s.lamp) { const L = this.ent.spec, w = this.root.getWorldMatrix().m, at = (x: number, y: number, z: number): Vec3 => [w[0]! * x + w[4]! * y + w[8]! * z + w[12]!, w[1]! * x + w[5]! * y + w[9]! * z + w[13]!, w[2]! * x + w[6]! * y + w[10]! * z + w[14]!]; if (this.coque) { out.push({ p: at(0, L.hei - 0.45, -0.1), color: [1, 0.72, 0.42], power: 1.5, range: 4.2 }); if (this.depA > 0.8 && L.kind !== 'cuisine') out.push({ p: at(L.wid / 2 + 1.3, 1.75, 0), color: [1, 0.72, 0.42], power: 2.4, range: 6 }); } else out.push({ p: at(0, 1.9, 0), color: [1, 0.74, 0.45], power: 1.4, range: 6 }); } return out; }
   /** Seule la finesse de la livrée change : les maillages restent, l'ancienne livrée s'affiche jusqu'à l'échange. */

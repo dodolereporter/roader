@@ -26,11 +26,12 @@ const plat = (a: ArrayLike<number>, b: ArrayLike<number>) => Math.hypot(a[0]! - 
 
 export interface Regard { pick: Pick | null; held: ItemEnt | null; seat: number | null; aboard: string | null; speed: number; pos: Vec3; cap: number; items: Map<string, ItemEnt> }
 export class Annonces {
-  vue: VueTravaux | null = null; private cb: { id: string; text: string; until: number } | null = null; private planches: Planche[] = []; private feuille: Mesh; private tex: DynamicTexture; private murs = new Map<string, Mesh[]>(); private montre = ''; private quand = 0; private pres: Planche | null = null;
+  vue: VueTravaux | null = null; private cb: { id: string; text: string; until: number } | null = null; private planches: Planche[] = []; private feuilles: Mesh[] = []; private matiere: PBRMaterial; private tex: DynamicTexture; private murs = new Map<string, Mesh[]>(); private montre = ''; private quand = 0; /** planches où les papiers se lisent en ce moment */ private pres: Planche[] = [];
   constructor(private scene: Scene, private agir: (a: Act, son?: string) => void, private ouvrir: () => void, private panneaux: () => readonly { x: number; y: number; z: number; yaw: number }[], private coffrets: () => readonly { x: number; z: number }[] = () => []) {
     this.tex = new DynamicTexture('annonces', { width: L, height: H }, scene, true); this.tex.anisotropicFilteringLevel = 8; this.tex.hasAlpha = true; const m = this.mat('annonces'); m.albedoTexture = this.tex; m.transparencyMode = 1; m.alphaCutOff = 0.5; /* du papier : il ne rend que la lumière reçue, celle du jour et des lampes proches */
-    const f = this.feuille = CreatePlane('annonces', { width: LARGE, height: HAUT }, scene); f.material = m; f.isPickable = false; f.setEnabled(false); f.receiveShadows = true;
+    this.matiere = m;
   }
+  private feuille(k: number) { return this.feuilles[k] ??= (() => { const f = CreatePlane('annonces', { width: LARGE, height: HAUT }, this.scene); f.material = this.matiere; f.isPickable = false; f.setEnabled(false); f.receiveShadows = true; return f; })(); }
   private mat(n: string, hex = '#ffffff') { const m = new PBRMaterial(n, this.scene); m.albedoColor = Color3.FromHexString(hex).toLinearSpace(); m.metallic = 0; m.roughness = 0.85; m.maxSimultaneousLights = 7; /* soleil, phares et lampes de véhicule passent avant les lampadaires : à quatre, un tableau reste noir sous son applique */ return m; }
   recevoir(v: VueTravaux) { this.vue = v; this.montre = ''; for (const o of v.tableau?.offres ?? []) if (o.fret) prechargerObjet(o.fret.def); }
   entendre(id: string, text: string, until: number) { this.cb = { id, text, until }; }
@@ -42,13 +43,13 @@ export class Annonces {
       const a = faire('annonces', '#a97f52', '#5a3f28'), d = faire('dedans', '#a97f52', '#5a3f28'), c = faire('carte', '#ffffff', '#6b4a2e'); this.murs.set(p.id, [...a, ...d, ...c]); void peindreRegion(this.scene, [p.x, p.z]).then((t) => { const m = c[1].material as PBRMaterial | null; if (m && !c[1].isDisposed()) m.albedoTexture = t; else t.dispose(); });
     }
   }
-  /** Quatre fois par seconde : planches connues, et papiers sur la plus proche. */
+  /** Quatre fois par seconde : planches connues, et les mêmes papiers sur toutes celles du lieu. Une planche vide ferait croire qu'il n'y a rien. */
   update(oeil: Vec3) {
     const t = performance.now(); if (t < this.quand || !actif) return; this.quand = t + 250; this.halles(); const l: Planche[] = [];
     for (const p of PONTS) if (plat([p.x, 0, p.z], oeil) < 60) for (const quoi of ['annonces', 'dedans', 'carte'] as const) { const q = MURS_HALLE[quoi], H = halle(p); if (H) l.push({ quoi: quoi === 'carte' ? 'carte' : 'annonces', ...surMur(p, H, quoi, 0.03), w: q.w, h: q.t, pont: p.id }); }
     for (const o of this.panneaux()) if (Math.hypot(o.x - oeil[0], o.z - oeil[2]) < 60) l.push({ quoi: 'annonces', p: [o.x + Math.sin(o.yaw) * 0.075, o.y + 1.38, o.z + Math.cos(o.yaw) * 0.075] /* devant les vieilles affiches, qui gondolent */, yaw: o.yaw, w: LARGE, h: HAUT });
-    this.planches = l; const a = l.filter((q) => q.quoi === 'annonces').sort((u, v) => plat(u.p, oeil) - plat(v.p, oeil))[0] ?? null, T = this.vue?.tableau; this.pres = a && T ? a : null; this.feuille.setEnabled(!!this.pres); if (!a || !T) return;
-    this.feuille.position.set(a.p[0], a.p[1], a.p[2]); this.feuille.position.x += Math.sin(a.yaw) * 0.006; this.feuille.position.z += Math.cos(a.yaw) * 0.006; this.feuille.rotation.y = a.yaw + Math.PI;
+    this.planches = l; const T = this.vue?.tableau; this.pres = T ? l.filter((q) => q.quoi === 'annonces').sort((u, v) => plat(u.p, oeil) - plat(v.p, oeil)).slice(0, 4) : []; for (const [k, f] of this.feuilles.entries()) if (k >= this.pres.length) f.setEnabled(false); if (!this.pres.length || !T) return;
+    this.pres.forEach((a, k) => { const f = this.feuille(k); f.setEnabled(true); f.position.set(a.p[0] + Math.sin(a.yaw) * 0.006, a.p[1], a.p[2] + Math.cos(a.yaw) * 0.006); f.rotation.y = a.yaw + Math.PI; });
     const cle = JSON.stringify([T.offres.map((o) => [o.id, this.prime(o), this.pris(o)])]); if (cle !== this.montre) { this.montre = cle; this.peindre(T.offres); }
   }
   private pris = (o: Offre) => !!this.vue?.pris.includes(o.id) && (this.vue.miens.some((t) => t.o.id === o.id) || !['reparer', 'photo', 'convoi'].includes(o.genre));
@@ -70,18 +71,22 @@ export class Annonces {
     for (const b of this.planches) {
       const n: Vec3 = [Math.sin(b.yaw), 0, Math.cos(b.yaw)], face = d[0] * n[0] + d[2] * n[2]; if (face > -0.2) continue; const t = ((b.p[0] - e[0]) * n[0] + (b.p[2] - e[2]) * n[2]) / face; if (t < 0 || t > portee || aim && aim.dist < t - 0.45) continue;
       const q: Vec3 = [e[0] + d[0] * t, e[1] + d[1] * t, e[2] + d[2] * t], c = Math.cos(b.yaw + Math.PI), s = Math.sin(b.yaw + Math.PI), x = (q[0] - b.p[0]) * c - (q[2] - b.p[2]) * s, y = q[1] - b.p[1]; if (Math.abs(x) > b.w / 2 || Math.abs(y) > b.h / 2) continue;
-      let what = b.quoi === 'carte' ? 'carte-garage' : ''; if (b === this.pres) { const px = (x / LARGE + 0.5) * L, py = (0.5 - y / HAUT) * H, k = PAPIERS.findIndex(([X, Y, w, h]) => Math.abs(px - X) < w / 2 && Math.abs(py - Y) < h / 2); if (k >= 0 && this.vue?.tableau?.offres[k]) what = 'annonce:' + k; }
+      let what = b.quoi === 'carte' ? 'carte-garage' : ''; if (this.pres.includes(b)) { const px = (x / LARGE + 0.5) * L, py = (0.5 - y / HAUT) * H, k = PAPIERS.findIndex(([X, Y, w, h]) => Math.abs(px - X) < w / 2 && Math.abs(py - Y) < h / 2); if (k >= 0 && this.vue?.tableau?.offres[k]) what = 'annonce:' + k; }
       if (what) return { p: q, n, dist: t, pick: { t: 'lieu', what } as Pick };
     }
     return aim;
   }
   /** Ajoute au choix du regard ce que les travaux permettent ici et maintenant. */
   choisir(c: Choice, x: Regard): Choice {
-    const v = this.vue; if (!v) return c; const w = x.pick, act = (label: string, ordre: 'prendre' | 'finir', id: string, son = 'page') => ({ label, run: () => this.agir({ k: 'travail', ordre, id }, son) });
+    const v = this.vue; if (!v) return c; const w = x.pick, act = (label: string, ordre: 'prendre' | 'finir' | 'refaire', id: string, son = 'page') => ({ label, run: () => this.agir({ k: 'travail', ordre, id }, son) });
     if (w?.t === 'lieu' && w.what.startsWith('annonce:')) { const o = v.tableau?.offres[+w.what.slice(8)]; if (!o) return { primary: null, secondary: null, pick: null }; return this.pris(o) ? { primary: null, secondary: null, pick: null, info: v.miens.some((t) => t.o.id === o.id) ? 'Celle-ci est dans votre poche' : 'Déjà prise' } : { primary: act('Décrocher l’annonce', 'prendre', o.id), secondary: null, pick: null }; }
     if (w?.t === 'lieu' && w.what === 'carte-garage' && x.items && !this.depart(x.pos)) return { primary: { label: 'Étudier la carte murale', run: this.ouvrir }, secondary: null, pick: null };
     if (w?.t === 'lieu' && !x.held) { const o = v.notes.find((q) => q.id.endsWith('|' + w.what.replace(/^epave_/, 'epave-'))); if (o && !v.pris.includes(o.id)) return { ...c, primary: act('Garder la note du pare-soleil', 'prendre', o.id), secondary: c.primary, info: `${o.titre}. ${o.texte} ${this.prime(o)} crédits` }; }
     for (const t of v.miens) { const f = this.fin(t, x); if (f) return f(c); }
+    // colis abîmés, revenus au départ : en les regardant, eux ou ce qui les porte, on en reprend des neufs
+    for (const t of v.miens) if (t.o.fret && t.pret && t.etat < 0.995 && x.seat === null && !x.aboard && plat(x.pos, t.o.de.p) < arrivee(t.o.de)) {
+      const i = w?.t === 'item' ? x.items.get(w.id) : null, m = !x.held && w && 'module' in w ? w.module : null; if (i?.fret?.travail === t.o.id || x.held?.fret?.travail === t.o.id || m && [...x.items.values()].some((q) => q.fret?.travail === t.o.id && q.loc.at === 'module' && q.loc.module === m)) return { ...c, secondary: act(t.o.fret.n > 1 ? 'Reprendre des colis neufs' : 'Reprendre une charge neuve', 'refaire', t.o.id) };
+    }
     if (this.cb && x.seat === 0) { if (performance.now() > this.cb.until || v.miens.length) this.cb = null; else if (!c.secondary || /la radio$/.test(c.secondary.label)) /* le bouton de la radio attend que l'annonce soit passée */ return { ...c, secondary: act('Répondre au fret', 'prendre', this.cb.id, 'radio-ondes') }; }
     return c;
   }

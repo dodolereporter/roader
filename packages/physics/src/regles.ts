@@ -13,6 +13,9 @@ export function driveOf(c: readonly [number, number, number, number, number, num
   return { throttle, brake, steer, hand: (c[0] & 8) !== 0 };
 }
 
+/** Marche arrière engagée : les feux de recul s'allument, chez soi comme chez les autres. */
+export const engage = (c: readonly [number, number, number, number, number, number], speed: number) => driveOf(c, speed).throttle < -0.05;
+
 /** Commandes qui n'arrivent plus depuis `n` pas : la dernière tient un quart de seconde, puis on relâche les gaz, on garde le cap un instant et on freine de plus en plus. */
 export function driveSans(c: readonly [number, number, number, number, number, number], n: number, speed: number, lie = true): Drive {
   if (lie && n < 15) return driveOf(c, speed); const k = Math.max(0, n - 15); return { throttle: 0, steer: c[2] * (k < 90 ? 1 : 0.4), brake: Math.min(0.6, k / 150), hand: Math.abs(speed) < 0.4 };
