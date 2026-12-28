@@ -26,6 +26,7 @@ import { Remous } from './remous.ts';
 import { Poussieres } from './poussieres.ts';
 import { Traces } from './traces.ts';
 import { Assises } from './assises.ts';
+import { calerOmbres } from './calage.ts';
 import { PontVue } from './pont.ts';
 import { Pool } from './pool.ts';
 import { Post } from './post.ts';
@@ -51,7 +52,7 @@ export class World implements WorldView {
   constructor(private scene: Scene, private q: Quality, private air: Air, private sky: Sky, private pool: Pool, private terrain: Parties['terrain'], private veg: Vegetation, private lake: Parties['lake'], private rain: Rain, private post: Post, private ferry: Parties['ferry'], private ponts: Parties['ponts'], private dome: Mesh, private pays: Pays = RIVES) {
     this.sun = new DirectionalLight('soleil', new Vector3(0, -1, 0), scene); this.sun.intensity = 1; this.sun.renderPriority = 100; this.sun.autoUpdateExtends = false; this.sun.shadowMinZ = 0;
     const c = CSM[q]; (CascadedShadowGenerator as { MIN_CASCADES_COUNT: number }).MIN_CASCADES_COUNT = 1; // « Légère » n'a qu'une zone, Babylon en impose deux
-    const g = this.shadows = new CascadedShadowGenerator(c.map, this.sun, false, scene.activeCamera, true); g.lambda = 0.94; /* première zone resserrée sur l'habitacle : points d'ombre trois fois plus fins */ g.stabilizeCascades = true; g.depthClamp = true; g.cascadeBlendPercentage = 0.15; g.bias = 0.002; g.normalBias = 0.04; g.transparencyShadow = false; g.setDarkness(0); g.autoCalcDepthBounds = false;
+    const g = this.shadows = new CascadedShadowGenerator(c.map, this.sun, false, scene.activeCamera, true); g.lambda = 0.94; /* première zone resserrée sur l'habitacle : points d'ombre trois fois plus fins */ g.stabilizeCascades = true; g.depthClamp = true; g.cascadeBlendPercentage = 0.15; g.bias = 0.002; g.normalBias = 0.04; g.transparencyShadow = false; g.setDarkness(0); g.autoCalcDepthBounds = false; calerOmbres(g, () => scene.activeCamera?.globalPosition);
     // ce qui cache d'abord (habitacle, bâtiments, objets, arbres proches), puis forêt lointaine, chaussée et sol, le ciel en dernier ; un point caché ne se calcule pas
     { const rang = new Map<number, number>(), r = (m: { getMaterial(): { uniqueId: number; name: string } | null }) => { const t = m.getMaterial(); if (!t) return 0; let v = rang.get(t.uniqueId); if (v === undefined) rang.set(t.uniqueId, v = (/^ciel/.test(t.name) ? 3e9 : /^(continent sol|relief)/.test(t.name) ? 2e9 : /^(continent voie|chaussee)/.test(t.name) ? 1e9 : /^(habillage|peau|tissu|sherlock)/.test(t.name) ? 0 : /^foret/.test(t.name) ? 8e8 : 5e8) + t.uniqueId); return v; }; scene.setRenderingOrder(0, (p, q) => r(p) - r(q)); }
     // les zones d'ombre suivent la caméra du joueur : un rétroviseur n'en a pas. Il reçoit la même ombre rendue neutre, sinon chaque matière compilerait un double sans ombre (28 programmes)

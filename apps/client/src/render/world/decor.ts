@@ -42,7 +42,7 @@ class Ferry {
     for (const s of [-1, 1]) { yield; railing(b, P, s * 1.75, hw + 2.4, 0); railing(b, P, s * 2.65, hw + 1.45, Math.PI / 2); for (const z of [-1, 1]) { b.tube([s * (hl - 0.7), 0, z * (hw - 0.1)], [s * (hl - 0.7), 3.6, z * (hw - 0.1)], 0.09, 0.07, 8, cream); b.tube([s * (hl - 0.7), 2.2, z * (hw - 0.1)], [s * (hl - 0.7), 2.7, z * (hw - 0.1)], 0.1, 0.1, 8, L['orange']!); b.tube([s * (hl - 0.7), 3.6, z * (hw - 0.1)], [s * (hl - 0.7), 3.82, z * (hw - 0.1)], 0.14, 0.12, 8, { ...L['lampe']!, g: 1 }, true); }
       const buoy = P.get('bouee'); if (buoy) b.piece(buoy.groups, skin, s * 4, 0.35, hw - 0.02, 0, 0.8); }
     yield; const m = b.mesh('bac', scene, mat); m.parent = this.root; this.meshes.push(m);
-    for (const s of [-1, 1]) { yield; const r = new Builder(), p = P.get('bac_rampe'); if (p) r.piece(p.groups, skin, 0, 0, 0, 0); else { r.box(0, -0.12, 1.75, 6.4, 0.12, 3.5, L['acier']!); for (let i = 0; i < 11; i++) r.box(0, 0, 0.3 + i * 0.3, 6.1, 0.02, 0.05, L['fonte']!); }
+    for (const s of [-1, 1]) { yield; const r = new Builder(), p = P.get('bac_rampe'); /* la tôle repose sur les pavés, deux centimètres au-dessus : à leur niveau exact, les deux se mêlaient par plaques */ if (p) r.piece(p.groups, skin, 0, 0.02, 0, 0); else { r.box(0, -0.1, 1.75, 6.4, 0.12, 3.5, L['acier']!); for (let i = 0; i < 11; i++) r.box(0, 0.02, 0.3 + i * 0.3, 6.1, 0.02, 0.05, L['fonte']!); }
       const q = r.mesh('rampe du bac', scene, mat); q.parent = this.root; q.position.x = s * (hl + 0.02); q.rotation.y = s * Math.PI / 2; this.ramps.push(q); this.meshes.push(q); }
     this.root.rotation.y = f.yaw; this.set(f.west, false);
   }

@@ -3,6 +3,7 @@
  * Découpe par moitiés successives : aucun sommet isolé sur une arête, donc aucune fente. La jupe suit les sommets gardés sur le bord.
  * Rendu seulement : la physique garde la trame entière, à moins de `tol` mètres de ce qui est affiché.
  */
+import type { Dalle } from './decor.ts';
 import { MAILLES, type Grille, type TuileSol } from './tuiles.ts';
 const N = MAILLES + 1, NT = MAILLES * MAILLES * 2 - 2, NP = NT - MAILLES * MAILLES;
 /** Extrémités de l'hypoténuse de chaque triangle de la découpe, dans l'ordre binaire. */
@@ -36,3 +37,20 @@ export function alleger(t: TuileSol, G: Grille, /** écart d'altitude permis */ 
 }
 /** Écarts permis selon la maille : un point d'écran environ à la distance où la tuile s'affiche. */
 export const ecarts = (st: number): [number, number] => [0.035 + (st - 4) * 0.045, st <= 4 ? 0.09 : st <= 8 ? 0.13 : st <= 16 ? 0.17 : 0.2];
+/**
+ * Retire du terrain dessiné ce que couvre une dalle pleine : posé au même niveau qu'elle, il s'y mêlait par plaques. Chaque triangle est coupé au bord exact, à un centimètre dessous.
+ * Le fond de l'eau, bien plus bas, reste entier. À passer après `alleger` ; la physique ne change pas.
+ */
+export function decouper(t: TuileLegere, dalles: readonly Dalle[]): TuileLegere {
+  if (!dalles.length) return t; const A = [t.pos, t.nor, t.data, t.sol, t.teinte] as const, C = [3, 3, 4, 4, 4] as const; let surf = Array.from(t.idx.subarray(0, t.surface)), nv = t.pos.length / 3; const plus: number[][] = [[], [], [], [], []], lit = (e: number, v: number, k: number) => { const n0 = A[e]!.length / C[e]!; return v < n0 ? A[e]![v * C[e]! + k]! : plus[e]![(v - n0) * C[e]! + k]!; }; let touche = false;
+  for (const D of dalles) { const hx = D.hx - 0.01, hz = D.hz - 0.01, R = Math.sqrt(hx * hx + hz * hz), sort: number[] = [];
+    // distance signée d'un sommet à chacun des quatre bords, positive dehors
+    const hors = (v: number, b: number) => { const dx = lit(0, v, 0) - D.x, dz = lit(0, v, 2) - D.z, u = dx * D.fz - dz * D.fx, w = dx * D.fx + dz * D.fz; return b === 0 ? u - hx : b === 1 ? -u - hx : b === 2 ? w - hz : -w - hz; };
+    const entre = (a: number, b: number, f: number) => { for (let e = 0; e < 5; e++) for (let k = 0; k < C[e]!; k++) plus[e]!.push(lit(e, a, k) * (1 - f) + lit(e, b, k) * f); return nv++; }, eventail = (P: number[]) => { for (let k = 2; k < P.length; k++) sort.push(P[0]!, P[k - 1]!, P[k]!); };
+    for (let q = 0; q < surf.length; q += 3) { const T = [surf[q]!, surf[q + 1]!, surf[q + 2]!]; let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9, haut = -1e9; for (const v of T) { const x = lit(0, v, 0), z = lit(0, v, 2); x0 = Math.min(x0, x); x1 = Math.max(x1, x); z0 = Math.min(z0, z); z1 = Math.max(z1, z); haut = Math.max(haut, lit(0, v, 1)); }
+      if (x0 > D.x + R || x1 < D.x - R || z0 > D.z + R || z1 < D.z - R || haut < D.y - 0.6 || [0, 1, 2, 3].some((b) => T.every((v) => hors(v, b) >= 0))) { sort.push(T[0]!, T[1]!, T[2]!); continue; }
+      touche = true; let P = T; for (let b = 0; b < 4 && P.length > 2; b++) { const de: number[] = [], da: number[] = []; for (let k = 0; k < P.length; k++) { const a = P[k]!, c = P[(k + 1) % P.length]!, h = hors(a, b), i = hors(c, b); if (h >= 0) de.push(a); if (h <= 0) da.push(a); if ((h > 0 && i < 0) || (h < 0 && i > 0)) { const m = entre(a, c, h / (h - i)); de.push(m); da.push(m); } } eventail(de); P = da; } }
+    surf = sort; }
+  if (!touche) return t; const o = A.map((a, e) => { const n = new Float32Array(a.length + plus[e]!.length); n.set(a); n.set(plus[e]!, a.length); return n; }) as [Float32Array<ArrayBuffer>, Float32Array<ArrayBuffer>, Float32Array<ArrayBuffer>, Float32Array<ArrayBuffer>, Float32Array<ArrayBuffer>];
+  const idx = new Uint32Array(surf.length + t.idx.length - t.surface); idx.set(surf); idx.set(t.idx.subarray(t.surface), surf.length); return { ...t, pos: o[0], nor: o[1], data: o[2], sol: o[3], teinte: o[4], idx, surface: surf.length };
+}
