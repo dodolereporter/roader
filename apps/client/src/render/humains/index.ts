@@ -7,6 +7,7 @@
  */
 import { changerIndices } from '../indices.ts';
 import type { Camera } from '@babylonjs/core/Cameras/camera';
+import { coiffer } from './coiffe.ts';
 import { VertexBuffer } from '@babylonjs/core/Buffers/buffer';
 import { BoundingInfo } from '@babylonjs/core/Culling/boundingInfo';
 import type { Material } from '@babylonjs/core/Materials/material';
@@ -35,7 +36,9 @@ export interface OptionsHumains { url?: string; qualite?: QualiteHumain }
 export interface OptionsHumain { /** Personnage du joueur local : la tête passe sur `calqueTete`, que l'œil ne voit pas mais que les rétroviseurs voient. */ premierePersonne?: boolean; calqueTete?: number; /** Texture de peau en 2048 (vestiaire, gros plan). */ detail?: boolean; nom?: string }
 
 type Mat = Material;
-interface Partie { mesh: Mesh; piece: Piece | null; pos: Float32Array; carte: Uint16Array; topo: Uint16Array; n: Float32Array; visage: boolean; cote: 0 | 1 | 2; dessus: Piece[]; mat: Mat; tete: boolean; couche: number; /** emplacement, forme et matière : une partie inchangée est gardée telle quelle */ slot?: string; cle?: string; cleMat?: string }
+interface Partie { mesh: Mesh; piece: Piece | null; pos: Float32Array; carte: Uint16Array; topo: Uint16Array; n: Float32Array; visage: boolean; cote: 0 | 1 | 2; dessus: Piece[]; mat: Mat; tete: boolean; couche: number; /** par sommet : mèche entièrement sous le couvre-chef, qu'on ne dessine pas */ cachee?: Uint8Array; /** emplacement, forme et matière : une partie inchangée est gardée telle quelle */ slot?: string; cle?: string; cleMat?: string }
+/** Sans les mèches entièrement couvertes : au-dessus du bord, un couvre-chef est fermé. */
+const visibles = (t: Uint16Array, p: Partie) => trierTri(t, (a, b, d) => !(p.cachee![p.carte[a]!] && p.cachee![p.carte[b]!] && p.cachee![p.carte[d]!]));
 const CHEMIN = '/models/humains';
 interface CatPoil { cheveux: Record<string, { nom: string; rase: number; ligne?: number; simple?: boolean; tex?: string }>; pilosites: Record<string, { nom: string; tex?: string }> }
 
@@ -101,7 +104,8 @@ export class Humain {
     // l'ancien personnage reste affiché et animé jusqu'à l'échange : son état est mis de côté
     const etat = () => ({ donnees: this.donnees, B: this.B, Bv: this.Bv, N: this.N, echelle: this.echelle, caches: this.caches, semelle: this.semelle, semelleRef: this.semelleRef, repos: this.sq.repos, bout: this.sq.bout, ecart: this.anim.ecartBras, demarche: this.anim.demarche }), rendre = (e: ReturnType<typeof etat>) => { this.donnees = e.donnees; this.B = e.B; this.Bv = e.Bv; this.N = e.N; this.echelle = e.echelle; this.caches = e.caches; this.semelle = e.semelle; this.semelleRef = e.semelleRef; this.sq.forme(e.repos, e.bout); this.anim.forme(); this.anim.ecartBras = e.ecart; this.anim.demarche = e.demarche; }, avant = premier ? null : etat();
     const garde = (slot: string, cle: string, cleMat: string, mat: () => Mat, geo: (m: Mat) => Partie) => { const v = this.parties.find((x) => x.slot === slot); if (v && v.cle === cle && v.cleMat === cleMat) { neuves.push(v); return v; } if (souple1 && v) { this.refaire = v; try { geo(v.mat); } finally { this.refaire = null; } v.cle = cle; neuves.push(v); return v; } const n = geo(v && v.cleMat === cleMat ? v.mat : mat()); n.slot = slot; n.cle = cle; n.cleMat = cleMat; neuves.push(n); return n; };
-    const pause = async (n: number) => { if (souple1) return; if (!avant) { await u.envois.place(n); return; } const e = etat(); rendre(avant); await u.envois.place(n); rendre(e); };
+    // rend la main pour de bon entre deux morceaux : d'une traite, un habit essayé figeait l'image
+    let main = performance.now(); const pause = async (n: number) => { if (souple1) return; const tour = async () => { if (n) await u.envois.place(n); if (performance.now() - main > 12) await new Promise((k) => setTimeout(k, 0)); main = performance.now(); }; if (!n && performance.now() - main < 12) return; if (!avant) { await tour(); return; } const e = etat(); rendre(avant); await tour(); rendre(e); };
     await pause(1); if (this.fini) return; this.donnees = d; const c = u.corps, f = c.former(d); this.B = f.pos; this.Bv = Float32Array.from(f.pos); this.echelle = f.echelle; this.N = c.normales(this.B); this.sq.forme(c.articulations(this.B), c.articulations(this.B, 'q')); this.anim.forme();
     this.anim.ecartBras = borne((d.poids - 0.5) * 0.28 + Math.max(0, d.r.ventre ?? 0) * 0.1 + Math.max(0, d.muscle - 0.6) * 0.2, 0, 0.3) + (t.veste ? 0.05 : 0); this.anim.demarche = d.demarche;
     // ---- habits, du plus proche de la peau au plus extérieur
@@ -121,19 +125,19 @@ export class Humain {
         for (let i = 0; i < x.h.pv.length; i++) { const j = i * 3; if (g && pos[j]! * g < 0) continue; const k = 1 - doux(haut + 0.012, haut + 0.15, pos[j + 1]!); if (k <= 0) continue; const v = x.h.pv[i]! * 3; for (const n of [0, 2]) pos[j + n]! += (this.B[v + n]! + this.N[v + n]! * 0.0015 - pos[j + n]!) * k; }
         if (paire) break;
       }
-      if (m.cat === 'chaussettes' && fermees) this.coller(x.h, pos);
+      if (m.cat === 'chaussettes' && fermees) this.coller(x.h, pos); await pause(0); if (this.fini) return jeter();
       if (x.e === 'chapeau') { let y = 0; for (let i = 1; i < pos.length; i += 3) y = Math.max(y, pos[i]!); this.hautChapeau = Math.max(0, y - this.hautSommet); }
       if (x.e === 'chaussureG' || x.e === 'chaussureD') { if (m.id !== 'palmes') asseoir(pos); let b = 0; for (let i = 1; i < pos.length; i += 3) b = Math.min(b, pos[i]!); this.semelleRef = Math.max(this.semelleRef, -b); }
       const dessus = souple ? vetements.filter((y) => ((y.h.m.couche > m.couche && !(haute(x.h) && y.h.m.cat === 'combinaison')) || ((m.cat === 'bas' || m.cat === 'combinaison') && haute(y.h)) || (m.cat === 'chaussures' && !haute(x.h) && y.h.m.cat === 'bas')) && y.e !== 'gants' && (y.h.m.cat !== 'chaussures' || y.h.m.id.startsWith('bottes') || (m.cat === 'chaussettes' && fermees))).map((y) => y.h) : [], mat = () => m.verre ? matiereVerre(sc) : m.dom || m.alpha !== undefined ? matiereTissu(sc, u.tx, m, x.p) : matiereSimple(sc, m.id, null, m.rug, x.p.c ? lin(hex(x.p.c)) : [0.5, 0.5, 0.5]);
       const sous = souple ? vetements.slice(0, vetements.indexOf(x)).map((y) => y.p.id).join() : ''; garde(x.e, `${F}|${m.id}|${cote}|${sous}|${dessus.map((y) => y.m.id).join()}`, JSON.stringify(x.p), mat, (k) => this.partie(x.h, pos, k, cote, dessus, false, ['chapeau', 'lunettes'].includes(x.e)));
     }
-    this.semelle = this.semelleRef;
+    this.semelle = this.semelleRef; await pause(0); if (this.fini) return jeter();
     // partie vitrée du couvre-chef (casque-aquarium)
     if (chapeau?.m.double) { const v = await val(u.piece(`${chapeau.m.id}_verre`)); if (this.fini) return; if (v) garde('verre', `${F}|${v.m.id}`, 'verre', () => matiereVerre(sc, [0.55, 0.8, 0.85], 0.16), (k) => { const q = this.partie(v, v.ajuster(c, this.B, this.N, null, 0), k, 0, [], false, true); q.mesh.alphaIndex = 20; return q; }); }
     // ---- corps : la peau couverte est retirée
     const fait = !this.matPeau, mp = this.matPeau?.m ?? new PBRMaterial('peau', sc); mp.metallic = 0; mp.roughness = 0.5; mp.maxSimultaneousLights = 4; mp.enableSpecularAntiAliasing = true; mp.indexOfRefraction = 1.42; const pl = this.matPeau?.pl ?? new PluginPeau(mp, u.peaux.fixe); if (fait) this.matPeau = { m: mp, pl }; pl.age = borne(d.peau.rides * 0.8 + d.age * 0.2); pl.diffusion = u.qualite === 'mobile' ? 0 : 1; pl.relief = 0.7 + d.peau.relief * 0.6;
     const taille = u.qualite === 'mobile' ? 512 : this.options.detail ? 2048 : u.qualite === 'bas' ? 512 : 1024; const rase = ch?.rase ?? (d.cheveux.id === 'chauve' ? 0.18 : 0), cp = JSON.stringify([taille, rase, d.traits, d.age, d.peau, d.maquillage, d.marques, d.pilosite.ombre, d.pilosite.c, d.cheveux.c, d.cheveux.gris, lingeDe(d)]); if (cp !== this.clePeau) { this.clePeau = cp; this.peau = u.peaux.composer(d, taille, rase, this.peau); mp.albedoTexture = this.peau; }
-    await pause(c.carte.length * 40); if (this.fini) return jeter(); if (!souple1) this.masquer(vetements.map((x) => ({ h: x.h, cote: x.e === 'chaussureG' ? (paire ? 3 : 1) : x.e === 'chaussureD' ? 2 : 0 }))); garde('corps', F, 'peau', () => mp, (k) => this.partieCorps(k));
+    await pause(c.carte.length * 40); if (this.fini) return jeter(); if (!souple1) this.masquer(vetements.map((x) => ({ h: x.h, cote: x.e === 'chaussureG' ? (paire ? 3 : 1) : x.e === 'chaussureD' ? 2 : 0 }))); await pause(0); if (this.fini) return jeter(); garde('corps', F, 'peau', () => mp, (k) => this.partieCorps(k)); await pause(0); if (this.fini) return jeter();
     // ---- visage
     const visage = (slot: string, cm: string, p: Piece | null, m: () => Mat, exp = true) => (p ? garde(slot, `${F}|${p.m.id}`, `${p.m.id}|${cm}`, m, (k) => this.partie(p, p.ajuster(c, this.B, this.N, null, 0), k, 0, [], exp, true)) : null);
     visage('oeil', d.yeux.g + d.yeux.d, oeil, () => matiereOeil(sc, u.tx, d.yeux.g, d.yeux.d), false); visage('cornee', '', cornee, () => u.cornee, false); visage('langue', '', langue, () => matiereSimple(sc, 'langue', u.tx.prendre('habits/langue_c.webp'), 0.4));
@@ -141,12 +145,13 @@ export class Humain {
     visage('cils', '', cils, () => matierePoil(sc, u.tx.prendre(`habits/cils${d.cils}_c.webp`), '#1c1512', 0, { simple: true, coupe: 0.42, brillance: 0.05 }));
     const so = (p: Piece | null, q: { f: number; h: number; a: number }, k: 0 | 1 | 2) => { const r = visage('sourcil' + k, d.sourcils.c + d.cheveux.gris, p, () => matierePoil(sc, u.tx.prendre(`habits/sourcils${q.f}_c.webp`), d.sourcils.c, d.cheveux.gris * 0.7, { simple: true, coupe: 0.62, brillance: 0.25, pointe: 2.2 })); if (r) { r.cote = k; } }; if (d.sourcils.g.f === d.sourcils.d.f) so(sg, d.sourcils.g, 0); else { so(sg, d.sourcils.g, 1); so(sd, d.sourcils.d, 2); }
     await pause(((cheveux as Piece | null)?.carte.length ?? 0) * 40 + ((barbe as Piece | null)?.carte.length ?? 0) * 40); if (this.fini) return jeter();
-    const longs = (p: Piece) => /long|carre|dreads|queue|tresses|catogan|ondule/.test(p.m.id), poil = (p: Piece | null, fichier: string, coul: string, gris: number) => { if (!p) return; garde(p.m.cat, `${F}|${p.m.id}|${p.m.cat === 'cheveux' ? (chapeau?.m.id ?? '') + (longs(p) ? '|' + vetements.map((x) => x.h.m.id).join() : '') : ''}`, `${fichier}|${coul}|${gris}|${p.m.id}`, () => matierePoil(sc, u.tx.prendre(`cheveux/${fichier}.webp`), coul, gris, {}), (k) => { const o = p.ajuster(c, this.B, this.N, null, 0); if (p.m.cat === 'cheveux' && longs(p)) p.couler(o, this.B, this.N, ep, 0.006); const q = this.partie(p, o, k, 0, [], p.m.cat === 'pilosite', true); if (p.m.cat === 'cheveux' && chapeau) this.aplatir(q, chapeau); this.gonfler(q); return q; }); };
-    poil(cheveux as Piece | null, ch?.tex ?? 'meches', d.cheveux.c, d.cheveux.gris); poil(barbe as Piece | null, ba?.tex ?? 'meches', d.pilosite.c, d.cheveux.gris * 0.9);
+    const longs = (p: Piece) => /long|carre|dreads|queue|tresses|catogan|ondule/.test(p.m.id), poil = (p: Piece | null, fichier: string, coul: string, gris: number) => { if (!p) return; garde(p.m.cat, `${F}|${p.m.id}|${p.m.cat === 'cheveux' ? (chapeau?.m.id ?? '') + (longs(p) ? '|' + vetements.map((x) => x.h.m.id).join() : '') : ''}`, `${fichier}|${coul}|${gris}|${p.m.id}`, () => matierePoil(sc, u.tx.prendre(`cheveux/${fichier}.webp`), coul, gris, {}), (k) => { const o = p.ajuster(c, this.B, this.N, null, 0); if (p.m.cat === 'cheveux' && longs(p)) p.couler(o, this.B, this.N, ep, 0.006); const q = this.partie(p, o, k, 0, [], p.m.cat === 'pilosite', true); const coiffe = p.m.cat === 'cheveux' && neuves.find((x) => x.slot === 'chapeau'); if (coiffe) this.aplatir(q, coiffe); this.gonfler(q); return q; }); };
+    await pause(0); if (this.fini) return jeter();
+    poil(cheveux as Piece | null, ch?.tex ?? 'meches', d.cheveux.c, d.cheveux.gris); await pause(0); if (this.fini) return jeter(); poil(barbe as Piece | null, ba?.tex ?? 'meches', d.pilosite.c, d.cheveux.gris * 0.9);
     // ---- échange : les anciennes parties ne partent qu'une fois les nouvelles prêtes
     this.cout = performance.now() - t0;
     if (souple1) { this.loinVieux = 0.3; if (this.lod === 2) this.lod = -1; if (this.chaine && chapeau) { this.chaine.dispose(); this.chaine = new Chaine(this.sq, chapeau.m, this.B, c); } this.exprDite = ''; return; }
-    for (const p of neuves) if (!this.parties.includes(p)) this.tailler(p, u.qualite === 'mobile' ? 1 : 0); // sans triangles, un maillage se dirait toujours prêt
+    for (const p of neuves) if (!this.parties.includes(p)) { await pause(0); if (this.fini) return jeter(); this.tailler(p, u.qualite === 'mobile' ? 1 : 0); } // sans triangles, un maillage se dirait toujours prêt
     { const apres = etat(), pretes = () => { let ok = true; for (const p of neuves) if (!p.mesh.isReady(true)) ok = false; return ok; };
       if (!pretes()) { if (avant) rendre(avant); for (const fin = performance.now() + 6000; performance.now() < fin && !this.fini && !pretes(); ) await new Promise((k) => setTimeout(k, 25)); if (this.fini) return jeter(); if (avant) rendre(apres); } }
     const vieux = this.parties, vt = this.tete; this.parties = neuves; this.tete = null; this.loinVieux = premier ? -1 : 0.1; this.lod = -1; this.chaine?.dispose(); this.chaine = chapeau?.m.chaine ? new Chaine(this.sq, chapeau.m, this.B, c) : null; this.humeur(); this.exprDite = ''; this.separer(); this.niveau(0);
@@ -187,10 +192,10 @@ export class Humain {
   private bornes = new BoundingInfo(new Vector3(-1.4, 0, -1.4), new Vector3(1.4, 2.4, 1.4));
   private boite(m: Mesh) { m.doNotSyncBoundingInfo = true; m.setBoundingInfo(this.bornes); }
   private borner() { const p = this.sq.p(0); this.bornes.reConstruct(new Vector3(p[0] - 1.4, p[1] - 1.4, p[2] - 1.4), new Vector3(p[0] + 1.4, p[1] + 1.4, p[2] + 1.4), this.racine.computeWorldMatrix(true)); }
-  /** Cheveux sous un couvre-chef : au-dessus de la ligne du bord, les mèches se plaquent au crâne. */
-  private aplatir(q: Partie, h: Piece) {
-    const s = this.sq, y0 = s.r(s.idx.jaw!)[1], c = this.usine.corps; let y1 = 0; for (let i = 1; i < c.nCorps * 3; i += 3) y1 = Math.max(y1, this.B[i]!); const l = y0 + (y1 - y0) * (h.m.ligne ?? 0.55), pv = q.piece!.pv, e = (y1 - y0) * 0.16;
-    for (let i = 0; i < pv.length; i++) { const v = pv[i]! * 3, k = i * 3, y = q.pos[k + 1]!, w = borne((y - l + e * 0.4) / e); if (w <= 0) continue; for (let a = 0; a < 3; a++) { const b = this.B[v + a]! + this.N[v + a]! * 0.003, r = b + (q.pos[k + a]! - b) * 0.12; q.pos[k + a] = q.pos[k + a]! + (r - q.pos[k + a]!) * w; } }
+  /** Cheveux sous un couvre-chef : voir `coiffer`. */
+  private aplatir(q: Partie, h: Partie) {
+    if ((h.piece!.m.ligne ?? 0) > 1) return; // casque de verre : les cheveux restent libres dedans
+    q.cachee = coiffer(q.pos, h.pos, h.carte, h.piece!.tri[0]!, this.B, this.usine.corps.nCorps, this.sq.r(this.sq.idx['eye.L']!));
     normales(q.pos, q.topo, q.n); q.mesh.updateVerticesData(VertexBuffer.PositionKind, etaler(q.pos, q.carte)); q.mesh.updateVerticesData(VertexBuffer.NormalKind, etaler(q.n, q.carte));
   }
   /** Normales des poils : celles du crâne, un peu mêlées à l'orientation des mèches ; l'éclairage reste doux et sans facettes. */
@@ -213,7 +218,7 @@ export class Humain {
   /** Donne à une partie les triangles d'un niveau de détail ; renvoie leur nombre. */
   private tailler(p: Partie, n: 0 | 1): number {
       let t: Uint16Array; if (p.piece) { t = p.piece.triangles(n, ['sourcils'].includes(p.piece.m.cat) ? 0 : p.cote, p.dessus); if (p.piece.m.cat === 'sourcils' && p.cote) t = trier(t, (i) => (p.pos[p.carte[i]! * 3]! < 0 ? 1 : 2) === p.cote); } else t = this.triCorps(n, this.options.premierePersonne ? 'sans' : 'tout');
-      changerIndices(p.mesh, t); return t.length;
+      if (p.cachee) t = visibles(t, p); changerIndices(p.mesh, t); return t.length;
   }
   private triCorps(n: 0 | 1 | 2, quoi: 'tout' | 'sans' | 'tete') {
     const c = this.usine.corps, he = this.sq.idx.head!, ne = this.sq.idx.neck01!; const tete = (v: number) => { let w = 0; for (let e = 0; e < 4; e++) { const o = c.jo[v * 4 + e]!; if (o >= ne && o <= he + 3) w += c.jw[v * 4 + e]!; } return w > 90; };
@@ -230,7 +235,7 @@ export class Humain {
   private fondre(): Mesh {
     const P: number[] = [], N: number[] = [], C: number[] = [], J: number[] = [], W: number[] = [], I: number[] = [], d = this.donnees, c = this.usine.corps, ton = tonPeau(d.peau.teint, d.peau.sousTon), poil0 = lin(hex(d.cheveux.c)), gr = d.cheveux.gris, poil = poil0.map((x) => x * 0.9 * (1 - gr) + 0.42 * gr) as V, lg = lingeDe(d), linge: V = lg ? lin(hex(lg)) : [0.3, 0.31, 0.33];
     for (const p of this.parties) {
-      const id = p.piece?.m.cat, q = p.piece; if (q && ['langue', 'cornee'].includes(q.m.id) || id === 'dents' || id === 'cils' || q?.m.verre) continue; let t = q ? q.triangles(q.m.id === 'crete' ? 1 : 2, id === 'sourcils' ? 0 : p.cote, p.dessus) : this.triCorps(2, 'tout'); if (id === 'sourcils' && p.cote) t = trier(t, (i) => (p.pos[p.carte[i]! * 3]! < 0 ? 1 : 2) === p.cote);
+      const id = p.piece?.m.cat, q = p.piece; if (q && ['langue', 'cornee'].includes(q.m.id) || id === 'dents' || id === 'cils' || q?.m.verre) continue; let t = q ? q.triangles(q.m.id === 'crete' ? 1 : 2, id === 'sourcils' ? 0 : p.cote, p.dessus) : this.triCorps(2, 'tout'); if (id === 'sourcils' && p.cote) t = trier(t, (i) => (p.pos[p.carte[i]! * 3]! < 0 ? 1 : 2) === p.cote); if (p.cachee) t = visibles(t, p);
       const neuf = new Map<number, number>(), jo = q?.jo ?? c.jo, jw = q?.jw ?? c.jw, pc = q && d.tenue ? Object.values(d.tenue).find((x) => x?.id === q.m.id)?.c : undefined, te = pc ? lin(hex(pc)) : null, dom = q?.m.dom, ld = dom ? Math.max(0.06, (dom[0]! + dom[1]! + dom[2]!) / 3) : 1;
       for (const i of t) {
         let k = neuf.get(i); if (k === undefined) {

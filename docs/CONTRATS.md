@@ -217,6 +217,9 @@ Le client ne connaît pas toute la carte. Un objet lui arrive à 280 m et repart
 ## Coffres déjà ouverts
 Le contenu est tiré à la première ouverture puis gardé dans la fiche (`butin[place].c`) jusqu'au regarnissage. Une nouvelle version du catalogue ou des chances n'y change rien. Une fiche d'avant cet enregistrement est fixée à la réouverture, sans ce qui a déjà été pris (`tests/coffre-ancien.test.ts`, partie enregistrée par la version a8901ca).
 
+- **Passages libres** : rien ne se pose devant une porte ou un portail, ni sur un pont élévateur (`genePassage`, `packages/world/src/passages.ts`). Jusqu'à 20 cm au-dessus du seuil, on l'enjambe ; empilé plus haut, c'est refusé. Le serveur seul refuse, l'aperçu du client ne le prévoit pas encore.
+- **Part de l'équipier** : la route faite avec la charge loin du preneur compte pour sa prime (`relais`), sans double compte quand ils roulent ensemble.
+
 ## Règles communes serveur / prédiction (`packages/physics/src/regles.ts`, ajout du lot 6)
 - `driveOf(cmd, vitesse)` : commande réseau vers `Drive`. Le serveur et le client doivent passer par elle, sinon la prédiction diverge.
 - `ferryAt(phase, maintenant)` et `FERRY_MS` : position du bac déduite de l'horloge serveur (`Snap.t`, `Hello.now`).

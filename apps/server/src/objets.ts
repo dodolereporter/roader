@@ -1,5 +1,6 @@
 /** Règles des objets : qui peut les manier, où ils peuvent aller, ce qu'ils portent. */
 import { aPorte, solDe, estFixe, fitsThrough, itemDef, itemSize, layoutOf, placeLibre, planDe, surPlanche, type ItemEnt, type ModuleSpec, type Vec3 } from '@roader/content';
+import { genePassage } from '@roader/world';
 import { checkPlace, glisser, placeABord, placeVehicule, poserDehors, RAPIER, toWorld, yawQuat } from '@roader/physics';
 import { chevauche, type Emprise } from './lieux.ts';
 import type { Partie, Session } from './partie.ts';
@@ -80,6 +81,7 @@ export function poser(p: Partie, s: Session, i: ItemEnt, a: { module: string | n
   const pos: Vec3 = [...a.p], sol = p.sol(pos, 0.5, 1.6); if (sol === null) return refuser('Il n’y a pas de sol ici'); pos[1] = sol;
   if (sol < 0.1 || p.bac.surLEau(pos)) refuser('Pas dans le lac');
   const libre = a.exact ? placeExacte(p, i, a.p, a.yaw) : placeDehors(p, i, pos, a.p[1], a.yaw); if ('non' in libre) return refuser(libre.non);
+  const T = itemSize(i), gene = genePassage(libre.p[0], libre.p[1], libre.p[2], a.yaw, T[0] / 2, T[1], T[2] / 2); if (gene) refuser(gene);
   const ici = p.departs.compter(i, libre.p); p.deplacer(i, { at: 'monde', p: libre.p, yaw: a.yaw }); return p.departs.annonce(ici);
 }
 

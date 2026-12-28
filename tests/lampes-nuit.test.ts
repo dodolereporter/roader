@@ -59,3 +59,8 @@ test('lampes d’objet en « bas » : aller de l’une à l’autre passe par un
   for (let i = 0; i < 150; i++) { v.lamps([L(0, 'a'), L(3, 'b')], [i * 0.02, 1.6, 0.5], 1 / 26, { day: 0, rain: 0 }, null, dt); const f = v.lights[0]!.intensity, x = v.lights[0]!.position.x; plein = Math.max(plein, f); if (i && x !== avant.x) { change++; if (Math.max(f, avant.f) > plein * 0.25) sauts++; } avant = { f, x }; }
   expect(change).toBe(1); expect(sauts).toBe(0); expect(avant.f).toBeCloseTo(plein);
 });
+test('une place qui s’éteint reste vide une image avant de servir ailleurs', () => {
+    const R = new Relais<{ x: number; y: number; z: number }>(1, 0.5), a = { x: 0, y: 0, z: 0 }, b = { x: 30, y: 0, z: 0 }; for (let i = 0; i < 20; i++) R.suivre([{ g: a, rang: 1 }, { g: b, rang: 9 }], 0.05);
+    let avant: unknown = a, vides = 0; for (let i = 0; i < 40; i++) { const p = R.suivre([{ g: b, rang: 1 }, { g: a, rang: 9 }], 0.057)[0]; if (!p) vides++; else if (p.g === b && avant === a) expect(vides).toBeGreaterThan(0); if (p) avant = p.g; }
+    expect(avant).toBe(b); expect(vides).toBe(1);
+});

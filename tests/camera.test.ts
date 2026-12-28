@@ -32,5 +32,18 @@ describe('tête du conducteur', () => {
   it('ne sort la tête que par la vitre ouverte de son côté', () => {
     expect(Rig.dehors(-1.7, -0.4, 1)).toBe(1); expect(Rig.dehors(-1.7, -0.4, 0)).toBe(0); expect(Rig.dehors(1.7, -0.4, 1)).toBe(0); expect(Rig.dehors(-0.9, -0.4, 1)).toBe(0); expect(Rig.dehors(1.7, 0.4, 1)).toBe(1);
   });
+  /** Vitesse stable à 20 m/s, mais le serveur corrige la position : l'image glisse d'un écart qui se résorbe, comme `Smooth`. */
+  const corrige = (ips: number, ecart: number, chaque: number) => {
+    const r = new Rig(), z: number[] = []; let d = 0, x = 0, n = 0;
+    for (let t = 0; t < 12;) { const dt = (1 / ips) * (0.8 + 0.4 * Math.abs(Math.sin(n++ * 12.9))); t += dt; x += 20 * dt; if (Math.floor(t / chaque) !== Math.floor((t - dt) / chaque)) d += n % 2 ? ecart : -ecart; d *= Math.exp(-9 * dt); const q = r.tete(dt, 'a', { p: [0, 0, x + d], q: yawQuat(0) } as Pose, 'asphalte', true, [0, 0, 20]); if (t > 1) z.push(q[2]); }
+    return Math.max(...z) - Math.min(...z);
+  };
+  it('n’avance ni ne recule quand le serveur corrige la position en roulant', () => { for (const ips of [15, 30, 60]) for (const chaque of [0.1, 0.5, 1.3]) expect(corrige(ips, 0.2, chaque), `${ips} images par seconde, toutes les ${chaque} s`).toBeLessThan(0.002); });
+  it('ne balance pas pour un passage de rapport ou de petits coups de gaz', () => {
+    const z = (pas: (t: number) => number) => { const r = new Rig(), o: number[] = []; let x = 0; for (let t = 0; t < 8; t += DT) { const v = pas(t); x += v * DT; o.push(r.tete(DT, 'a', { p: [0, 0, x], q: yawQuat(0) } as Pose, 'asphalte', true, [0, 0, v])[2]); } return o; };
+    const gaz = z((t) => 15 + 0.4 * Math.sin(t * 4)); expect(Math.max(...gaz.map(Math.abs))).toBeLessThan(0.001);
+    // accélération franche coupée 0,25 s toutes les deux secondes : la tête recule, sans revenir en avant à chaque rapport
+    let v = 0; const f = z((t) => { v += (t % 2 < 0.25 ? 0 : 2.6) * DT; return v; }).slice(180); expect(Math.max(...f)).toBeLessThan(0.001); expect(Math.max(...f) - Math.min(...f)).toBeLessThan(0.012);
+  });
   it('élargit la vue sans dépasser 4 degrés', () => { expect(Rig.large(50 / 3.6)).toBe(0); expect(Rig.large(100 / 3.6)).toBeGreaterThan(0.5); expect(Rig.large(90)).toBe(4); expect(Rig.large(-90)).toBe(4); });
 });

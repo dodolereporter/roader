@@ -20,8 +20,8 @@ export class Relais<T extends Source> {
     if (net) P.fill(null); else P.forEach((_, i) => { const c = tenue[i]; if (c && c.rang <= limite && libres > 0) { gardees.add(c.g); libres--; } });
     const neuves: T[] = []; for (const c of liste) { if (libres <= 0) break; if (gardees.has(c.g) || P.some((p) => p && meme(p.g, c.g))) continue; neuves.push(c.g); libres--; }
     for (let i = 0; i < this.n; i++) {
-      let p = P[i] ?? null; if (p) { p.part = Math.max(0, Math.min(1, p.part + (gardees.has(p.g) ? pas : -pas))); if (p.part <= 0) p = P[i] = null; }
-      if (!p && neuves.length && i < n) P[i] = { g: neuves.shift()!, part: pas };
+      let p = P[i] ?? null; const tenait = !!p && !net; if (p) { p.part = Math.max(0, Math.min(1, p.part + (gardees.has(p.g) ? pas : -pas))); if (p.part <= 0) p = P[i] = null; }
+      if (!p && !tenait /* éteinte pendant une image : reprise aussitôt, la lumière sauterait d'un lieu à l'autre */ && neuves.length && i < n) P[i] = { g: neuves.shift()!, part: pas };
     }
     return P;
   }

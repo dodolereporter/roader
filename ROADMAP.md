@@ -45,6 +45,8 @@ Cette liste fait foi. Les cases des étapes plus bas datent parfois du 27/12 et 
    - [x] Accueil de la première arrivée (demande du 28/12) : six étapes, chacune peut se passer ; vu aussi une fois par ceux qui ont déjà une partie ; joué du début à la fin sur ordinateur et téléphone, publié le 28/12 (`43ed17c`)
    - [x] Maisons et décor qui clignotent au loin pendant le chargement (retour du 28/12) : 0 disparition au contrôle, de jour, de nuit et en cabine. Reste à voir dans les rétroviseurs
    - [x] Écran vide au changement de netteté et lampes de nuit qui sautaient (retours du 28/12)
+   - [x] Au volant, la vue avançait et reculait sans cesse : l’effet d’accélération suit la vraie vitesse, plus les corrections du réseau (retour de joueurs du 28/12)
+   - [ ] **Urgent : trous vers les tunnels, on passe sous la carte et la remontée replace encore dessous** (retour du 28/12 au soir)
    - [ ] Qualité d'image jugée insuffisante (retour du 28/12) : herbe et netteté en « Légère », lumière de jour et du soir, bitume, feuillages, peau ; à comparer aux références avant chaque envoi
    - [ ] Personnalisation du personnage et des véhicules lente à ouvrir et saccadée sur petit PC (retour du 28/12)
    - [ ] Pseudo (demande du 28/12) : demandé à la première partie, modifiable depuis le menu, unique, suivi par le compte ; aujourd'hui caché dans le vestiaire

@@ -48,8 +48,11 @@ export class Travaux {
   get enCours(): readonly Travail[] { return this.t.cours; }
   /** Un équipier présent s'occupe encore de la charge ou de la remorque d'un absent. */
   poursuivie(t: Travail, rayon: number): boolean {
-    const p = this.p, l: Vec3[] = t.objets.flatMap((id) => { const i = p.etat.objets.get(id); if (!i) return []; const q = i.loc.at === 'main' ? p.sessions.get(i.loc.player) : null, w = q ? p.posMonde(q) : p.posObjet(i); return w ? [w] : []; }), m = t.module ? p.corps(t.module) : null; if (m) l.push(p.sim.pose(m).p);
-    return l.length > 0 && [...p.sessions.values()].some((s) => s.liaison && s.f.id !== t.par && this.equipier(t, s.f.id) && l.some((q) => plat(q, p.posMonde(s)) < rayon));
+    const p = this.p, l = this.charges(t); return l.length > 0 && [...p.sessions.values()].some((s) => s.liaison && s.f.id !== t.par && this.equipier(t, s.f.id) && l.some((q) => plat(q, p.posMonde(s)) < rayon));
+  }
+  /** Où sont les colis, la charge ou la remorque. */
+  private charges(t: Travail): Vec3[] {
+    const p = this.p, l: Vec3[] = t.objets.flatMap((id) => { const i = p.etat.objets.get(id); if (!i) return []; const q = i.loc.at === 'main' ? p.sessions.get(i.loc.player) : null, w = q ? p.posMonde(q) : p.posObjet(i); return w ? [w] : []; }), m = t.module ? p.corps(t.module) : null; if (m) l.push(p.sim.pose(m).p); return l;
   }
   private equipier(t: Travail, j: string) { return !!t.aides[j] || !!this.p.etat.joueurs.get(t.par)?.friends.includes(j); }
   /** Route faite par la charge elle-même, qui que ce soit qui la porte ou la conduise ; un saut n'est pas un trajet. */
@@ -59,8 +62,9 @@ export class Travaux {
     const a = this.ouCharge.get(t.o.id), d = a ? plat(a, w) : 0; if (a && d < 0.3) return; this.ouCharge.set(t.o.id, [w[0], w[1], w[2]]); if (a && d <= 25) { t.trajet = (t.trajet ?? fait(t)) + d; if (p.tick % 600 < 20) this.sale(); }
   }
   /** Route faite par un équipier avec la charge d'un absent : elle compte pour sa part. */
-  private relais(t: Travail) {
-    const p = this.p; for (const q of p.sessions.values()) { if (!q.liaison || !this.equipier(t, q.f.id)) continue; const k = t.o.id + ' ' + q.f.id, w = p.posMonde(q), a = this.vu.get(k), d = a ? plat(a, w) : 0; if (!a || d > 25) { this.vu.set(k, w); continue; } if (d < 0.3) continue; this.vu.set(k, w); if (!this.poursuivie(t, 8)) continue; const r = t.aides[q.f.id] ??= { m: 0, volant: 0 }; r.m += d; if (q.siege?.seat === 0) r.volant += d; }
+  private relais(t: Travail, preneur?: Session) {
+    const p = this.p, chef = preneur && p.posMonde(preneur); for (const q of p.sessions.values()) { if (!q.liaison || q === preneur || !this.equipier(t, q.f.id)) continue; if (chef && plat(chef, p.posMonde(q)) < COMPAGNON) { this.vu.delete(t.o.id + ' ' + q.f.id); continue; } // à côté du preneur, sa route est déjà comptée
+      const k = t.o.id + ' ' + q.f.id, w = p.posMonde(q), a = this.vu.get(k), d = a ? plat(a, w) : 0; if (!a || d > 25) { this.vu.set(k, w); continue; } if (d < 0.3) continue; this.vu.set(k, w); if (!this.charges(t).some((c) => plat(c, w) < 8)) continue; const r = t.aides[q.f.id] ??= { m: 0, volant: 0 }; r.m += d; if (q.siege?.seat === 0) r.volant += d; }
     if (p.tick % 600 < 20) this.sale();
   }
   /** Annonce d'un absent rendue au tableau, sans paie ni pénalité ; faux s'il faut encore attendre. */
@@ -77,6 +81,7 @@ export class Travaux {
   }
   private oterCharge(t: Travail) { const p = this.p, e = p.etat; for (const id of t.objets) { const i = e.objets.get(id); if (!i) continue; const m = i.loc.at === 'module' ? i.loc.module : null; e.oublier('objets', id); p.sim.objet(id, null); p.portee.effacer(id); if (m) p.charge(m); } }
   private clore(t: Travail) {
+    this.ouCharge.delete(t.o.id);
     for (const k of this.vu.keys()) if (k.startsWith(t.o.id + ' ')) this.vu.delete(k); const p = this.p, e = p.etat; this.oterCharge(t);
     const m = t.module ? e.modules.get(t.module) : null; if (m) {
       for (const i of e.objetsDe(m.e.id)) p.rendre(i, null); const suite = e.suivant(m.e.id); if (suite) { if (p.corps(suite.e.id)) p.sim.unhitch(suite.e.id); suite.e.tow = null; suite.e.state.parked = true; p.majModule(suite); }
@@ -153,7 +158,7 @@ export class Travaux {
   // -------------------------------------------------------------- trois fois par seconde
   suivre(dt: number) {
     const p = this.p; for (const t of [...this.t.cours]) {
-      this.rouler(t); const s = p.sessions.get(t.par); if (!s?.liaison) { this.vu.delete(t.par); this.relais(t); continue; } t.reste -= dt * 1000; if (!t.pret && p.tick % 60 === 0) this.charger(t, s);
+      this.rouler(t); const s = p.sessions.get(t.par); if (!s?.liaison) { this.vu.delete(t.par); this.relais(t); continue; } this.relais(t, s); t.reste -= dt * 1000; if (!t.pret && p.tick % 60 === 0) this.charger(t, s);
       if (t.reste <= 0) { const m = t.module ? p.etat.modules.get(t.module) : null; if (m) try { this.libre(m); } catch { t.reste = 30_000; continue; } this.clore(t); this.publier(); p.info(t.par, `${t.o.titre} : trop tard, l’annonce est repartie`); }
     }
     const faits = new Set(this.t.cours.map((t) => t.par)); for (const j of faits) {

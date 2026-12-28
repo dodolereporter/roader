@@ -340,6 +340,8 @@ export class Game {
     const calme = (ok: () => void) => { setTimeout(() => (Math.abs(this.speed()) > 0.5 || document.hidden ? calme(ok) : window.requestIdleCallback ? window.requestIdleCallback(() => ok(), { timeout: 1200 }) : ok()), Math.abs(this.speed()) > 0.5 ? 1000 : 160); };
     if (this.ready && this.meP) void this.presentoir.prechauffer(this.meP.avatar, () => new Promise(calme)).catch(() => {});
   }
+  /** Vitesse simulée ou reçue, jamais déduite de l'image. */
+  private vitesseDe(id: string): Vec3 | null { const m = this.local.sim.mods.get(id); if (m && !m.kinematic) { const v = m.body.linvel(); return [v.x, v.y, v.z]; } const k = this.mods.get(id)?.last(); return !k ? null : k.v.deck ? [0, 0, 0] /* porté par le bac */ : [...k.v.v]; }
   speed() { const s = this.self?.seat?.module ?? this.local?.walk?.aboard; if (!s) return 0; const m = this.local.sim.mods.get(s); if (m && !m.kinematic) return this.local.sim.speed(m); const k = this.mods.get(s)?.last(); if (!k || k.v.deck) return 0; /* porté par le bac : immobile sur le pont */ const y = yawOf(k.v.pose.q); return k.v.v[0] * Math.sin(y) + k.v.v[2] * Math.cos(y); }
 
   // -------------------------------------------------------------- pas fixe
@@ -405,7 +407,7 @@ export class Game {
   private eyeOf(module: string, seat: number): { p: Vec3; yaw: number } | null { const e = this.local.ents.get(module), s = e && layoutOf(e.spec).seats[seat]; return s ? { p: [s.x, s.y + 0.66 + settings.seat * 0.1, s.z + 0.06], yaw: s.yaw } : null; }
   private look(dt: number, a: number): Eye {
     const s = this.self!, l = this.local; if (this.rig.fall) { const f = this.rig.fall, e = this.rig.falling(dt, f, settings.motion); if (f.t >= f.dur) { this.rig.fall = null; this.rig.pitch = 0; if (!s.seat) l.stand(s); } return e; }
-    if (s.seat) { const e = this.eyeOf(s.seat.module, s.seat.seat), p = this.shown.get(s.seat.module); if (e && p) return this.rig.seat(dt, this.seatKey, p, e.p, e.yaw, settings.motion, this.surface, s.seat.seat < 2 ? this.ents.vehicule(s.seat.module)?.fenetre ?? 0 : 0); return this.rig.eye; }
+    if (s.seat) { const e = this.eyeOf(s.seat.module, s.seat.seat), p = this.shown.get(s.seat.module); if (e && p) return this.rig.seat(dt, this.seatKey, p, e.p, e.yaw, settings.motion, this.surface, s.seat.seat < 2 ? this.ents.vehicule(s.seat.module)?.fenetre ?? 0 : 0, this.vitesseDe(s.seat.module)); return this.rig.eye; }
     if (s.lit) { const m = l.walk?.aboard, { p, yaw, creux } = s.lit; return this.rig.allonge(dt, m ?? 'sol', m ? this.shown.get(m) ?? null : null, [p[0] - Math.sin(yaw) * 0.66, p[1] + (creux ? 0.36 : 0.2), p[2] - Math.cos(yaw) * 0.66], settings.motion); }
     const w = l.walk!, c = l.hist.pending().at(-1)?.c, moving = c ? Math.min(1, Math.hypot(c[1], c[2])) * (c[0] & BTN.run ? 5 : c[0] & BTN.crouch ? 1.3 : 2.7) : 0;
     return this.rig.walk(dt, w.aboard ?? 'sol', w.aboard ? this.shown.get(w.aboard) ?? null : null, l.viewWalk(a), w.aboard && basse(layoutOf(l.ents.get(w.aboard)!.spec)) ? 0.7 : w.crouch ? EYE_LOW : EYE, w.ground ? moving : 0, settings.motion);

@@ -1,6 +1,6 @@
 /** Entrées : clavier par codes physiques, souris capturée, manette et tactile, fondus en un seul état à chaque pas. */
 import { settings } from '../ui/store.ts';
-import { aiderRecul, cadenceVolant, gazRecul } from './aide-conduite.ts';
+import { aiderRecul, butee, cadenceAidee, cadenceVolant, doser, gazRecul, RETOUR } from './aide-conduite.ts';
 import { clamp } from './sync.ts';
 
 export type Key = 'agir' | 'secondaire' | 'klaxon' | 'klaxon-fin' | 'main' | 'menu' | 'carte' | 'carnet' | 'garage' | 'radio' | 'photo' | 'geste' | 'geste-fin' | 'vol' | 'aligner';
@@ -78,13 +78,17 @@ export class Input {
     if (hit(9)) this.press('menu'); if (b.some(Boolean) && !this.used) { this.used = true; this.first(); }
     this.pad = b;
   }
+  /** sens de la commande et temps depuis lequel elle est tenue */ private sens = 0; private tenu = 0;
   /** État à appliquer au pas courant. La direction au clavier monte et revient progressivement. */
   step(dt: number, speed: number, /** angle de la première remorque attelée, au volant seulement */ pli: number | null = null): Axes {
     if (this.blocked) { this.steer *= Math.exp(-dt * 6); return { throttle: 0, brake: 0, steer: this.steer, fwd: 0, side: 0, run: false, jump: false, crouch: false }; }
     const t = this.touch, p = this.padAx, up = this.is('avant') || this.down.has('ArrowUp'), dn = this.is('arriere') || this.down.has('ArrowDown'), lf = this.is('gauche') || this.down.has('ArrowLeft'), rt = this.is('droite') || this.down.has('ArrowRight');
     const kx = (rt ? 1 : 0) - (lf ? 1 : 0), ky = (up ? 1 : 0) - (dn ? 1 : 0), an = t.steer || p.sx;
-    if (an && !kx) this.steer += clamp(an - this.steer, -7 * dt, 7 * dt);
-    else { const back = kx === 0 || Math.sign(kx) !== Math.sign(this.steer), rate = (back ? 3.6 : cadenceVolant(speed, settings.assist)) * dt; this.steer += clamp(kx - this.steer, -rate, rate); }
+    if (settings.assist) { // clavier, doigt et manette : un petit geste corrige, un geste tenu braque
+      const veut = kx || doser(an, speed), sens = kx || (Math.abs(veut - this.steer) > 0.03 ? Math.sign(veut - this.steer) : 0); this.tenu = sens && sens === this.sens ? this.tenu + dt : 0; this.sens = sens; const but = kx ? kx * butee(speed, this.tenu) : veut, d = but - this.steer;
+      const r = (but && Math.sign(but) === Math.sign(this.steer || but) && Math.abs(but) > Math.abs(this.steer) ? cadenceAidee(speed, this.tenu, !kx) : RETOUR) * dt; this.steer += clamp(d, -r, r);
+    } else if (an && !kx) this.steer += clamp(an - this.steer, -7 * dt, 7 * dt);
+    else { const back = kx === 0 || Math.sign(kx) !== Math.sign(this.steer), rate = (back ? 3.6 : cadenceVolant(speed)) * dt; this.steer += clamp(kx - this.steer, -rate, rate); }
     const gaz = clamp(ky + t.throttle + p.gas - p.rev, -1, 1), volant = clamp(this.steer, -1, 1); // au doigt ou à la manette, le geste dose déjà : pas d'aide
     const aide = settings.assist && !an && !t.throttle && !p.rev, r = aide ? gazRecul(gaz, speed, pli) : { throttle: gaz, brake: 0 };
     return {

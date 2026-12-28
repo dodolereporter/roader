@@ -6,6 +6,7 @@ import { estFixe, catalogueDef, craftCost, dedans, placeLibre, rangeDe, ITEMS, T
 import { actif, garageProche, SAFE } from '@roader/world';
 import { casierVise, ui } from './store.ts';
 import { Btn, Color, manque, mat, Scene3D, Sheet, Soldes, Tabs, useAct, useApi, usePresenter, useUi, Vignette } from './commun.tsx';
+import { VehiculesDehors } from './dehors.tsx';
 import { km } from './topo.ts';
 import { Recettes } from './recettes.tsx';
 
@@ -80,6 +81,7 @@ export function Consigne() {
     {tab === 'etabli' && <Recettes etabli={etabli} />}
     {tab === 'etabli' && <div className="tri"><div><label className="champ"><input type="search" value={cherche} placeholder="Chercher un objet" aria-label="Chercher un objet" maxLength={30} onChange={(e) => { setCherche(e.target.value); setPick(null); }} /></label><Btn aria-pressed={portee} onClick={() => { setPortee(!portee); setPick(null); }}>À ma portée</Btn></div>
       <div className="familles" onWheel={(e) => { e.currentTarget.scrollLeft += e.deltaY; }} role="group" aria-label="Familles d’objets">{RANGS.map(([f, n]) => <button key={f} type="button" aria-pressed={!cherche.trim() && f === famille} onClick={(e) => { derniereFamille = f; setFamille(f); setCherche(''); setPick(null); e.currentTarget.scrollIntoView({ block: 'nearest', inline: 'center' }); }}>{FAMILLES[f]} <small>{n}</small></button>)}</div></div>}
+    {tab === 'depot' && retrait && <VehiculesDehors />}
     {!list.length ? <div className="vierge"><p>{vide[0]}</p><p>{vide[1]}</p></div> : groupes.map((g) => <Fragment key={g.cle}>{g.titre}<ul className="casier" role="listbox" aria-label={g.nom}>{g.l.map((q) => { const w = tab === 'etabli' ? manque(me, craftCost(q.def as ItemKey)) : null; return <li key={q.id}><button type="button" role="option" aria-selected={q === i} className={w ? 'cher' : ''} onPointerDown={(e) => saisir(e, q)} onContextMenu={(e) => e.preventDefault()} onClick={() => { if (lache.current) { lache.current = false; return; } setPick(q.id); setSoin(false); }}><Vignette de={q} /><b>{itemName(q)}</b><small>{tab === 'etabli' ? (() => { const c = craftCost(q.def as ItemKey); return `${c.credits} cr. ${mat(c.mat)}`; })() : tab === 'bord' ? kilos(itemDef(q.def).mass) : q.part ? `état ${Math.round(q.part.cond * 100)} %` : kilos(itemDef(q.def).mass)}</small></button></li>; })}</ul></Fragment>)}
     {prise && createPortal(<><div className="bacs">{bacs(prise.i).map((b) => <div key={b.id} data-bac={b.id} className={(prise.sur === b.id ? 'dessus ' : '') + (b.non ? 'non' : '')}><b>{b.nom}</b><small>{b.non ?? 'Lâchez ici'}</small></div>)}</div><div className="fantome" style={{ transform: `translate(${prise.x}px, ${prise.y}px)` }}><Vignette de={prise.i} />{!prise.sur && <b>{itemName(prise.i)}</b>}</div></>, document.querySelector('.roader-ui') ?? document.body)}
   </Sheet>;

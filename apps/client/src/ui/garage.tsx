@@ -9,6 +9,7 @@ import type { Player } from '@roader/protocol';
 import { ui, type Vise } from './store.ts';
 import './garage.css';
 import { Btn, Choice, cm, manque, mat, Note, PALETTE, Rule, Sheet, Soldes, Tabs, Toggle, useAct, useApi, usePresenter, useUi, Vignette } from './commun.tsx';
+import { VehiculesDehors } from './dehors.tsx';
 import { convoyLength } from './hud.tsx';
 import { AtelierImages } from './atelier-images.tsx';
 import { Couleur, Pastilles, Rail, Studio, type Choix } from './studio.tsx';
@@ -118,6 +119,7 @@ function Vide({ me, mine, dessus, onConstruire }: { me: Player | null; mine: Mod
         {dessus ? <><Note tone="alerte">{dessus.name}{(() => { const j = joueurs.find((q) => q.id === dessus.owner); return j ? `, à ${j.name},` : ''; })()} occupe le pont. {proches.length ? 'Pas besoin d’attendre : le vôtre se répare au sol, là où il est garé.' : 'Pas besoin d’attendre : garez votre véhicule dans la cour et tenez-vous à côté, il se répare au sol.'}</Note>{proches[0] && <div className="rangee"><Btn kind="fort" icon="cle" onClick={rejoindre(proches[0])}>Rejoindre {proches[0].name}</Btn></div>}</>
           : pres ? <Note tone="alerte">{pres.name} n’est pas bien posé : {k!.approche!.why}.</Note> : <Note>{k?.pres ? 'Le pont élévateur est vide.' : 'On travaille sur le véhicule ou la remorque posé sur le pont élévateur, dans la halle du garage.'}</Note>}
         {!dessus && proches.length > 0 && <><h3>Garé dans la cour</h3><div className="rangee">{proches.map((q) => <Btn key={q.id} busy={busy} onClick={() => void run({ k: 'amener', pont: k!.id, module: q.id })}>Pousser {q.name} sur le pont</Btn>)}</div></>}
+        <VehiculesDehors />
         {!dessus && <><h3>L’avancer soi-même</h3>
         <ul><li>Entrez au pas dans la halle, bien droit, entre les quatre colonnes.</li><li>Arrêtez-vous quand toutes les roues reposent sur les deux chemins d’acier.</li><li>Pour une remorque, avancez jusqu’à ce qu’elle soit à son tour entre les colonnes. Elle peut rester attelée ; il faut seulement la dételer pour la lever.</li></ul></>}
         <p className="aide">En panne ou coincé ? Ailleurs qu’ici, garez une remorque atelier à côté : on y travaille sans pont.</p></>}

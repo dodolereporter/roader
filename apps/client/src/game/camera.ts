@@ -13,15 +13,17 @@ export class Rig {
   /** Pose lissée du module : seule son inclinaison est adoucie, le cap reste exact. */
   private tilt: Quat = [0, 0, 0, 1]; private tiltKey = '';
   /** Vitesses du véhicule dans le monde, suivie de près et de loin : leur écart dit accélération, virage et choc sans le bruit d'une dérivée. */
-  private pres: Vec3 = [0, 0, 0]; private loin: Vec3 = [0, 0, 0]; private ou: Vec3 | null = null; private corps = ''; private route = 0; private souffle = 0; private effort = 0;
+  private pres: Vec3 = [0, 0, 0]; private loin: Vec3 = [0, 0, 0]; private ou: Vec3 | null = null; private corps = ''; private route = 0; /** décalage avant-arrière de la tête, en mètres */ private recul = 0; private souffle = 0; private effort = 0;
   /** Décalage de la tête (repère du véhicule, en mètres) : elle recule quand on accélère, part vers l'avant au freinage et vers l'extérieur en virage. */
-  tete(dt: number, key: string, m: Pose, sol: string, motion: boolean): Vec3 {
+  tete(dt: number, key: string, m: Pose, sol: string, motion: boolean, /** vraie vitesse du véhicule : la pose affichée glisse après une correction du serveur, sa dérivée ferait croire à un coup d'accélérateur */ vraie: Vec3 | null = null): Vec3 {
     const o = this.ou; this.ou = [...m.p]; if (dt <= 0) return [0, 0, 0]; const v: Vec3 = o ? [(m.p[0] - o[0]) / dt, (m.p[1] - o[1]) / dt, (m.p[2] - o[2]) / dt] : [0, 0, 0], h = Math.hypot(v[0], v[2]);
-    if (!o || key !== this.corps || h > 110) { this.corps = key; this.ou = h > 110 ? null : this.ou; this.pres = [0, 0, 0]; this.loin = [0, 0, 0]; if (o && h <= 110) { this.pres = [...v]; this.loin = [...v]; } return [0, 0, 0]; }
-    this.pres = lerp3(this.pres, v, 1 - Math.exp(-dt / 0.08)); this.loin = lerp3(this.loin, this.pres, 1 - Math.exp(-dt / 0.3)); this.route += h * dt; if (!motion) return [0, 0, 0];
+    if (!o || key !== this.corps || h > 110) { this.corps = key; this.ou = h > 110 ? null : this.ou; this.pres = vraie ? [...vraie] : o && h <= 110 ? [...v] : [0, 0, 0]; this.loin = [...this.pres]; this.recul = 0; return [0, 0, 0]; }
+    this.pres = lerp3(this.pres, vraie ?? v, 1 - Math.exp(-dt / 0.08)); this.loin = lerp3(this.loin, this.pres, 1 - Math.exp(-dt / 0.3)); this.route += h * dt; if (!motion) { this.recul = 0; return [0, 0, 0]; }
     const y = yawOf(m.q), c = Math.cos(y), s = Math.sin(y), d: Vec3 = [this.pres[0] - this.loin[0], this.pres[1] - this.loin[1], this.pres[2] - this.loin[2]], cote = d[0] * c - d[2] * s, long = d[0] * s + d[2] * c;
+    // passage de rapport ou petit coup de gaz : sous le seuil la tête ne bouge pas, au-delà elle suit sans à-coup
+    this.recul = lerp(this.recul, clamp(-Math.sign(long) * Math.max(0, Math.abs(long) - 0.35) * 0.03, -0.035, 0.05), 1 - Math.exp(-dt / 0.25));
     const g = (sol === 'asphalte' ? 0.0003 : sol === 'gravier' ? 0.0018 : 0.0026) * clamp(h / 12, 0, 1), k = this.route; // tremblement fin, par la distance parcourue : nul à l'arrêt
-    return [clamp(-cote * 0.03, -0.045, 0.045), clamp(-d[1] * 0.03, -0.03, 0.03) + g * (Math.sin(k * 3.1) + 0.6 * Math.sin(k * 5.3 + 1)), clamp(-long * 0.04, -0.05, 0.07)];
+    return [clamp(-cote * 0.03, -0.045, 0.045), clamp(-d[1] * 0.03, -0.03, 0.03) + g * (Math.sin(k * 3.1) + 0.6 * Math.sin(k * 5.3 + 1)), this.recul];
   }
   /** À-coup vertical ressenti, en m/s : sert aussi au grincement des ressorts. */
   get choc() { return Math.abs(this.pres[1] - this.loin[1]); }
@@ -36,9 +38,9 @@ export class Rig {
     this.tilt = slerp(this.tilt, t, 1 - Math.exp(-dt * (motion ? 14 : 3))); return mulQ(y, motion ? this.tilt : slerp([0, 0, 0, 1], this.tilt, 0.6));
   }
   /** le joueur pousse une commande : le passage de portière s'achève aussitôt */ presse = false; /** ouverture par où passe l'œil, dans le repère du véhicule */ private par: Vec3 | null = null;
-  seat(dt: number, key: string, m: Pose, eye: Vec3, seatYaw: number, motion: boolean, sol = 'asphalte', vitre = 0): Eye {
+  seat(dt: number, key: string, m: Pose, eye: Vec3, seatYaw: number, motion: boolean, sol = 'asphalte', vitre = 0, vitesse: Vec3 | null = null): Eye {
     // l'œil est devant le cou : tourner la tête le déplace vers le côté regardé, et l'épaule ne bouche plus la vue
-    const l = this.yaw + seatYaw, av = 0.17, cou: Vec3 = [eye[0] + (Math.sin(l) - Math.sin(seatYaw)) * av, eye[1], eye[2] + (Math.cos(l) - Math.cos(seatYaw)) * av * 0.4], n = this.tete(dt, key, m, sol, motion); for (let i = 0; i < 3; i++) cou[i]! += n[i]!;
+    const l = this.yaw + seatYaw, av = 0.17, cou: Vec3 = [eye[0] + (Math.sin(l) - Math.sin(seatYaw)) * av, eye[1], eye[2] + (Math.cos(l) - Math.cos(seatYaw)) * av * 0.4], n = this.tete(dt, key, m, sol, motion, vitesse); for (let i = 0; i < 3; i++) cou[i]! += n[i]!;
     // vitre baissée et tête tournée vers elle : on se penche dehors, on se redresse en regardant devant
     this.penche = lerp(this.penche, Rig.dehors(this.yaw, eye[0], vitre), 1 - Math.exp(-dt * 6)); cou[0] += Math.sign(eye[0]) * this.penche * 0.42; cou[1] += this.penche * 0.03;
     const pli = clamp(n[2] * 0.22, -0.012, 0.016), roule = clamp(-n[0] * 0.45, -0.02, 0.02), corps: Quat = mulQ([Math.sin(pli / 2), 0, 0, Math.cos(pli / 2)], [0, 0, Math.sin(roule / 2), Math.cos(roule / 2)]);
