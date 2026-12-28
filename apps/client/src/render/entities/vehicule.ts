@@ -5,14 +5,14 @@ import { TransformNode } from '@babylonjs/core/Meshes/transformNode.js';
 import { Quaternion, Vector3, Vector4 } from '@babylonjs/core/Maths/math.vector.js';
 import { VertexData } from '@babylonjs/core/Meshes/mesh.vertexData.js';
 import type { PBRMaterial, Scene, ShaderMaterial, ShadowGenerator } from '@babylonjs/core';
-import { adaptationsDe, CHARNIERE, COURSE, isCar, layoutOf, mecaDe, modeleDe, overall, PEDALES, WALL, type Layout, type Mark, type ModuleEnt, type ModuleSpec, type Part, type Pose, type Slot, type Vec3 } from '@roader/content';
+import { adaptationsDe, CHARNIERE, echappementDe, LIGNES, MOTEURS, COURSE, isCar, layoutOf, mecaDe, modeleDe, overall, PEDALES, WALL, type Layout, type Mark, type ModuleEnt, type ModuleSpec, type Part, type Pose, type Slot, type Vec3 } from '@roader/content';
 import type { Env, Pick, Quality } from '../api.ts';
 import { ball, bounds, box, cyl, deform, deformer, lathe, merge, surf, tube, xf, type Etapes, type Grp, type Piece } from './geo.ts';
 import { caisse, estCaisse, pont, ridelle, surFace, type Coque } from './coque.ts';
 import { cabosser, formeVoiture, rayon, type Fn } from './formes.ts';
 import { FACES, livSize, livUv, Livery, splitFaces } from './livree.ts';
 import { LOOKS, metaOf, rainGlass, T, toles, type Hab, type Look, type Materials } from './matieres.ts';
-import { A_PART, COULISSE, essuies, formeModele, glb, INTERIEUR, niveau, OUVRE, pedales, PORTES_PIECE, pieces, RAYON, type Niveau } from './garage.ts';
+import { detacher, A_PART, COULISSE, essuies, formeModele, glb, INTERIEUR, niveau, OUVRE, pedales, PORTES_PIECE, pieces, RAYON, type Niveau } from './garage.ts';
 import type { Library } from './models.ts';
 import { Baie } from './moteur.ts';
 
@@ -31,7 +31,7 @@ interface Vif { m: Mesh; cond: Usure; bosse: ((mat: string) => boolean) | null; 
 /** Pièce peinte versée dans un maillage commun ; `lisse` : jamais bosselée. */
 interface Morceau { g: Grp[]; slot: Slot | null; color: string | null; lisse?: boolean }
 /** Tout ce qu'une construction remplit, à neuf. */
-const vierge = () => ({ meshes: [] as Mesh[], glass: [] as Mesh[], cabin: [] as Mesh[], wheels: [] as Roue[], curtains: [], deploy: [], battants: [], portieres: [], solidIn: [] as Mesh[], wipers: [] as TransformNode[], seats: [] as Mesh[], needles: [] as TransformNode[], pedales: [] as TransformNode[], prises: [] as Mesh[], vifs: [] as Vif[], porte: null, capot: null, marche: null, windshield: null, puits: null, volant: null, pivots: null, cockpitParts: new Map(), glaces: new Map(), vitres: [], levier: null });
+const vierge = () => ({ meshes: [] as Mesh[], glass: [] as Mesh[], cabin: [] as Mesh[], wheels: [] as Roue[], curtains: [], deploy: [], battants: [], portieres: [], solidIn: [] as Mesh[], wipers: [] as TransformNode[], seats: [] as Mesh[], needles: [] as TransformNode[], pedales: [] as TransformNode[], prises: [] as Mesh[], vifs: [] as Vif[], porte: null, capot: null, marche: null, windshield: null, puits: null, volant: null, pivots: null, cockpitParts: new Map(), glaces: new Map(), vitres: [], levier: null, ligne: null });
 /** Ce sommet peut-il bouger sous cette marque ? */
 function pres(m: Mark, s: ModuleSpec, x: number, y: number, z: number): boolean { const lat = m.side === 'gauche' || m.side === 'droite', R = rayon(m), u = lat ? z : x; if (Math.abs(u - m.at) > R || Math.abs(y - m.y) > R * 0.8) return false; return (lat ? x : z) * (m.side === 'gauche' || m.side === 'arriere' ? -1 : 1) >= (lat ? s.wid : s.len) / 2 - 0.34; }
 
@@ -107,9 +107,11 @@ export class ModuleView {
     }
     this.c.dirty++; if (this.livery) yield* this.livery.tacher(neuves, change, (o) => { this.c.mats.envoi += o; });
   }
+  /** Ligne d'échappement : `null` quand elle est démontée, et sans objet pour un moteur électrique. */ private ligne: Mesh | null = null;
+  private montrerLigne() { const m = this.ligne; if (!m || m.isDisposed()) return; const k = mecaDe(this.vrai.ent), on = !!echappementDe(k) && !(k.moteur && MOTEURS[k.moteur.cle].energie === 'electrique'); if (m.isEnabled(false) !== on) { m.setEnabled(on); this.c.dirty++; } }
   /** Usure : réécrite dans les seules pièces dont l'état a vraiment changé. */
   private *user(): Etapes {
-    this.usee = this.ent;
+    this.usee = this.ent; this.montrerLigne();
     for (const v of this.vifs) { const t = toles.get(v.m); if (!t || v.m.isDisposed()) continue;
       for (const p of t.plages) { const c = v.cond(p.mat); if (Math.abs(c - p.cond) < 0.012) continue; p.cond = c; for (let i = p.i0; i < p.i1; i++) t.M[i * 4 + 2] = c; for (let i = p.i0; i < p.i1; i += 20000) { this.c.mats.retoucher(v.m, 'aMat', t.M, i, Math.min(p.i1, i + 20000)); yield; } } }
   }
@@ -145,8 +147,11 @@ export class ModuleView {
     const e = this.ent, s = e.spec, S = this.source, mod = s.modele ? modeleDe(s.modele) : null, F = this.forme = mod ? formeModele(s) : formeVoiture(s), slot = new Map(FIXE), names = mod ? [...[...this.stock.keys()].filter((n) => !A_PART.test(n)).map((n) => [n, slot.get(n) ?? null]), ...(s.rack ? [['galerie', null]] : [])] as [string, Slot | null][] : [...FIXE, [`phares_${s.lights}`, null], ...(s.rack ? [['galerie', null], ['galerie_charge', null], ['echelle', null]] : [])] as [string, Slot | null][];
     // chaque pièce garde sa rouille et, si elle vient d'ailleurs, sa propre teinte : tout tient en deux maillages
     const bodies: Morceau[] = [];
-    for (const [n, q] of names) { const p = S.get(n); if (!p) continue; const rack = n.startsWith('galerie') || n === 'echelle', pl = yield* this.place(p, n === 'retro_G' || n === 'retro_D' ? F.lat : F.ext); void rack; const part = q ? e.parts[q] : undefined; bodies.push({ g: pl.g.map((g) => (n === 'feux_arriere' && g.mat === 'optique' ? { ...g, mat: 'recul' } : g)), slot: q, lisse: n === 'chassis' || n === 'plancher' || n === 'baie_moteur', color: part?.color ?? null }); }
-    yield* this.body('caisse', bodies); if (e.spec.modele === 'camion') yield* this.portesPiece();
+    let ligne: Grp[] = []; for (const [n, q] of names) { let p = S.get(n); if (!p) continue; if (n === 'chassis') { const [reste, l] = detacher(p.groups, (LIGNES[s.modele ?? 'origine'] ?? LIGNES.origine).boites, p.pivot); yield; ligne = (yield* this.place({ ...p, groups: l }, F.ext)).g; p = { ...p, groups: reste }; } const rack = n.startsWith('galerie') || n === 'echelle', pl = yield* this.place(p, n === 'retro_G' || n === 'retro_D' ? F.lat : F.ext); void rack; const part = q ? e.parts[q] : undefined; bodies.push({ g: pl.g.map((g) => (n === 'feux_arriere' && g.mat === 'optique' ? { ...g, mat: 'recul' } : g)), slot: q, lisse: n === 'chassis' || n === 'plancher' || n === 'baie_moteur', color: part?.color ?? null }); }
+    yield* this.body('caisse', bodies);
+    // démontable : maillage à part, caché quand la ligne n'est plus là, rouillé selon son propre état
+    if (ligne.length) { const v = this.vrai; this.ligne = yield* this.add('echappement', ligne, { cond: () => echappementDe(mecaDe(v.ent))?.cond ?? 1, shadow: false }); this.montrerLigne(); }
+    if (e.spec.modele === 'camion') yield* this.portesPiece();
     // le capot s'ouvre : pièce à part, articulée au pied du pare-brise ; bombé si le moteur est trop gros pour la baie
     { const p = S.get('capot'); if (p) { const a = yield* this.place(p, F.ext), n = this.capot = this.node('capot', a.pivot), bombe = (adaptationsDe(mecaDe(e), e.spec.modele)?.capot ?? 0) > 0, back = (g: Grp) => xf(g, { p: [-a.pivot[0], -a.pivot[1], -a.pivot[2]] }); yield* this.body('capot', [{ g: a.g.map((g) => (g.mat === 'noir' && !mod ? { ...g, mat: 'tissu' } : g) /* doublure de feutre */).map((g) => back(bombe ? bomber(g, mod ? mod.moteurEn![2] : F.ext(0, 0, 1.5)[2]) : g)), slot: 'capot', color: e.parts.capot?.color ?? null }], { parent: n, off: a.pivot, pick: { t: 'capot', module: e.id } }); } }
     for (const [k, n] of [[-1, 'porteG'], [1, 'porteD']] as const) {
@@ -324,8 +329,15 @@ export class ModuleView {
   montrer(on: boolean) { if (this.baie) this.baie.montre = on; } dessous(on: boolean) { this.baie?.sous(on); }
   /** Milieu de la baie dans le monde : d'où part le moteur qu'on lève. */ departMoteur() { return this.baie?.depart() ?? null; }
   /** Quelqu'un monte ou descend : la portière de son côté s'ouvre, puis se referme. */
-  portiere(place: number) { const s = this.lay.seats[place]; if (!s || !this.portieres.length) return; const k = s.x < 0 ? 'G' : 'D', t = this.tirees[k]; this.tirees[k] = t < 0.45 ? t : t < 0.8 ? 0.45 : t < 1.4 ? 0.45 * (1.4 - t) / 0.6 : 0; }
-  private battre() { for (const q of this.portieres) { const t = this.tirees[q.k < 0 ? 'G' : 'D'], u = t < 0.45 ? t / 0.45 : t < 0.8 ? 1 : Math.max(0, 1 - ((t - 0.8) / 0.6) ** 2); q.n.rotation.y = -q.k * 1.05 * (t < 0.45 ? 1 - (1 - u) ** 2 : u); } this.c.dirty++; }
+  portiere(place: number) { const s = this.lay.seats[place]; if (!s || !this.portieres.length) return; const k = s.x < 0 ? 'G' : 'D', t = this.tirees[k]; this.tirees[k] = t < 0.36 ? t : t < 0.92 ? 0.36 : t < 1.3 ? 0.36 * (1.3 - t) / 0.38 : 0; }
+  private battre() { for (const q of this.portieres) { const t = this.tirees[q.k < 0 ? 'G' : 'D'], u = t < 0.36 ? t / 0.36 : t < 0.92 ? 1 : Math.max(0, 1 - ((t - 0.92) / 0.38) ** 2); q.n.rotation.y = -q.k * 1.05 * (t < 0.36 ? 1 - (1 - u) ** 2 : u); } this.c.dirty++; }
+  private boites = new Map<number, { x0: number; x1: number; y0: number; y1: number; z0: number }>();
+  /** Poignée de la portière d'une place, dans le monde, portière en mouvement comprise : vers l'arrière du battant, dehors ou dedans. */
+  poignee(place: number, dedans: boolean): { p: Vec3; cote: -1 | 1 } | null {
+    const s = this.lay.seats[place], k = s && s.x < 0 ? -1 : 1, q = s && this.portieres.find((o) => o.k === k); if (!q) return null; let b = this.boites.get(k);
+    if (!b) { b = { x0: 1e9, x1: -1e9, y0: 1e9, y1: -1e9, z0: 1e9 }; for (const m of q.n.getChildMeshes(true)) { if (this.glass.includes(m as Mesh)) continue; const e = m.getBoundingInfo().boundingBox, o = m.position; b.x0 = Math.min(b.x0, e.minimum.x + o.x); b.x1 = Math.max(b.x1, e.maximum.x + o.x); b.y0 = Math.min(b.y0, e.minimum.y + o.y); b.y1 = Math.max(b.y1, e.maximum.y + o.y); b.z0 = Math.min(b.z0, e.minimum.z + o.z); } if (b.z0 > 1e8) return null; this.boites.set(k, b); }
+    const h = Math.min(0.62, (b.y1 - b.y0) * 0.56), t = Vector3.TransformCoordinates(new Vector3(dedans ? (k < 0 ? b.x1 : b.x0) : k < 0 ? b.x0 : b.x1, b.y0 + h - (dedans ? 0.06 : 0), b.z0 * (dedans ? 0.45 : 0.86)), q.n.computeWorldMatrix(true)); return { p: [t.x, t.y, t.z], cote: k };
+  }
   tick(dt: number, env: Env, d2: number, mine: boolean) {
     if (this.ent.spec.modele) { const n = niveau(d2, this.fin, this.c.quality); if (n !== this.fin && !this.travail) { this.fin = n; this.vue = null; } }
     this.baie?.tick(dt, d2, this.motion.lights);

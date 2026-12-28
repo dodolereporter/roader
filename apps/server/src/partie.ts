@@ -130,7 +130,7 @@ export class Partie {
   sortir(s: Session): boolean {
     const id = s.siege?.module ?? s.walk.aboard, m = id ? this.corps(id) : null; if (!m) { this.mettreAPied(s, this.placeSure(s.walk.p)); return true; }
     const q = this.sim.pose(m), hw = m.spec.wid / 2 + m.spec.fender + 0.5, hl = m.spec.len / 2 + 0.6, k = s.siege ? m.lay.seats[s.siege.seat]! : { x: 1, z: m.lay.door?.side === 'droite' ? m.lay.door.at : 0 }, c = Math.sign(k.x || 1), cap = wrap(s.yaw + yawOf(q.q));
-    const essais: Vec3[] = m.lay.door?.side === 'arriere' && !s.siege ? [[0, 0.3, -hl], [hw, 0.3, 0], [-hw, 0.3, 0]] : [[c * hw, 0.3, k.z], [-c * hw, 0.3, k.z], [c * (hw + 0.7), 0.3, k.z], [-c * (hw + 0.7), 0.3, k.z], [0, 0.3, -hl], [0, 0.3, hl]];
+    const essais: Vec3[] = m.lay.door?.side === 'arriere' && !s.siege ? [[0, 0.3, -hl], [hw, 0.3, 0], [-hw, 0.3, 0]] : [/* derrière le battant, que la portière ne balaie personne en se refermant */ ...(s.siege && isCar(m.spec.kind) ? [[c * hw, 0.3, k.z - 0.5] as Vec3] : []), [c * hw, 0.3, k.z], [-c * hw, 0.3, k.z], [c * (hw + 0.7), 0.3, k.z], [-c * (hw + 0.7), 0.3, k.z], [0, 0.3, -hl], [0, 0.3, hl]];
     for (const e of essais) { const w = toWorld(q, e), y = this.solPieds(w); if (y === null || Math.abs(y - w[1]) > 1.6) continue; w[1] = y + 0.04; if (this.debout(w)) { this.mettreAPied(s, w, cap); return true; } }
     // au large, on sort dans l'eau et l'on nage
     if (m.immerge > 0.04 && m.niv !== null) for (const e of essais) { const w = toWorld(q, e), y = this.sol(w, 1.6, 40); if (y !== null && m.niv - y < 1.3) continue; this.mettreAPied(s, [w[0], m.niv - 1.3, w[2]], cap); s.walk.ground = false; return true; }

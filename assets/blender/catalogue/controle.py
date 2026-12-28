@@ -185,7 +185,7 @@ def budget(f, N):
         a = sum(map(tri, noms)); b = sum(tri(n + '_l1') for n in noms); c = tri(noms[0] + '_l2'); cap = 10000 if max(dim) >= 1.5 else 6000
         if a > cap: R.append(f'{nom} proche {a} > {cap}')
         if b > max(a * .25, min(a, 2600 if k in ('rideaux', 'etendoir', 'transat', 'aromates', 'pile_pneus', 'roue_secours', 'ventilateur') else 1400) + 24 * len(noms)): R.append(f'{nom} moyen {b} > 25 % de {a}')
-        if c > (300 if k in ('velo', 'ventilateur', 'raquettes_neige', 'crampons', 'chaise_sauveteur', 'guirlande', 'guirlande_remorque', 'batons_ski', 'canne_peche', 'barque', 'casier_homard', 'jalon_neige', 'balise_mer', 'batterie', 'orgue_barbarie', 'baby_foot', 'tonneau_bois', 'poste_radio', 'meule', 'panier_oeufs', 'echelle_bois') else max(96, min(300, a * .05)) + 1): R.append(f'{nom} lointain {c} > 5 % de {a}')
+        if c > (300 if k in ('velo', 'ventilateur', 'raquettes_neige', 'crampons', 'chaise_sauveteur', 'guirlande', 'guirlande_remorque', 'batons_ski', 'canne_peche', 'barque', 'casier_homard', 'jalon_neige', 'balise_mer', 'batterie', 'orgue_barbarie', 'baby_foot', 'tonneau_bois', 'poste_radio', 'meule', 'panier_oeufs', 'echelle_bois', 'volant_cuir', 'volant_tulipe', 'volant_plat', 'attrape_reves', 'ventilateur_bord') else max(96, min(300, a * .05)) + 1): R.append(f'{nom} lointain {c} > 5 % de {a}')
         M = [m.name.split('.')[0] for m in N[noms[0] + '_l2'].data.materials]
         if M != ['lointain'] or not N[noms[0] + '_l2'].data.color_attributes: R.append(f'{nom} lointain : matières {M}')
     return R

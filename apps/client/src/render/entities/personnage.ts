@@ -21,7 +21,7 @@ export const TETE_LAYER = 0x40000000;
 export interface PlayerPose { p: Vec3; yaw: number; /** lacet de la tête par rapport au buste */ tete?: number; pitch: number; speed: number; crouch: boolean; seated: boolean; driver: boolean; emote: string | null; ragdoll: null | { t: number; flat: boolean; v: Vec3 }; holding: boolean; visible: boolean;
   /** allongé sur un lit : `p` est le dessus du matelas sous les hanches, `yaw` va vers les pieds */ couche?: boolean; /** dans un hamac */ creux?: boolean; /** en l'air */ saut?: boolean; /** profondeur des pieds sous la surface, lacs d'altitude compris */ eau?: number; nage?: boolean; vy?: number }
 /** Ce que la scène sait de plus que la pose reçue. */
-export interface Autour { oeil: Vec3; camera: Camera; /** ce joueur est le nôtre */ soi: boolean; ambiance: number; exposition: number; /** module où il se trouve */ module: ModuleView | null; /** siège du joueur local, -1 à pied */ siege: number; /** objet tenu */ objet: { taille: Vec3; moteur: boolean; /** écart des mains, objet à deux mains */ largeur?: number; deux?: boolean } | null; /** centre monde de l'objet tenu au coin de l'œil */ tenu: Vector3 | null; /** objet à deux mains : points de prise, dans le monde */ flancs?: { g: Vector3; d: Vector3 } | null; /** son axe debout, dans le monde : la main l'entoure et penche avec lui */ haut?: Vector3 | null }
+export interface Autour { oeil: Vec3; /** le joueur local pousse une commande */ presse?: boolean; camera: Camera; /** ce joueur est le nôtre */ soi: boolean; ambiance: number; exposition: number; /** module où il se trouve */ module: ModuleView | null; /** siège du joueur local, -1 à pied */ siege: number; /** objet tenu */ objet: { taille: Vec3; moteur: boolean; /** écart des mains, objet à deux mains */ largeur?: number; deux?: boolean } | null; /** centre monde de l'objet tenu au coin de l'œil */ tenu: Vector3 | null; /** objet à deux mains : points de prise, dans le monde */ flancs?: { g: Vector3; d: Vector3 } | null; /** son axe debout, dans le monde : la main l'entoure et penche avec lui */ haut?: Vector3 | null }
 
 let usine: { scene: Scene; q: Quality; p: Promise<Humains>; h: Humains | null } | null = null;
 const niveauDe = (q: Quality): QualiteHumain => (q === 'bas' && typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches ? 'mobile' : q);
@@ -75,6 +75,13 @@ export class PlayerView {
   }
   /** Corps complet à l'écran ; tant qu'il ne l'est pas, l'écran de chargement ne l'attend pas. */ get paru() { return this.venue >= 0; }
   poser(s: PlayerPose) { this.s = s; }
+  /** Il monte ou descend : la main va à la poignée, puis referme. */ private seuil: { m: ModuleView; place: number; entre: boolean; t: number } | null = null;
+  passer(m: ModuleView, place: number, entre: boolean) { this.seuil = { m, place, entre, t: 0 }; }
+  /** Main sur la portière : dehors pour ouvrir en montant et refermer en descendant, dedans pour l'inverse. */
+  private tenirPortiere(dt: number, e: Humain['etat'], ici: (w: Vec3) => Vec3) {
+    const q = this.seuil; e.poignee = null; if (!q) return; q.t += dt; if (q.t > 1.5 || q.m.root.isDisposed()) { this.seuil = null; return; }
+    const debut = q.t < 0.7, w = debut ? smooth(0, 0.1, q.t) * (1 - smooth(0.34, 0.5, q.t)) : smooth(0.78, 0.94, q.t) * (1 - smooth(1.28, 1.45, q.t)), p = w > 0.01 ? q.m.poignee(q.place, debut !== q.entre) : null; if (p) e.poignee = { p: ici(p.p), cote: p.cote, w, dedans: debut !== q.entre };
+  }
   get visible() { return !!this.s; }
   /** La caméra d'atelier a quitté les yeux. */ get dehors() { return !!this.s?.visible; }
   get position(): Vec3 { return this.s?.p ?? [0, -99, 0]; }
@@ -106,8 +113,8 @@ export class PlayerView {
     if (!rd) { R.position.set(...p); R.rotation.set(tangue, yaw, roule); }
     // à la première personne, les yeux du corps viennent sous la caméra ; le balancement de la tête est filtré, le buste reste calme
     if (yeux) {
-      const y = h.yeuxLocaux(), k = this.off ? 1 - Math.exp(-dt * (s.nage || s.crouch ? 6 : 2.5)) : 1; this.off ??= [...y]; for (let i = 0; i < 3; i++) this.off[i] = this.off[i]! + (y[i]! - this.off[i]!) * k;
-      const o = this.off, recul = s.seated ? 0.05 : 0.07; R.scaling.setAll(h.taille); R.position.set(0, 0, 0); const M = R.computeWorldMatrix(true), t = Vector3.TransformCoordinates(V.set(o[0], o[1], o[2] + recul), M); R.position.set(oeil[0] - t.x, s.seated || s.nage || s.crouch || s.couche ? oeil[1] - t.y : p[1], oeil[2] - t.z);
+      const y = h.yeuxLocaux(), k = this.off ? 1 - Math.exp(-dt * (this.seuil || h.anim.enTransit ? 40 : s.nage || s.crouch ? 6 : 2.5)) : 1; this.off ??= [...y]; for (let i = 0; i < 3; i++) this.off[i] = this.off[i]! + (y[i]! - this.off[i]!) * k;
+      const o = this.off, recul = s.seated ? 0.05 : 0.07; R.scaling.setAll(h.taille); R.position.set(0, 0, 0); const M = R.computeWorldMatrix(true), t = Vector3.TransformCoordinates(V.set(o[0], o[1], o[2] + recul), M); R.position.set(oeil[0] - t.x, s.seated || s.nage || s.crouch || s.couche || this.seuil || h.anim.enTransit ? oeil[1] - t.y : p[1], oeil[2] - t.z);
     }
     const inv = R.computeWorldMatrix(true).invertToRef(new Matrix()), ici = (w: Vec3): Vec3 => { const t = Vector3.TransformCoordinates(new Vector3(...w), inv); return [t.x, t.y, t.z]; };
     if (vol && m) {
@@ -115,6 +122,7 @@ export class PlayerView {
       vol.centre = ici([c.x, c.y, c.z]); vol.axe = [-k.x, -k.y, -k.z]; vol.angle = -m.volant!.rotation.z;
     } e.volant = yeux && this.venue < 0.25 ? null : vol;
     { const P = vol && m?.ent.spec.modele ? PEDALES[m.ent.spec.modele] : null, au = (i: 0 | 1 | 2): Vec3 => { const w = Vector3.TransformCoordinates(new Vector3(...patin(P!, i, m!.appuis[i])), W!); return ici([w.x, w.y, w.z]); }; e.pedales = P ? { p: [au(0), au(1), au(2)], appui: m!.appuis } : null; }
+    this.tenirPortiere(dt, e, ici); e.presse = yeux ? !!a.presse : s.seated ? (m?.motion.speed ?? 0) > 0.8 : Math.hypot(e.vitesse, e.lateral) > 0.9 && !!h.anim.enTransit;
     // objets et gestes
     const o = a.objet, gros = !!o && (o.deux ?? Math.max(...o.taille) > 0.22); e.porte = o?.moteur || yeux || s.seated ? false : o ? (gros ? 'gros' : 'petit') : s.holding ? 'petit' : false; e.largeur = o ? Math.min(0.75, o.largeur || o.taille[0] * Math.min(1, 1.1 / Math.max(...o.taille))) : 0.4; e.saisie = null;
     if (yeux && o && !o.moteur && a.tenu && this.venue >= 0.25) { const D = a.camera.getDirection(Vector3.RightReadOnly), k = Math.min(1, 0.34 / Math.max(...o.taille)), l = Math.max(0.03, (Math.max(o.taille[0], o.taille[2]) * k) / 2) + (gros ? 0 : 0.02), pt = (g: number): Vec3 => ici([a.tenu!.x + D.x * l * g, a.tenu!.y + D.y * l * g, a.tenu!.z + D.z * l * g]); const m = (v: Vector3): Vec3 => ici([v.x, v.y, v.z]); e.saisie = gros && a.flancs ? { g: m(a.flancs.g), d: m(a.flancs.d) } : { g: gros ? pt(-1) : null, d: a.flancs ? m(a.flancs.d.add(D.scale(0.027))) : pt(1) }; if (!gros && a.haut) { const sens = (v: Vector3): Vec3 => { const t = Vector3.TransformNormal(v, inv).normalize(); return [t.x, t.y, t.z]; }, n = sens(D), y = sens(a.haut); e.saisie.x = [n[1] * y[2] - n[2] * y[1], n[2] * y[0] - n[0] * y[2], n[0] * y[1] - n[1] * y[0]]; e.saisie.n = [-n[0], -n[1], -n[2]]; } }
@@ -139,7 +147,7 @@ export class PlayerView {
   }
   /** Un nom ne s'affiche que si l'on regarde la personne. */
   private etiquette(a: Autour, p: Vec3, s: PlayerPose, d: number) {
-    if (!this.tag) return; const eye = a.oeil, v = a.camera.getForwardRay(1).direction, face = ((p[0] - eye[0]) * v.x + (p[1] + 1 - eye[1]) * v.y + (p[2] - eye[2]) * v.z) / Math.max(d, 0.1), on = !a.soi && !!this.tagKey && d < 60 && d > 1 && face > 0.985; this.tag.setEnabled(on); if (!on) return;
+    if (!this.tag) return; const eye = a.oeil, v = a.camera.getForwardRay(1).direction, face = ((p[0] - eye[0]) * v.x + (p[1] + 1 - eye[1]) * v.y + (p[2] - eye[2]) * v.z) / Math.max(d, 0.1), on = !a.soi && !!this.tagKey && d < 25 && d > 1 && face > 0.996; this.tag.setEnabled(on); if (!on) return;
     const z = clamp(d * 0.075, 0.55, 9), t = this.avatar!.taille; this.tag.scaling.setAll(z); this.tag.position.set(p[0], p[1] + (s.seated ? 1.45 + (d > 14 ? 0.7 : 0) : s.ragdoll?.flat ? 1.2 : s.couche ? 0.7 : t + 0.25) + z * 0.1, p[2]); const m = this.tag.material as StandardMaterial; m.alpha = 1 - smooth(40, 60, d); (m.emissiveTexture as DynamicTexture).level = 1.15 / Math.max(0.05, a.exposition);
   }
   all(): Mesh[] { return this.h?.maillages ?? []; }

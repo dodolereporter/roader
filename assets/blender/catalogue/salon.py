@@ -19,7 +19,7 @@ def dossier(p, w, h, M_, m='velours', ep=.13):
     with p.en(M_): p.coussin((w - .004, h, ep), (0, 0, 0), m, .050, .020, (8, 5), m, .3)
 
 
-@fiche('banquette_droite', 'Banquette modulaire, élément droit', (.70, .84, .62), 17, 70, 'caravane', 'commun', ('bocage', 'plaine', 'montagne'), 'velours', TISSUS, seat=True, surface=True)
+@fiche('banquette_droite', 'Banquette modulaire, élément droit', (.70, .84, .62), 17, 70, 'caravane', 'commun', ('bocage', 'plaine', 'montagne'), 'velours', TISSUS, seat=True, surface=True, plan=.435)
 def _(p, o):
     w = .70; p.boite((w, .54, .020), (0, .01, .29), 'bois_clair', .002, 1, 0); p.facade(w - .006, .235, .016, (0, .285, .175), 'bois_clair', .006, .002); p.boite((w - .02, .50, .064), (0, 0, .032), 'noir', .002); p.boite((w, .018, .60), (0, -.30, .36), 'bois_clair', .002, 1, 0)
     for k in (-1, 1): p.boite((.016, .55, .235), (k * (w / 2 - .008), -.005, .175), 'bois_clair', .001, 1, 1)
@@ -28,7 +28,7 @@ def _(p, o):
     p.boite((w, .05, .012), (0, -.285, .665), 'bois_clair', .003)
 
 
-@fiche('banquette_angle', 'Banquette modulaire, angle', (.62, .84, .62), 18, 75, 'caravane', 'commun', ('bocage', 'plaine', 'montagne'), 'velours', TISSUS, seat=True, surface=True)
+@fiche('banquette_angle', 'Banquette modulaire, angle', (.62, .84, .62), 18, 75, 'caravane', 'commun', ('bocage', 'plaine', 'montagne'), 'velours', TISSUS, seat=True, surface=True, plan=.435)
 def _(p, o):
     """Le dos longe -Y et -X : l'angle se place à gauche ou à droite en le tournant d'un quart."""
     w = .62; p.boite((w, w, .235), (0, 0, .175), 'bois_clair', .003, 1, 0); p.boite((w - .04, w - .04, .064), (0, 0, .032), 'noir', .002); p.boite((w, .018, .60), (0, -.301, .36), 'bois_clair', .002, 1, 0); p.boite((.018, w, .60), (-.301, 0, .36), 'bois_clair', .002, 1, 1)
@@ -37,7 +37,7 @@ def _(p, o):
     p.boite((w, .05, .012), (0, -.285, .665), 'bois_clair', .003)
 
 
-@fiche('banquette_bout', 'Banquette modulaire, bout arrondi', (.70, .84, .62), 18, 78, 'caravane', 'peu commun', ('bocage', 'plaine', 'montagne'), 'velours', TISSUS, seat=True, surface=True)
+@fiche('banquette_bout', 'Banquette modulaire, bout arrondi', (.70, .84, .62), 18, 78, 'caravane', 'peu commun', ('bocage', 'plaine', 'montagne'), 'velours', TISSUS, seat=True, surface=True, plan=.435)
 def _(p, o):
     P = [(-.35, -.31), (.35, -.31), (.35, .06)] + [(.35 - .28 + .28 * cos(a), .06 + .24 * sin(a)) for a in (pi / 2 * i / 10 for i in range(1, 11))] + [(-.35, .30)]
     with p.en(T(0, 0, .055)): p.plaque([(x * .995, y * .985) for x, y in P], .24, 'bois_clair', .002, 1, 0)

@@ -186,7 +186,7 @@ export class Game {
   private auth(id: string, t?: number): Body | null { const k = this.mods.get(id)?.last(); if (!k || (t !== undefined && k.t !== t)) return null; const x = this.bacsA(k.t).get(k.v.deck) ?? { x: 0, z: 0 }; return { p: [k.v.pose.p[0] + x.x, k.v.pose.p[1], k.v.pose.p[2] + x.z], q: k.v.pose.q, v: k.v.v, w: k.v.w }; }
   /** Applique un changement de siège, de module ou de station debout décidé par le serveur. */
   private mode(s: SelfState) {
-    const key = s.seat ? `${s.seat.module}/${s.seat.seat}` : 'pied'; if (key === this.seatKey) return; const first = this.seatKey === '?', was = this.seatKey; this.seatKey = key; if (!first) this.passer(was, key); const l = this.local;
+    const key = s.seat ? `${s.seat.module}/${s.seat.seat}` : 'pied'; if (key === this.seatKey) return; const first = this.seatKey === '?', was = this.seatKey; this.seatKey = key; if (!first) this.passer(was, key, this.me); const l = this.local;
     if (s.seat) { l.walk = null; this.rig.yaw = 0; this.rig.pitch = ui.get().touch ? -0.05 : 0.04; /* petit écran : on relève le regard, la route occupe l'image */ this.hand = true; if (!first) this.sound.play('porte-fin'); if (s.seat.seat === 0 && this.sound.active) this.sound.play('moteur'); }
     else { l.stand(s); this.rig.yaw = wrap(s.yaw); if (was !== 'pied' && !first) this.rig.pitch = 0; }
     this.driving();
@@ -298,6 +298,7 @@ export class Game {
   private step() {
     const seat = this.self!.seat, v = this.speed(), a = this.input.step(DT, v), pitch = this.rig.pitch, l = this.local; let c: Cmd; this.axes = { ...a };
     if (this.vol) { a.throttle = a.steer = a.fwd = a.side = 0; a.brake = 1; a.jump = a.crouch = a.run = false; }
+    this.rig.presse = seat ? Math.abs(a.throttle) > 0.1 : Math.abs(a.fwd) + Math.abs(a.side) > 0.1; this.ents.presser?.(this.rig.presse);
     if (seat) { if (a.throttle && this.hand && seat.seat === 0) this.hand = false; c = [this.hand ? BTN.hand : 0, a.throttle, a.steer, a.brake, this.rig.yaw, pitch]; }
     else { if (a.jump) this.jumpT = 0.1; else this.jumpT -= DT; c = [(a.run ? BTN.run : 0) | (this.jumpT > 0 ? BTN.jump : 0) | (a.crouch ? BTN.crouch : 0), a.fwd, a.side, 0, wrap(this.rig.yaw), pitch]; }
     // on accélère sans avancer : proposer de se dégager
@@ -361,14 +362,18 @@ export class Game {
   }
   /** place de chacun à la dernière image */ private assis = new Map<string, string>();
   /** D'une place à l'autre : les portières concernées battent. */
-  private passer(de: string, a: string) { for (const k of new Set([de, a])) { const [m, n] = k.split('/'); if (m && n !== undefined) this.ents.portiere(m, Number(n)); } }
+  private passer(de: string, a: string, qui: string) {
+    if (de.split('/')[0] === a.split('/')[0]) return; // d'un siège à l'autre, on se glisse sans ouvrir
+    for (const k of new Set([de, a])) { const [m, n] = k.split('/'); if (m && n !== undefined) this.ents.portiere(m, Number(n), qui, k === a); }
+    if (qui === this.me) { const [m, n] = (a === 'pied' ? de : a).split('/'), v = m ? this.local.ents.get(m) : null, e = v && isCar(v.spec.kind) && n !== undefined ? this.eyeOf(m!, Number(n)) : null; this.rig.porte(e?.p ?? null, m ? this.shown.get(m) ?? null : null); }
+  }
   private people(t: number, now: number, a: number, f: Bacs, _dt: number) {
     const holders = new Set<string>(); for (const i of this.local.items.values()) if (i.loc.at === 'main') holders.add(i.loc.player); this.uiPlayers.length = 0;
     for (const [id, p] of this.players) {
       const s = p.online ? this.peds.get(id)?.at(t) : null; if (!s) { if (p.online) this.uiPlayers.push({ ...p, pos: null }); continue; } const m = s.module ? this.shown.get(s.module) : null; let pos: Vec3 = [s.p[0] + (f.get(s.deck)?.x ?? 0), s.p[1], s.p[2] + (f.get(s.deck)?.z ?? 0)], yaw = s.yaw, tete = 0;
       if (s.module && !m) continue; let driver = false;
       if (m) { if (s.seat >= 0) { const e = this.local.ents.get(s.module)!, q = layoutOf(e.spec).seats[s.seat]; if (q) { pos = [q.x, q.y, q.z]; driver = q.driver; /* assis, le buste reste dans le siège : seule la tête suit le regard */ tete = wrap(yaw); yaw = q.yaw; } } pos = toWorld(m, pos); yaw += yawOf(m.q); }
-      { const k = s.seat >= 0 ? `${s.module}/${s.seat}` : 'pied', o = this.assis.get(id); if (o !== k) { this.assis.set(id, k); if (o) this.passer(o, k); } }
+      { const k = s.seat >= 0 ? `${s.module}/${s.seat}` : 'pied', o = this.assis.get(id); if (o !== k) { this.assis.set(id, k); if (o) this.passer(o, k, id); } }
       const couche = !!(s.flags & 128), creux = !!(s.flags & 256), fall = this.falls.get(id), em = this.emotes.get(id); this.uiPlayers.push({ ...p, pos });
       this.ents.posePlayer(id, { p: pos, yaw, tete, pitch: s.pitch, speed: s.flags & 32 ? 5 : s.flags & 16 ? 2.7 : 0, crouch: !!(s.flags & 2), seated: s.seat >= 0, driver, emote: em && em.until > now ? em.e : null, ragdoll: fall && fall.until > now ? { t: (now - fall.t0) / 1000, flat: fall.flat, v: fall.v } : null, holding: holders.has(id) || this.com.sorti(id), visible: true, couche, creux, ...this.eauDe(pos, !!s.module), saut: !couche && s.seat < 0 && !s.module && !(s.flags & 1) });
       if (em?.e === 'dormir' && s.flags & 48) this.emotes.delete(id);
@@ -465,7 +470,7 @@ export class Game {
   }
   private stats(dt: number, now: number, env: Env) {
     this.frames++; this.fpsT += dt; if (this.fpsT >= 0.5) { this.fps = Math.round(this.frames / this.fpsT); this.frames = this.fpsT = 0; }
-    if (settings.quality === 'auto' && !document.hidden && this.auto.frame(dt)) { if (this.auto.level !== this.quality) retenirNiveau(this.auto.level); this.setQuality(this.auto.level); this.resize(); }
+    if (!document.hidden && this.auto.frame(dt, settings.quality !== 'auto')) { if (settings.quality === 'auto') { if (this.auto.level !== this.quality) retenirNiveau(this.auto.level); this.setQuality(this.auto.level); } this.resize(); }
     if (now - this.uiT < 100) return; this.uiT = now; { const k = this.voirPont(this.clock.now(now)), r = this.roulant(); if (JSON.stringify(k) !== JSON.stringify(this.pontVu) || r !== ui.get().roulant) { this.pontVu = k; ui.set({ pont: k, roulant: r }); } } const s = this.self!, l = this.local, c = this.choice, h = this.held(), p = this.rig.eye.p, hints: UiState['hints'] = []; if (c.primary) hints.push({ key: 'agir', label: c.primary.label }); if (c.secondary) hints.push({ key: 'secondaire', label: c.secondary.label });
     if (c.info) hints.push({ key: '×', label: c.info }); if (!ui.get().touch) { if (h && this.spot && (!c.primary || c.primary.place)) hints.push({ key: 'molette', label: 'Tourner' }); }
     if (this.expo) { this.expo.tick(p); const n = !s.seat && !hints.length ? this.expo.nom(p, this.rig.forward) : null; if (n) hints.push({ key: '×', label: n }); }

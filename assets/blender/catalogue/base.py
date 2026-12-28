@@ -248,12 +248,17 @@ class Fiche:
     """Un objet du catalogue : corps, parties mobiles, états et fiche de jeu."""
 
     def __init__(self, cle, label, taille, masse, valeur, style='route', rarete='commun', biomes=(), teinte=None, variantes=None, **f):
-        self.cle, self.taille = cle, taille; self.corps = Objet(cle, teinte); self.mobiles, self.formes, self.lum, self.contenus, self.loin = [], [], None, [], None; self.prises = None  # (gauche, droite) sur des poignées ; sinon mesurées
+        self.cle, self.taille = cle, taille; self.corps = Objet(cle, teinte); self.mobiles, self.formes, self.lum, self.contenus, self.loin = [], [], None, [], None; self.accroche = None; self.prises = None  # (gauche, droite) sur des poignées ; sinon mesurées
         self.f = dict(label=label, size=list(taille), mass=masse, value=valeur, style=style, rarete=rarete, biomes=list(biomes), teinte=teinte, variantes=variantes, **f)
 
     def mobile(self, nom, pivot, axe, angle=None, course=None, parent=None):
         """Partie mobile, dessinée dans le repère de l'objet fermé. axe : 'X', 'Y', 'Z' (Blender). angle en degrés, ou course en mètres ; parent : partie coulissante qui l'entraîne."""
         p = Objet(f'{self.cle}__{nom}', self.corps.teinte, **({'parent': f'{self.cle}__{parent}'} if parent else {})); self.mobiles.append((p, pivot, axe, angle, course)); return p
+
+    def monte(self, poste, point=None, rayon=None):
+        """Pièce d'habitacle : poste où le véhicule la monte, et point d'accroche dans le repère du dessin (dessous, au milieu, par défaut)."""
+        self.accroche = Vector(point) if point else None; self.f['monte'] = poste
+        if rayon: self.f['rayon'] = rayon
 
     def ouvert(self, taille):
         p = Objet(self.cle + '_ouvert', self.corps.teinte); self.formes.append((p, taille)); return p
@@ -297,6 +302,8 @@ def _calage(o):
     for q in pieces + ([o.lum] if o.lum else []) + ([o.loin] if o.loin else []) + [c for c, _ in o.contenus]: q.v = [g(v) for v in q.v]
     o.mobiles = [(q, g(piv), axe, ang, cou) for q, piv, axe, ang, cou in o.mobiles]
     if o.prises: o.prises = tuple(g(v) for v in o.prises)
+    if o.accroche is not None: o.accroche = g(o.accroche)
+    if o.f.get('rayon'): o.f['rayon'] = round(o.f['rayon'] * k[0], 4)
     if o.f.get('plan'): o.f['plan'] = round((o.f['plan'] - c[2]) * k[2], 4)
     for i, (q, t) in enumerate(o.formes):
         a, b = q.bornes(); r = [b[j] - a[j] for j in range(3)]; t = [r[j] if abs(r[j] / w - 1) > .03 else w for j, w in enumerate((t[0], t[2], t[1]))]; t = [max(.002, round(w / .005) * .005) if w > .05 else round(w, 3) for w in t]; q.ajuste(t, tol=.1); o.formes[i] = (q, (t[0], t[2], t[1]))
@@ -631,6 +638,7 @@ def construit(famille, titre_):
             q.v = [v - piv for v in q.v]; e = {'axe': axe, **({'angle': ang} if ang is not None else {'course': cou}), 'corps': o.cle, **q.extras}; q.extras.update(e); L.append((q, piv, e))
         L += [(q, (0, 0, 0), None) for q, _ in o.formes] + ([(o.lum, (0, 0, 0), None)] if o.lum else [])
         if pr and not o.f.get('fixe'): f['prises'] = {k: [round(v[0], 4), round(v[2], 4), round(v[1], 4)] for k, v in zip('gd', pr)}
+        if o.f.get('monte'): f['accroche'] = [round(v, 4) for v in ((o.accroche[0], o.accroche[2], o.accroche[1]) if o.accroche is not None else (0, 0, 0))]
         f['contenus'] = []
         for q, par in o.contenus:
             piv = next((m[1] for m in o.mobiles if m[0].nom == f'{o.cle}__{par}'), Vector((0, 0, 0))); assert not par or any(m[0].nom == f'{o.cle}__{par}' for m in o.mobiles), par; q.v = [v - piv for v in q.v]; q.extras.update({'contenu': True, 'corps': o.cle, **({'parent': f'{o.cle}__{par}'} if par else {})}); L.append((q, piv, None))

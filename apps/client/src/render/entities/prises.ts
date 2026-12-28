@@ -27,3 +27,6 @@ export function flancs(l: Maille[], s: Vec3): Prises {
   }
   return m ?? boite(s);
 }
+
+/** Panneaux plats : on les tient par les deux bords, sinon les mains traversent la face. */
+export const PAR_LES_BORDS: ReadonlySet<string> = new Set(['carte_murale', 'bavettes', 'paravent_pliant', 'assiette_peinte', 'table_rabattable', 'panneau_outils', 'rideaux', 'frange_cabine', 'auvent', 'tapis_exterieur', 'volant_ancien', 'calandre', 'planche_roulettes']);

@@ -32,7 +32,7 @@ export { Sherlock, SherlockBord, SherlockCaches, estHiver, tenueHiver } from './
 export interface EntityViewPlus extends EntityView {
   /** capot levé pour ce joueur seulement, le temps que l’atelier regarde le moteur */ montrerMoteur(id: string | null): void; /** véhicule levé sous lequel ce joueur se tient : sa boîte de vitesses se voit */ travaillerSous(id: string | null): void;
   /** construit d'un trait tout ce qui était étalé */ finir(): void; /** le même travail par tranches ; faux quand il n'en reste plus */ avancer(ms: number): boolean; /** bâtit tout de suite le corps du joueur local, au lieu d'attendre la première image */ incarner(id: string): void; readonly occupe: boolean;
-  portiere(module: string, place: number): void;
+  portiere(module: string, place: number, qui: string, entre: boolean): void; presser(oui: boolean): void;
   setQuality(q: Quality): void; dispose(): void; node(id: string): TransformNode | null; vehicule(id: string): ModuleView | null; readonly sherlock: SherlockBord; /** Indice non lu à proximité : Sherlock sort sa loupe. */ indice(on: boolean): void; ecranGps(e: EcranGps | null): void; /** Lampe du présentoir, servie par une des lampes du jeu. */ studio: Lampe | null; readonly ctx: Ctx; stats(): { files: Record<string, number>; missing: string[]; modules: number; items: number; meshes: number };
 }
 const same = (a: Pick, b: Pick | undefined) => { if (!b || a.t !== b.t) return false; const x = a as Record<string, unknown>, y = b as Record<string, unknown>; return Object.keys(x).every((k) => x[k] === y[k]); };
@@ -106,7 +106,8 @@ class Entities implements EntityViewPlus {
   setPlayer(id: string, avatar: DonneesHumain, name: string) { let p = this.peds.get(id); if (!p) this.peds.set(id, p = { v: new PlayerView(this.c, id) }); p.v.set(avatar, name); for (const i of this.items.values()) if (i.ent.loc.at === 'main' && i.ent.loc.player === id) this.carry(i, id); }
   removePlayer(id: string) { for (const i of this.items.values()) if (i.ent.loc.at === 'main' && i.ent.loc.player === id) { i.root.parent = null; i.root.setEnabled(false); } this.peds.get(id)?.v.dispose(); this.peds.delete(id); this.vie.debouts.delete(id); this.pieds.delete(id); }
   /** Quelqu'un vient de prendre ou de quitter une place. */
-  portiere(module: string, place: number) { this.mods.get(module)?.portiere(place); }
+  portiere(module: string, place: number, qui: string, entre: boolean) { const m = this.mods.get(module); if (!m) return; m.portiere(place); this.peds.get(qui)?.v.passer(m, place, entre); }
+  /** Le joueur local veut déjà partir. */ presser(oui: boolean) { this.vie.presse = oui; }
   /** Le corps de ce joueur est complet et affiché. */ corpsParu(id: string) { return this.peds.get(id)?.v.paru ?? false; }
   posePlayer(id: string, s: PlayerPose) { this.pieds.set(id, { p: s.p, yaw: s.yaw }); this.vie.pose(id, s); if (!s.visible) this.soif = s.emote === 'boire'; if (!s.visible && this.localId !== id) { this.localId = id; for (const i of this.items.values()) if (i.ent.loc.at === 'main') this.carry(i, i.ent.loc.player); } this.peds.get(id)?.v.poser(s); }
   // -------------------------------------------------------------- cabine

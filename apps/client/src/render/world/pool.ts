@@ -20,7 +20,7 @@ export class Pool {
   allure = 0; private vu: [number, number, number] | null = null; private v: [number, number] = [0, 0]; private tic = 0; private oeil: [number, number] = [0, 0];
   /** Une fois par image : vitesse de l'œil, puis tri des demandes devenues inutiles. */
   suivre(x: number, z: number) {
-    const t = performance.now(), p = this.vu; this.vu = [x, z, t]; if (p) { const dt = Math.max(1, t - p[2]) / 1000, a = (x - p[0]) / dt, b = (z - p[1]) / dt; if (Math.hypot(a, b) < 1500) { const k = 1 - Math.exp(-dt * 3); this.v[0] += (a - this.v[0]) * k; this.v[1] += (b - this.v[1]) * k; } }
+    const t = performance.now(), p = this.vu; this.vu = [x, z, t]; if (p) { const dt = Math.max(1, t - p[2]) / 1000, a = (x - p[0]) / dt, b = (z - p[1]) / dt; const h = Math.hypot(a, b); if (h < 1500) { /* un saut isolé (reprise, dépanneuse, téléportation) n'est pas un vol : une image ne pèse jamais plus de 300 m/s */ const k = 1 - Math.exp(-dt * 3), r = Math.min(1, 300 / Math.max(1, h)); this.v[0] += (a * r - this.v[0]) * k; this.v[1] += (b * r - this.v[1]) * k; } }
     this.oeil = [x + this.v[0], z + this.v[1]]; this.allure = Math.min(1, Math.max(0, (Math.hypot(...this.v) - 55) / 95)); if (++this.tic % 12 === 0) this.jeter();
   }
   /** Distance au point où l'œil sera dans une seconde : on prépare ce qui arrive avant ce qui s'éloigne. */

@@ -64,20 +64,21 @@ Précisions du lot 2 : pivot au sol et au centre, face vers l'avant. `fenetre_vo
 Modèles originaux de SherlockOS, créés par l'auteur du projet : **tous droits réservés**, à ne pas modifier ni redistribuer hors du jeu.
 `sherlock.glb` (tenue de base) et `sherlock-hiver.glb` (écharpe). Même squelette et mêmes animations. Le client les met à l'échelle de l'objet `sherlock` (20 cm).
 
-Easter eggs, tous facultatifs et sans texte de mission :
-- **Tableau de bord** : posé sur la planche de bord, Sherlock se penche dans les virages, sursaute au freinage et regarde le conducteur à l'arrêt.
-- **Tenue** : il met son écharpe quand la date réelle est en hiver, ou dès que le convoi dépasse 200 m d'altitude (col du Silence).
-- **Cachettes** : un Sherlock à trouver à pied sous le ponton de l'Est, un autre derrière la longue-vue du belvédère. Les trouver ajoute une page au carnet.
+Secret : rien ne l'annonce à l'écran, et aucun véhicule n'en a un d'office.
+- **Cachettes** (`world/cachettes.ts`) : un canton habité sur trois en garde un, à pied, jamais au départ ; dans le petit monde des Rives, sous le ponton de l'Est et derrière la longue-vue. La même cachette sert une fois à chaque joueur. Le serveur vérifie la distance (`examiner`, clé `sherlock:<canton>:<n>`).
+- **Objet** : trouvé, il passe en main ou au dépôt (`def: 'sherlock'`, `tenue` facultative). Il se pose, se reprend et se sauvegarde comme un autre objet, mais ne se vend, ne s'échange et ne se teinte pas.
+- **Tableau de bord** (`content/sherlock.ts`) : assis à l'avant, on le pose sur la planche ; place enregistrée pour la carrosserie de base, `ents.bord()` donne la vraie. Là, il se penche dans les virages, sursaute au freinage et regarde le conducteur à l'arrêt.
+- **Tenues** : à la loupe, écharpe (cachettes des pays froids), valise, lanterne, parapluie. Les trois dernières sont de petits accessoires posés contre lui : son modèle ne change pas. La collection apparaît au carnet après la première découverte (`Player.sherlock`).
 - **Klaxon** : trois coups de klaxon à l'arrêt, et il salue.
-- **Humeurs**, avec les animations du modèle : `repos` par défaut, `alerte` au freinage brusque, `inquiet` en forte descente, `dort` après deux minutes à l'arrêt, `enquete` près d'un indice non lu, `reussite` quand le bac redémarre, `salut` au klaxon.
-- Modèle : 4 unités de haut, squelette de 30 os (32 en hiver), environ 30 000 triangles. À charger à la demande, une seule instance animée à la fois, animation coupée au-delà de 6 m et en qualité basse.
+- **Humeurs**, avec les animations du modèle : `repos` par défaut, `alerte` au freinage brusque, `inquiet` en forte descente, `dort` après deux minutes à l'arrêt, `enquete` près d'une cachette encore pleine, `reussite` quand le bac redémarre, `salut` au klaxon.
+- Modèle : 4 unités de haut, squelette de 30 os (32 en hiver), environ 30 000 triangles. À charger à la demande, quatre modèles détaillés au plus, animation coupée au-delà de 6 m et en qualité basse.
 
 ## Règles communes serveur / prédiction (`packages/physics/src/regles.ts`, ajout du lot 6)
 - `driveOf(cmd, vitesse)` : commande réseau vers `Drive`. Le serveur et le client doivent passer par elle, sinon la prédiction diverge.
 - `ferryAt(phase, maintenant)` et `FERRY_MS` : position du bac déduite de l'horloge serveur (`Snap.t`, `Hello.now`).
 - `checkPlace(plan, objets, objet, p, lacet, support)` : validité d'une pose dans un module, message en français ou `null`.
 - `Snap.ack` = numéro du dernier pas de commande appliqué ; `InputMsg.s` = numéro du premier pas du paquet.
-- Lieux visés par le regard (`{ t: 'lieu', what }`) : `bac` (panneau), `carte-garage`, `carte-postale`, `sherlock-ponton`, `sherlock-longue-vue`, `epave-1|2|3` (à fouiller), `garage` ou `etabli` (établi), `pont` (boîtier du pont élévateur), `pont-colonne`. Le client envoie `examiner` avec la même clé, `fouiller` avec `spot` = la clé pour les épaves.
+- Lieux visés par le regard (`{ t: 'lieu', what }`) : `bac` (panneau), `carte-garage`, `carte-postale`, `sherlock:…` ou `sherlock-…` (cachette), `epave-1|2|3` (à fouiller), `garage` ou `etabli` (établi), `pont` (boîtier du pont élévateur), `pont-colonne`. Le client envoie `examiner` avec la même clé, `fouiller` avec `spot` = la clé pour les épaves.
 
 ## Pont élévateur (`packages/world/src/ponts.ts`, `packages/physics/src/pont.ts`, `apps/server/src/ponts.ts`)
 - Un garage déclare un `Pont { id, x, y, z, yaw, libre }` : centre, dessus de dalle, cap de l'axe de passage, hauteur libre au-dessus. Les cotes communes sont dans `PONT` ; garder libre `PONT.hx` × `PONT.hz` autour du centre. `pontProche(point, rayon)` le retrouve.

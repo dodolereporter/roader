@@ -378,6 +378,8 @@ Fleurs, avant-bras gauche `bras_fleurs_G`, Vagues, avant-bras gauche `bras_vague
 | `pedales` | au volant : talons au plancher, pied droit accélérateur ou frein, pied gauche repose-pied ou débrayage (`PEDALES`, `module.appuis`) |
 | `lacet`, `tangage` | regard relatif au corps |
 | `socle` | sur un socle tournant |
+| `poignee` | `{ p, cote, w, dedans }` : main sur la poignée d'une portière ; `w` : force de 0 à 1, `cote` : main gauche (-1) ou droite (1). La main renonce si la poignée est hors de portée |
+| `presse` | la personne insiste : la montée ou la descente va trois fois plus vite |
 | `nage`, `eau`, `vy` | `nage` : vrai quand la physique fait nager ; `eau` : profondeur des pieds sous la surface, en mètres, à donner aussi en marchant dans l'eau ; `vy` : vitesse verticale |
 
 - **Une fois** : `h.jouer('porte', { cible: [x, y, z] })` renvoie la durée. Gestes : `porte`, `pousser_porte`, `prendre`, `prendre_gros`, `poser`, `poser_gros`, `boire`, `relever`, `berge`, `bouton` (index sur un bouton, `cible` = le bouton). La cible est dans le repère du personnage : x à droite, z devant.
@@ -394,6 +396,8 @@ Fleurs, avant-bras gauche `bras_fleurs_G`, Vagues, avant-bras gauche `bras_vague
 - **Données** : `packages/content/src/humain.ts`. Le serveur valide tout avec `validerHumain` ; un ancien compte est converti au chargement par `humainDepuisAvatar`, l'original reste dans la fiche (`ancienne`).
 - **Rendu** : `entities/personnage.ts` (un joueur : place, siège, volant, nage, objets, étiquette) et `entities/joueurs.ts` (gestes déclenchés par les vraies actions, module où chacun se trouve, une passe d'animation par image).
 - **Première personne** : la tête est un maillage à part, sur un calque vu seulement des rétroviseurs ; `h.taille` met les yeux du corps à la hauteur de la caméra. `h.etat.saisie` pose les mains autour de l'objet tenu.
+- **Portières** : `ents.portiere(module, place, qui, entre)` ouvre le battant et prévient le personnage ; `ModuleView.poignee(place, dedans)` donne la poignée, déduite de la boîte du battant ; `rig.porte` fait passer l'œil par l'ouverture. Rien n'attend la fin du geste : les commandes agissent tout de suite.
+- **Objets plats** : ajouter leur clé à `PAR_LES_BORDS` (`entities/prises.ts`) si les mains traversent la face.
 - **Cabine basse** : `h.etat.plafond` incline le dos et plie la nuque ; le couvre-chef s'enlève s'il ne passe toujours pas (`seats[].plafond` du véhicule).
 - **Ombres** : `h.ombres` seulement, le maillage fondu, un appel par cascade ; plus d'ombre au-delà de 45 m.
 - **Envois** : `envoi.ts` étale textures et géométries, un mégaoctet par image au plus. Le personnage apparaît quand tout est prêt ; un changement garde l'ancienne apparence jusque-là.

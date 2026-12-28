@@ -77,4 +77,4 @@ Personne ne peut abîmer durablement ce qui est à vous. **Mode tranquille** sup
 - **Mal au cœur** : Réglages, Image, Mouvement réduit, et élargissez le champ de vision.
 - **Liaison coupée** : le jeu se reconnecte seul et vous retrouvez votre place.
 
-Il paraît aussi qu'un certain détective à loupe voyage sur les tableaux de bord et sort son écharpe quand il fait froid. Ouvrez l'œil, surtout à pied.
+Le monde garde quelques secrets, et aucun ne s'affiche sur la carte. Ouvrez l'œil, surtout à pied.

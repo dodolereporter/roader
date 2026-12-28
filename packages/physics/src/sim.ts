@@ -117,6 +117,8 @@ export class Sim {
   constructor() {
     this.world = new RAPIER.World({ x: 0, y: -9.81, z: 0 });
     this.world.timestep = DT; this.world.numSolverIterations = 10;
+    // après chaque pas, Rapier refait le tour de tous les volumes pour y chercher des corps mous qui se seraient déchirés : il n'y en a pas, et ce tour coûtait plus que la physique
+    this.world.mapNewSoftBodies = () => {};
     if (!actif) this.groupes.push(this.seul = new Groupe()); const fixed = this.world.createRigidBody(RAPIER.RigidBodyDesc.fixed());
     // sur le continent, chaussées, murs et glissières viennent avec chaque tuile
     if (!actif) for (const r of ROADS) for (let i = 0; i < r.samples.length - 1; i += 100) {

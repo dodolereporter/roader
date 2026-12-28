@@ -4,6 +4,27 @@ Cahier des charges : `ROADER-Prompt-Claude-Code.md`. Direction artistique : `doc
 
 Légende : [x] fait et vérifié, [~] écrit mais pas encore vérifié, [ ] à faire.
 
+## Ce qui manque vraiment (revu le 28/12/2026 vers 11 h)
+
+Cette liste fait foi. Les cases des étapes plus bas datent parfois du 27/12 et n'ont pas toutes été recochées.
+
+1. **Fluidité et base technique**
+   - [ ] Petit portable en « Légère », processeur freiné 4 fois : 30 images/s stables (mesuré : 16 à 32). Physique allégée et résolution adaptative écrites ; façades, ombres, convoi, visée et matières en cours
+   - [ ] Images figées près du garage de départ ; chargement toujours sous 8 s
+   - [ ] Entités envoyées par secteurs ; essai sur un vrai téléphone ; mesure en 1080p « haut »
+2. **Pas commencé**
+   - [ ] Menu filmé en direct dans le vrai monde ; arrivée dans une grange avec un véhicule à remonter
+   - [ ] Groupe de route, rejoindre, ami suivi en direct sur le GPS ; trajets panoramiques ou sans autoroute
+   - [ ] Marché, prêts, contrats ; mode photo ; 134 effets sur 329 (21 partiels)
+3. **À terminer ou à vérifier**
+   - [ ] Charge lourde, remorque, réparation, photo et convoi joués jusqu'à la paie
+   - [ ] Sherlock : à trouver dans le monde, plus jamais donné au départ
+   - [ ] Meubles, décos et objets à trouver sur la carte : posés dans le décor ou rangés dans des coffres, malles, valises et épaves ; tout le catalogue trouvable
+   - [ ] Sac à dos, grille d'inventaire, dépôts ; nuit lisible ; rues vides ; gares, refuges et aires
+   - [ ] Sons jugés à l'oreille ; voix avec de vrais micros ; parties à 4 puis 8 joueurs
+   - [ ] Écran des crédits : tous les auteurs CC-BY, avec la version de chaque licence
+4. **En continu** : meubles, décos, peintures, styles et intérieurs de véhicules
+
 ## Cap
 
 Réussir d'abord une soirée à deux aux Rives, puis agrandir le monde. La plus petite aventure se joue de bout en bout dans la région provisoire `rives-01` (parcours `pnpm e2e`, captures dans `docs/captures/`).
@@ -37,6 +58,7 @@ Réussir d'abord une soirée à deux aux Rives, puis agrandir le monde. La plus 
 - [ ] Biomes francs (demande du 27/12/2026) : haute montagne, moyenne montagne, collines, plaines plates, forêt profonde, désert de sable, désert de pierre et canyons, salines, steppe, côte, falaises, plages et îles, delta, volcans, grand nord. Grandes provinces, transitions progressives, reliefs de presque nuls à plus de 2 000 m
 - [ ] Chaque biome change la route, les bourgs, les plantes, le sol, la lumière, la météo, les lieux, les missions et ce que subit le véhicule
 - [ ] Hiérarchie de routes : sentier, chemin, piste, communale, départementale, nationale, voie rapide, autoroute, rues ; tracé, revêtement, marquage, panneaux et numéros propres à chacune ; ronds-points, échangeurs, aires de repos et de service
+- [ ] Prochaine version du monde : réseau d'autoroutes en diagonale (le tracé actuel ne change pas d'ici là)
 - [ ] Routes affichées et ressenties en jeu selon leur classe : bruit, vibrations, adhérence, poussière, boue, nids-de-poule ; GPS avec choix « éviter autoroutes » ou « éviter pistes »
 - [ ] Ouvrages d'art générés selon le relief : ponts (pierre, bois, béton, métal, suspendus), viaducs, chaussées vers les îles, tunnels, galeries, corniches, lacets, gués, bacs, routes qui se croisent en hauteur
 - [ ] Ponts et ouvrages affichés et solides en jeu (rendu et physique ne connaissent aujourd'hui que le tunnel) ; écho, éclairage, vent sur les grands ponts

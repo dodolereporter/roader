@@ -1,5 +1,5 @@
 /** Modèles entiers du garage : fichiers chargés à la demande, pièces converties une par une pour ne jamais bloquer une image. */
-import { CHARNIERE, modeleDe, type CleModele, type Pedales, type Modele, type ModuleSpec, type Vec3 } from '@roader/content';
+import { CHARNIERE, modeleDe, type BoiteLigne, type CleModele, type Pedales, type Modele, type ModuleSpec, type Vec3 } from '@roader/content';
 import { orient, type Etapes, type Grp, type Piece } from './geo.ts';
 import { loadGlb, type Glb } from './models.ts';
 import type { Forme } from './formes.ts';
@@ -38,14 +38,29 @@ export const RAYON: Record<string, number> = { roue_mini: 0.28, roue_route: 0.33
 export function niveau(d2: number, avant: Niveau, q: string): Niveau {
   const [a, b] = q === 'haut' ? [28, 95] : q === 'moyen' ? [12, 55] : [0, 26], d = Math.sqrt(d2), k = (l: number, n: Niveau) => (avant <= n ? l * 1.12 : l * 0.95); return d < k(a, 0) ? 0 : d < k(b, 1) ? 1 : 2;
 }
+/** Tête de l'îlot de chaque sommet : deux sommets au même endroit ou sur le même triangle vont ensemble. */
+function ilots(g: Grp): (i: number) => number {
+  const n = g.pos.length / 3, p = Array.from({ length: n }, (_, i) => i), tete = (i: number): number => { while (p[i] !== i) i = p[i] = p[p[i]!]!; return i; }, vu = new Map<string, number>();
+  for (let i = 0; i < n; i++) { const k = [0, 1, 2].map((c) => Math.round(g.pos[i * 3 + c]! * 1e4)).join(); const o = vu.get(k); if (o === undefined) vu.set(k, i); else p[tete(i)] = tete(o); }
+  for (let i = 0; i < g.idx.length; i += 3) { p[tete(g.idx[i]!)] = tete(g.idx[i + 1]!); p[tete(g.idx[i + 2]!)] = tete(g.idx[i + 1]!); } return tete;
+}
+/** Détache la ligne d'échappement moulée avec le châssis : le reste, puis la ligne. */
+export function detacher(l: Grp[], boites: readonly BoiteLigne[], pivot: Vec3 = [0, 0, 0]): [Grp[], Grp[]] {
+  const reste: Grp[] = [], ligne: Grp[] = [];
+  for (const g of l) {
+    const B = boites.filter((b) => b.mats.includes(g.mat)); if (!B.length) { reste.push(g); continue; } const tete = ilots(g), vu = new Map<number, number[]>();
+    for (const i of g.idx) { const t = tete(i); let q = vu.get(t); if (!q) vu.set(t, q = [1e9, 1e9, 1e9, -1e9, -1e9, -1e9]); for (let k = 0; k < 3; k++) { const v = g.pos[i * 3 + k]! + pivot[k]!; q[k] = Math.min(q[k]!, v); q[k + 3] = Math.max(q[k + 3]!, v); } }
+    const a = new Set<number>(); for (const [t, q] of vu) if (B.some((b) => [0, 1, 2].every((k) => q[k]! >= b.a[k]! && q[k + 3]! <= b.b[k]!) && Math.hypot(q[3]! - q[0]!, q[4]! - q[1]!, q[5]! - q[2]!) >= b.min)) a.add(t);
+    const I: [number[], number[]] = [[], []]; for (let i = 0; i < g.idx.length; i += 3) I[a.has(tete(g.idx[i]!)) ? 1 : 0].push(g.idx[i]!, g.idx[i + 1]!, g.idx[i + 2]!);
+    if (!I[1].length) { reste.push(g); continue; } if (I[0].length) reste.push(extraire({ ...g, idx: I[0] })); ligne.push(extraire({ ...g, idx: I[1] }));
+  }
+  return [reste, ligne];
+}
 /** Sépare les deux essuie-glaces, îlot par îlot. */
 export function essuies(l: Grp[]): [Grp[], Grp[]] {
   let a = 1e9, b = -1e9; for (const g of l) for (let i = 0; i < g.pos.length; i += 3) { a = Math.min(a, g.pos[i]!); b = Math.max(b, g.pos[i]!); } const lim = (a + b) / 2 - 0.04, out: [Grp[], Grp[]] = [[], []];
   for (const g of l) {
-    const n = g.pos.length / 3, p = Array.from({ length: n }, (_, i) => i), tete = (i: number): number => { while (p[i] !== i) i = p[i] = p[p[i]!]!; return i; }, vu = new Map<string, number>();
-    for (let i = 0; i < n; i++) { const k = [0, 1, 2].map((c) => Math.round(g.pos[i * 3 + c]! * 1e4)).join(); const o = vu.get(k); if (o === undefined) vu.set(k, i); else p[tete(i)] = tete(o); }
-    for (let i = 0; i < g.idx.length; i += 3) { p[tete(g.idx[i]!)] = tete(g.idx[i + 1]!); p[tete(g.idx[i + 2]!)] = tete(g.idx[i + 1]!); }
-    const x0 = new Map<number, [number, number]>(); for (let i = 0; i < n; i++) { const t = tete(i), q = x0.get(t), x = g.pos[i * 3]!; if (q) { q[0] = Math.min(q[0], x); q[1] = Math.max(q[1], x); } else x0.set(t, [x, x]); }
+    const n = g.pos.length / 3, tete = ilots(g), x0 = new Map<number, [number, number]>(); for (let i = 0; i < n; i++) { const t = tete(i), q = x0.get(t), x = g.pos[i * 3]!; if (q) { q[0] = Math.min(q[0], x); q[1] = Math.max(q[1], x); } else x0.set(t, [x, x]); }
     const I: [number[], number[]] = [[], []]; for (let i = 0; i < g.idx.length; i += 3) { const q = x0.get(tete(g.idx[i]!))!; I[(q[0] + q[1]) / 2 > lim ? 1 : 0].push(g.idx[i]!, g.idx[i + 1]!, g.idx[i + 2]!); } for (const k of [0, 1] as const) if (I[k].length) out[k].push({ ...g, idx: I[k] });
   }
   return out;

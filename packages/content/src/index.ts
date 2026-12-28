@@ -6,6 +6,7 @@ import { INTERIEURS, type Interieur } from './interieurs.ts';
 export { hautA, INTERIEURS, type Fixe, type Interieur } from './interieurs.ts';
 export { modeleDe, MODELES, type CleModele, type Modele } from './modeles.ts';
 export { CHARNIERE, COURSE, patin, PEDALES, type Pedales } from './pedales.ts';
+export * from './echappement.ts';
 import { CATALOGUE, type CatalogueDef, type CatalogueKey } from './catalogue.ts';
 export { CATALOGUE, MATIERES, catalogueDef, type CatalogueDef, type CatalogueKey } from './catalogue.ts';
 export type Vec3 = [number, number, number];

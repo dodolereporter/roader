@@ -32,7 +32,9 @@ Le serveur tire l'annonce, pose la charge, suit la route et paie. Le travail, sa
 
 ## Vu dans le vrai jeu
 
-Rejoué au navigateur par un conducteur automatique (`scripts/livraison-continent.ts`) : le premier papier est décroché 43 secondes après l'arrivée, sans compter les 8 derniers mètres à pied, que l'essai saute. Une course de 1,3 km a été roulée en 96 secondes, pour 101 annoncées, puis livrée au clavier et payée 15 crédits. Une seconde demande de paie est refusée.
+Rejoué au navigateur par un joueur automatique (`scripts/annonces-continent.ts`, scénario `joueur`), sans raccourci : papier décroché 47 secondes après l'arrivée, deux colis portés et posés dans la caravane à 61 et 81 secondes, arrivée à 201 secondes, paie à 210 secondes. 15 crédits, aucune hésitation, aucun recalage de position.
+
+Autres travaux menés jusqu'à la paie, en sautant une partie de la route : charge lourde (25 crédits), photo (20), réparation (25), convoi à deux (46 et 32).
 
 ## Les chiffres
 

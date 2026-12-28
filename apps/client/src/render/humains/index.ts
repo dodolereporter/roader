@@ -266,7 +266,7 @@ export class Humain {
     this.repos += dt; if (dist > 30 && this.repos < (dist > 70 ? 0.1 : 0.045)) { this.borner(); return; } dt = Math.min(this.repos, 0.1); this.repos = 0;
     this.anim.repere.m = this.racine.computeWorldMatrix(true).m; this.anim.suspendu = !!this.poupee && !this.poupee.fin; this.anim.animer(dt, this.etat); this.prises(); if (this.poupee && !this.poupee.pas(dt, this.sq)) this.poupee = null;
     this.plat += (this.platBut - this.plat) * (1 - Math.exp(-dt * (this.platBut ? 22 : 3.5))); const pl = this.plat, e = this.taille; this.racine.scaling.set(e * (1 + pl * 0.35), e * (1 - pl * 0.86), e * (1 + pl * 0.35)); for (const p of this.parties) if (p.mat !== u.cornee) (p.mat as unknown as { _environmentIntensity: number })._environmentIntensity = this.ambiance; // champ direct : le mutateur recompilerait
-    this.chaine?.pas(dt, this.racine); this.sq.envoyer(); this.borner(); if (this.semelle && !this.etat.assis && !this.poupee) this.decaler(this.semelle * this.anim.debout); if (l < 2 && dist < 9 && !this.plancher && !px) this.visage(dt);
+    this.chaine?.pas(dt, this.racine, this.etat.assis || this.etat.socle); this.sq.envoyer(); this.borner(); if (this.semelle && !this.etat.assis && !this.poupee) this.decaler(this.semelle * this.anim.debout); if (l < 2 && dist < 9 && !this.plancher && !px) this.visage(dt);
   }
   private decaler(y: number) { const m = this.sq.mats; for (let i = 13; i < m.length; i += 16) m[i] = m[i]! + y; }
   /** Vrai quand les textures de ce personnage sont prêtes. */

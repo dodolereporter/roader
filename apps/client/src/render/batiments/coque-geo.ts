@@ -126,9 +126,10 @@ export function loin(o: [number, number, number], T: { pos: number[]; uv: number
 
 /** Coque prête à monter ; `n` : indices des trois niveaux de chaque corps. */
 export interface GeoCoque { pos: Float32Array; uv: Float32Array; nor: Int8Array; tint: Uint8Array; mat: Uint8Array; usu: Uint8Array; n: Uint32Array[][]; lo: [number, number, number]; hi: [number, number, number]; loin: Loin }
-export function formerCoque(plan: Plan): GeoCoque {
+/** `leger` : le premier niveau, tuiles et chevrons en relief, est remplacé par le deuxième. */
+export function formerCoque(plan: Plan, leger = false): GeoCoque {
   const T = new Tas(), ox = plan.cadre.x, oz = plan.cadre.z, oy = plan.corps[0]?.y ?? 0, N: Uint32Array[][] = [];
-  for (const c of plan.corps) { T.usure = c.usure; T.repere(c.x - ox, c.y - oy, c.z - oz, c.yaw); const n: Uint32Array[] = []; for (const k of [0, 1, 2] as const) { T.idx = []; murs(T, c, k); toit(T, c, k); if (c.visitable && k < 2) { T.usure = c.salle ? Math.min(c.usure, 0.12) : c.usure; /* une salle tenue n'a pas les coulures de sa façade */ dedans(T, c); T.usure = c.usure; } n.push(Uint32Array.from(T.idx)); } N.push(n); }
+  for (const c of plan.corps) { T.usure = c.usure; T.repere(c.x - ox, c.y - oy, c.z - oz, c.yaw); const n: Uint32Array[] = []; for (const k of [0, 1, 2] as const) { if (leger && k === 0) continue; T.idx = []; murs(T, c, k); toit(T, c, k); if (c.visitable && k < 2) { T.usure = c.salle ? Math.min(c.usure, 0.12) : c.usure; /* une salle tenue n'a pas les coulures de sa façade */ dedans(T, c); T.usure = c.usure; } n.push(Uint32Array.from(T.idx)); } if (leger) n.unshift(n[0]!.slice()); N.push(n); }
   const lo: GeoCoque['lo'] = [1e9, 1e9, 1e9], hi: GeoCoque['hi'] = [-1e9, -1e9, -1e9]; for (let i = 0; i < T.pos.length; i++) { const k = i % 3, v = T.pos[i]!; if (v < lo[k]!) lo[k] = v; if (v > hi[k]!) hi[k] = v; }
   return { pos: Float32Array.from(T.pos), uv: Float32Array.from(T.uv), nor: Int8Array.from(T.nor), tint: Uint8Array.from(T.tint), mat: Uint8Array.from(T.mat), usu: Uint8Array.from(T.usu), n: N, lo, hi, loin: loin([ox, oy, oz], T, N.map((n) => n[2]!)) };
 }

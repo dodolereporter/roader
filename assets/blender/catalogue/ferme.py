@@ -151,7 +151,7 @@ def _(p, o):
     for k in (-1, 1): p.tube([(k * .240, .035, 0), (k * .165, .035, 2.15)], [.026, .021], 'vieux_bois', 9)
     for i in range(7): z = .22 + .285 * i; x = .240 - .075 * z / 2.15; p.tube([(-x - .012, .035, z), (0, .037, z), (x + .012, .035, z)], [.013, .0165, .013], 'vieux_bois', 8)
     [p.lisse([(k * (.240 - .075 * z / 2.15) + (.0265 - .0025 * z) * cos(t) * 1.0, .035 + (.0265 - .0025 * z) * sin(t), z) for t in (2 * pi * j / 8 for j in range(8))], .0035, 'acier', 5, 2, ferme=True) for k in (-1, 1) for z in (.08, 2.06)]
-    q = o.lointain(); [q.tube([(k * .240, .035, 0), (k * .165, .035, 2.15)], .024, 'vieux_bois', 4) for k in (-1, 1)]; [q.tube([(-.23 + .075 * z / 2.15, .036, z), (.23 - .075 * z / 2.15, .036, z)], .016, 'vieux_bois', 3) for z in (.22 + .285 * i for i in range(7))]
+    q = o.lointain(); [q.tube([(k * .240, .035, 0), (k * .165, .035, 2.15)], .024, 'vieux_bois', 4) for k in (-1, 1)]; [q.tube([(-.23 + .075 * z / 2.15, .036, z), (.23 - .075 * z / 2.15, .036, z)], .027, 'vieux_bois', 3) for z in (.22 + .285 * i for i in range(7))]
 
 
 @fiche('baratte', 'Baratte à beurre', (.34, .98, .34), 9, 44, 'campagne', 'peu commun', CHAMPS + ('montagne',), 'bois_clair', BOISV)

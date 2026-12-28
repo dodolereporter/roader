@@ -48,6 +48,7 @@ export class Semeur {
   }
 
   // ------------------------------------------------------------------ bâti
+  /** qualité « bas » : coques sans leur niveau le plus fin */ leger = false;
   bati(ix: number, iz: number, cote: number, fin: boolean): { geo: Geo | null; glows: Glow[]; panneaux: Panneau[]; plans: Plan[]; coques: (GeoCoque | null)[]; toits: Roof[] } {
     const m = this.m, x0 = ix * cote, z0 = iz * cote, S = m.statiquesDans(x0, z0, x0 + cote, z0 + cote), b = new Geometrie(), glows: Glow[] = [], plans: Plan[] = [], L = <T extends { x: number; z: number }>(e: T): T => ({ ...e, x: e.x - this.ox, z: e.z - this.oz });
     const corps = new Set(S.houses.map((h) => h.x + ',' + h.z)); /* boîtes de collision des maisons : jamais dessinées, elles se confondent avec les façades */ for (const e of S.boxes) { if (e.nu || corps.has(e.x + ',' + e.z)) continue; const q = L(e), k = SKINS[q.mat]; b.at(q.x, q.y, q.z, q.yaw).box(0, -q.hy, 0, q.hx * 2, q.hy * 2, q.hz * 2, k); if (q.mat === 'lumiere') glows.push({ x: q.x, y: q.y - 0.15, z: q.z, c: [1, 0.7, 0.4], r: 12, always: true }); }
@@ -59,7 +60,7 @@ export class Semeur {
     if (fin) for (const { g, road } of m.glissieresDans(x0, z0, x0 + cote, z0 + cote)) for (let i = g.from; i < g.to; i++) { const q = road.samples[i]!; if (q.x < x0 || q.x >= x0 + cote || q.z < z0 || q.z >= z0 + cote || !road.samples[i + 1]) continue; glissiere(b, road, i, g.side, i === g.from, i === g.to - 1, this.ox, this.oz, m.voirie(road).genre === 'autoroute' || road.classe >= 3); }
     for (const p of plans) for (const l of p.lampes) { const f = l.toujours ? 0.4 : 1; glows.push({ x: l.x, y: l.y, z: l.z, r: l.portee, c: [l.c[0] * f, l.c[1] * f, l.c[2] * f], always: !!l.toujours }); } /* néons, chevets, projecteurs des lieux bâtis */
     cables(b, m, x0, z0, x0 + cote, z0 + cote, this.ox, this.oz, fin); const plaques = tunnels(b, m, x0, z0, x0 + cote, z0 + cote, this.ox, this.oz, fin, glows);
-    const f = (a: number[]) => Float32Array.from(a); return { geo: b.idx.length ? { pos: f(b.pos), nor: f(b.nor), uv: f(b.uv), tint: f(b.tint), data: f(b.data), idx: Uint32Array.from(b.idx) } : null, glows, panneaux: fin ? [...S.signs.map((e) => L(e)), ...plaques] : [], plans, coques: plans.map((p) => (p.corps.length ? formerCoque(p) : null)), toits: fin ? [...S.roofs.map((e) => L(e)), ...plans.flatMap((p) => [...p.corps.filter((c) => c.visitable).map(couvert), ...p.objets.filter((o) => AUVENTS[o.modele]).map((o): Roof => { const [w, d, h] = AUVENTS[o.modele]!; return { x: o.x, y: o.y + 7.5, z: o.z, yaw: o.yaw, w, d, h: h - 7.5, mat: 'tole' }; })])] : [] };
+    const f = (a: number[]) => Float32Array.from(a); return { geo: b.idx.length ? { pos: f(b.pos), nor: f(b.nor), uv: f(b.uv), tint: f(b.tint), data: f(b.data), idx: Uint32Array.from(b.idx) } : null, glows, panneaux: fin ? [...S.signs.map((e) => L(e)), ...plaques] : [], plans, coques: plans.map((p) => (p.corps.length ? formerCoque(p, this.leger) : null)), toits: fin ? [...S.roofs.map((e) => L(e)), ...plans.flatMap((p) => [...p.corps.filter((c) => c.visitable).map(couvert), ...p.objets.filter((o) => AUVENTS[o.modele]).map((o): Roof => { const [w, d, h] = AUVENTS[o.modele]!; return { x: o.x, y: o.y + 7.5, z: o.z, yaw: o.yaw, w, d, h: h - 7.5, mat: 'tole' }; })])] : [] };
   }
 
   // ------------------------------------------------------------ point de vue

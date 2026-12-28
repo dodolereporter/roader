@@ -77,7 +77,7 @@ export function annonce(l: LieuTravail, periode: number, k: number): Offre | nul
 export const annonces = (l: LieuTravail, periode: number): Offre[] => Array.from({ length: ANNONCES }, (_, k) => annonce(l, periode, k)).filter((o) => o !== null);
 /** Une carcasse sur trois garde une note sous son pare-soleil : une course plus lointaine, mieux payée. */
 export function noteDe(spot: string, p: ArrayLike<number>, periode: number): Offre | null {
-  if (!actif) return null; const id = `${periode}|note|${spot}`; return garder(id, () => { const u = tirage(actif!.gen.graine + id); if (u() > 0.34) return null; const l = lieuAutour(p, 120), de = l && lieuGen(l.id, l.p); return de ? composer(id, u() < 0.5 ? 'remorque' : 'photo', de, 1, 3, u, 1.3) : null; });
+  if (!actif || /^tas:(?!voiture_bachee)/.test(spot)) return null; /* un moteur au sol ou une benne n'ont pas de pare-soleil */ const id = `${periode}|note|${spot}`; return garder(id, () => { const u = tirage(actif!.gen.graine + id); if (u() > 0.34) return null; const l = lieuAutour(p, 120), de = l && lieuGen(l.id, l.p); return de ? composer(id, u() < 0.5 ? 'remorque' : 'photo', de, 1, 3, u, 1.3) : null; });
 }
 /** Retrouve une annonce d'après son numéro, là où se tient le joueur. `null` : périmée, inventée ou lue de trop loin. */
 export function offreDe(id: string, p: ArrayLike<number>, t: number): Offre | null {

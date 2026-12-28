@@ -13,8 +13,10 @@ export class Chaine {
     const e = [1, 1, 1].map((_, k) => { const x = m.ech[k]; return x ? Math.abs(B[x[0] * 3 + k]! - B[x[1] * 3 + k]!) / x[2] : 0.1; });
     this.repos = m.chaine!.slice(0, NANNEXE + 1).map((r) => [0, 1, 2].map((k) => B[r[0]! * 3 + k]! + r[k + 1]! * e[k]!) as V); this.L = this.repos.slice(1).map((v, i) => len(sub(v, this.repos[i]!))); this.os = sq.idx[m.os ?? 'head']!;
   }
-  pas(dt: number, r: TransformNode) {
+  /** `porte` : assis ou à bord, ce qui pend suit le véhicule au lieu de flotter à sa vitesse. */ private av: V | null = null;
+  pas(dt: number, r: TransformNode, porte = false) {
     const s = this.sq, M = r.computeWorldMatrix(true), w = (v: V): V => { const o = Vector3.TransformCoordinates(new Vector3(...v), M); return [o.x, o.y, o.z]; }, tete = (v: V): V => add(s.p(this.os), rotQ(s.monde, sub(v, s.r(this.os)), this.os * 4)), n = this.repos.length;
+    const ici: V = [M.m[12]!, M.m[13]!, M.m[14]!]; if (porte && this.av) { const d = sub(ici, this.av); this.p = this.p.map((v) => add(v, d)); this.a = this.a.map((v) => add(v, d)); } this.av = ici;
     const but = this.repos.map((v) => w(tete(v))); if (!this.p.length || len(sub(this.p[0]!, but[0]!)) > 2) { this.p = but.map((v) => [...v] as V); this.a = but.map((v) => [...v] as V); }
     const t = Math.min(dt, 0.033), sol = r.absolutePosition.y + 0.05, hd = w(add(s.p(this.os), rotQ(s.monde, [0, 0.1, 0.03], this.os * 4)));
     for (let i = 1; i < n; i++) { const p = this.p[i]!, a = this.a[i]!, v = sub(p, a); this.a[i] = [...p] as V; const f = 0.965; this.p[i] = [p[0] + v[0] * f, Math.max(sol, p[1] + v[1] * f - 9.8 * t * t), p[2] + v[2] * f]; }

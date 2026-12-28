@@ -62,5 +62,5 @@ test('à deux : la course se partage, chacun gagne plus ; un passant de dernièr
   const av = [a, c, d].map((v) => b.fiche(v).credits), r = await a.faire({ k: 'travail', ordre: 'finir', id: o.id }), p = paieDe(o, 1, 1, 1, 1); expect(r.why).toMatch(/à 2/); expect([a, c, d].map((v, k) => b.fiche(v).credits - av[k]!)).toEqual([p.preneur, p.aide, 0]); expect(p.preneur).toBeGreaterThan(paieDe(o, 1, 1).preneur); for (const v of [a, c, d]) await v.partir();
 }, 60_000);
 test('la paie s’use au même endroit sans jamais s’éteindre ; les notes existent', () => {
-  expect([0, 1, 2, 3, 9].map(usureDe)).toEqual([1, 1, 0.85, 0.7, 0.4]); let n = 0; for (let p = 0; p < 60; p++) if (noteDe('epave:essai', [G().x, G().y, G().z], p)) n++; expect(n).toBeGreaterThan(8); expect(n).toBeLessThan(35);
+  expect([0, 1, 2, 3, 9].map(usureDe)).toEqual([1, 1, 0.85, 0.7, 0.4]); let n = 0; for (let p = 0; p < 60; p++) { if (noteDe('epave:essai', [G().x, G().y, G().z], p)) n++; expect(noteDe('tas:moteur_sol:essai', [G().x, G().y, G().z], p)).toBeNull(); } expect(n).toBeGreaterThan(8); expect(n).toBeLessThan(35);
 });

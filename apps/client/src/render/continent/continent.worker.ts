@@ -7,12 +7,14 @@ import { CASE_BATI, type Demande, type Rendu } from './sol.ts';
 import type { Req } from '../world/sol.ts';
 let S: Semeur | null = null, n = 0, ici: [number, number] = [0, 0];
 let H: SourceLieux | null = null; let debut = 0; const rendre = (r: unknown, t: Transferable[]) => (self as unknown as Worker).postMessage({ ...(r as object), ms: performance.now() - debut }, t);
-export type Init = { t: 'init'; octets: Uint8Array; ox: number; oz: number; especes: readonly string[]; soleil: [number, number] };
+export type Init = { t: 'init'; octets: Uint8Array; ox: number; oz: number; especes: readonly string[]; soleil: [number, number]; /** qualité « bas » */ leger?: boolean };
 let soleil: [number, number] = [1, 0];
+/** En « bas », la tolérance grandit avec la distance d'affichage : à 5 km, quelques mètres font moins de deux points d'écran. */
+const ecarts = (st: number, leger: boolean): [number, number] => { const [h, c] = G.ecarts(st), d = Math.log2(st / 4); return leger ? [h * 1.5 * 1.5 ** d, c * 1.5 * 1.4 ** d] : [h, c]; };
 self.onmessage = (ev: MessageEvent<Init | Req | Demande>) => {
-  debut = performance.now(); const q = ev.data; if (q.t === 'init') { S = new Semeur(new G.MondeGen({ atlas: G.decoderAtlas(q.octets) }), q.ox, q.oz, q.especes); soleil = q.soleil; H = decaler(habillageDe(S.m), q.ox, q.oz); return; } if (!S) return; const { m, ox, oz } = S;
+  debut = performance.now(); const q = ev.data; if (q.t === 'init') { S = new Semeur(new G.MondeGen({ atlas: G.decoderAtlas(q.octets) }), q.ox, q.oz, q.especes); S.leger = !!q.leger; soleil = q.soleil; H = decaler(habillageDe(S.m), q.ox, q.oz); return; } if (!S) return; const { m, ox, oz } = S;
   switch (q.t) {
-    case 'tuile': { const ix = q.ix + ox / q.size, iz = q.iz + oz / q.size, g = q.size === G.FEUILLE ? S.grille(ix, iz) : G.grilleSol(m, q.size, ix, iz), r = G.alleger(G.tuile(m, q.size, ix, iz, ox, oz, g), g, ...G.ecarts(g.st)), s = q.size, tete = s > G.FEUILLE && s <= 1024 && G.tetesDans(m, ix * s, iz * s, (ix + 1) * s, (iz + 1) * s).length > 0; rendre({ t: 'tuile', id: q.id, tete, ...r }, [...G.tamponsTuile(r), r.y.buffer]); break; }
+    case 'tuile': { const ix = q.ix + ox / q.size, iz = q.iz + oz / q.size, g = q.size === G.FEUILLE ? S.grille(ix, iz) : G.grilleSol(m, q.size, ix, iz), r = G.alleger(G.tuile(m, q.size, ix, iz, ox, oz, g), g, ...ecarts(g.st, S.leger)), s = q.size, tete = s > G.FEUILLE && s <= 1024 && G.tetesDans(m, ix * s, iz * s, (ix + 1) * s, (iz + 1) * s).length > 0; rendre({ t: 'tuile', id: q.id, tete, ...r }, [...G.tamponsTuile(r), r.y.buffer]); break; }
     case 'arbres': { const r = S.arbres(q.cx, q.cz, q.n, q.part); rendre({ t: 'arbres', id: q.id, d: r.d, troncs: r.troncs }, [r.d.buffer]); break; }
     case 'herbe': { const d = S.herbe(q.cx + ox / q.size, q.cz + oz / q.size, q.size); rendre({ t: 'herbe', id: q.id, d }, [d.buffer]); break; }
     case 'rochers': { const d = Float32Array.from(S.rochers(q.cx + ox / 128, q.cz + oz / 128)); for (let i = 0; i < d.length; i += 6) { d[i]! -= ox; d[i + 2]! -= oz; } rendre({ t: 'rochers', id: q.id, d }, [d.buffer]); break; }

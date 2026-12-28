@@ -48,9 +48,9 @@ export class PontVue {
   meshes: Mesh[] = []; private vues = new Map<string, Vue>(); private version = suiviPonts.version; private sol: Guidage | null = null; private ponts = new Map<string, Pont>();
   /** le décor inscrit ou retire ces maillages de ses ombres */ surOmbre: ((m: Mesh, on: boolean) => void) | null = null;
   private constructor(private scene: Scene, private mat: PBRMaterial, private lire: (n: string) => Lot | null, /** versions allégées, de la plus proche à la plus lointaine */ private loin: { d: number; g: Glb }[] = []) {}
-  static async create(scene: Scene, mat: PBRMaterial, ponts: Pont[], air?: Air): Promise<PontVue> {
-    const [g, n1, n2] = await Promise.all(['pont', 'pont.n1', 'pont.n2'].map((n) => loadGlb(`${import.meta.env?.BASE_URL ?? '/'}models/garage/${n}.glb`))); if (!g) console.warn('garage/pont.glb manquant : pont élévateur simplifié');
-    const o = new PontVue(scene, mat, (n) => (g ? lot(g, n) : secours(n)), g ? [{ d: 16, g: n1 }, { d: 45, g: n2 }].filter((q): q is { d: number; g: Glb } => !!q.g) : []); if (air) o.sol = new Guidage(scene, air); for (const p of ponts) o.vues.set(p.id, o.batir(p, scene, mat, o.lire)); return o;
+  static async create(scene: Scene, mat: PBRMaterial, ponts: Pont[], air?: Air, /** petite carte graphique : on part du modèle allégé */ leger = false): Promise<PontVue> {
+    const [g, n1, n2] = await Promise.all((leger ? ['pont.n1', 'pont.n2', ''] : ['pont', 'pont.n1', 'pont.n2']).map((n) => (n ? loadGlb(`${import.meta.env?.BASE_URL ?? '/'}models/garage/${n}.glb`) : null))); if (!g) console.warn('garage/pont.glb manquant : pont élévateur simplifié');
+    const o = new PontVue(scene, mat, (n) => (g ? lot(g, n) : secours(n)), g ? [{ d: leger ? 11 : 16, g: n1 }, { d: 45, g: n2 }].filter((q): q is { d: number; g: Glb } => !!q.g) : []); if (air) o.sol = new Guidage(scene, air); for (const p of ponts) o.vues.set(p.id, o.batir(p, scene, mat, o.lire)); return o;
   }
   /** Ponts de la région : un garage qui s'approche reçoit le sien, un garage quitté rend sa mémoire. */
   suivre(ponts: Pont[]) {
