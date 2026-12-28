@@ -17,6 +17,7 @@ import { composer } from './quetes.ts';
 /** Emprise qu'une route ajoutée après coup contourne. */ interface Tenu { x: number; z: number; r: number }
 const TENUS = new Set(['eglise', 'mairie', 'tour', 'poste', 'garage', 'motel', 'phare', 'cafe', 'pension']), SALLES = new Set(['Café de la Place', 'Épicerie', 'Poste']);
 import { nomAire, nomBourg, nomCol, nomLac, nomMotel, nomRue } from './noms.ts';
+import { reculer } from './tunnels.ts';
 import { Hydro, pt, Terrain, type Adouci, type Lac } from './relief.ts';
 import { Signatures, type Signature } from './signature.ts';
 import { bilin, dansQuad, type P2 } from './treillis.ts';
@@ -164,9 +165,9 @@ export class Reseau {
   /** Nom d'un pôle sans générer son terrain. */
   nomPole(i: number, j: number): string { const c = this.A.centre(i, j), g = this.A.rang(i, j), v = g === 'bourg' || g === 'hameau', sg = this.S.de(i, j); return v ? this.noms().get(this.A.k(i, j))! : sg.site === 'col' ? nomCol(i, j, this.seed) : 'Carrefour de ' + nomBourg(i, j, this.seed, this.A.biome(c[0], c[1]), 'abri'); }
   nomLac(l: Lac): string { const [i, j] = l.id.slice(4).split(',').map(Number) as [number, number]; return nomLac(i, j, this.seed); }
-  canton(i: number, j: number): Canton { return this.cantons.get(i + ',' + j, () => this.greffer(this.fondation(i, j))); }
+  canton(i: number, j: number): Canton { return this.cantons.get(i + ',' + j, () => { const f = this.fondation(i, j), c = this.greffer(f); return c === f ? f : tetesLibres(c); }); }
   /** Le canton sans les routes du rivage venues s'y raccrocher : tout ce qui s'y trouve y est à sa place définitive. */
-  fondation(i: number, j: number): Canton { return this.fondations.get(i + ',' + j, () => construire(this, i, j)); }
+  fondation(i: number, j: number): Canton { return this.fondations.get(i + ',' + j, () => tetesLibres(construire(this, i, j))); }
   /** Décor du canton d'avant les routes du rivage, voisins compris : ne dépend d'aucune d'elles. */
   bati(i: number, j: number): Decor { const V = Object.create(this, { canton: { value: (a: number, b: number) => this.fondation(a, b) } }) as Reseau; return this.batis.get(i + ',' + j, () => batir(V, this.fondation(i, j))); }
   /** Ce qu'une route du rivage doit contourner : bâtiments d'un lieu, salles ouvertes, églises, repères, et tout point d'une quête. */
@@ -192,6 +193,12 @@ export class Reseau {
   recevoir(c: Canton) { this.cantons.mettre(c.i + ',' + c.j, c); }
   liberer(garde: (i: number, j: number) => boolean) { const g = (k: string) => { const [a, b] = k.split(',').map(Number) as [number, number]; return garde(a, b); }; this.socles.filtrer(g); this.aretes.filtrer(g); this.cantons.filtrer(g); this.fondations.filtrer(g); this.batis.filtrer(g); this.tenusC.filtrer(g); }
   get charge() { return { socles: this.socles.taille, routes: this.aretes.taille, cantons: this.cantons.taille }; }
+}
+
+/** Recule les entrées de tunnel dont les murs mordraient sur une autre voie du canton. */
+function tetesLibres(c: Canton): Canton {
+  const routes = c.routes.map((r) => reculer(r, (q, l) => c.index.bord(q.x, q.z, l, (w, t) => w.id !== r.id && !t.tunnel && t.y < q.y + 6.5 && t.y > q.y - 3) !== null)); if (routes.every((r, k) => r === c.routes[k])) return c;
+  const index = new Index(c.T.bb); for (const r of routes) index.ajouter(r); return { ...c, routes, index };
 }
 
 /** Relief naturel avec replats. */

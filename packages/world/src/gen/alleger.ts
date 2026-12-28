@@ -4,7 +4,7 @@
  * Rendu seulement : la physique garde la trame entière, à moins de `tol` mètres de ce qui est affiché.
  */
 import type { Dalle } from './decor.ts';
-import { MAILLES, type Grille, type TuileSol } from './tuiles.ts';
+import { MAILLES, percee, type Grille, type TuileSol } from './tuiles.ts';
 const N = MAILLES + 1, NT = MAILLES * MAILLES * 2 - 2, NP = NT - MAILLES * MAILLES;
 /** Extrémités de l'hypoténuse de chaque triangle de la découpe, dans l'ordre binaire. */
 const BORDS = new Uint8Array(NT * 4);
@@ -22,7 +22,7 @@ export function alleger(t: TuileSol, G: Grille, /** écart d'altitude permis */ 
   for (let i = NT - 1; i >= 0; i--) { const o = i * 4, ax = BORDS[o]!, ay = BORDS[o + 1]!, bx = BORDS[o + 2]!, by = BORDS[o + 3]!, mx = (ax + bx) >> 1, my = (ay + by) >> 1, m = my * N + mx, a = ay * N + ax, b = by * N + bx;
     let e = ec(y, m, a, b) / (exact[m] ? 0.001 : tol); const c = (ec(tei, m * 4, a * 4, b * 4) + ec(tei, m * 4 + 1, a * 4 + 1, b * 4 + 1) + ec(tei, m * 4 + 2, a * 4 + 2, b * 4 + 2)) * 3 + ec(tei, m * 4 + 3, a * 4 + 3, b * 4 + 3) * 0.35 + ec(data, m * 4, a * 4, b * 4) * 0.35 + ec(data, m * 4 + 2, a * 4 + 2, b * 4 + 2) + ec(data, m * 4 + 3, a * 4 + 3, b * 4 + 3) + ec(sol, m * 4, a * 4, b * 4) * 0.5 + (ec(nor, m * 3, a * 3, b * 3) + ec(nor, m * 3 + 2, a * 3 + 2, b * 3 + 2)) * 0.8; e = Math.max(e, c / teinte);
     if (e > E[m]!) E[m] = e; if (i < NP) { const cx = mx + my - ay, cy = my + ax - mx, g = ((ay + cy) >> 1) * N + ((ax + cx) >> 1), d = ((by + cy) >> 1) * N + ((bx + cx) >> 1), v = Math.max(E[g]!, E[d]!); if (v > E[m]!) E[m] = v; } }
-  const F: number[] = [], demi = new Int32Array(MAILLES * MAILLES).fill(-1), perce = (k: number, q: number, r: number) => { const Z = G.zone; return feuille && Math.max(Z[k]!, Z[q]!, Z[r]!) === 2 && (Z[k] === 1 || Z[q] === 1 || Z[r] === 1); };
+  const F: number[] = [], demi = new Int32Array(MAILLES * MAILLES).fill(-1), perce = (k: number, q: number, r: number) => { const Z = G.zone; return feuille && percee(Z[k]!, Z[q]!, Z[r]!); };
   const poser = (a: number, b: number, c: number) => { if (!perce(a, b, c)) F.push(a, b, c); };
   const couper = (ax: number, ay: number, bx: number, by: number, cx: number, cy: number) => { const mx = (ax + bx) >> 1, my = (ay + by) >> 1; if (Math.abs(ax - cx) + Math.abs(ay - cy) > 1 && E[my * N + mx]! > 1) { couper(cx, cy, ax, ay, mx, my); couper(bx, by, cx, cy, mx, my); return; }
     const a = ay * N + ax, b = by * N + bx, c = cy * N + cx; if (Math.abs(ax - cx) + Math.abs(ay - cy) === 1) { const i = Math.min(ax, bx, cx), j = Math.min(ay, by, cy), q = j * MAILLES + i, k = j * N + i; if (demi[q]! >= 0) { F[demi[q]!] = -1; /* maille entière : même diagonale que la physique */ poser(k, k + N, k + 1); poser(k + 1, k + N, k + N + 1); return; } demi[q] = F.length; }

@@ -75,7 +75,7 @@ export class MondeGen {
 
   // ------------------------------------------------------------- contenu par zone
   routesDans(x0: number, z0: number, x1: number, z1: number): Route[] {
-    const m = new Map<string, Route>(); for (const c of this.cantonsDans(x0, z0, x1, z1)) for (const r of c.routes) if (r.bb[0] <= x1 && r.bb[2] >= x0 && r.bb[1] <= z1 && r.bb[3] >= z0) m.set(r.id, r); return [...m.values()];
+    const m = new Map<string, Route>(); for (const c of this.cantonsDans(x0, z0, x1, z1)) for (const r of c.routes) if (r.bb[0] <= x1 && r.bb[2] >= x0 && r.bb[1] <= z1 && r.bb[3] >= z0 && !(m.get(r.id)?.recule && !r.recule)) m.set(r.id, r); return [...m.values()];
   }
   lieuxDans(x0: number, z0: number, x1: number, z1: number): Lieu[] { return this.cantonsDans(x0, z0, x1, z1).flatMap((c) => c.lieux).filter((l) => l.x >= x0 && l.x < x1 && l.z >= z0 && l.z < z1); }
 

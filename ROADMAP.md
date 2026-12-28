@@ -46,7 +46,14 @@ Cette liste fait foi. Les cases des étapes plus bas datent parfois du 27/12 et 
    - [x] Maisons et décor qui clignotent au loin pendant le chargement (retour du 28/12) : 0 disparition au contrôle, de jour, de nuit et en cabine. Reste à voir dans les rétroviseurs
    - [x] Écran vide au changement de netteté et lampes de nuit qui sautaient (retours du 28/12)
    - [x] Au volant, la vue avançait et reculait sans cesse : l’effet d’accélération suit la vraie vitesse, plus les corrections du réseau (retour de joueurs du 28/12)
-   - [ ] **Urgent : trous vers les tunnels, on passe sous la carte et la remontée replace encore dessous** (retour du 28/12 au soir)
+   - [ ] **Herbe affichée en carrés et lags chez une joueuse** (28/12 au soir)
+   - [ ] Dossiers des sièges du fourgon de départ penchés vers l'avant de 11° : à incliner vers l'arrière
+   - [ ] **Carte (M) qui lague** : garder l'image pendant le glissement et le zoom, redessiner net à l'arrêt (retour du 28/12 au soir)
+   - [ ] **Firefox : feuillages et herbe en carrés pleins** hors qualité « Détaillée » (cause prouvée : réduction de l'atlas qui perd la transparence)
+   - [ ] **Image floue en « Détaillée » sur petit PC** : réglage « Netteté », plancher de résolution, agrandissement plus propre
+   - [ ] Klaxon : un son par famille de véhicule, klaxons à trouver et à monter, touche visible sur le pare-soleil
+   - [ ] **Quêtes à plusieurs** (demande du 28/12 au soir) : acceptées ensemble, avancée partagée, rôles, récompense pour chacun ; générées depuis la graine, sans personnage, sur la base des annonces
+   - [x] Trous vers les tunnels : façades solides, sol continu, versants refermés ; sous la carte, on est reposé au jour en moins d'une seconde (retour du 28/12 au soir)
    - [ ] Qualité d'image jugée insuffisante (retour du 28/12) : herbe et netteté en « Légère », lumière de jour et du soir, bitume, feuillages, peau ; à comparer aux références avant chaque envoi
    - [ ] Personnalisation du personnage et des véhicules lente à ouvrir et saccadée sur petit PC (retour du 28/12)
    - [ ] Pseudo (demande du 28/12) : demandé à la première partie, modifiable depuis le menu, unique, suivi par le compte ; aujourd'hui caché dans le vestiaire

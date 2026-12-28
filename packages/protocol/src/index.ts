@@ -5,7 +5,7 @@ export * from './communication.ts';
 
 export const ROOM = 'rives';
 /** À augmenter aussi quand l'atlas change : deux atlas différents ne décrivent pas les mêmes routes. */
-export const PROTOCOL = 4;
+export const PROTOCOL = 5;
 export const SERVER_PORT = 2567;
 export const SNAP_HZ = 20;
 /** Journée de 48 minutes réelles ; l'heure se déduit de l'horloge serveur, en millisecondes. */

@@ -382,7 +382,7 @@ float wet=uState.z, eyeD=distance(vEyePosition.xyz,vPositionW);
   float up=max(normalW.y,0.), side=1.-abs(normalW.y);
   float tw=dot(vTint,vec3(.33)); if(l==7.){ alb*=.86+.26*m.r; alb=mix(alb,alb*vec3(.72,.66,.56),smoothstep(.55,.85,m2.g)*side*.5); alb=mix(alb,vTint*.92,.6*clamp(vT.w-3.5,0.,1.)); }
   if(l==9.) alb*=.72+.62*m2.r*m.g*1.6;
-  if(vT.w>=3.5){ gIndoor=clamp(vT.w-3.5,0.,1.); }
+  if(vT.w>=3.25){ gIndoor=clamp(vT.w-3.5,0.,1.); }
   else if(vT.w>2.5) gGlow=vTint*uMisc.y*3.2;
   else if(vT.w>1.5){ float r=h21(floor(vUVw+.5)); gGlow=vec3(1.,.56,.22)*step(.38,r)*(.35+.65*fract(r*9.))*uLampK.x*.9; alb=mix(alb,vec3(.02),.3); }
   else if(vT.w>.5) gGlow=vec3(1.,.66,.32)*uLampK.x*9.;

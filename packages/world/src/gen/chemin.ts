@@ -9,7 +9,7 @@ export type RangRoute = 'principale' | 'rue' | 'desserte' | 'piste' | 'chemin' |
 /** Même forme que RoadSample de roads.ts, plus `pont` : le tablier ne remblaie pas le terrain. */
 export interface Echantillon { x: number; y: number; z: number; tx: number; tz: number; s: number; tunnel: boolean; pont?: boolean; /** tunnel à plus de 28 m d'une tête : sans effet sur le sol */ prof?: boolean; /** chaussée immergée d'un gué */ gue?: boolean; /** mur ou corniche à droite, à gauche, 0..1 : le talus y devient presque vertical */ mur?: [number, number] }
 /** Même forme que Road de roads.ts. `index` (0 à 11) ne sert qu'à décaler les rubans superposés aux carrefours : l'identité est `id`. */
-export interface Route { index: number; id: string; label: string; half: number; surface: 'asphalte' | 'gravier'; length: number; samples: Echantillon[]; rang: RangRoute; de: string; vers: string; /** 4 autoroute, 3 nationale, 2 départementale, 1 communale ou piste, 0 hors réseau principal */ classe: 0 | 1 | 2 | 3 | 4; bb: [number, number, number, number] }
+export interface Route { index: number; id: string; label: string; half: number; surface: 'asphalte' | 'gravier'; length: number; samples: Echantillon[]; rang: RangRoute; de: string; vers: string; /** 4 autoroute, 3 nationale, 2 départementale, 1 communale ou piste, 0 hors réseau principal */ classe: 0 | 1 | 2 | 3 | 4; bb: [number, number, number, number]; /** entrée de tunnel reculée ici, dans le canton où une autre voie la longe */ recule?: true }
 export const PAS = 2;
 /** Relief lu par le traceur : renvoie la hauteur et laisse dans `eau` la distance à l'eau et dans `niveau` celui-ci. */
 export interface Sol { y: number; eau: number; niveau: number }

@@ -254,3 +254,11 @@ Le jeu ne doit jamais paraître lowpoly ou cartoon. Comparer chaque capture à `
 - Matières PBR à textures détaillées (couleur, normale, rugosité, occlusion), jamais d'aplat uni sur une grande surface ; usure, poussière, coutures, fil du bois, grain du tissu.
 - Les anciens plafonds de triangles sont annulés. Ordre de grandeur au plus proche : meuble 5 000 à 30 000, personnage 30 000 à 60 000, véhicule 150 000 à 300 000, avec niveaux de détail pour le lointain et le mobile.
 - `personnages.glb` est provisoire et refusé : ne pas y passer de temps, il sera remplacé.
+
+## Passer sous la carte
+
+- Juge : `partie.remontee.dessous(p)` (`apps/server/src/dessous.ts`). Vrai à plus de 2,5 m sous le relief, sans chaussée à cette hauteur (tunnel, tranchée), et pas un creux ouvert sur le ciel avec un sol dessous. Jamais une hauteur fixe.
+- Sol pas encore chargé : rien n'est jugé avant 12 m de profondeur ou cinq secondes d'attente. Un convoi garé, vide et sans tuile attend que quelqu'un approche.
+- Contrôle trois fois par seconde, reprise à la deuxième vue de suite. À pied : dernière place au jour (ou chaussée du tunnel), puis bord de route, puis aires. Convoi entier : dernière position, puis route, puis aire. Jamais deux fois de suite au même endroit à moins de 90 s.
+- `placeLibre`, la connexion et `deplacer` (objet mis au monde) refusent ou corrigent une place sous le relief.
+- À l'écran : `apps/client/src/game/fondu.ts`, noir puis retour en une demi-seconde quand le serveur change la place d'un coup. Aucun message nouveau.

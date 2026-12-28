@@ -11,6 +11,7 @@ import { batirAire, planAire } from './aires.ts';
 import { batirBelvedere } from './belvederes.ts';
 import { PAS, type Echantillon, type Route } from './chemin.ts';
 import { boitesOuvrage, ouvragesDe, type Ouvrage } from './ouvrages.ts';
+import { galeries } from './tunnels.ts';
 import { sansParapet } from './voutes.ts';
 import { BIOMES, FICHES, NB, type Biome } from './biomes.ts';
 import { atan2D, graine, PI, sinCos } from './maths.ts';
@@ -210,6 +211,7 @@ export function batir(R: Reseau, c: Canton): Decor {
   const dansMur = (x: number, z: number, m: number) => murs.some((q) => { const dx = x - q.x, dz = z - q.z; return Math.abs(dx * q.fz - dz * q.fx) < q.a + m && Math.abs(dx * q.fx + dz * q.fz) < q.b + m; }); D.lamps = D.lamps.filter((l) => l.id.startsWith('lampe:ouvrage') || !dansMur(l.x, l.z, 0.3));
   D.signs = D.signs.filter((s) => { const y = s.y - s.h / 2, t = sol(s.x, s.z); return y - t > 4.6 || !index.bord(s.x, s.z, 0.35, (_, q) => !q.prof && !q.tunnel && Math.abs(q.y - t) < 4); });
   // Formes et couleurs : chaque maison évite celles de ses six plus proches voisines ; ses collisions sont celles du plan détaillé
+  let tetesT: { q: Echantillon; l: number }[] = [];
   { const T0: Terrain = { sol, eau: () => 999, route: () => null }, T1: Terrain = { ...T0, route: routeIci }; const vues: { m: Maison; variante: number; silhouette: Silhouette }[] = [], jardins: DemandeJardin[] = [];
     for (const m of D.houses) { if (!detaillee(m)) { D.boxes.push({ x: m.x, y: m.y + m.h / 2, z: m.z, hx: m.w / 2, hy: m.h / 2, hz: m.d / 2, yaw: m.yaw, mat: m.wall, ghost: false, nu: true }); continue; }
       T.nat(m.x, m.z); m.presEau = pt.eau < 120; const g = (v: number) => gabarit(m, v), q2 = (e: Maison) => (e.x - m.x) * (e.x - m.x) + (e.z - m.z) * (e.z - m.z), pr = vues.filter((e) => q2(e.m) < 1100).sort((a, b) => q2(a.m) - q2(b.m)).slice(0, 6); m.variante = varier(g(0), Math.floor(hash2(Math.floor(m.x), Math.floor(m.z), 41) * 9973), pr); const silhouette = silhouetteDe(g(m.variante)); vues.push({ m, variante: m.variante, silhouette });
@@ -218,7 +220,13 @@ export function batir(R: Reseau, c: Canton): Decor {
       if (ville && m.usage === 'maison') { const [sn, cs] = sinCos(m.yaw), po = pm.portes.filter((e) => e.fx * sn + e.fz * cs < -0.9).sort((a, b) => b.h - a.h)[0], n = index.proche(m.x - sn * m.d / 2, m.z - cs * m.d / 2, 20); if (!po || !n) continue; const bati = { x0: -m.w / 2, z0: -m.d / 2, x1: m.w / 2, z1: m.d / 2 };
         for (const e of pm.corps) for (const [u, v] of coins(e)) { const dx = u - m.x, dz = v - m.z, a = dx * cs - dz * sn, b = dx * sn + dz * cs; bati.x0 = Math.min(bati.x0, a); bati.x1 = Math.max(bati.x1, a); bati.z0 = Math.min(bati.z0, b); bati.z1 = Math.max(bati.z1, b); }
         jardins.push({ id: `jardin:${m.id}`, x: m.x, z: m.z, yaw: m.yaw, w: m.w, d: m.d, biome: m.biome, graine: Math.floor(hash2(Math.floor(m.x), Math.floor(m.z), 87) * 1e9), mitoyen: m.mitoyen, porte: (po.x - m.x) * cs - (po.z - m.z) * sn, bati, recul: n.dist - n.route.half - 2.3 }); } }
-    const parcs: Clos[] = []; for (const q of jardins) { const [sn, cs] = sinCos(q.yaw), J = planJardin(q, T0, (e) => libre(e.x, e.z, sn, cs, e.w, e.d, pole.id), parcs.filter((e) => (e.x - q.x) * (e.x - q.x) + (e.z - q.z) * (e.z - q.z) < 3600)); if (J) { parcs.push(J.parcelle); verser([J.plan]); } } if (ville) terrains(parcs, T0); D.jardins = parcs; }
+    tetesT = c.routes.flatMap((r) => galeries(r).flatMap((g) => [g.de, g.a].map((k) => ({ q: r.samples[k]!, l: r.half + 22 })))); const parcs: Clos[] = []; for (const q of jardins) { const [sn, cs] = sinCos(q.yaw), J = planJardin(q, T0, (e) => libre(e.x, e.z, sn, cs, e.w, e.d, pole.id) && !surTete(e), parcs.filter((e) => (e.x - q.x) * (e.x - q.x) + (e.z - q.z) * (e.z - q.z) < 3600)); if (J) { parcs.push(J.parcelle); verser([J.plan]); } } if (ville) terrains(parcs, T0); D.jardins = parcs; }
+  /** Autour d'une entrée de tunnel, le relief tombe d'un coup : aucune clôture n'enjambe cette marche, un bout serait en l'air ou sous terre. */
+  function surTete(o: Rect): boolean {
+    const R = Math.sqrt(o.w * o.w + o.d * o.d) / 2; if (!tetesT.some(({ q, l }) => { const a = q.x - o.x, b = q.z - o.z; return a * a + b * b < (R + l) * (R + l); })) return false; const [sn, cs] = sinCos(o.yaw);
+    for (const [ax, az, bx, bz] of [[-1, -1, 1, -1], [1, -1, 1, 1], [1, 1, -1, 1], [-1, 1, -1, -1]] as const) { const n = Math.ceil((ax === bx ? o.d : o.w) / 0.5); let y0 = 0;
+      for (let k = 0; k <= n; k++) { const u = (ax + (bx - ax) * k / n) * o.w / 2, v = (az + (bz - az) * k / n) * o.d / 2, y = sol(o.x + u * cs + v * sn, o.z - u * sn + v * cs); if (k && Math.abs(y - y0) > 0.3) return true; y0 = y; } } return false;
+  }
   /** Rues sans maison : potagers, vergers et prés clos. Tirage à part et posé en dernier : rien de l'existant ne bouge. */
   function terrains(parcs: Clos[], t: Terrain) {
     const q = rng(graine(c.i, c.j, R.seed, 9100)), dedans = (e: Rect, x: number, z: number, m: number) => { const [sn, cs] = sinCos(e.yaw), dx = x - e.x, dz = z - e.z; return Math.abs(dx * cs - dz * sn) < e.w / 2 + m && Math.abs(dx * sn + dz * cs) < e.d / 2 + m; };
@@ -230,7 +238,7 @@ export function batir(R: Reseau, c: Canton): Decor {
       // un bourg en compte jusqu'à soixante : clôtures légères (84 à 174 triangles de loin, contre 400 à 550), une haie ou des lattes sur rue de temps en temps
       const h = q(), l = (['cloture_lisses', 'cloture_grillage', 'muret_moellons'] as const)[Math.floor(q() * 3)]!, legeres = [h < 0.08 ? 'haie_b' : h < 0.2 ? 'cloture_lattes' : l, l === 'muret_moellons' ? 'cloture_lisses' : l] as const;
       const J = planJardin({ id: `terrain:${c.id}:${n}`, x, z, yaw: atan2D(fx, fz), w, d: 0, biome: pole.biome, graine: Math.floor(hash2(Math.floor(x), Math.floor(z), 91) * 1e9), mitoyen: { gauche: false, droite: false }, porte: 0, bati: { x0: -w / 2, z0: 0, x1: w / 2, z1: 0 }, recul: 7, clotures: legeres }, t,
-        (o) => libre(o.x, o.z, fx, fz, o.w, o.d, 'terrain') && bat.every((b) => recouvre(o, { x: b.x, z: b.z, yaw: b.yaw, w: b.w + 2.4, d: b.d + 2.4 }) <= 0) && !pts.some((p) => dedans(o, p.x, p.z, 0.6)), pres);
+        (o) => libre(o.x, o.z, fx, fz, o.w, o.d, 'terrain') && !surTete(o) && bat.every((b) => recouvre(o, { x: b.x, z: b.z, yaw: b.yaw, w: b.w + 2.4, d: b.d + 2.4 }) <= 0) && !pts.some((p) => dedans(o, p.x, p.z, 0.6)), pres);
       if (!J || J.parcelle.w < 9 || J.parcelle.d < 11) continue; n++; const { plan, parcelle: a } = J, clos = (m: string) => /^(cloture|muret|haie|portillon|portail)/.test(m);
       const sec = pole.biome === 'dunes' || pole.biome === 'canyon' || pole.biome === 'saline' || pole.biome === 'haute' || pole.biome === 'toundra' || pole.biome === 'volcan', verger = !sec && genre < 0.45, pre = !verger && genre > 0.7;
       plan.objets = plan.objets.filter((o) => clos(o.modele) || (!verger && !pre && o.modele !== 'boite_lettres_j')); if (verger || pre) plan.solides = plan.solides.filter((o) => o.genre === 'cloture');

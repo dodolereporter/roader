@@ -1,4 +1,5 @@
 /** Cœur du jeu : relie réseau, prédiction, regard, rendu et son. Boucle à pas fixe de 60 Hz, affichage libre. */
+import { fondu, saute } from './fondu.ts';
 import { premierAccueil, premiereFois } from './accueil.ts';
 import { Attente } from './attente.ts';
 import { viserMaille } from './visee.ts';
@@ -194,10 +195,13 @@ export class Game {
   held(): ItemEnt | null { for (const i of this.local.items.values()) if (i.loc.at === 'main' && i.loc.player === this.me) return i; return null; }
 
   // -------------------------------------------------------------- états datés
+  private selfT = 0;
   private snap(s: Snap) {
     if (!this.ready || !this.self) return; const t = performance.now(); this.clock.sample(s.t, t); const f = this.bacsA(s.t), deckOn = (p: Vec3) => { const id = bacSous(p, f); return id && this.phaseDe(id).moving ? id : ''; };
     for (const m of s.mods) { let k = this.mods.get(m[0]); if (!k) this.mods.set(m[0], k = new Track(mixMod, farMod)); const p: Vec3 = [m[1], m[2], m[3]], deck = deckOn(p), o = f.get(deck); if (o) { p[0] -= o.x; p[2] -= o.z; } k.push(s.t, { pose: { p, q: [m[4], m[5], m[6], m[7]] }, v: [m[8], m[9], m[10]], w: [m[11], m[12], m[13]], steer: m[14], brake: m[15], deck }); }
     for (const q of s.pl) { if (q[0] === this.me) continue; let k = this.peds.get(q[0]); if (!k) this.peds.set(q[0], k = new Track(mixPlay, farPlay)); const p: Vec3 = [q[1], q[2], q[3]], deck = q[6] ? '' : deckOn(p), o = f.get(deck); if (o) { p[0] -= o.x; p[2] -= o.z; } k.push(s.t, { p, yaw: q[4], pitch: q[5], module: q[6], seat: q[7], flags: q[8], deck }); }
+    // remonté, dégagé, déposé ailleurs : même siège, autre endroit
+    { const q = this.self; if (this.selfT && q.seat?.module === s.self.seat?.module && q.aboard === s.self.aboard && saute(q.p, s.self.p, s.t - this.selfT)) fondu(); this.selfT = s.t; }
     const l = this.local, avait = this.self.lit; this.self = s.self; if (s.self.lit && !avait) { this.rig.yaw = s.self.lit.yaw; this.rig.pitch = -0.25; } l.hist.seq = Math.max(l.hist.seq, s.ack); this.mode(s.self); this.driving();
     if (!this.rig.fall) l.correct(s, (id) => this.auth(id, s.t), f, () => this.worldYaw(), (y) => { this.rig.yaw = y; });
   }

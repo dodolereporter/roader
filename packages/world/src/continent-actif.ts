@@ -50,7 +50,7 @@ async function calcule(gen: MondeGen, octets: Uint8Array): Promise<Depart> {
 }
 export async function demarrerContinent(): Promise<void> {
   const octets = await lire(), gen = new MondeGen({ atlas: decoderAtlas(octets) }), tot = await depart(gen, octets), d = tot.d, [ox, oz] = origineEssai() ?? [Math.round(d.aire.x / ORIGINE) * ORIGINE, Math.round(d.aire.z / ORIGINE) * ORIGINE];
-  const locales = new Map<string, Road>(); /** route en coordonnées locales, une seule copie par tracé */ const locale = (r: Route): Road => { let l = locales.get(r.id); if (!l) { if (locales.size > 90) for (const k of [...locales.keys()].slice(0, 30)) if (!fixes.has(k)) locales.delete(k); locales.set(r.id, l = { index: r.index, id: r.id, label: r.label, half: r.half, surface: r.surface, length: r.length, classe: r.classe, samples: r.samples.map((q) => ({ ...q, x: q.x - ox, z: q.z - oz })) }); } return l; }, fixes = new Set<string>();
+  const locales = new Map<string, Road>(); /** route en coordonnées locales, une seule copie par tracé ; une entrée de tunnel reculée ne l'est que dans son canton, le voisin garde l'autre tracé */ const cleLocale = (r: Route) => (r.recule ? r.id + '*' : r.id), locale = (r: Route): Road => { const cle = cleLocale(r); let l = locales.get(cle); if (!l) { if (locales.size > 90) for (const k of [...locales.keys()].slice(0, 30)) if (!fixes.has(k)) locales.delete(k); locales.set(cle, l = { index: r.index, id: r.id, label: r.label, half: r.half, surface: r.surface, length: r.length, classe: r.classe, samples: r.samples.map((q) => ({ ...q, x: q.x - ox, z: q.z - oz })) }); } return l; }, fixes = new Set<string>();
   const pretes = new Map<string, Collisions>(), enCours = new Set<string>(), garder = (k: string, c: Collisions) => { if (pretes.size > 40) pretes.delete(pretes.keys().next().value!); pretes.set(k, c); };
   // changer de qualité ferme les Workers : leurs demandes en cours ne reviendront jamais, on les oublie pour les refaire avec les nouveaux
   /** tuiles manquées, redemandées après un repos */ const ratees = new Map<string, { e: Error; t: number }>(), REPOS = 30000;
@@ -95,7 +95,7 @@ export async function demarrerContinent(): Promise<void> {
   for (const l of [BOXES, HOUSES, ROOFS, SIGNS, LAMPS, RAILS, ROADS, PARKING] as unknown[][]) l.length = 0;
   // le véhicule de tête s'avance : sa remorque reste sur la place
   const places = [...d.places].sort((a, b) => b.long - a.long); for (const p of places) { const f = p.long > 12 ? 6 : 0; PARKING.push({ x: p.x - ox + Math.sin(p.yaw) * f, z: p.z - oz + Math.cos(p.yaw) * f, y: p.y, yaw: p.yaw }); }
-  for (const r of gen.routesDans(X - R, Z - R, X + R, Z + R)) if (r.rang === 'principale' || r.half > 2.4) { fixes.add(r.id); ROADS.push(locale(r)); } ROADS.forEach((r, i) => { r.index = i; });
+  for (const r of gen.routesDans(X - R, Z - R, X + R, Z + R)) if (r.rang === 'principale' || r.half > 2.4) { fixes.add(cleLocale(r)); ROADS.push(locale(r)); } ROADS.forEach((r, i) => { r.index = i; });
   PONTS.length = 0; { const g = garagesDe(c, FLATS.find((f) => f.id === 'garage')!.x, FLATS.find((f) => f.id === 'garage')!.z, 1e6)[0]; if (g) PONTS.push(g.pont); }
   // le bac du bourg de départ, sur son axe ; sans bac dans ce canton, il reste au loin
   const b = c.bacs[0]; if (b) {

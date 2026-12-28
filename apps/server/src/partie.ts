@@ -11,6 +11,7 @@ import { premiers, Rangement } from './ranger.ts';
 import { Decor } from './decor.ts';
 import { Chocs } from './chocs.ts';
 import { Degagement } from './degager.ts';
+import { Dessous } from './dessous.ts';
 import { dangers, type Mobile } from './redresser.ts';
 import { Departs } from './departs.ts';
 import { nouvelId, type Etat, type Fiche, type Module, type Position, type Renommes } from './etat.ts';
@@ -30,7 +31,7 @@ export interface Session {
   file: { s: number; c: Cmd }[]; recu: number; ack: number; cmd: Cmd; jeune: number;
   walk: WalkState; ctl: WalkerCtl; yaw: number; pitch: number; siege: { module: string; seat: number } | null;
   /** allongé : place prise, d'où l'on vient, et si les commandes sont revenues au repos depuis */ lit: { cle: string; item: string | null; loc: string; p: Vec3; yaw: number; aboard: string | null; de: Vec3; libre: boolean; creux?: true } | null;
-  chute: Cascade | null; immun: Map<string, number>; immunTous: number; emote: number; sec: Vec3; noye: number;
+  chute: Cascade | null; immun: Map<string, number>; immunTous: number; emote: number; sec: Vec3;
   actes: Map<number, Promise<ActResult>>; credit: number; creditA: number; origine: ItemLoc | null; dernierDegagement: number;
 }
 export const PAS = 1000 / 60, GRACE_SIEGE = 15_000, GRACE_CONVOI = 120_000;
@@ -43,7 +44,7 @@ const lieuProche = (p: Vec3) => lieuxAutour(p[0], p[2], 0).find((f) => Math.abs(
 
 export class Partie {
   sim = new Sim(); sessions = new Map<string, Session>(); tick = 0; /** horloge du monde, en millisecondes depuis sa première ouverture */ t: number;
-  absents = new Map<string, number>(); chocs: Chocs; bac: TraverseeBac; ponts: Ponts; trocs: Trocs; travaux: Travaux; recolte: Recoltes; degagement: Degagement; renverses = new Renverses(this); butin = new Butin(this); secrets = new Secrets(this); rangement = new Rangement(this); decor = new Decor(this); departs: Departs; readonly portee: Portee; durees = new Float32Array(1200); private kn = 0;
+  absents = new Map<string, number>(); chocs: Chocs; bac: TraverseeBac; ponts: Ponts; trocs: Trocs; travaux: Travaux; recolte: Recoltes; degagement: Degagement; renverses = new Renverses(this); remontee = new Dessous(this); butin = new Butin(this); secrets = new Secrets(this); rangement = new Rangement(this); decor = new Decor(this); departs: Departs; readonly portee: Portee; durees = new Float32Array(1200); private kn = 0;
   private fige = new Map<string, boolean>(); private vuA = new Map<string, Vec3>(); dernierPilote = new Map<string, string>(); private bouge = new Set<string>(); private eau = new Map<string, number>();
   constructor(public etat: Etat) {
     this.t = this.reel(); this.departs = new Departs(this); this.portee = new Portee(this); this.sim.recolter(etat.recolteOuverte); this.chocs = new Chocs(this); this.trocs = new Trocs(this); this.travaux = new Travaux(this); this.recolte = new Recoltes(this); this.degagement = new Degagement(this); this.bac = new TraverseeBac(this); this.ponts = new Ponts(this);
@@ -70,6 +71,7 @@ export class Partie {
   charge(id: string) { if (!this.sim.mods.has(id)) return; const { kg, c } = chargement([...this.etat.toutDe(id).map((i) => { const l = this.etat.porteur(i).loc; return { kg: masseDe(i), p: l.at === 'module' ? l.p : null }; }), ...chargeVrac(this.etat.modules.get(id)?.e.vrac)]), m = this.sim.mods.get(id)!; if (m.load !== kg || c.some((v, i) => v !== m.centre[i])) this.sim.setLoad(id, kg, c); }
   /** Le contenu d'un meuble le suit partout : sa vue est renvoyée avec lui. */
   deplacer(i: ItemEnt, loc: ItemLoc) {
+    if (loc.at === 'monde' && this.remontee.dessous(loc.p, false)) loc = { ...loc, p: this.placeSure([loc.p[0], surfaceY(loc.p[0], loc.p[2]) + 0.1, loc.p[2]]) };
     const chez = () => { const l = this.etat.porteur(i).loc; return l.at === 'module' ? l.module : null; }, de = chez(); this.departs.servi(i); this.etat.deplacer(i, loc); this.majObjet(i); for (const q of this.etat.objetsDe(i.id)) this.majObjet(q);
     const a = chez(); if (de) this.charge(de); if (a && a !== de) this.charge(a);
   }
@@ -136,7 +138,7 @@ export class Partie {
   /** Position libre où tenir debout, la plus proche d'un point. */
   placeLibre(p: Vec3, marge = 0): Vec3 | null {
     for (const r of [0, 0.8, 1.5, 2.3, 3.2, 4.5, 6, 8]) for (let a = 0; a < (r ? 10 : 1); a++) {
-      const q: Vec3 = [p[0] + Math.sin(a * 0.628) * r, p[1], p[2] + Math.cos(a * 0.628) * r], y = this.solPieds(q); if (y === null || Math.abs(y - p[1]) > 2.4) continue; q[1] = y + 0.04; if (this.debout(q, marge)) return q;
+      const q: Vec3 = [p[0] + Math.sin(a * 0.628) * r, p[1], p[2] + Math.cos(a * 0.628) * r], y = this.solPieds(q); if (y === null || Math.abs(y - p[1]) > 2.4) continue; q[1] = y + 0.04; if (this.debout(q, marge) && !this.remontee.dessous(q)) return q;
     }
     return null;
   }
@@ -282,7 +284,7 @@ export class Partie {
     if (s) { s.liaison?.fermer('Partie reprise sur un autre écran'); s.liaison = liaison; s.depart = 0; }
     else {
       s = { f, liaison, depart: 0, file: [], recu: -1, ack: 0, cmd: RIEN, jeune: 0, walk: { p: [0, 0, 0], vy: 0, ground: true, crouch: false, aboard: null }, ctl: new WalkerCtl(this.sim), yaw: 0, pitch: 0, siege: null, lit: null, chute: null, immun: new Map(), immunTous: 0,
-        emote: 0, sec: [0, 0, 0], noye: 0, actes: new Map(), credit: 30, creditA: this.t, origine: null, dernierDegagement: -1e9 };
+        emote: 0, sec: [0, 0, 0], actes: new Map(), credit: 30, creditA: this.t, origine: null, dernierDegagement: -1e9 };
       this.replacer(s); this.sessions.set(f.id, s); if (process.env.EXPO) this.mettreAPied(s, [327, 2.3, -227], 1.2);
     }
     Object.assign(s, { file: [], recu: -1, ack: 0, cmd: RIEN, jeune: 0, actes: new Map(), credit: 30 });
@@ -303,7 +305,7 @@ export class Partie {
       if (m?.actif && this.droit(s.f.id, m) && this.corps(m.e.id)!.lay.seats[w.seat.seat]) { s.siege = { ...w.seat }; s.yaw = w.yaw; if (!this.ponts.tient(m.e.id) && ![...this.sessions.values()].some((q) => q !== s && q.siege?.module === w.seat!.module && q.siege.seat === w.seat!.seat)) return; this.sortir(s); return; }
     } else if (w?.aboard && this.etat.modules.get(w.aboard)?.actif && !this.ponts.tient(w.aboard) && this.corps(w.aboard)!.lay.inside) { s.walk = { p: [...w.p], vy: 0, ground: true, crouch: false, aboard: w.aboard }; s.yaw = w.yaw; s.sec = [...pos!.monde]; return; }
     const p = pos?.monde ?? [lieu(s.f.aire)!.x, lieu(s.f.aire)!.y, lieu(s.f.aire)!.z] as Vec3; this.chargerSol(p);
-    if (w && !w.seat && !w.aboard && !this.bac.surLEau(p)) { const y = this.sol(p, 0.6, 0.6); if (y !== null && this.debout([p[0], Math.max(y, p[1]) + 0.02, p[2]])) { this.mettreAPied(s, p, pos!.cap); return; } }
+    if (w && !w.seat && !w.aboard && !this.bac.surLEau(p)) { const y = this.sol(p, 0.6, 0.6); if (y !== null && this.debout([p[0], Math.max(y, p[1]) + 0.02, p[2]]) && !this.remontee.dessous(p)) { this.mettreAPied(s, p, pos!.cap); return; } }
     this.mettreAPied(s, this.placeSure(p), pos?.cap ?? 0);
   }
   quitter(id: string, liaison: Liaison) {
@@ -403,10 +405,11 @@ export class Partie {
         if (!noye) this.eau.delete(m.id); else { const k = (this.eau.get(m.id) ?? 0) + 1; this.eau.set(m.id, k); if (k > 60 || perdu) { this.eau.delete(m.id); this.repecher(this.etat.convoi(m.id)); } }
       }
     }
+    for (const m of [...this.sim.mods.values()]) if (!m.tow && !m.carried && !this.ponts.tient(m.id) && !this.bac.enTraversee(m.id)) this.remontee.convoi(m.id); this.remontee.oublier(this.sim.mods);
     for (const s of [...this.sessions.values()]) {
       if (!s.liaison) { if (this.t - s.depart > GRACE_SIEGE) this.liberer(s); continue; }
       const p = this.posMonde(s), f = aireSure(p); if (f && s.f.aire !== f.id) { s.f.aire = f.id; this.etat.sale('joueurs', s.f.id); }
-      if (!s.siege && !s.walk.aboard && !s.chute) { if (s.walk.p[1] < -14) { if (++s.noye > 4) { s.noye = 0; this.mettreAPied(s, this.placeSure(s.sec)); this.info(s.f.id, 'Le lac est plus profond qu’il n’en a l’air'); } } else { s.noye = 0; if (s.walk.ground && s.walk.p[1] > 0.4) s.sec = [...s.walk.p]; } }
+      this.remontee.joueur(s);
       this.decouvrir(s, p); if (this.tick % 60 === 0) this.recolte.devoiler(s);
     }
     this.departs.suivre(); this.trocs.surveiller(); this.travaux.suivre(1 / 3); this.bac.region(); this.bac.reserve(); this.ponts.veiller(); vivre(this, 1 / 3);
