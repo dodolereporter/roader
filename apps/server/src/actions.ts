@@ -1,22 +1,24 @@
 /** Toutes les actions des joueurs. Chacune vérifie droits, portée et état, puis modifie le monde d'un seul tenant : pas d'attente au milieu, donc pas de course. */
 import { randomInt } from 'node:crypto';
-import { aPorte, solDe, volumeDe } from '@roader/content';
+import { aPorte, solDe, surPlanche, TENUE_LABEL, tenueCachee, volumeDe } from '@roader/content';
 import { pieceMeca, LIGNE_ECHAPPEMENT, couchagesDe, estFixe, eclaireEnOuvrant, etatNeuf, MOTEURS, planDe, sAllume, craftCost, defaultSpec, isBox, isCar, itemDef, itemSize, KIND_LABEL, layoutOf, MAX_TRAILERS, newParts, nomSpec, openingConflict, prixSpec, RESTORE_STEP, restoreCost, SLOT_LABEL, slotsOf, specModele, validateSpec, type ItemEnt, type ItemKey, type ModuleSpec, type Slot, type Vec3 } from '@roader/content';
 import { REACH, type Act, type ActResult } from '@roader/protocol';
-import { actif, auGarage, carcasses, distCarcasse, FERRY, litsBatis, surfaceY } from '@roader/world';
+import { actif, auGarage, cachettes, carcasses, distCarcasse, FERRY, litsBatis, surfaceY } from '@roader/world';
 import { checkPlace, courseDe, toWorld, wrap, yawOf } from '@roader/physics';
 import type { Fiche, Module } from './etat.ts';
 import { aireSure, chevauche, dansLieu, emprise, lieu, murs, placeDans, placeRoute, quais } from './lieux.ts';
 import { aPortee, descelle, descendre, maniable, nomDe, portes, poser, ranger } from './objets.ts';
 import { comDe } from './communication.ts';
 import { capot, deposer, eau, deposerBoite, deposerLigne, reposer, reposerBoite, reposerLigne } from './meca.ts';
+import { equiper, garnir, revetir } from './habitacle.ts';
 import type { Partie, Session } from './partie.ts';
+import { outiller } from './recolte.ts';
 import { acte, Refus, refuser } from './valide.ts';
 
 const PORTEE = REACH + 0.8, DELAI_FOUILLE = 5 * 60_000;
 type Suite = { why?: string; data?: unknown } | string | void;
 /** Actions sans effet durable : on répond sans attendre la base. */
-const LEGERES = new Set<Act['k']>(['capot', 'assoir', 'descendre', 'porte', 'module', 'pont', 'radio', 'emote', 'klaxon', 'troc', 'offre', 'verrou', 'annuler']);
+const LEGERES = new Set<Act['k']>(['recolter', 'capot', 'assoir', 'descendre', 'porte', 'module', 'pont', 'radio', 'emote', 'klaxon', 'troc', 'offre', 'verrou', 'annuler']);
 
 export async function agir(p: Partie, s: Session, n: number, brut: unknown): Promise<ActResult> {
   const deja = s.actes.get(n); if (deja) return deja; // requête répétée : même réponse, aucun second effet
@@ -143,6 +145,7 @@ function faire(p: Partie, s: Session, a: Act): Suite {
       if (i.state.open && itemDef(i.def).open && i.def !== 'placard') refuser('Repliez-le d’abord'); if (s.siege?.seat === 0 && Math.max(...itemSize(i)) > 0.53) refuser('Trop encombrant au volant');
       if (m && s.walk.aboard !== m.e.id && aPorte(m.e.spec) && !m.e.state.door) refuser('La porte est fermée');
       if (i.def === 'demibatterie' && !i.owner && !p.bac.peutPrendre(f.id)) refuser('Laissez-en pour les autres : deux par personne');
+      if (m && i.loc.at === 'module' && surPlanche(m.e.spec.kind, i.def, i.loc.p) && p.vitesse(m.e.id) > 1.5) refuser('Attendez l’arrêt');
       s.origine = i.loc; descendre(p, i); if (!i.owner && !i.fret) { i.owner = f.id; e.mouvement({ genre: 'trouvaille', joueur: f.id, bien: i.id, vers: f.id }); } p.deplacer(i, { at: 'main', player: f.id }); return;
     }
     case 'poser': { const i = objet(p, a.item); if (!enMain(i, s)) refuser('Vous ne tenez pas cet objet'); poser(p, s, i, a); s.origine = null; return; }
@@ -193,10 +196,18 @@ function faire(p: Partie, s: Session, a: Act): Suite {
     case 'verrou': p.trocs.verrouiller(a.trade, f.id, a.on); return;
     case 'confirmer': { const r = p.trocs.confirmer(a.trade, f.id); return r ? { why: 'Échange conclu', data: r } : 'On attend la confirmation de l’autre'; }
     case 'annuler': p.trocs.annuler(a.trade, f.id); return;
+    // ------------------------------------------------------------ récolte
+    case 'recolter': return p.recolte.commencer(s, a.gisement);
+    case 'vrac': { const m = usage(p, s, a.module); pres(p, s, m); return p.recolte.vrac(s, m, a.sens); }
+    case 'transformer': if (!atelier(p, s)) refuser('Il faut un établi : au garage, ou près d’une remorque atelier'); return p.recolte.transformer(s, a.quoi, a.n);
     // ------------------------------------------------------------ sous le capot
     case 'capot': { const m = usage(p, s, a.module); return capot(p, s, m, a.open); }
     case 'deposer': { const m = usage(p, s, a.module); return a.quoi === 'echappement' ? deposerLigne(p, s, m) : a.quoi === 'boite' ? deposerBoite(p, s, m, () => travail(p, s, m)) : deposer(p, s, m, a.quoi, () => travail(p, s, m)); }
     case 'reposer': { const m = usage(p, s, a.module); const i = objet(p, a.item); return i.def === LIGNE_ECHAPPEMENT ? reposerLigne(p, s, m, i) : pieceMeca(i.def)?.genre === 'boite' ? reposerBoite(p, s, m, i, () => travail(p, s, m)) : reposer(p, s, m, i, () => travail(p, s, m)); }
+    // ------------------------------------------------------------ habitacle
+    case 'equiper': { const m = mien(p, s, a.module); pres(p, s, m, 6); arrete(p, m); travail(p, s, m); return equiper(p, s, m, a.place, a.item); }
+    case 'garnir': { const m = mien(p, s, a.module); pres(p, s, m, 6); arrete(p, m); travail(p, s, m); return garnir(p, m, a.poste, a.cle, (credits, mat) => payer(p, f, credits, mat, 'garniture', `${m.e.id} ${a.cle}`)); }
+    case 'revetir': { const m = mien(p, s, a.module); pres(p, s, m, 6); arrete(p, m); travail(p, s, m); return revetir(p, m, a.zone, a.cle, (credits, mat) => payer(p, f, credits, mat, 'garniture', `${m.e.id} ${a.cle}`)); }
     case 'eau': return eau(p, s, usage(p, s, a.module));
     case 'travail': return a.ordre === 'prendre' ? p.travaux.prendre(s, a.id) : a.ordre === 'finir' ? p.travaux.finir(s, a.id) : p.travaux.rendre(s, a.id);
     default: { const oubli: never = a; void oubli; refuser('Action inconnue'); } // une action ajoutée au contrat sans traitement ne compile pas
@@ -305,7 +316,7 @@ function fouiller(p: Partie, s: Session, spot: string): Suite {
     const slots: Slot[] = ['aileD', 'porteG', 'capot', 'aileG', 'porteD', 'pareChocs'], slot = rare ? 'capot' : premiere ? 'aileD' : slots[randomInt(slots.length)]!, cond = rare ? 1 : 0.5 + randomInt(40) / 100, color = rare ? '#1f5a4c' : ['#8fb8ad', '#a34a34', '#c9b48a', '#1f5a4c', '#8c8f8c', '#d9a441'][randomInt(6)]!;
     const i = p.etat.creerObjet('piece', f.id, { at: 'consigne', player: f.id }, color, rare ? 'Carrosserie rare' : casse(), { part: { slot, cond, color } }); texte += `, et une pièce : ${SLOT_LABEL[slot].toLowerCase()}${recevoir(p, s, i)}`; if (rare) p.etat.noter(f, 'carrosserie-rare', 'La troisième épave cachait un capot intact, comme le disait la plaque du ponton.');
   }
-  p.etat.noter(f, 'premiere-epave', 'Première épave fouillée derrière le garage. Rien ne se perd.'); p.moi(f); return texte;
+  texte += outiller(p, f); p.etat.noter(f, 'premiere-epave', 'Première épave fouillée derrière le garage. Rien ne se perd.'); p.moi(f); return texte;
 }
 /** Indices : où l'on doit se trouver, et ce qu'on y lit. */
 const INDICES: Record<string, { ici: (p: Partie, w: Vec3) => boolean; texte: string; fait?: boolean }> = {
@@ -314,13 +325,20 @@ const INDICES: Record<string, { ici: (p: Partie, w: Vec3) => boolean; texte: str
   poste: { ici: (_p, w) => dansLieu('poste', w, 8), texte: 'Poste 3, réserve de batteries. Un demi-module pèse 34 kg et passe par n’importe quelle porte.' },
   'longue-vue': { ici: (_p, w) => dansLieu('belvedere', w, 6), texte: 'Dans la longue-vue : le motel, son auvent, et quelque chose d’orange dessous.' },
   'carte-postale': { ici: (p, w) => [...p.etat.objets.values()].some((i) => { const q = i.def === 'carte' ? p.posObjet(i) : null; return !!q && Math.hypot(q[0] - w[0], q[2] - w[2]) < 5 || i.loc.at === 'main' && i.def === 'carte'; }), texte: 'La carte postale montre un belvédère et l’ancienne route du lac. Au dos : « On voit tout depuis la longue-vue. »' },
-  'sherlock-ponton': { ici: (_p, w) => dansLieu('est', w, 25), texte: 'Un Sherlock guettait sous le ponton de l’Est, la loupe à l’œil.' },
-  'sherlock-longue-vue': { ici: (_p, w) => dansLieu('belvedere', w, 6), texte: 'Un Sherlock se cachait derrière la longue-vue du belvédère. Il vous avait vu venir.' },
 };
+/** Un Sherlock débusqué : il passe dans les mains de qui l'a trouvé. À deux, chacun repart avec le sien ; la même cachette ne donne qu'une fois à chacun. */
+function debusquer(p: Partie, s: Session, quoi: string): Suite {
+  const w = p.posMonde(s), f = s.f, c = cachettes(w[0], w[2], 12).find((q) => q.id === quoi); if (!c || s.siege || s.walk.aboard || Math.hypot(c.x - w[0], c.z - w[2]) > PORTEE || Math.abs(c.y - w[1]) > 3) return refuser('Approchez-vous');
+  if (f.sherlock?.vus.includes(c.id)) refuser('Plus personne ici'); const premier = !f.sherlock, t = tenueCachee(c.id, c.froid, f.sherlock), S = f.sherlock ??= { vus: [], tenues: [] }; S.vus.push(c.id); p.etat.solde(f, 5, 0, { genre: 'decouverte', reference: c.id });
+  if (!t) { p.moi(f); return { why: 'Il vous salue de sa loupe et file. Vous les avez déjà tous' }; }
+  S.tenues.push(t); const i = p.etat.creerObjet('sherlock', f.id, { at: 'consigne', player: f.id }, itemDef('sherlock').color, c.lieu || 'Les Rives', t === 'base' ? {} : { tenue: t }), ou = recevoir(p, s, i);
+  p.etat.noter(f, premier ? 'sherlock' : `sherlock-tenue-${t}`, premier ? `Quelqu’un se cachait là, la loupe à l’œil : ${c.lieu}. Il s’appelle Sherlock, et il a l’air de vouloir voir du pays.` : `Encore lui, à ${c.lieu}, dans une autre tenue : ${TENUE_LABEL[t].toLowerCase()}.`); p.moi(f);
+  return { why: premier ? `Sherlock vient avec vous${ou}. Posez-le où vous voulez, même sur un tableau de bord` : `Sherlock, ${TENUE_LABEL[t].toLowerCase()}${ou}` };
+}
 function examiner(p: Partie, s: Session, quoi: string): Suite {
+  if (quoi.startsWith('sherlock')) return debusquer(p, s, quoi);
   const i = Object.hasOwn(INDICES, quoi) ? INDICES[quoi]! : refuser('Rien à examiner ici'); if (!i.ici(p, p.posMonde(s))) refuser('Approchez-vous'); const f = s.f, bac = p.etat.bac;
   if (quoi === 'bac' && bac.active) return { why: `Bac en service grâce à ${[...new Set(bac.slots.map((q) => q?.name))].join(' et ')}` };
   const neuf = p.etat.noter(f, quoi, i.texte, i.fait ?? true); if (neuf && quoi !== 'bac') p.etat.solde(f, 5, 0, { genre: 'decouverte', reference: quoi });
-  if (neuf && quoi.startsWith('sherlock-') && ['sherlock-ponton', 'sherlock-longue-vue'].every((k) => f.journal.some((j) => j.key === k))) { p.majObjet(p.etat.creerObjet('sherlock', f.id, { at: 'consigne', player: f.id }, itemDef('sherlock').color, actif ? pays() : 'Les Rives')); p.etat.noter(f, 'sherlock', 'Les deux Sherlock sont trouvés. Un troisième vous attend au dépôt, pour l’étagère de la caravane.'); }
   p.moi(f); return { why: i.texte };
 }

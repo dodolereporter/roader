@@ -1,12 +1,12 @@
 /** Image du navigateur de bord : prochaine manœuvre, carte orientée, mission. Dessinée pour être lue sans zoomer sur le boîtier 3D. */
-import { ui } from './store.ts';
+import { settings, ui } from './store.ts';
 import { feuille } from './feuille.ts';
 import { peindreCarte } from './minicarte.ts';
 import { amiSuivi, guide, suivre } from './suivi.ts';
 import { km, mins, topo, type Route } from './topo.ts';
 
 const W = 512, H = 326, COL = 178, BAS = 106, F = '"Roader Titre",sans-serif', toile = document.createElement('canvas'); toile.width = W; toile.height = H;
-export const ecranGps = { toile, n: 0, papier: feuille };
+export const ecranGps = { toile, n: 0, papier: feuille, /** champ de vision réglé, en degrés : le boîtier et la feuille se placent pour tenir entiers à l'écran */ get champ() { return settings.fov; } };
 let way: Route | null = null, ligne: Path2D | null = null, dernier = '', quand = 0;
 /** Écrit gros, et serre la ligne plutôt que de couper le texte. */
 function ecrire(c: CanvasRenderingContext2D, t: string, x: number, y: number, max: number, px: number, col: string, gras = 800) { do c.font = `${gras} ${px}px ${F}`; while (c.measureText(t).width > max && (px -= 2) > 22); c.fillStyle = col; c.fillText(t, x, y, max); }

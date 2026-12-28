@@ -1,6 +1,6 @@
 /** Planches du quotidien : carnet, radio, convoi, réglages. */
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { MOTS } from '@roader/content';
+import { direLot, MOTS, OUTIL_LABEL, poidsLot, SAC_KG, TENUE_LABEL, TENUES } from '@roader/content';
 import { APPEL, EMOTES, RADIO, type Emote } from '@roader/protocol';
 import { DEFAULT_KEYS, DEFAULT_SETTINGS, settings, ui } from './store.ts';
 import { Btn, Choice, Icon, Note, Rule, Sheet, Tabs, Tampon, Toggle, useAct, useApi, useSettings, useUi, type IconName } from './commun.tsx';
@@ -27,6 +27,8 @@ export function Carnet() {
     <div className="page droite"><h3>Noté en chemin</h3>
       {!list.length && <div className="vierge"><p>La première page est blanche.</p><p>Examinez un panneau, une carte murale ou le dessous d’un meuble : ce qui mérite d’être retenu s’écrira ici.</p></div>}
       <ol className="notes">{list.map((j) => { const h = tip(j.key, j.text); return <li key={j.key} className={j.done ? 'fait' : ''}>{/sherlock|cachette/i.test(j.key) && <Stamp />}<p>{j.text.replace(/ ([»:;!?])/g, '\u00a0$1').replace(/« /g, '«\u00a0')}</p><footer><time dateTime={new Date(j.at).toISOString()}>{new Date(j.at).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long' })}</time>{(j.key !== 'bac' || !j.done) && h && help !== j.key && <button type="button" className="lien" onClick={() => setHelp(j.key)}>Un indice de plus</button>}</footer>{help === j.key && h && <p className="coup">{h} <button type="button" className="lien" onClick={() => api.open('carte')}>Ouvrir la carte</button></p>}</li>; })}</ol>
+      {me?.recolte && <div className="etapes"><h3>Dans le sac</h3><ul><li>{poidsLot(me.recolte.sac) ? `${direLot(me.recolte.sac)}, ${String(poidsLot(me.recolte.sac)).replace('.', ',')} kg sur ${SAC_KG}` : 'Vide'}</li><li>{OUTIL_LABEL[me.recolte.outil]}</li></ul></div>}
+      {me?.sherlock && <div className="etapes"><h3>Sherlock</h3><ul>{TENUES.map((t) => <li key={t}>{me.sherlock!.tenues.includes(t) ? TENUE_LABEL[t] : '…'}</li>)}</ul></div>}
       {visited.length > 0 && <div className="etapes"><h3>Lieux visités</h3><ul>{visited.map((j) => <li key={j.key}>{j.text}</li>)}</ul></div>}</div>
   </Sheet>;
 }

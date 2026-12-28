@@ -1,6 +1,6 @@
 /** La partie : simulation à 60 Hz, joueurs présents, sièges, instantanés. Ne connaît ni Colyseus ni la base, seulement `Liaison` et `Etat`. */
 import { Renverses } from './renverses.ts';
-import { chargement, couchagesDe, defaultSpec, isCar, itemDef, TOUS_OBJETS, layoutOf, masseDe, mecaOrigine, modeleDe, slotsOf, specModele, tiredParts, type CleModele, type CleMoteur, type ItemEnt, type ItemKey, type ItemLoc, type ModuleEnt, type ModuleKind, type Parts, type Pose, type Vec3 } from '@roader/content';
+import { chargement, chargeVrac, couchagesDe, defaultSpec, isCar, itemDef, TOUS_OBJETS, layoutOf, masseDe, mecaOrigine, modeleDe, slotsOf, specModele, tiredParts, type CleModele, type CleMoteur, type ItemEnt, type ItemKey, type ItemLoc, type ModuleEnt, type ModuleKind, type Parts, type Pose, type Vec3 } from '@roader/content';
 import { BTN, cielImpose, wetnessAt, type ActResult, type Cmd, type Ev, type Hello, type InputMsg, type ModSnap, type PlaySnap, type SelfState, type Snap, type ToClient } from '@roader/protocol';
 import { checkPlace, driveSans, RAPIER, Sim, toLocal, toWorld, WalkerCtl, walkWorld, wrap, yawOf, type Drive, type Mod, type WalkState } from '@roader/physics';
 import { actif, nearestRoad, PONTS, surfaceY } from '@roader/world';
@@ -12,6 +12,7 @@ import { aireSure, airesParDistance, chevauche, emprise, lieu, lieuxAutour, plac
 import { vivre } from './meca.ts';
 import { Ponts } from './ponts.ts';
 import { Travaux } from './travaux.ts';
+import { Recoltes } from './recolte.ts';
 import { Trocs } from './troc.ts';
 
 export interface Liaison { envoyer<K extends keyof ToClient>(k: K, m: ToClient[K]): void; fermer(raison: string): void }
@@ -35,10 +36,10 @@ const NOMS: Record<ModuleKind, string> = { utilitaire: 'L’Increvable', caravan
 
 export class Partie {
   sim = new Sim(); sessions = new Map<string, Session>(); tick = 0; /** horloge du monde, en millisecondes depuis sa première ouverture */ t: number;
-  absents = new Map<string, number>(); chocs: Chocs; bac: TraverseeBac; ponts: Ponts; trocs: Trocs; travaux: Travaux; degagement: Degagement; renverses = new Renverses(this); durees = new Float32Array(1200); private kn = 0;
+  absents = new Map<string, number>(); chocs: Chocs; bac: TraverseeBac; ponts: Ponts; trocs: Trocs; travaux: Travaux; recolte: Recoltes; degagement: Degagement; renverses = new Renverses(this); durees = new Float32Array(1200); private kn = 0;
   private fige = new Map<string, boolean>(); private vuA = new Map<string, Vec3>(); dernierPilote = new Map<string, string>(); private bouge = new Set<string>(); private eau = new Map<string, number>();
   constructor(public etat: Etat) {
-    this.t = this.reel(); this.chocs = new Chocs(this); this.trocs = new Trocs(this); this.travaux = new Travaux(this); this.degagement = new Degagement(this); this.bac = new TraverseeBac(this); this.ponts = new Ponts(this);
+    this.t = this.reel(); this.sim.recolter(etat.recolteOuverte); this.chocs = new Chocs(this); this.trocs = new Trocs(this); this.travaux = new Travaux(this); this.recolte = new Recoltes(this); this.degagement = new Degagement(this); this.bac = new TraverseeBac(this); this.ponts = new Ponts(this);
   }
   reel() { return Date.now() - this.etat.epoque; }
 
@@ -56,7 +57,7 @@ export class Partie {
   /** À appeler après toute modification : nouvelle révision, sauvegarde et diffusion. `plan` : forme, peinture ou pièces touchées. */
   majModule(m: Module, plan = false) { m.e.rev++; if (plan) m.revPlan = m.e.rev; const b = this.sim.mods.get(m.e.id); if (b) m.e.pose = this.sim.pose(b); this.etat.sale('modules', m.e.id); if (m.actif) this.diffuser('mod', m.e); }
   majObjet(i: ItemEnt) { i.rev++; this.sim.objet(i.id, i); this.etat.sale('objets', i.id); for (const s of this.sessions.values()) if (this.visible(i, s.f.id)) s.liaison?.envoyer('item', i); else s.liaison?.envoyer('itemdel', i.id); }
-  charge(id: string) { if (!this.sim.mods.has(id)) return; const { kg, c } = chargement(this.etat.toutDe(id).map((i) => { const l = this.etat.porteur(i).loc; return { kg: masseDe(i), p: l.at === 'module' ? l.p : null }; })), m = this.sim.mods.get(id)!; if (m.load !== kg || c.some((v, i) => v !== m.centre[i])) this.sim.setLoad(id, kg, c); }
+  charge(id: string) { if (!this.sim.mods.has(id)) return; const { kg, c } = chargement([...this.etat.toutDe(id).map((i) => { const l = this.etat.porteur(i).loc; return { kg: masseDe(i), p: l.at === 'module' ? l.p : null }; }), ...chargeVrac(this.etat.modules.get(id)?.e.vrac)]), m = this.sim.mods.get(id)!; if (m.load !== kg || c.some((v, i) => v !== m.centre[i])) this.sim.setLoad(id, kg, c); }
   /** Le contenu d'un meuble le suit partout : sa vue est renvoyée avec lui. */
   deplacer(i: ItemEnt, loc: ItemLoc) {
     const chez = () => { const l = this.etat.porteur(i).loc; return l.at === 'module' ? l.module : null; }, de = chez(); this.etat.deplacer(i, loc); this.majObjet(i); for (const q of this.etat.objetsDe(i.id)) this.majObjet(q);
@@ -257,7 +258,7 @@ export class Partie {
     const joueurs = new Set([...this.sessions.keys(), ...f.friends]); for (const m of this.etat.modules.values()) if (m.actif) joueurs.add(m.e.owner);
     for (const m of this.etat.modules.values()) if (m.actif) m.e.pose = this.sim.pose(this.corps(m.e.id)!);
     const hello: Hello = { ciel: cielImpose(), you: f.id, now: this.t, me: this.etat.prive(f), players: [...joueurs].flatMap((k) => { const q = this.etat.joueurs.get(k); return q ? [this.etat.public(q, this.present(k))] : []; }), modules: [...this.etat.modules.values()].filter((m) => m.actif).map((m) => m.e),
-      items: [...this.etat.objets.values()].filter((i) => this.visible(i, f.id)), bac: this.etat.bac, ferry: this.bac.phase, traversees: this.bac.phases(), ponts: this.ponts.phases(), invite: f.code, spawn: this.selfDe(s), travaux: this.travaux.vue(f.id) };
+      items: [...this.etat.objets.values()].filter((i) => this.visible(i, f.id)), bac: this.etat.bac, ferry: this.bac.phase, traversees: this.bac.phases(), ponts: this.ponts.phases(), invite: f.code, spawn: this.selfDe(s), travaux: this.travaux.vue(f.id), recolte: this.recolte.ouverte, gisements: this.recolte.etats(), carte: this.recolte.carte(f) };
     liaison.envoyer('hello', hello); this.trocs.rappeler(f.id); if (arrive) this.info(f.id, arrive); { const n = this.etat.possede(f.id).reduce((k, m) => k + (m.e.mots?.length ?? 0), 0); if (n) this.info(f.id, n > 1 ? `${n} mots vous attendent sous l’essuie-glace` : 'Un mot vous attend sous l’essuie-glace'); }
     this.diffuser('player', this.etat.public(f, true), (q) => q !== s); const main = this.etat.tenu(f.id); if (main) this.diffuser('item', main, (q) => q !== s);
     return s;
@@ -336,6 +337,8 @@ export class Partie {
     if (this.tick % 20 === 0) this.lent();
     if (this.tick % 15 === 7) this.renverses.annoncer();
     if (this.tick % 20 === 10) this.degagement.veiller();
+    if (this.tick % 3 === 1) this.recolte.veiller();
+    if (this.tick % 300 === 11) this.recolte.repousser();
     if (this.tick % 3 === 0) this.instantane();
     this.durees[this.kn++ % this.durees.length] = performance.now() - debut;
   }
@@ -364,7 +367,7 @@ export class Partie {
       if (!s.liaison) { if (this.t - s.depart > GRACE_SIEGE) this.liberer(s); continue; }
       const p = this.posMonde(s), f = aireSure(p); if (f && s.f.aire !== f.id) { s.f.aire = f.id; this.etat.sale('joueurs', s.f.id); }
       if (!s.siege && !s.walk.aboard && !s.chute) { if (s.walk.p[1] < -14) { if (++s.noye > 4) { s.noye = 0; this.mettreAPied(s, this.placeSure(s.sec)); this.info(s.f.id, 'Le lac est plus profond qu’il n’en a l’air'); } } else { s.noye = 0; if (s.walk.ground && s.walk.p[1] > 0.4) s.sec = [...s.walk.p]; } }
-      this.decouvrir(s, p);
+      this.decouvrir(s, p); if (this.tick % 60 === 0) this.recolte.devoiler(s);
     }
     this.trocs.surveiller(); this.travaux.suivre(1 / 3); this.bac.region(); this.bac.reserve(); this.ponts.veiller(); vivre(this, 1 / 3);
     if (this.tick % 300 === 0) for (const c of this.convoisActifs()) if (!this.resteDehors(c)) this.ranger(c);

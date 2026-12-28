@@ -40,10 +40,12 @@ M = {
     'vert': ('#1f5a4c', 0, .45, 'peinture', .9), 'creme': ('#e9ddc2', 0, .5, 'peinture', .9), 'orange': ('#d9552b', 0, .5, 'peinture', .9), 'ocre': ('#dc9d2a', 0, .5, 'peinture', .9), 'rouge': ('#a8322a', 0, .42, 'peinture', .9), 'bleu': ('#2f6079', 0, .48, 'peinture', .9), 'blanc': ('#ecebe4', 0, .4, 'peinture', .9), 'rose': ('#e58fa0', 0, .45, 'peinture', .9), 'olive': ('#5d6142', 0, .6, 'peinture', .9), 'noir': ('#1b1c1e', 0, .55, 'patine', .6), 'peinture': ('#1f5a4c', 0, .4, 'peinture', .9),
     # vinyle et plastique souple : ni éclats ni rouille
     'vinyl_rouge': ('#b8342a', 0, .3, 'patine', .6), 'vinyl_blanc': ('#eeece4', 0, .3, 'patine', .6), 'vinyl_ocre': ('#e3a92c', 0, .3, 'patine', .6), 'vinyl_orange': ('#dd5a2c', 0, .3, 'patine', .6), 'vinyl_bleu': ('#2f6a8c', 0, .3, 'patine', .6), 'vinyl_vert': ('#2f6b52', 0, .3, 'patine', .6), 'vinyl_rose': ('#e58fa0', 0, .3, 'patine', .6),
+    # sièges d'origine des véhicules : teintes de leurs propres modèles
+    'plastique_rouge': ('#c23b3b', 0, .5, 'grain', .25), 'toile_olive': ('#5d6142', 0, .95, 'lin', .27),
     'email': ('#efe9da', 0, .16), 'plastique': ('#34373a', 0, .55, 'grain', .25), 'caoutchouc': ('#1b1c1d', 0, .88, 'grain', .2), 'mousse': ('#d8b45a', 0, .95, 'grain', .2),
     # divers
     'verre': ('#dcecec', 0, .05, None, 1, {'alpha': .18}), 'verre_teinte': ('#5d8a5a', 0, .06, None, 1, {'alpha': .45}), 'verre_fume': ('#3b403e', 0, .06, None, 1, {'alpha': .55}), 'miroir': ('#e8eded', 1, .03), 'optique': ('#f6f0dc', 0, .12, None, 1, {'emit': .25}), 'eau': ('#5d8482', 0, .05),
-    'papier': ('#efe4c8', 0, .9), 'carton': ('#a98255', 0, .95), 'cadran': ('#1a1c1e', 0, .35), 'ceramique': ('#e7e0cf', 0, .25, 'patine', .5), 'terre_cuite': ('#c97049', 0, .85, 'ciment', .5), 'terre': ('#4a3527', 0, 1, 'grain', .12), 'pierre': ('#c2b69e', 0, .92, 'pierre', .9), 'liege': ('#b58a58', 0, .95, 'grain', .10), 'cire': ('#efe2c0', 0, .4), 'savon': ('#d9c58c', 0, .5),
+    'papier': ('#efe4c8', 0, .9), 'carton': ('#a98255', 0, .95), 'cadran': ('#1a1c1e', 0, .35), 'ceramique': ('#e7e0cf', 0, .25, 'patine', .5), 'terre_cuite': ('#c97049', 0, .85, 'ciment', .5), 'terre': ('#4a3527', 0, 1, 'grain', .12), 'ecorce': ('#7a7061', 0, 1, 'vieux', .45), 'mousse_verte': ('#5f6d33', 0, 1, 'grain', .10), 'pierre': ('#c2b69e', 0, .92, 'pierre', .9), 'liege': ('#b58a58', 0, .95, 'grain', .10), 'cire': ('#efe2c0', 0, .4), 'savon': ('#d9c58c', 0, .5),
     'feuille': ('#42713a', 0, .5, 'grain', .10, {'deux': True}), 'feuille_claire': ('#7fa055', 0, .55, 'grain', .10, {'deux': True}), 'fleur': ('#8a66a8', 0, .7, None, 1, {'deux': True}), 'fleur_blanche': ('#efe8d2', 0, .75, None, 1, {'deux': True}), 'fleur_jaune': ('#e2b03a', 0, .75, None, 1, {'deux': True}),
     'neige': ('#f2f6f8', 0, .8, 'grain', .5), 'os': ('#e2d6b8', 0, .55, 'grain', .2),
     'pain': ('#c08a4e', 0, .8, 'grain', .10), 'fruit': ('#cc5a28', 0, .45, 'grain', .05),
@@ -209,10 +211,11 @@ class Objet(Piece):
 
     def cube_us(self, dim, c, m, b=.004): self.boite(dim, c, m, b, 2)
 
-    def loft(self, anneaux, m, bas=False, haut=False):
-        """Peau tendue entre des anneaux de même nombre de points, décrits en sens direct vus de dessus, de l'extérieur bas vers l'intérieur."""
+    def loft(self, anneaux, m, bas=False, haut=False, large=False):
+        """Peau tendue entre des anneaux de même nombre de points, décrits en sens direct vus de dessus, de l'extérieur bas vers l'intérieur. `large` : texture calée sur l'anneau le plus grand, pour un volume qui part d'un cœur étroit."""
         n = len(anneaux[0]); V = [Vector(p) for a in anneaux for p in a]; F, U, ms = [], [], []; L = [0]
-        for k in range(n): L.append(L[-1] + (Vector(anneaux[0][(k + 1) % n]) - Vector(anneaux[0][k])).length)
+        ref = max(anneaux, key=lambda a: sum((Vector(a[(k + 1) % n]) - Vector(a[k])).length for k in range(n))) if large else anneaux[0]
+        for k in range(n): L.append(L[-1] + (Vector(ref[(k + 1) % n]) - Vector(ref[k])).length)
         h = 0
         for i in range(len(anneaux) - 1):
             d = (Vector(anneaux[i + 1][0]) - Vector(anneaux[i][0])).length
@@ -298,7 +301,8 @@ def _calage(o):
         if abs(k[i] - 1) > .03:  # la forme prime : la fiche prend la cote réelle, au demi-centimètre
             r = b[i] - a[i]; v = max(.005, round(r / .005) * .005) if r > .05 else round(r, 3); print(f'COTE {o.cle} {"xyz"[i]} : {dim[i]:.3f} -> {v:.3f}'); dim[i] = v; k[i] = v / r
     o.taille = (dim[0], dim[2], dim[1]); o.f['size'] = [round(v, 4) for v in o.taille]
-    c = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2, a[2]]; g = lambda v: Vector(((v[0] - c[0]) * k[0], (v[1] - c[1]) * k[1], (v[2] - c[2]) * k[2]))
+    c = [0, 0, 0] if o.cle.startswith('gis_') else [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2, a[2]]  # un gisement garde son origine d'un état à l'autre, au niveau du sol
+    g = lambda v: Vector(((v[0] - c[0]) * k[0], (v[1] - c[1]) * k[1], (v[2] - c[2]) * k[2]))
     for q in pieces + ([o.lum] if o.lum else []) + ([o.loin] if o.loin else []) + [c for c, _ in o.contenus]: q.v = [g(v) for v in q.v]
     o.mobiles = [(q, g(piv), axe, ang, cou) for q, piv, axe, ang, cou in o.mobiles]
     if o.prises: o.prises = tuple(g(v) for v in o.prises)
@@ -311,6 +315,7 @@ def _calage(o):
 
 LIMITE, LIMITE_GROS, GROS = 6000, 10000, 1.5  # triangles proches ; une pièce d'au moins 1,5 m a droit au second plafond
 SOUPLES = {'pile_pneus': 2600, 'roue_secours': 2000, 'ventilateur': 2200, 'rideaux': 2600, 'etendoir': 2600, 'transat': 2200, 'aromates': 2400}  # étoffes à deux faces : moins de points, et l'envers traverse l'endroit
+LEGERS = {}  # plafond propre à une pièce qui en remplace une autre : jamais plus lourde que celle d'origine
 MOYEN = 1400  # plancher du niveau moyen : en dessous, un meuble simple perdrait ses arêtes
 GARDE = ('imprime', 'lampe', 'tube_froid', 'neon', 'braise', 'flamme', 'gaz', 'ecran', 'optique', 'feu_')
 
@@ -653,7 +658,7 @@ def construit(famille, titre_):
                 n = _tri(ob); plein = ob.data
                 if T_[g] > cap:
                     m = ob.modifiers.new('plafond', 'DECIMATE'); m.ratio = cap / T_[g] * .985; m.use_collapse_triangulate = True; ob.modifiers.move(len(ob.modifiers) - 1, 0)
-                n1 = _tri(ob); n0 += n1; tot += n1; c = max(24, int(max(cap * .245, min(cap, SOUPLES.get(o.cle, MOYEN))) * n / T_[g])); x = _reduit(plein, q.nom + '_l1', c, diag * .018); x.data = _allege(_cuit(x, q.nom + '_l1'), o.f.get('teinte')); x.modifiers.clear(); x.location = piv
+                n1 = _tri(ob); n0 += n1; tot += n1; c = max(24, int(min(LEGERS.get(o.cle, 1e9), max(cap * .245, min(cap, SOUPLES.get(o.cle, MOYEN)))) * n / T_[g])); x = _reduit(plein, q.nom + '_l1', c, diag * .018); x.data = _allege(_cuit(x, q.nom + '_l1'), o.f.get('teinte')); x.modifiers.clear(); x.location = piv
                 w = x.modifiers.new('normales', 'WEIGHTED_NORMAL'); w.keep_sharp = True; n2 = _tri(x); tot += n2; q._l1 = n2
                 if g == 'corps': f['triangles'][0] += n1; f['triangles'][1] += n2; NM[0] |= {q.mats[i] for i in {p.material_index for p in ob.data.polygons}}; NM[1] |= {x.data.materials[i].name.split('.')[0] for i in {p.material_index for p in x.data.polygons}}
             if T_[g] > cap: print('ALLEGE', o.cle, g, T_[g], '->', n0)

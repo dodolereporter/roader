@@ -21,7 +21,9 @@ export async function couches(scene: Scene, base: string, noms: readonly string[
 }
 
 const SOMMET = `
-float abri=step(7.5,hinst.w), hw=hinst.w-8.*abri; // objet à l'abri d'un bâtiment
+float fin=floor(hinst.w/16.), hi=hinst.w-16.*fin; // fin de portée, par pas de 2 m : l'objet descend au ras du sol avant de quitter la liste
+if(fin>.5){ vec3 pied=finalWorld[3].xyz; float k=clamp((2.*fin-distance(vEyePosition.xyz,pied))/(.3*fin),0.,1.); worldPos.y=mix(pied.y-.25,worldPos.y,k); vPositionW=worldPos.xyz; }
+float abri=step(7.5,hi), hw=hi-8.*abri; // objet à l'abri d'un bâtiment
 vT=vec4(tdata.x>200.?-1.:tdata.x,tdata.y/255.,tdata.z/255.,tdata.w<.5?4.*abri:tdata.w);
 vTint=mix(tint*tint,hinst.rgb,hab.z*step(0.,hinst.r));
 vHab=vec4(hab.x,floor(hab.y*255.+.5),clamp(fract(hw)/.98+hab.w,0.,1.),floor(hw));
@@ -63,7 +65,8 @@ const SURFACE = `
     vec2 c=floor(vUVw+.5), f=vUVw+.5-c; float q=h21(c+vec2(7.3,2.1)), q2=h21(c+vec2(1.7,9.2)); vec3 t=q<.12?vec3(.30,.75,2.2):q<.34?vec3(.62,.80,1.05):q<.62?vec3(1.05,.72,.45):vec3(1.,.95,.90); float l;
     if(c.y>7.5){ float e=fract(f.y*4.+.1), ob=h21(floor(vec2(f.x*17.,f.y*4.+.1))+c); l=.10+.50*smoothstep(.62,1.,f.y)+.26*smoothstep(.16,.24,e)*(1.-smoothstep(.45+.4*ob,.52+.4*ob,e))*(.35+.65*ob)*step(f.y,.80); t=mix(vec3(1.,.93,.80),vec3(1.05,.72,.45),ob*.6*step(f.y,.8)); }
     else { float ri=smoothstep(.20+.10*q2,.13+.10*q2,min(f.x,1.-f.x)), pli=.72+.28*sin(f.x*95.+q*9.), lampe=exp(-dot((f-vec2(.35+.3*q2,.72))*vec2(1.5,2.2),(f-vec2(.35+.3*q2,.72))*vec2(1.5,2.2))*5.), meuble=step(f.y,.16+.20*h21(c+floor(f.x*4.))); l=mix((.16+.62*lampe)*(1.-.65*meuble),.42*pli,ri); }
-    gGlow*=t*l*(.8+.4*b1.r)*mix(1.,.55,step(q,.12)); }
+    gGlow*=t*l*(.8+.4*b1.r)*mix(1.,.55,step(q,.12));
+    if(g>4.5){ float k=croisee(vUVw,abs(ux)+abs(uy)); alb=mix(vec3(.016,.020,.023),vTint*(.85+.2*b2.r),k); gRough=mix(gRough,.62,k); gGlow*=1.-k; } }
   if(vT.x>16.5&&vT.x<17.5) gGlow+=alb*uLampK.x*.085; // écriteaux : peinture claire qu'une petite rampe éclaire la nuit
   gAO*=ao; surfaceAlbedo=alb;
 }
@@ -93,6 +96,13 @@ const COUR = `
   gVerre=smoothstep(.0,.9,bord+(b3.r-.5)*.8+(b2.g-.5)*.5);
 }
 `;
+/** Fenêtre peinte dans le mur (genre 5) : cadre, meneau et petits bois à la couleur de la menuiserie, carreaux sombres. Chaque trait est ramené à la part de pixel qu'il couvre : au loin il pâlit au lieu de scintiller. */
+const CROISEE = `
+float trait(float d,float e,float px){ return clamp((e-abs(d))/px+.5,0.,1.)*min(1.,2.*e/px); }
+float croisee(vec2 uv,vec2 px){ vec2 c=floor(uv+.5), f=(uv+.5-c-.05)/.9; px=max(px/.9,vec2(1e-4)); float k=max(max(trait(f.x-.03,.045,px.x),trait(f.x-.97,.045,px.x)),max(trait(f.y-.02,.04,px.y),trait(f.y-.98,.035,px.y)));
+  if(c.y>7.5) return max(k,max(trait(f.x-.34,.012,px.x),trait(f.x-.67,.012,px.x)));
+  return max(k,max(trait(f.x-.5,.04,px.x),max(trait(f.y-.36,.013,px.y),trait(f.y-.69,.013,px.y)))); }
+`;
 const compact = (s: string) => s.replace(/\/\/[^\n]*/g, '');
 type Sorte = 'OBJET' | 'VERRE' | 'COUR';
 class Greffe extends MaterialPluginBase {
@@ -102,7 +112,7 @@ class Greffe extends MaterialPluginBase {
   override getAttributes(a: string[]) { if (this.sorte !== 'COUR') a.push('hinst', 'hab'); }
   override getCustomCode(type: string): { [k: string]: string } | null {
     if (type === 'vertex') return this.sorte === 'COUR' ? { CUSTOM_VERTEX_UPDATE_WORLDPOS: 'vT=tdata; vTint=vec3(.1);' } : { CUSTOM_VERTEX_DEFINITIONS: 'attribute vec4 hinst; attribute vec4 hab; varying vec4 vHab;', CUSTOM_VERTEX_UPDATE_WORLDPOS: SOMMET, CUSTOM_VERTEX_MAIN_END: OMBRE };
-    if (this.sorte === 'OBJET') return { CUSTOM_FRAGMENT_DEFINITIONS: 'varying vec4 vHab;', CUSTOM_FRAGMENT_BEFORE_LIGHTS: compact(SURFACE) };
+    if (this.sorte === 'OBJET') return { CUSTOM_FRAGMENT_DEFINITIONS: 'varying vec4 vHab;\n' + CROISEE, CUSTOM_FRAGMENT_BEFORE_LIGHTS: compact(SURFACE) };
     return { CUSTOM_FRAGMENT_DEFINITIONS: (this.sorte === 'VERRE' ? 'varying vec4 vHab; ' : '') + 'float gVerre;', CUSTOM_FRAGMENT_BEFORE_LIGHTS: compact(this.sorte === 'VERRE' ? VERRE : COUR), CUSTOM_FRAGMENT_BEFORE_FOG: 'finalColor.a=gVerre;' };
   }
 }

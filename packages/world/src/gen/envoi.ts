@@ -3,6 +3,7 @@ import type { Pont } from '../ponts.ts';
 import { Index, type Canton, type Reseau, type Socle } from './canton.ts';
 import type { Echantillon, Route } from './chemin.ts';
 import type { Decor } from './decor.ts';
+import { gisementsDe, type GisementDe } from './gisements.ts';
 import type { MondeGen } from './monde.ts';
 import { Terrain } from './relief.ts';
 
@@ -10,7 +11,7 @@ import { Terrain } from './relief.ts';
 export interface EpaveDe { cx: number; cz: number; id: string; x: number; y: number; z: number; yaw: number; long: number; larg: number; haut: number }
 /** Lit d'une chambre bâtie, en coordonnées du monde ; (cx, cz) : cadre de son plan. */
 export interface LitDe { cx: number; cz: number; id: string; x: number; y: number; z: number; yaw: number }
-export interface CantonEnvoye { i: number; j: number; /** pôle et adoucissement du terrain, déjà cherchés */ socle: Omit<Socle, 'T'> & { adouci: Terrain['adouci'] }; routes: (Omit<Route, 'samples'> & { n: number })[]; /** x, y, z, tx, tz, s, drapeaux, mur droit, mur gauche */ points: Float64Array<ArrayBuffer>; reste: Pick<Canton, 'carrefour' | 'plats' | 'lieux' | 'bacs' | 'bilan'>; /** ponts élévateurs et carcasses : présents si le canton a un garage */ ponts: Pont[]; epaves: EpaveDe[]; /** lits des motels et des pensions */ lits: LitDe[] }
+export interface CantonEnvoye { i: number; j: number; /** pôle et adoucissement du terrain, déjà cherchés */ socle: Omit<Socle, 'T'> & { adouci: Terrain['adouci'] }; routes: (Omit<Route, 'samples'> & { n: number })[]; /** x, y, z, tx, tz, s, drapeaux, mur droit, mur gauche */ points: Float64Array<ArrayBuffer>; reste: Pick<Canton, 'carrefour' | 'plats' | 'lieux' | 'bacs' | 'bilan'>; /** ponts élévateurs et carcasses : présents si le canton a un garage */ ponts: Pont[]; epaves: EpaveDe[]; /** lits des motels et des pensions */ lits: LitDe[]; /** de quoi récolter */ gisements: GisementDe[] }
 const L = 9;
 export const epavesDe = (d: Decor): EpaveDe[] => d.plans.flatMap((p) => p.epaves.map((e): EpaveDe => ({ cx: p.cadre.x, cz: p.cadre.z, id: e.id, x: e.x, y: e.y, z: e.z, yaw: e.yaw, long: e.long, larg: e.larg, haut: e.haut })));
 export const litsDe = (d: Decor): LitDe[] => d.plans.flatMap((p) => (p.genre !== 'motel' && p.genre !== 'pension' ? [] : p.objets.flatMap((o, i): LitDe[] => (o.modele === 'lit' ? [{ cx: p.cadre.x, cz: p.cadre.z, id: `${p.id}/${i}`, x: o.x, y: o.y, z: o.z, yaw: o.yaw }] : []))));
@@ -21,7 +22,7 @@ export function emballer(m: MondeGen, i: number, j: number): CantonEnvoye {
   for (const r of c.routes) for (const q of r.samples) { points[o] = q.x; points[o + 1] = q.y; points[o + 2] = q.z; points[o + 3] = q.tx; points[o + 4] = q.tz; points[o + 5] = q.s; points[o + 6] = +q.tunnel + (q.pont ? 2 : 0) + (q.prof ? 4 : 0) + (q.gue ? 8 : 0) + (q.mur ? 16 : 0); if (q.mur) { points[o + 7] = q.mur[0]; points[o + 8] = q.mur[1]; } o += L; }
   const d = c.lieux.some((l) => UTILES.has(l.genre)) ? m.decor(i, j) : null;
   const { nom, ...pole } = c.pole;
-  return { i, j, socle: { pole: { ...pole, nom }, sig: c.sig, noeud: c.noeud, adouci: c.T.adouci }, routes: c.routes.map(({ samples, ...r }) => ({ ...r, n: samples.length })), points, reste: { carrefour: c.carrefour, plats: c.plats, lieux: c.lieux, bacs: c.bacs, bilan: c.bilan }, ponts: d?.ponts ?? [], epaves: d ? epavesDe(d) : [], lits: d ? litsDe(d) : [] };
+  return { i, j, socle: { pole: { ...pole, nom }, sig: c.sig, noeud: c.noeud, adouci: c.T.adouci }, routes: c.routes.map(({ samples, ...r }) => ({ ...r, n: samples.length })), points, reste: { carrefour: c.carrefour, plats: c.plats, lieux: c.lieux, bacs: c.bacs, bilan: c.bilan }, ponts: d?.ponts ?? [], epaves: d ? epavesDe(d) : [], lits: d ? litsDe(d) : [], gisements: gisementsDe(m, c) };
 }
 export function deballer(R: Reseau, e: CantonEnvoye): Canton {
   const { T, pole, sig, noeud } = R.socleRecu(e.i, e.j, () => { const { adouci, ...s } = e.socle, T = new Terrain(R.H, e.i, e.j); T.adouci = adouci; return { T, ...s }; }), p = e.points, index = new Index(T.bb), routes: Route[] = []; let o = 0;

@@ -140,7 +140,7 @@ export class Vegetation {
     this.ombreM = MODELES.map((m) => (m.o === m.nom ? { feuilles: coque(`arbre ombre ${m.nom}`, this.ombres[m.f], true), ecorce: null, lu: false, f: m.f, noeud: m.n + '_moyen', code: 8 } : null));
     this.ombreL = MODELES.map((m) => (m.o === m.nom ? { feuilles: coque(`arbre ombre loin ${m.nom}`, this.ombres.lointains, true), ecorce: null, lu: false, f: 'lointains', noeud: m.n + '_loin', code: 8 } : null));
     this.herbeP = HERBES.map(([n]) => forme('herbe', n, 'sol', 'proche', 12)); this.herbeM = HERBES.map(([n]) => forme('herbe', n, 'sol', 'moyen', 14));
-    const rock = worldMaterial('rocher', scene, air, 'ROCK'); for (let k = 0; k < 3; k++) { const v = CreateIcoSphereVertexData({ radius: 1, subdivisions: 5, flat: false }), p = v.positions as Float32Array | number[]; for (let i = 0; i < p.length; i += 3) { const x = p[i]!, y = p[i + 1]!, z = p[i + 2]!, o = k * 19.3 + 40;
+    const rock = worldMaterial('rocher', scene, air, 'ROCK'); for (let k = 0; k < 3; k++) { const v = CreateIcoSphereVertexData({ radius: 1, subdivisions: q === 'bas' ? 3 : 5, flat: false }), p = v.positions as Float32Array | number[]; for (let i = 0; i < p.length; i += 3) { const x = p[i]!, y = p[i + 1]!, z = p[i + 2]!, o = k * 19.3 + 40;
         // facettes : l'arrondi est tranché par des plans, puis bosselé
         let d = 1; for (let f = 0; f < 11; f++) { const a = f * 2.4 + k, h = 1 - (2 * (f + 0.5)) / 11, c = Math.sqrt(1 - h * h), dt = x * Math.cos(a) * c + y * h + z * Math.sin(a) * c; if (dt > 0.05) d = Math.min(d, (0.62 + 0.24 * vnoise(f * 3.7, k * 5.1, 5)) / dt); }
         d *= 0.9 + 0.24 * vnoise(x * 2.3 + o, y * 2.3 + z * 1.7 + o, 7) + 0.08 * vnoise(x * 6 + o, y * 6 + z * 5 + o, 8); p[i] = x * d * 1.2; p[i + 1] = y * d; p[i + 2] = z * d; }
@@ -185,7 +185,7 @@ export class Vegetation {
   }
   setQuality(q: Quality) {
     this.lisse = q === 'haut'; for (const k of ['coniferes', 'feuillus', 'sol', 'divers'] as const) this.mats[k].alphaCutOff = 0.1; this.mats.lointains.alphaCutOff = 0.15;
-    [this.Rn, this.R, this.G, this.Gn, this.range, this.Ro, this.RR] = q === 'haut' ? [21, 95, 130, 10, 2600, 30, 150] : q === 'moyen' ? [14, 65, 60, 7, 1700, 25, 95] : [0, 38, 0, 0, 900, 0, 55];
+    [this.Rn, this.R, this.G, this.Gn, this.range, this.Ro, this.RR] = q === 'haut' ? [21, 95, 130, 10, 2600, 30, 150] : q === 'moyen' ? [14, 65, 60, 7, 1700, 25, 95] : [0, 34, 0, 0, 700, 0, 45];
     this.air.misc[0] = this.G; this.air.misc[3] = this.range; this.air.cell = [this.Rn, this.R, this.Gn, this.lisse ? 0 : 1]; this.at[0] = this.gAt[0] = this.rAt[0] = 1e9; this.tonte = null; if (!this.G) for (const h of [...this.herbeP, ...this.herbeM]) h.feuilles.setEnabled(false);
   }
   update(x: number, y: number, z: number) {

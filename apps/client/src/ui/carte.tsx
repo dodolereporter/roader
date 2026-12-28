@@ -6,6 +6,7 @@ import { Btn, Icon, Sheet, useApi, useUi } from './commun.tsx';
 import { amiSuivi, nomDe, retrouver, useGuide } from './suivi.ts';
 import { COTE, demander, FOND, NMAX, NMIN, PAS0, paveEn, preparerFond, reseauPret, reste, suivreReleve, tuileEn, versionReleve } from './continent.ts';
 import type { Demande } from './releve.worker.ts';
+import { voiler } from './voile.ts';
 import { isSeen, km, MAP, mins, STRETCHES, topo, topoNow, visibleTiles, ZONE } from './topo.ts';
 
 interface View { x: number; z: number; k: number } // centre en mètres, pixels par mètre
@@ -26,7 +27,7 @@ const cadrage = (p: readonly number[], w: [number, number] | null, W: number, H:
 const ENCRE = [[1.4, '#fffaf0', '#8d8064'], [1.6, '#fffaf0', '#8d8064'], [2.2, '#fff3cf', '#86704a'], [3, '#f6d9a0', '#7a4f24'], [4, '#5b86a8', '#f7f0dc']] as const;
 
 export function Carte() {
-  const api = useApi(), ref = useRef<HTMLCanvasElement>(null), wp = useUi((s) => s.waypoint), players = useUi((s) => s.players), me = useUi((s) => s.me?.id), ferry = useUi((s) => !!s.bac?.active), journal = useUi((s) => s.me?.journal), way = useGuide((g) => g.route), metres = useGuide((g) => g.metres), secondes = useGuide((g) => g.secondes), sans = useGuide((g) => g.sans);
+  const api = useApi(), ref = useRef<HTMLCanvasElement>(null), wp = useUi((s) => s.waypoint), players = useUi((s) => s.players), me = useUi((s) => s.me?.id), ferry = useUi((s) => !!s.bac?.active), journal = useUi((s) => s.me?.journal), vues = useUi((s) => s.carteVue), way = useGuide((g) => g.route), metres = useGuide((g) => g.metres), secondes = useGuide((g) => g.secondes), sans = useGuide((g) => g.sans);
   const cell = useUi((s) => Math.round(s.pos[0] / 6) + ',' + Math.round(s.pos[2] / 6)), [ready, setReady] = useState(!!topoNow()), [grainPret, setGrain] = useState(papier.complete && papier.naturalWidth > 0), [size, setSize] = useState([0, 0]);
   const [view, setView] = useState<View>(() => { return cadrage(ui.get().pos, ui.get().waypoint, innerWidth < 760 ? innerWidth : innerWidth - 420, innerWidth < 760 ? innerHeight * 0.5 : innerHeight - 170); });
   const cur = useRef(view); cur.current = view;
@@ -60,18 +61,20 @@ export function Carte() {
       if (k > 0.24) { c.strokeStyle = 'rgba(140,98,56,.32)'; c.lineWidth = 0.8 / k; c.stroke(q.fine); }
       c.strokeStyle = 'rgba(130,84,44,.62)'; c.lineWidth = 1.2 / k; c.stroke(q.bold); c.strokeStyle = 'rgba(30,96,110,.3)'; c.lineWidth = 0.8 / k; c.stroke(q.deep); c.strokeStyle = '#2f7482'; c.lineWidth = 1.5 / k; c.stroke(q.shore);
     }
+    // bouts de route locaux : ceux qu'on n'a pas faits passent sous le voile, les autres au-dessus de tout
+    const bouts = (faits: boolean | null) => { if (!actif || k > 0.05) for (const pass of [0, 1]) for (const s of STRETCHES) {
+      const gravel = s.road.surface === 'gravier', seen = isSeen(s.road.id + ':' + s.chunk), w = Math.max(gravel ? 2.2 : 3.6, s.road.half * 1.7 * k) / k; if (faits !== null && faits !== seen) continue;
+      c.setLineDash(s.tunnel ? [7 / k, 6 / k] : gravel && pass ? [6 / k, 5 / k] : []);
+      c.lineWidth = pass ? w : w + 2.2 / k; c.strokeStyle = pass ? (seen ? (gravel ? '#fff6dc' : '#f4c04e') : '#fffaf0') : seen ? '#6b3f1c' : '#8d8064'; c.stroke(s.path);
+    } c.setLineDash([]); }, couvrir = () => { if (!vues) return; c.save(); c.setTransform(d, 0, 0, d, 0, 0); voiler(c, vues, X, Y); c.restore(); };
     if (net) { // réseau du continent : grands axes de loin, tracés exacts de près
       c.strokeStyle = '#4b8fa0'; c.lineWidth = 1.6 / k; c.stroke(net.fleuves); if (k > 0.0022 && k < 0.05) { c.lineWidth = 0.9 / k; c.stroke(net.rivieres); }
       const mini = k < 0.0022 ? 3 : k < 0.007 ? 2 : 1, fin = Math.min(1, 0.55 + k * 90); let par = net.classes;
       if (paves.length) { par = [0, 1, 2, 3, 4].map(() => new Path2D()); const la = new Set(paves.map((q) => q.t === 'routes' && paveEn(q.i, q.j, q.tout) ? q.i + ',' + q.j : '')); for (let q = 0, L = net.liens; q < L.length; q += 7) { if (Math.max(L[q + 3]!, L[q + 5]!) < xa || Math.min(L[q + 3]!, L[q + 5]!) > xb || Math.max(L[q + 4]!, L[q + 6]!) < za || Math.min(L[q + 4]!, L[q + 6]!) > zb || la.has(Math.floor(L[q]! / 4) + ',' + Math.floor(L[q + 1]! / 4))) continue; const p = par[L[q + 2]!]!; p.moveTo(L[q + 3]!, -L[q + 4]!); p.lineTo(L[q + 5]!, -L[q + 6]!); } }
       const exacts = paves.flatMap((q) => (q.t === 'routes' ? paveEn(q.i, q.j, q.tout)?.traces ?? [] : [])).filter((e) => !e.t.menue || k > 0.07);
-      for (const pass of [0, 1]) { for (let cl = mini; cl <= 4; cl++) { const [l, a, b] = ENCRE[cl]!; c.strokeStyle = pass ? a : b; c.lineWidth = (pass ? l * fin : l * fin + 1.6) / k; c.stroke(par[cl]!); } for (let cl = 0; cl <= 4; cl++) for (const e of exacts) if (e.t.classe === cl) { const [l, a, b] = ENCRE[cl]!, w = Math.max(e.t.menue ? 1.3 : l, 6 * k); c.strokeStyle = pass ? a : b; c.lineWidth = (pass ? w : w + 1.8) / k; c.setLineDash(e.t.piste && pass ? [6 / k, 5 / k] : []); c.stroke(e.p); } c.setLineDash([]); }
-    }
-    if (!actif || k > 0.05) for (const pass of [0, 1]) for (const s of STRETCHES) {
-      const gravel = s.road.surface === 'gravier', seen = isSeen(s.road.id + ':' + s.chunk), w = Math.max(gravel ? 2.2 : 3.6, s.road.half * 1.7 * k) / k;
-      c.setLineDash(s.tunnel ? [7 / k, 6 / k] : gravel && pass ? [6 / k, 5 / k] : []);
-      c.lineWidth = pass ? w : w + 2.2 / k; c.strokeStyle = pass ? (seen ? (gravel ? '#fff6dc' : '#f4c04e') : '#fffaf0') : seen ? '#6b3f1c' : '#8d8064'; c.stroke(s.path);
-    }
+      const tracer = (de: number, a4: number) => { for (const pass of [0, 1]) { for (let cl = Math.max(mini, de); cl <= a4; cl++) { const [l, a, b] = ENCRE[cl]!; c.strokeStyle = pass ? a : b; c.lineWidth = (pass ? l * fin : l * fin + 1.6) / k; c.stroke(par[cl]!); } for (let cl = de; cl <= a4; cl++) for (const e of exacts) if (e.t.classe === cl) { const [l, a, b] = ENCRE[cl]!, w = Math.max(e.t.menue ? 1.3 : l, 6 * k); c.strokeStyle = pass ? a : b; c.lineWidth = (pass ? w : w + 1.8) / k; c.setLineDash(e.t.piste && pass ? [6 / k, 5 / k] : []); c.stroke(e.p); } c.setLineDash([]); } };
+      tracer(0, 1); bouts(false); couvrir(); tracer(2, 4); bouts(true); // les grands axes restent lisibles partout
+    } else if (actif) { bouts(false); couvrir(); bouts(true); } else bouts(null);
     if (!actif) { c.setLineDash(ferry ? [] : [5 / k, 6 / k]); c.strokeStyle = ferry ? '#1f4e5f' : 'rgba(31,78,95,.65)'; c.lineWidth = 2 / k; c.beginPath(); c.moveTo(FERRY.west.x, -FERRY.west.z); c.lineTo(FERRY.east.x, -FERRY.east.z); c.stroke(); c.setLineDash([]); }
     if (way?.suite) { const p = way.points[way.points.length - 1]!; c.beginPath(); c.moveTo(p[0], -p[1]); for (const [a, b] of way.suite.points) c.lineTo(a, -b); c.lineJoin = 'round'; c.strokeStyle = '#fff8e8'; c.lineWidth = 6 / k; c.stroke(); c.setLineDash([9 / k, 6 / k]); c.strokeStyle = '#c23f17'; c.lineWidth = 3.4 / k; c.stroke(); c.setLineDash([]); }
     if (way) { c.beginPath(); way.points.forEach(([a, b], i) => (i ? c.lineTo(a, -b) : c.moveTo(a, -b))); c.strokeStyle = '#fff8e8'; c.lineWidth = 8 / k; c.stroke(); c.strokeStyle = '#c23f17'; c.lineWidth = 4.6 / k; c.stroke(); }
@@ -112,7 +115,7 @@ export function Carte() {
     c.save(); c.translate(mx, mz); c.rotate(s.heading); c.fillStyle = '#1f5a4c'; c.strokeStyle = '#fff8e8'; c.lineWidth = 2.5; c.beginPath(); c.moveTo(0, -14); c.lineTo(10, 11); c.lineTo(0, 5); c.lineTo(-10, 11); c.closePath(); c.fill(); c.stroke(); c.restore();
     // échelle
     const bar = [50, 100, 200, 500, 1000, 2000, 5000, 10000, 20000, 50000, 100000, 200000, 500000].find((m) => m * k > 60) ?? 1000000, bw = bar * k, by = H - 18; c.fillStyle = 'rgba(247,240,220,.9)'; c.fillRect(10, by - 16, bw + 16, 26); c.fillStyle = '#1c2b27'; c.fillRect(18, by, bw / 2, 4); c.strokeStyle = '#1c2b27'; c.lineWidth = 1; c.strokeRect(18, by, bw, 4); c.font = '700 13px "Roader Texte",sans-serif'; c.textAlign = 'left'; c.textBaseline = 'alphabetic'; c.fillText(km(bar), 18, by - 4);
-  }, [view, size, ready, grainPret, wp, players, me, ferry, way, cell, places, releve]);
+  }, [view, size, ready, grainPret, wp, players, me, ferry, way, cell, places, releve, vues]);
 
   // glisser, pincer, poser
   const pts = useRef(new Map<number, [number, number]>()), moved = useRef(false);

@@ -3,7 +3,7 @@
  * Tous les motifs ont une période qui divise 4 096 m : recentrer l'origine locale, toujours d'un multiple de 4 096 m, ne change aucun dessin.
  */
 export const SOL_SURFACE = `
-#if defined(RW_SOL)
+#if defined(RW_SOL)&&!defined(RW_LEGER)
 { // vT : bois, distance à la route, revêtement des haltes, neige ; vS : champ (négatif : sable, jamais de roche), couleur de roche ; vTe : couleur, part d'herbe
   vec3 p=vPositionW+vec3(uLampK.y,0.,uLampK.z), n0=normalW; float slope=n0.y;
   vec4 m1=texture(tNoise,p.xz*13./4096.), m2=texture(tNoise,p.xz*72./4096.), m3=texture(tNoise,p.xz*455./4096.);
@@ -56,7 +56,7 @@ export const SOL_SURFACE = `
   surfaceAlbedo=alb;
 }
 #endif
-#if defined(RW_VOIE)
+#if defined(RW_VOIE)&&!defined(RW_LEGER)
 { // vT : demi-largeur, genre, sous terre, tirage ; vS : marquage, revêtement et état, présence du marquage, neige ou sable du terrain ; vTe : bas-côté, part d'herbe
   vec3 p=vPositionW+vec3(uLampK.y,0.,uLampK.z), n0=normalW; float o=vUVw.x, s=vUVw.y, h=vT.x, rev=floor(vS.y+.03), mq=floor(vS.x+.5), etat=clamp((vS.y-rev)/.9,0.,1.), frais=clamp(uLampK.w,0.,1.)*smoothstep(.04,.85,uState.z)*.66, neige=max(clamp(clamp(vS.w,0.,1.)+frais,0.,1.),step(3.5,rev)*step(rev,4.5)), sable=clamp(-vS.w,0.,1.)*(1.-step(3.5,rev)*step(rev,4.5)), dis=step(500.,h); gIndoor=vT.z; bool meuble=rev>1.5&&rev<5.5;
   vec2 ax=dFdx(p.xz), ay=dFdy(p.xz); vec4 m2=texture(tNoise,p.xz*132./4096.), m3=texture(tNoise,p.xz*773./4096.); const float U3=1862./4096.,U1=1575./4096.,E1=1241./4096.,E2=372./4096.;

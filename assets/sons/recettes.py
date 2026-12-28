@@ -83,4 +83,10 @@ PAQUETS = {
         S('moteur', 'e394731', 2, 17.5, -20, 'moteur électrique d’une pompe de piscine, faute de pont élévateur libre', hp=45, duree=5, fond=0.6), S('descente', 'd180935', 0.2, None, -22, 'jet de vapeur assourdi : tient lieu d’huile qui redescend', hp=120, duree=2.5, fond=0.3, ff='lowpass=f=2200'),
         *[S('cran', 'd386205', t, t + 0.16, -20, 'cliquet de clé, ralenti pour l’alourdir', hp=80, vitesse=0.55, sortie=0.06) for t in (0, 1.665, 2.925)], S('arret', 'd386205', 4.53, 4.8, -19, 'cliquet de clé, ralenti pour l’alourdir', hp=60, vitesse=0.45, sortie=0.12)]},
     'electrique': {'debit': 56, 'sons': [S('charge', 'd141273', 5.1, 9.9, -20, 'démarrage d’un train électrique, sifflement montant redressé à hauteur fixe', tr=4000, hp=180, suivi=TRAIN, H=1, cible=640, duree=2.6, fond=0.35), S('demarrage', 'd249931', 0.66, 1.0, -22, 'clic d’interrupteur : un moteur électrique ne démarre pas', hp=120)]},
+    'recolte': {'debit': 56, 'sons': [
+        # gestes : une boucle chacun, arrêtable à tout moment
+        S('ramasser', 'd180686', 2.6, 5.2, -21, 'affaires remuées dans un bagage : froissement', hp=90, duree=1.9, fond=0.15, tau=0.5, force=0.5), S('remuer', 'd265311', 4.0, 6.4, -21, 'petites pièces de métal remuées dans une caisse à outils', hp=120, duree=1.8, fond=0.12, plat=False),
+        S('scier', 'd319640', 0.2, 6.25, -20, hp=90, duree=4.6, fond=0.1, plat=False), S('demonter', 'd386202', 0, None, -20, hp=60, exact=True),
+        # gain, un par matière
+        S('gain-ferraille', 'e348032', 1.05, 1.62, -19, 'objets renversés d’un comptoir', sortie=0.2), S('gain-bois', 'd349268', 0.28, 0.98, -19, sortie=0.15), S('gain-bois', 'd349272', 0.3, 1.0, -19, sortie=0.15), S('gain-cuivre', 'd421154', 0.02, 0.6, -21, 'petite pièce de métal agitée', hp=200, sortie=0.3), S('gain-tissu', 'd13849', 0.98, 1.5, -21, 'vêtement froissé', hp=80, entree=0.02, sortie=0.15)]},
 }

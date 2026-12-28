@@ -25,11 +25,11 @@ export class Textures {
 const pbr = (nom: string, scene: Scene) => { const m = new PBRMaterial(nom, scene); m.metallic = 0; m.roughness = 0.8; m.enableSpecularAntiAliasing = true; m.maxSimultaneousLights = 4; return m; };
 
 class PluginTissu extends MaterialPluginBase {
-  teinte: V = [1, 1, 1]; actif = 0; seconde: V = [1, 1, 1]; motif = 0; echMotif = 1; dom: V = [0.5, 0.5, 0.5]; seuil = 0.2; usure = 0; trameEch = 20; trameK = 0.5;
-  constructor(m: PBRMaterial, private relief: Texture | null, private trame: Texture) { super(m, 'HumainTissu', 200, { HUMAINTISSU: false, HTISSUN: false, HMOTIF: false }); this._enable(true); }
+  teinte: V = [1, 1, 1]; actif = 0; seconde: V = [1, 1, 1]; motif = 0; echMotif = 1; dom: V = [0.5, 0.5, 0.5]; seuil = 0.2; usure = 0; trameEch = 20; trameK = 0.5; /** tissu imprimé d'origine : la couleur choisie couvre l'impression, seuls les plis restent */ couvre = false;
+  constructor(m: PBRMaterial, private relief: Texture | null, private trame: Texture) { super(m, 'HumainTissu', 200, { HUMAINTISSU: false, HTISSUN: false, HMOTIF: false, HCOUVRE: false }); this._enable(true); }
   override getClassName() { return 'PluginTissu'; }
   override isCompatible() { return true; }
-  override prepareDefines(d: Record<string, unknown>) { d.HUMAINTISSU = true; d.HTISSUN = !!this.relief; d.HMOTIF = this.motif > 0; }
+  override prepareDefines(d: Record<string, unknown>) { d.HUMAINTISSU = true; d.HTISSUN = !!this.relief; d.HMOTIF = this.motif > 0; d.HCOUVRE = this.couvre; }
   override getSamplers(s: string[]) { s.push('hTrame', 'hRelief'); }
   override getUniforms() { return { ubo: ['hT', 'hT2', 'hDom', 'hK'].map((name) => ({ name, size: 4, type: 'vec4' })), fragment: 'uniform vec4 hT;uniform vec4 hT2;uniform vec4 hDom;uniform vec4 hK;' }; }
   override getActiveTextures(a: BaseTexture[]) { a.push(this.trame); if (this.relief) a.push(this.relief); }
@@ -52,6 +52,9 @@ float hBande(float x,float l){float w=fwidth(x)+1e-4;float f=abs(fract(x)-.5);re
       CUSTOM_FRAGMENT_BEFORE_LIGHTS: `float hRug=0.;{vec2 uv=vAlbedoUV;vec4 tr=texture2D(hTrame,uv*hK.x);float us=hK.z;
 vec3 src=albedoTexture.rgb;float s1=max(src.r+src.g+src.b,.16),s2=max(hDom.r+hDom.g+hDom.b,.16);float ec=dot(abs(src/s1-hDom.rgb/s2),vec3(1.));float lr=dot(src,vec3(.3,.55,.15))/max(dot(hDom.rgb,vec3(.3,.55,.15)),.06);
 float mq=(1.-smoothstep(hDom.a,hDom.a*1.7,ec))*(1.-smoothstep(2.4,3.6,lr));vec3 t=hT.rgb;
+#ifdef HCOUVRE
+mq=1.;lr=clamp(mix(1.,dot(texture2D(albedoSampler,uv,5.).rgb,vec3(.3,.55,.15))/max(dot(hDom.rgb,vec3(.3,.55,.15))*1.5,.06),.3),.75,1.15);
+#endif
 #ifdef HMOTIF
 {vec2 q=uv*hK.w;int m=int(hT2.a+.5);float k=0.;
 if(m==1)k=hBande(q.x*9.,.38);else if(m==2)k=hBande(q.y*11.,.42);else if(m==3){k=(hBande(q.x*7.,.5)+hBande(q.y*7.,.5))*.5;}
@@ -81,8 +84,9 @@ export function matiereTissu(scene: Scene, tx: Textures, m: MetaPiece, p: PieceH
   if (m.alpha) { r.albedoTexture.hasAlpha = true; r.useAlphaFromAlbedoTexture = true; r.transparencyMode = PBRMaterial.PBRMATERIAL_ALPHATESTANDBLEND; r.needDepthPrePass = false; }
   if (['laine', 'eponge', 'jersey', 'toile', 'denim'].includes(m.trame)) { r.sheen.isEnabled = true; r.sheen.intensity = m.trame === 'laine' || m.trame === 'eponge' ? 0.35 : 0.14; r.sheen.color = p.c ? new Color3(...lin(hex(p.c))) : new Color3(0.4, 0.4, 0.4); r.sheen.roughness = 0.6; }
   const [e, k] = TRAMES[m.trame] ?? TRAMES.toile!, g = new PluginTissu(r, m.nor ? tx.prendre(`habits/${m.id}_n.webp`) : null, tx.prendre(`peau/trame_${TRAMES[m.trame] ? m.trame : 'toile'}.webp`));
-  g.trameEch = Math.round(m.mpuv * e); g.trameK = k; g.dom = (m.dom as V | undefined) ?? [0.5, 0.5, 0.5]; g.seuil = 0.16 + (g.dom[0] + g.dom[1] + g.dom[2] < 0.6 ? 0.25 : 0); g.usure = p.u ?? 0.25; g.actif = p.c ? 1 : 0; g.motif = p.m ? MOTIFS_HUMAIN.indexOf(p.m) : 0;
-  if (p.c) g.teinte = lin(hex(p.c)); if (g.motif) { g.seconde = lin(hex(p.c2 ?? '#e8dcc4')); if (!p.c) { g.actif = 1; g.teinte = lin(g.dom); } g.echMotif = (m.mpuv * 0.8) / (p.em ?? 1); }
+  g.trameEch = Math.round(m.mpuv * e); g.trameK = k; g.dom = (m.dom as V | undefined) ?? [0.5, 0.5, 0.5]; g.seuil = 0.16 + (g.dom[0] + g.dom[1] + g.dom[2] < 0.6 ? 0.25 : 0); g.usure = p.u ?? 0.25; g.couvre = !!p.m && (m.uni ?? 1) < 0.85 && ['haut', 'bas', 'veste', 'combinaison'].includes(m.cat); g.actif = p.c ? 1 : 0; g.motif = p.m ? MOTIFS_HUMAIN.indexOf(p.m) : 0;
+  if (p.c) g.teinte = lin(hex(p.c)); if (g.motif) { g.seconde = lin(hex(p.c2 ?? '#e8dcc4')); if (!p.c) { g.actif = 1; g.teinte = lin(g.dom); } g.echMotif = (m.mpuv * (g.couvre && m.cat === 'haut' ? 1.6 : 0.8)) / (p.em ?? 1); }
+  if (g.couvre && !p.c) { g.actif = 1; g.teinte = lin(g.dom); }
   return r;
 }
 

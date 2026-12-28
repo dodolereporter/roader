@@ -41,7 +41,7 @@ Le `docker-compose.yml` construit le jeu et lance le serveur, qui sert la page, 
 Dans Dokploy : créez un service Compose sur ce dépôt, puis ajoutez un domaine vers le service `roader`, port `2567`, avec HTTPS. Traefik transmet les WebSockets sans réglage.
 
 - La partie est gardée dans le volume `donnees` : ne le supprimez pas. Gardez un seul exemplaire du service, car un seul serveur peut utiliser une partie.
-- Variables facultatives : `JOUEURS_MAX`, `RELAIS` (1 derrière Traefik, 2 s'il y a aussi un autre relais devant), `CIEL_FIXE` et `VOL`.
+- Variables facultatives : `JOUEURS_MAX`, `RELAIS` (1 derrière Traefik, 2 s'il y a aussi un autre relais devant), `CIEL_FIXE`, `VOL` et `RECOLTE` (1 allume la récolte et le voile de la carte ; absente, tout cela est coupé).
 - Prévoyez au moins 2 Go de mémoire libre pour le jeu, et davantage pendant la construction.
 
 ## Sauvegarde
@@ -63,6 +63,7 @@ Autres variables, toutes facultatives :
 | `PORT` | Port du serveur | `2567` |
 | `HOTE` | Adresse d'écoute | `0.0.0.0` |
 | `DOSSIER_DONNEES` | Dossier de la sauvegarde PGlite | `data` |
+| `RECOLTE` | `1` : récolte et voile de la carte allumés | coupés |
 | `JOUEURS_MAX` | Joueurs connectés en même temps | `24` |
 | `PROFILS_PAR_MINUTE` | Nouveaux profils par adresse et par minute | `30` |
 | `RELAIS` | Nombre de relais HTTP placés devant le serveur | aucun |

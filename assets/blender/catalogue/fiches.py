@@ -6,7 +6,7 @@ import sys
 import types
 
 ICI = os.path.dirname(os.path.abspath(__file__)); TRAVAIL = os.environ.get('ROADER_TRAVAIL', os.path.expanduser('~/.cache/roader-travail/catalogue')); SORTIE = os.path.abspath(os.path.join(ICI, '../../../packages/content/src/catalogue.ts'))
-FAMILLES = ['cuisine', 'salon', 'deco', 'plantes', 'confort', 'camping', 'atelier', 'loisirs', 'exterieur', 'garage', 'casse', 'equipement', 'bivouac', 'commerce', 'bourg', 'gare', 'municipal', 'hiver', 'mer', 'ferme', 'fete', 'cabine', 'vie', 'depannage', 'service', 'souvenirs', 'sellerie', 'conduite', 'bord']
+FAMILLES = ['cuisine', 'salon', 'deco', 'plantes', 'confort', 'camping', 'atelier', 'loisirs', 'exterieur', 'garage', 'casse', 'equipement', 'bivouac', 'commerce', 'bourg', 'gare', 'municipal', 'hiver', 'mer', 'ferme', 'fete', 'cabine', 'vie', 'depannage', 'service', 'souvenirs', 'sellerie', 'conduite', 'bord', 'recolte', 'epoques', 'horizons', 'origine']
 # la table des matières est lue dans base.py sans charger Blender
 src = open(os.path.join(ICI, 'base.py')).read(); M = eval(src[src.index('\nM = {') + 5:src.index('\nBOIS = ')])
 MOTIF = {'chene': 'bois', 'noyer': 'bois', 'velours': 'velours', 'lin': 'toile', 'laine': 'toile', 'ras': 'toile', 'fleuri': 'toile', 'carreaux': 'toile', 'eponge': 'toile', 'jute': 'toile', 'maille': 'maille', 'tresse': 'vannerie', 'patine': 'patine', 'cuir': 'uni', 'grain': 'uni', 'rouille': 'patine', 'peinture': 'patine', 'pierre': 'pierre', 'ciment': 'pierre', 'vieux': 'bois', 'imprimes': 'imprime', None: 'uni'}
@@ -35,7 +35,7 @@ export interface CatalogueDef extends ItemDef {
   /** boîte [min, max] occupée une fois ouvert, autour du pivot */ etendue?: [Vec3, Vec3];
   /** pièce d'habitacle : poste, point d'accroche dans le repère du modèle, rayon d'un volant. Un volant est couché, la face du conducteur vers +y et le haut vers +z */ monte?: { poste: 'siege' | 'banquette' | 'volant' | 'pommeau' | 'retro' | 'planche'; p: Vec3; rayon?: number };
   /** hauteur du plan de pose si ce n'est pas le sommet */ plan?: number; /** où il se fixe hors d'un module */ pose?: 'toit' | 'galerie' | 'capot' | 'carrosserie';
-  /** décor scellé de plus de 90 kg : ni porté, ni vendu, ni rangé dans un module */ fixe?: true; couchage?: true; abri?: true; /** puissance de chauffe, 1 à 3 */ chauffe?: number; /** charge levée en kg */ levage?: number; /** volume utile en litres ou en emplacements */ conteneur?: number; /** watts fournis */ energie?: number;
+  /** décor scellé de plus de 90 kg : ni porté, ni vendu, ni rangé dans un module */ fixe?: true; /** gisement du décor : jamais un objet du joueur */ decor?: true; couchage?: true; abri?: true; /** puissance de chauffe, 1 à 3 */ chauffe?: number; /** charge levée en kg */ levage?: number; /** volume utile en litres ou en emplacements */ conteneur?: number; /** watts fournis */ energie?: number;
   anim?: string; son?: string; jeu?: string;
   /** places de rangement mesurées dans le modèle fermé, repère du meuble : dessous de l'objet rangé, au centre de sa place ; `dim` : taille maximale par place ; `parties` : partie mobile qui emporte la place, ou null */ range?: { kg: number; places: Vec3[]; dim: Vec3; parties?: (string | null)[] }; /** porte ou paroi vitrée : le contenu se voit même fermé */ vitre?: true;
 }
@@ -68,7 +68,7 @@ def objet(f):
     if f.get('contenus'): s += ',\n    contenus: [' + ', '.join(f"{{ noeud: {q(m['noeud'])}, pivot: {v3(m['pivot'])}" + (f", parent: {q(m['parent'])}" if 'parent' in m else '') + ' }' for m in f['contenus']) + ']'
     if f.get('fixe'): f.pop('prises', None)
     if f.get('prises'): s += f", prises: {{ g: {v3(f['prises']['g'])}, d: {v3(f['prises']['d'])} }}"
-    for k, n in (('deplie', 'deplie'), ('open_size', 'formeOuverte'), ('allume', 'flamme'), ('fixe', 'fixe'), ('couchage', 'couchage'), ('abri', 'abri')): s += f", {n}: true" if f.get(k) else ''
+    for k, n in (('deplie', 'deplie'), ('open_size', 'formeOuverte'), ('allume', 'flamme'), ('fixe', 'fixe'), ('couchage', 'couchage'), ('abri', 'abri'), ('decor', 'decor')): s += f", {n}: true" if f.get(k) else ''
     for k in ('plan', 'chauffe', 'levage', 'conteneur', 'energie'): s += f", {k}: {f[k]:g}" if f.get(k) else ''
     if f.get('monte'): s += f", monte: {{ poste: {q(f['monte'])}, p: {v3(f['accroche'])}" + (f", rayon: {f['rayon']:g}" if f.get('rayon') else '') + ' }'
     for k in ('pose', 'anim', 'son', 'jeu'): s += f", {k}: {q(f[k])}" if f.get(k) else ''

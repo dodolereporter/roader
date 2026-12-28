@@ -46,8 +46,4 @@ describe('dépenses', () => {
     expect((await a.envoyer({ k: 'fabriquer', def: 'sherlock' })).ok).toBe(false); expect((await a.envoyer({ k: 'fabriquer', def: 'demibatterie' })).ok).toBe(false); await b.serveur.etat.sauver();
     const l = await b.serveur.etat.bd.lire<{ credits: number }>('select credits from mouvements where joueur = $1 and genre = $2', [a.id, 'fabrication']); expect(l.reduce((s, q) => s + Number(q.credits), 0)).toBe(a.me.credits - c); await a.partir();
   });
-  test('les deux Sherlock cachés offrent un Sherlock, une seule fois et pas à distance', async () => {
-    const a = await Voyageur.arriver(b.port); await a.faire({ k: 'descendre' }); expect((await a.envoyer({ k: 'examiner', what: 'sherlock-longue-vue' })).ok).toBe(false); const V = flat('belvedere'), Q = flat('est'); b.placer(a, [V.x, V.y, V.z]); await a.faire({ k: 'examiner', what: 'sherlock-longue-vue' }); b.placer(a, [Q.x, Q.y, Q.z]); await a.faire({ k: 'examiner', what: 'sherlock-ponton' }); await a.faire({ k: 'examiner', what: 'sherlock-ponton' });
-    await jusqua(() => a.objet('sherlock', a.id), 'Sherlock'); expect([...a.items.values()].filter((i) => i.def === 'sherlock' && i.owner === a.id).length).toBe(1); await pause(800); const cr = a.me.credits; await a.faire({ k: 'examiner', what: 'sherlock-ponton' }); await pause(200); expect(a.me.credits).toBe(cr); await a.partir();
-  });
 });

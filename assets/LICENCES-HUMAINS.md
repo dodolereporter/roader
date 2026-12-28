@@ -9,6 +9,8 @@ Fichier écrit par `assets/blender/humains/licences.py`. Chaque licence a été 
 | Maillage du corps, cibles de morphologie, unités d'expression, squelette, poids | Équipe MakeHuman | CC0 1.0 | https://github.com/makehumancommunity/mpfb2 (LICENSE.ASSETS.md) |
 | Textures de peau de départ, paquets skins01 et skins02 (versions « with genitals » écartées, zones intimes effacées, sous-vêtement peint) | Contributeurs MakeHuman | CC0 1.0 | https://static.makehumancommunity.org/assets/assetpacks.html |
 | Animations : Universal Animation Library, édition Standard, reportées sur notre squelette | Quaternius | CC0 1.0 | https://quaternius.com/packs/universalanimationlibrary.html |
+| Marche, trot, recul, pas de côté et attente debout : jeu de données 100STYLE, style « Neutral », foulées moyennées, bouclées et reportées sur notre squelette (`captures.py`) | Ian Mason, Sebastian Starke, Taku Komura | CC BY 4.0 (attribution obligatoire) | https://zenodo.org/records/8127870, doi 10.1145/3522618 |
+| Footing et course : Open Motion Project, prises « Male2 C3 Run » et « Male1 C03 Run », foulées moyennées, rendues symétriques, bouclées et reportées sur notre squelette (`captures.py`) | ACCAD, The Ohio State University | CC BY 3.0 (attribution obligatoire) | https://accad.osu.edu/research/motion-lab/mocap-system-and-data |
 | Gestes, conduite, montée et descente, pieds posés, nage, sommeil : calculés par notre code (`gestes.ts`, `nage.ts`, `anim.ts`, `pieds.ts`), sans données externes | ROADER | création du projet | - |
 | Simplification des maillages (outil de fabrication, non distribué) | meshoptimizer, Arseny Kapoulkine | MIT | https://github.com/zeux/meshoptimizer |
 

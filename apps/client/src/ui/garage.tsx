@@ -2,7 +2,7 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import {
   defaultSpec, isBox, isCar, KIND_LABEL, layoutOf, MAX_TRAILERS, modeleDe, MODELES, newParts, nomSpec, openingConflict, prixSpec, specModele, restoreCost, SLOT_LABEL, slotsOf, SPEC_LIMITS, TRAILER_PRICE, validateSpec,
-  type Access, type CleModele, type ItemEnt, type ModuleEnt, type ModuleKind, type ModuleSpec, type Opening, type Slot,
+  type Access, type CleModele, type ItemEnt, type ModuleEnt, type ModuleKind, type ModuleSpec, type Opening, type Slot, FRESQUES, type MotifFresque,
 } from '@roader/content';
 import type { Player } from '@roader/protocol';
 import { ui, type Vise } from './store.ts';
@@ -193,10 +193,10 @@ function Baies({ D, side, sel, setSel, clashes, items, id }: { D: D; side: Side;
   </>;
 }
 
-const MURALS = [['sommets', 'Sommets'], ['vagues', 'Vagues'], ['soleil', 'Soleil']] as const;
+const MURALS = Object.entries(FRESQUES) as [MotifFresque, string][];
 function Peinture({ D, m, all, mine, seul }: { D: D; m: ModuleEnt; all: ModuleEnt[]; mine: ModuleEnt[]; /** sur le pont : on ne peint que l'élément posé */ seul: boolean }) {
   const s = D.d.now, p = s.paint, { run, busy } = useAct(), chain = useMemo(() => chainOf(m.id, all), [m.id, all]), others = mine.filter((q) => q.id !== m.id);
-  const [motif, setMotif] = useState<'sommets' | 'vagues' | 'soleil'>(p.mural?.motif ?? 'sommets'), [cols, setCols] = useState<[string, string, string]>(p.mural?.colors ?? ['#1f5a4c', '#d9552b', '#e8dcc0']);
+  const [motif, setMotif] = useState<MotifFresque>(p.mural?.motif ?? 'sommets'), [cols, setCols] = useState<[string, string, string]>(p.mural?.colors ?? ['#1f5a4c', '#d9552b', '#e8dcc0']);
   const total = convoyLength(chain.map((q) => q.spec)), rang = chain.findIndex((q) => q.id === m.id), phase = chain.slice(0, Math.max(0, rang)).reduce((a, q) => a + q.spec.len + 1.21, 0), [essai, setEssai] = useState(false), api = useApi();
   // l'essai se voit sur le vrai véhicule ; il disparaît si l'on ne peint pas
   useEffect(() => { if (!essai) return; api.preview({ ...m, spec: { ...s, paint: { ...p, mural: { motif, colors: cols, phase, total } } } as ModuleSpec }); }, [essai, motif, cols, s, m]);

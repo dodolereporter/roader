@@ -40,7 +40,7 @@ describe('catalogue', () => {
   it('a des valeurs saines', () => {
     for (const [k, d] of objets) {
       for (const v of [...d.size, ...(d.open?.size ?? [])]) { expect(v, k).toBeGreaterThan(0.002); expect(v, k).toBeLessThan(4); }
-      expect(d.mass, k).toBeGreaterThan(0); expect(d.mass, k).toBeLessThanOrEqual(d.fixe ? 1000 : 90); expect(d.fixe ?? false, `${k} : décor scellé`).toBe(d.mass > 90); expect(d.value, k).toBeGreaterThanOrEqual(5); expect(d.value, k).toBeLessThanOrEqual(400); expect(d.color, k).toMatch(/^#[0-9a-f]{6}$/);
+      expect(d.mass, k).toBeGreaterThan(0); expect(d.mass, k).toBeLessThanOrEqual(d.fixe ? 1000 : 90); expect(d.fixe ?? false, `${k} : décor scellé`).toBe(d.mass > 90); expect(d.value, k).toBeGreaterThanOrEqual(d.decor ? 1 : 5); expect(d.value, k).toBeLessThanOrEqual(400); expect(d.color, k).toMatch(/^#[0-9a-f]{6}$/);
       if (d.mass > 0.5) expect(d.mass / (d.size[0] * d.size[1] * d.size[2]), `${k} : densité`).toBeLessThan(3000);
       if (d.light) { expect(d.light.power, k).toBeGreaterThan(0); expect(d.light.power, k).toBeLessThanOrEqual(3); expect(d.light.color, k).toMatch(/^#[0-9a-f]{6}$/); }
       if (d.plan) expect(d.plan, k).toBeLessThanOrEqual((d.deplie ? d.etendue![1][1] : d.size[1]) + 0.02);
@@ -56,7 +56,7 @@ describe('catalogue', () => {
     for (const [k, d] of objets) {
       const j = glb.get(d.fichier)!, b = boite(j, [k, ...(d.mobiles ?? []).map((m) => m.noeud)]);
       b.size.forEach((v, i) => expect(Math.abs(v - d.size[i]!), `${k} axe ${'xyz'[i]} : ${v} contre ${d.size[i]}`).toBeLessThan(Math.max(0.0025, d.size[i]! * 0.015)));
-      expect(Math.abs(b.lo[1]!), `${k} : posé au sol`).toBeLessThan(0.006); expect(Math.abs(b.lo[0]! + b.hi[0]!), `${k} : centré`).toBeLessThan(0.012); expect(Math.abs(b.lo[2]! + b.hi[2]!), `${k} : centré`).toBeLessThan(0.012);
+      if (k.startsWith('gis_')) { expect(b.lo[1]!, `${k} : enterré`).toBeLessThan(-0.1); expect(b.lo[1]!, `${k} : enterré`).toBeGreaterThan(-0.25); } else expect(Math.abs(b.lo[1]!), `${k} : posé au sol`).toBeLessThan(0.006); expect(Math.abs(b.lo[0]! + b.hi[0]!), `${k} : centré`).toBeLessThan(0.012); expect(Math.abs(b.lo[2]! + b.hi[2]!), `${k} : centré`).toBeLessThan(0.012);
       if (d.formeOuverte) boite(j, [k + '_ouvert']).size.forEach((v, i) => expect(Math.abs(v - d.open!.size[i]!), `${k} ouvert`).toBeLessThan(Math.max(0.0025, d.open!.size[i]! * 0.015)));
     }
   });
@@ -91,7 +91,7 @@ describe('catalogue', () => {
       const j = glb.get(d.fichier)!, mob = (d.mobiles ?? []).map((m) => m.noeud);
       for (const [nom, noms, taille] of [[k, [k, ...mob], d.size], ...(d.formeOuverte ? [[k + '_ouvert', [k + '_ouvert'], d.open!.size]] : [])] as [string, string[], readonly number[]][]) {
         const p = noms.reduce((n, q) => n + tri(j, q), 0), m = noms.reduce((n, q) => n + tri(j, q + '_l1'), 0), l = tri(j, nom + '_l2');
-        expect(p, nom).toBeLessThanOrEqual(Math.max(...taille) >= 1.5 ? 10000 : 6000); expect(m, `${nom}_l1`).toBeLessThanOrEqual(Math.max(p * 0.25, Math.min(p, ['rideaux', 'etendoir', 'transat', 'aromates', 'pile_pneus', 'roue_secours', 'ventilateur'].includes(k) ? 2600 : 1400) + 24 * noms.length)); expect(l, `${nom}_l2`).toBeLessThanOrEqual(['velo', 'ventilateur', 'raquettes_neige', 'crampons', 'chaise_sauveteur', 'guirlande', 'guirlande_remorque', 'batons_ski', 'canne_peche', 'barque', 'casier_homard', 'jalon_neige', 'balise_mer', 'batterie', 'orgue_barbarie', 'baby_foot', 'tonneau_bois', 'poste_radio', 'meule', 'panier_oeufs', 'echelle_bois'].includes(k) ? 300 : Math.max(96, Math.min(300, p * 0.05)) + 1);
+        expect(p, nom).toBeLessThanOrEqual(Math.max(...taille) >= 1.5 ? 10000 : 6000); expect(m, `${nom}_l1`).toBeLessThanOrEqual(Math.max(p * 0.25, Math.min(p, ['rideaux', 'etendoir', 'transat', 'aromates', 'pile_pneus', 'roue_secours', 'ventilateur'].includes(k) ? 2600 : 1400) + 24 * noms.length)); expect(l, `${nom}_l2`).toBeLessThanOrEqual(['velo', 'ventilateur', 'raquettes_neige', 'crampons', 'chaise_sauveteur', 'guirlande', 'guirlande_remorque', 'batons_ski', 'canne_peche', 'barque', 'casier_homard', 'jalon_neige', 'balise_mer', 'batterie', 'orgue_barbarie', 'baby_foot', 'tonneau_bois', 'poste_radio', 'meule', 'panier_oeufs', 'echelle_bois', 'volant_cuir', 'volant_tulipe', 'volant_plat', 'attrape_reves', 'ventilateur_bord'].includes(k) ? 300 : Math.max(96, Math.min(300, p * 0.05)) + 1);
         const loin = j.meshes[noeud(j, nom + '_l2')!.mesh!]!.primitives; expect(loin.length, nom).toBe(1); expect(j.materials[loin[0]!.material]!.name, nom).toBe('lointain'); expect(loin[0]!.attributes.COLOR_0, `${nom} : teintes par sommet`).toBeDefined();
         if (nom === k) [p, m, l].forEach((v, i) => expect(Math.abs(v - d.triangles[i]!), `${k} niveau ${i}`).toBeLessThanOrEqual(12 + v * 0.05));
       }

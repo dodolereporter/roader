@@ -33,6 +33,7 @@ export class ItemView {
   readonly root: TransformNode; ent!: ItemEnt; meshes: Mesh[] = []; private key = ''; private on = 0; private cat: Exemplaire | null = null;
   /** Faux tant que le modèle se charge : une photo prise avant serait vide. */ get pret() { return pieceMeca(this.ent.def) ? this.meshes.length > 0 : !this.cat || this.cat.pret; }
   /** Meuble où l'objet est rangé ; à renseigner avant `set`, et null dès qu'il en sort ou que le meuble part. */ hote: ItemView | null = null;
+  /** Objet pendu au rétroviseur : angles et vitesses de son balancement. */ readonly balance: [number, number, number, number] = [0, 0, 0, 0];
   private saisie: { cle: string; p: Prises } | null = null;
   /** Où les mains tiennent l'objet : points du manifeste, sinon flancs du modèle, sinon ceux de sa boîte tant qu'il se charge. */
   get prises(): Prises {

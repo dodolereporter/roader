@@ -88,7 +88,7 @@ export class Baie {
   /** Posé avant la première construction, il n'appartient à aucune liste balayée : on le jette nous-mêmes. */
   private oter() { const m = this.ferme; this.ferme = null; if (!m) return; const i = this.vue.meshes.indexOf(m); if (i >= 0) this.vue.meshes.splice(i, 1); if (!m.isDisposed()) m.dispose(); this.c.dirty++; }
   /** Capot fermé, le moteur simplifié du châssis suffit : on l'aperçoit de dessous et par la calandre. */
-  private ferme: Mesh | null = null;
+  ferme: Mesh | null = null;
   private decorer() {
     if (!this.e || this.vue.root.isDisposed()) return; const on = !this.racine && !!this.meca.moteur && !this.e.spec.modele; /* un modèle du garage a sa propre face avant */ if (this.ferme?.isDisposed()) this.ferme = null; if (on && !this.ferme) { const p = this.c.lib.has('moteur_ferme') ? this.c.lib.get('moteur_ferme') : null; if (!p) return; const o = this.vue.repere(0, 0, Z0), m = this.ferme = this.c.mats.mesh('moteur-ferme', p.groups, { cond: 0.6 }); m.parent = this.vue.root; m.position.set(p.pivot[0] + o[0], p.pivot[1], p.pivot[2] + o[2] - Z0); m.isPickable = false; bornesVives(m); this.vue.meshes.push(m); this.c.dirty++; }
     // jeté plutôt que masqué : le véhicule rallume parfois tous ses maillages d'un coup

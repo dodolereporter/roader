@@ -93,6 +93,7 @@ export class Sky {
   }
   isReady() { return this.skyFx.isReady() && this.filterFx.isReady() && this.elapsed > 0; }
 
+  /** Clarté du ciel de nuit, sans lune ni ville : bien plus que dans la nature, comme un œil habitué au noir. */ static readonly NUIT = [0.0016, 0.0028, 0.0052] as const;
   /** Avance le ciel ; `now` force un calcul complet immédiat. */
   update(hour: number, rain: number, now = false) {
     this.real = norm(sunAt(hour)); const el = Math.asin(this.real[1]!), moon = el < -0.105, a = this.air; this.sunEl = el; this.rain = rain;
@@ -100,7 +101,7 @@ export class Sky {
     this.dir = moon ? norm([-this.real[0]!, Math.max(0.35, -this.real[1]!), -this.real[2]!]) : this.real;
     const night = Math.max(0, Math.min(1, (-el - 0.03) / 0.16));
     for (let c = 0; c < 3; c++) this.sunT[c] = T(200, Math.sin(el), c) * E0;
-    const cut = Math.max(0, Math.min(1, (el + 0.035) / 0.06)), k = moon ? 0 : cut, over = 1 - 0.9 * rain, m = moon ? Math.min(1, (-el - 0.105) / 0.08) * 0.028 : 0;
+    const cut = Math.max(0, Math.min(1, (el + 0.035) / 0.06)), k = moon ? 0 : cut, over = 1 - (moon ? 0.6 : 0.9) * rain /* la lune perce mieux que le soleil : sans elle, plus aucun relief */, m = moon ? Math.min(1, (-el - 0.105) / 0.08) * 0.036 : 0;
     // lumière dorée des heures basses
     const gold = moon ? 0 : 1 - Math.min(1, Math.max(0, (Math.sin(el) - 0.12) / 0.4)), tone = [1 + 0.22 * gold, 1 - 0.02 * gold, 1 - 0.26 * gold];
     a.sun = [this.dir[0]!, this.dir[1]!, this.dir[2]!, moon ? 0 : 1];
@@ -117,8 +118,8 @@ export class Sky {
     for (let i = 0; i < W; i++) {
       // la table s'oriente sur l'astre affiché ; la nuit le résidu solaire est isotrope
       const az = (i / (W - 1)) * Math.PI; scatter(this.air.sun[3]! > 0.5 ? az : Math.PI - az, el, sunEl, o);
-      const night = this.air.state[3]!, r = this.rain, n = [0.00078, 0.00108, 0.00178], g = (o[0]! + o[1]! + o[2]!) / 3;
-      for (let c = 0; c < 3; c++) { let x = o[c]! * E0; const grey = g * E0 * [0.78, 0.86, 0.96][c]! * (0.42 + 0.46 * v); x = x + (grey - x) * r * 0.86; this.raw[(j * W + i) * 3 + c] = x + n[c]! * night * (1.5 - 0.6 * v); }
+      const night = this.air.state[3]!, r = this.rain, n = Sky.NUIT, g = (o[0]! + o[1]! + o[2]!) / 3;
+      for (let c = 0; c < 3; c++) { let x = o[c]! * E0; const grey = g * E0 * [0.78, 0.86, 0.96][c]! * (0.42 + 0.46 * v); x = x + (grey - x) * r * 0.86; this.raw[(j * W + i) * 3 + c] = x + n[c]! * night * (1.5 - 0.6 * v) * (1 - 0.15 * r); }
     }
   }
   private upload() {

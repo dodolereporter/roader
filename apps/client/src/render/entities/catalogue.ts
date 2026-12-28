@@ -94,12 +94,12 @@ class Regie {
     if (!m || m === this.mats.glassIn) return null; let f = this.fondus.get(m); if (!f) { f = this.etoffes.matiere(m.name + ' fondu'); new Fondu(f); this.fondus.set(m, f); } return f;
   }
 
-  modele(F: Famille, d: CatalogueDef, couleur: string, noeud: string, prio: number, /** pièces versées dans la même géométrie, à leur pivot */ joints: { noeud: string; pivot: readonly number[] }[] = []): Modele {
-    const cle = noeud + (joints.length ? '+' : '') + couleur; let M = this.modeles.get(cle); if (M) { if (prio < M.prio) M.prio = prio; return M; }
+  modele(F: Famille, d: CatalogueDef, couleur: string, noeud: string, prio: number, /** pièces versées dans la même géométrie, à leur pivot */ joints: { noeud: string; pivot: readonly number[] }[] = [], forme?: Forme): Modele {
+    const cle = noeud + (joints.length ? '+' : '') + couleur + (forme ? '|' + forme.cle : ''); let M = this.modeles.get(cle); if (M) { if (prio < M.prio) M.prio = prio; return M; }
     const meshes: Mesh[] = [], vus = ['plein', 'verre'] as const, h = habits(d, couleur); let g: Grp[] | null = null, i = 0, suite: Etape | null = null;
     const etape = (): Etape | null => {
       if (suite) return suite;
-      if (!g) return suite = { octets: 0, faire: () => { suite = null; const p = piece(F, noeud); g = [...(p?.groups ?? []), ...joints.flatMap((q) => { const r = piece(F, q.noeud); return r ? deplacer(r.groups, q.pivot) : []; })]; } };
+      if (!g) return suite = { octets: 0, faire: () => { suite = null; const p = piece(F, noeud); g = [...(p?.groups ?? []), ...joints.flatMap((q) => { const r = piece(F, q.noeud); return r ? deplacer(r.groups, q.pivot) : []; })]; if (forme) g = g.map((q) => ({ ...q, pos: q.pos.map((v, k) => (k % 3 === 1 ? forme.y(v) : v)) })); } };
       for (; i < 2; i++) {
         const k = vus[i]!, l = g.filter((q) => genre(q) === k); if (!l.length) continue; const n = l.reduce((a, q) => a + q.pos.length / 3, 0), t = l.reduce((a, q) => a + q.idx.length, 0);
         const tex = [...new Set(l.map((q) => h(q.mat)?.tex))].filter((q): q is string => !!q && (q === 'imprimes' || (COUCHES as readonly string[]).includes(q)));
@@ -165,6 +165,8 @@ export const preparerCatalogue = (m: Materials, p: readonly number[]) => regieDe
 
 // -------------------------------------------------------------- exemplaire
 interface Partie { n: TransformNode; m: NonNullable<CatalogueDef['mobiles']>[number]; repos: [number, number, number] }
+/** Pièce montée dans un véhicule : hauteurs reprises à ses cotes. */
+export interface Forme { cle: string; y: (y: number) => number }
 interface Voulu { noeud: string; sous: TransformNode; joints?: { noeud: string; pivot: readonly number[] }[] }
 type Niveau = 0 | 1 | 2; type Rang = Niveau | 'flamme' | 'contenu';
 const tourne = (p: Partie) => p.m.angle !== undefined && Math.abs(p.m.angle) >= 6.2;
@@ -173,7 +175,7 @@ export class Exemplaire {
   /** maillages propres à l'exemplaire ; le lot lointain n'en fait pas partie */ meshes: Mesh[] = []; readonly corps: TransformNode;
   private rangs = new Map<Rang, Mesh[]>(); private demandes = new Map<Rang, () => void>(); private restes: Mesh[] = []; private parties: Partie[] = []; private e: ItemEnt | null = null; private F: Famille | null | undefined; private regie: Regie;
   private ouvert = 0; private vu: Niveau | -1 = -1; private sort: Niveau | -1 = -1; private t = 1; private voulu: Niveau = 1; private lot = ''; private cle = ''; private frais = false; private fini = false; private dist = 0; private attente: () => void;
-  constructor(private mats: Materials, private racine: TransformNode, private surChange: () => void) { this.regie = regieDe(mats); this.corps = new TransformNode('catalogue', mats.scene); this.corps.parent = racine; this.attente = () => { if (this.fini || !this.e) return; this.F = familles.lire(fiche(this.e.def)!.fichier); this.regie.accueillir(this); }; }
+  constructor(private mats: Materials, private racine: TransformNode, private surChange: () => void, /** niveau le plus fin permis */ private fin: 0 | 1 = 0, private forme?: Forme) { this.regie = regieDe(mats); this.corps = new TransformNode('catalogue', mats.scene); this.corps.parent = racine; this.attente = () => { if (this.fini || !this.e) return; this.F = familles.lire(fiche(this.e.def)!.fichier); this.regie.accueillir(this); }; }
   /** Vrai quand le niveau qui convient est affiché, ou que le fichier manque. */
   get pret() { return this.F === null || (this.vu !== -1 && this.vu === this.voulu); }
   get ambiance() { return (this.rangs.get(2)?.[0]?.metadata as { hab?: { amb: number } } | null)?.hab?.amb ?? 1; }
@@ -208,7 +210,7 @@ export class Exemplaire {
     return (d.contenus ?? []).map((q) => ({ noeud: q.noeud, sous: (q.parent && this.parties.find((p) => p.m.noeud === q.parent)?.n) || c }));
   }
   private demander(r: Rang) {
-    if (this.rangs.has(r) || this.demandes.has(r) || !this.F || !this.e) return; const e = this.e, d = fiche(e.def)!, V = this.liste(r), L = V.map((v) => this.regie.modele(this.F!, d, e.color, v.noeud, this.dist, v.joints)); let annule = false;
+    if (this.rangs.has(r) || this.demandes.has(r) || !this.F || !this.e) return; const e = this.e, d = fiche(e.def)!, V = this.liste(r), L = V.map((v) => this.regie.modele(this.F!, d, e.color, v.noeud, this.dist, v.joints, this.forme)); let annule = false;
     const voir = () => {
       if (annule || this.fini) return; const q = L.find((m) => !m.pret); if (q) { q.attend.add(voir); return; } this.demandes.delete(r); const l: Mesh[] = [], amb = this.ambiance;
       V.forEach((v, i) => { for (const src of L[i]!.meshes) { const m = src.clone('objet ' + e.def, v.sous, true); m.metadata = {}; (metaOf(m).hab = newHab()).amb = amb; m.isPickable = true; m.receiveShadows = true; m.cullingStrategy = 1; m.setEnabled(false); l.push(m); } });
@@ -220,8 +222,8 @@ export class Exemplaire {
   /** 0 de près ou en mouvement, 1 au repos à quelques pas, 2 au loin. */
   private choisir() {
     if (!this.F || !this.e) return; const d = this.dist, R = this.remue, loin = R || (this.e.state.on && fiche(this.e.def)!.light) ? LOIN_OUVERT : LOIN;
-    this.voulu = d > (this.voulu === 2 ? loin * 0.94 : loin) ? 2 : R || d <= (this.voulu === 0 ? PROCHE : PROCHE * 0.86) ? 0 : 1;
-    this.demander(this.voulu); if (d > LOIN * 0.8) this.demander(2); if (d > 3 && d < LOIN * 1.25) this.demander(1); if (d < PROCHE * 1.6) this.demander(0);
+    this.voulu = d > (this.voulu === 2 ? loin * 0.94 : loin) ? 2 : R || d <= (this.voulu === 0 ? PROCHE : PROCHE * 0.86) ? this.fin : 1;
+    this.demander(this.voulu); if (d > LOIN * 0.8) this.demander(2); if (d > 3 && d < LOIN * 1.25) this.demander(1); if (d < PROCHE * 1.6 && !this.fin) this.demander(0);
     if (this.e.state.on && d < 40) this.demander('flamme'); if (this.garni && d < PROCHE * 1.6) this.demander('contenu'); this.montrer();
   }
 
@@ -251,7 +253,7 @@ export class Exemplaire {
     const but = e.state.open ? 1 : 0; if (this.parties.length && this.ouvert !== but && (this.vu === 0 || dist > LOIN_OUVERT)) { this.ouvert = but > this.ouvert ? Math.min(1, this.ouvert + dt * 2.2) : Math.max(0, this.ouvert - dt * 2.6); this.articuler(); }
     if (e.state.on) for (const p of this.parties) if (tourne(p)) { const { n, m } = p; n.rotation.x += m.axe[0] * dt * 9; n.rotation.y += m.axe[1] * dt * 9; n.rotation.z += m.axe[2] * dt * 9; }
     if (this.t < 1) { this.t += dt / FONDU; if (this.t >= 1) this.finir(); else this.doser(); }
-    this.choisir(); if (this.vu === 2 && this.t >= 1 && !this.lot) { const l = this.rangs.get(2)!, k = this.cle + (this.ambiance < 0.75 ? '|abri' : ''); if (l.length === 1 && this.regie.grouper(this, k, l[0]!)) { this.lot = k; this.etat(2, false); } }
+    this.choisir(); if (this.vu === 2 && this.t >= 1 && !this.lot) { const l = this.rangs.get(2)!, k = this.cle + (this.forme ? '|' + this.forme.cle : '') + (this.ambiance < 0.75 ? '|abri' : ''); if (l.length === 1 && this.regie.grouper(this, k, l[0]!)) { this.lot = k; this.etat(2, false); } }
   }
   dispose() { this.fini = true; this.regie.oublier(this); this.quitterLot(); this.annuler(); for (const m of [...this.meshes, ...this.restes]) m.dispose(false, false); this.meshes = []; this.restes = []; this.rangs.clear(); for (const p of this.parties) p.n.dispose(); this.parties = []; this.corps.dispose(); this.cle = ''; }
 }

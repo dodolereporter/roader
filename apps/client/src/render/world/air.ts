@@ -21,6 +21,7 @@ export class Air {
   onde = new Array<number>(ONDES_MAX * 4).fill(0);
   sun = [0, 1, 0, 1]; sunCol = [0, 0, 0, 0]; /** temps, pluie, humidité, nuit */ state = [0, 0, 0, 0];
   /** voile bleuté, hauteur de la brume de vallée, sa densité, gain */ fog = [0.0002, 60, 0, 1];
+  /** qualité « Légère » : nuanceurs courts, choisis au chargement */ leger = false;
   lampP = new Array<number>(LAMPS_MAX * 4).fill(0); lampC = new Array<number>(LAMPS_MAX * 4).fill(0); lampK = [0, 0, 0, 0];
   /** portée de l'herbe, éclairage permanent, zone sèche autour de l'œil, portée des arbres */ misc = [0, 1, 1.6, 2400];
   veg = [0, 0, 0, 150]; cell = [1, 1, 1, 1]; depth = [0, 0, 1, 1]; screen = [1, 1, 0, 0]; amb = [0, 0, 0, 0]; /** décalage de la trame des champs */ orig = [0, 0, 0, 0]; /** teinte du pré autour de l'œil, puis part d'herbe sèche */ pre = [0.085, 0.125, 0.035, 0]; /** teinte des rochers du pays, puis part de mousse */ roc = [0.345, 0.322, 0.278, 1];
@@ -43,15 +44,18 @@ type Vec = keyof Pick<Air, 'sun' | 'sunCol' | 'state' | 'fog' | 'lampK' | 'misc'
 const VECS: [string, Vec][] = [['uSun', 'sun'], ['uSunCol', 'sunCol'], ['uState', 'state'], ['uFog', 'fog'], ['uLampK', 'lampK'], ['uMisc', 'misc'], ['uVeg', 'veg'], ['uCell', 'cell'], ['uDepth', 'depth'], ['uScreen', 'screen'], ['uAmb', 'amb'], ['uOrig', 'orig'], ['uPre', 'pre'], ['uRoc', 'roc']];
 const ARRAYS: Mode[] = ['TERRAIN', 'ROCK', 'ROAD', 'STRUCT', 'SOL', 'VOIE'];
 
+/** Matières sans éclat : en « Légère », ni reflet du soleil ni carte de réflexion. */
+const MATS: Mode[] = ['TERRAIN', 'ROCK', 'SOL', 'VOIE', 'FOLIAGE', 'BILLBOARD'];
 const PRETES = new WeakSet<BaseTexture>();
 export class AirPlugin extends MaterialPluginBase {
+  private get leger() { return this.air.leger; }
   private get tableaux() { return ARRAYS.includes(this.mode); }
   constructor(material: Material, private air: Air, private mode: Mode) {
-    super(material, 'RoaderAir', 120, { ['RW_' + mode]: true, RW_ARRAYS: ARRAYS.includes(mode), ...(mode === 'EAU' ? { RW_WATER: true } : {}) });
+    super(material, 'RoaderAir', 120, { ['RW_' + mode]: true, RW_ARRAYS: ARRAYS.includes(mode), RW_LEGER: air.leger, ...(mode === 'EAU' ? { RW_WATER: true } : {}) });
     this._enable(true);
   }
   override getClassName() { return 'RoaderAirPlugin'; }
-  override prepareDefines(d: MaterialDefines, _s: Scene, _m: unknown) { d['RW_' + this.mode] = true; if (this.mode === 'EAU') d['RW_WATER'] = true; d['RW_ARRAYS'] = ARRAYS.includes(this.mode); }
+  override prepareDefines(d: MaterialDefines, _s: Scene, _m: unknown) { d['RW_' + this.mode] = true; if (this.mode === 'EAU') d['RW_WATER'] = true; d['RW_ARRAYS'] = ARRAYS.includes(this.mode); d['RW_LEGER'] = this.leger; if (this.leger && MATS.includes(this.mode)) { d['SPECULARTERM'] = false; d['ENVIRONMENTBRDF'] = false; } }
   override prepareDefinesBeforeAttributes(d: MaterialDefines) { d['_needUVs'] = true; }
   override isReadyForSubMesh() {
     // demandé pour chaque maillage, dans chaque passe : une texture prête le reste, on ne l'interroge qu'une fois
@@ -91,7 +95,7 @@ export class AirPlugin extends MaterialPluginBase {
 
 export function worldMaterial(name: string, scene: Scene, air: Air, mode: Mode): PBRMaterial {
   const m = new PBRMaterial(name, scene, true);
-  m.metallic = 0; m.roughness = 0.8; m.albedoColor = Color3.White(); m.maxSimultaneousLights = 4;
+  m.metallic = 0; m.roughness = 0.8; m.albedoColor = Color3.White(); m.maxSimultaneousLights = air.leger ? 2 /* soleil et phares */ : 4;
   // les défauts de Babylon multiplient l'occlusion spéculaire et l'horizon : inutiles ici, l'occlusion vient du greffon
   m.useRadianceOcclusion = false; m.useHorizonOcclusion = false; m.fogEnabled = false;
   if (mode === 'SKY' || mode === 'WATER' || mode === 'EAU' || mode === 'RAIN') m.unlit = true;

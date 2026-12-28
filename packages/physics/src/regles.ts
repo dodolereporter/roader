@@ -1,5 +1,5 @@
 /** Règles communes au serveur et à la prédiction du client : les deux doivent calculer exactement la même chose. */
-import { aPorte, footprint, hautA, isBox, itemDef, planDe, itemSize, layoutOf, solDe, volumeDe, WALL, type ItemEnt, type ModuleSpec, type Vec3 } from '@roader/content';
+import { aPorte, footprint, gene, hautA, isBox, itemDef, planDe, itemSize, layoutOf, solDe, surPlanche, volumeDe, WALL, type ItemEnt, type ModuleSpec, type Vec3 } from '@roader/content';
 import { FERRY, type FicheBac } from '@roader/world';
 import type { Drive } from './sim.ts';
 
@@ -31,6 +31,7 @@ export function ferryAt(f: { from: 'ouest' | 'est'; moving: boolean; t0: number 
 const TOL = 0.015;
 /** Pose d'un objet dans un module : renvoie l'explication du refus, ou null. `p` est le dessous de l'objet, au centre, dans le repère du module. */
 export function checkPlace(spec: ModuleSpec, items: ItemEnt[], it: ItemEnt, p: Vec3, yaw: number, on: string | null, open = it.state.open): string | null {
+  if (surPlanche(spec.kind, it.def, p)) return !Number.isFinite(yaw) ? 'Position invalide' : items.some((q) => q.id !== it.id && q.loc.at === 'module' && surPlanche(spec.kind, q.def, q.loc.p) && gene(q.loc.p, p)) ? 'La place est prise' : null;
   const l = layoutOf(spec), i = volumeDe(l); if (!i) return 'Rien ne tient ici';
   const def = itemDef(it.def), s = itemSize({ def: it.def, state: { ...it.state, open } }), [fx, fz] = footprint(s, yaw), box = isBox(spec.kind), P = l.piece, sol = solDe(l);
   if (![...p, yaw].every(Number.isFinite)) return 'Position invalide';

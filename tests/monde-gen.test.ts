@@ -36,7 +36,8 @@ test('ordre de chargement indifférent, cache vidé compris', () => {
   const a = A(11), L = tirage(a, 5, 40).flatMap(([i, j]) => [[i, j], [i + 1, j], [i, j + 1]] as [number, number][]), m1 = new MondeGen({ atlas: a }), m2 = new MondeGen({ atlas: a }), s1 = L.map(([i, j]) => signer(m1, m1.canton(i, j)));
   const s2 = new Map<string, string>(); for (const [i, j] of [...L].reverse()) { m2.quetes(i, j); m2.ground(i * R, j * R); s2.set(i + ',' + j, signer(m2, m2.canton(i, j))); m2.liberer([[0, 0]], 5000); } expect(L.map(([i, j]) => s2.get(i + ',' + j))).toEqual(s1);
 });
-test('empreinte de référence du détail : un garage existant ne bouge pas sans changement de version', () => { const m = new MondeGen({ atlas: A(11) }), s = m.premiereSoiree(); expect([VERSION_GEN, s.i, s.j, signer(m, m.canton(s.i, s.j))]).toEqual([1, 103, -56, 'db548dde']); });
+// Référence du 28/12 : db548dde + deux cloisons du Café de la Place (salles.ts) = 86909152 ; + clôtures et potagers des terrains du bourg (gen/decor.ts, `terrains`) = f37228ba. Routes, lieux et quêtes inchangés.
+test('empreinte de référence du détail : un garage existant ne bouge pas sans changement de version', () => { const m = new MondeGen({ atlas: A(11) }), s = m.premiereSoiree(); expect([VERSION_GEN, s.i, s.j, signer(m, m.canton(s.i, s.j))]).toEqual([1, 103, -56, 'f37228ba']); });
 test('aucune couture entre cantons : relief, routes et biome', () => {
   const m = new MondeGen({ atlas: A(5) }); let pire = 0, pc = 0, n = 0;
   for (const [i, j] of tirage(m.atlas, 14, 200)) { const q = m.atlas.T.quad(i, j); for (const [u, v] of [[q[1], q[2]], [q[3], q[2]]] as const) { const dx = v[0] - u[0], dz = v[1] - u[1], l = Math.hypot(dx, dz), nx = -dz / l, nz = dx / l;

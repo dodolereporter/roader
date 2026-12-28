@@ -1646,28 +1646,28 @@
     {
      "nom": "roues.glb",
      "triangles": 45258,
-     "octets": 3997924,
-     "octets_video": 3955620
+     "octets": 3941752,
+     "octets_video": 3899456
     },
     {
      "nom": "roues.n1.glb",
-     "triangles": 24349,
-     "octets": 2545864,
-     "octets_video": 2503866
+     "triangles": 24570,
+     "octets": 2345088,
+     "octets_video": 2302962
     },
     {
      "nom": "roues.n2.glb",
-     "triangles": 5740,
-     "octets": 563368,
-     "octets_video": 521750
+     "triangles": 5738,
+     "octets": 557264,
+     "octets_video": 515534
     }
    ],
    "pieces": {
     "roue_mini": {
      "triangles": [
       6992,
-      3716,
-      889
+      3812,
+      888
      ],
      "pivot": [
       0.0,
@@ -1675,7 +1675,7 @@
       0.0
      ],
      "min": [
-      -0.0729,
+      -0.0734,
       -0.28,
       -0.28
      ],
@@ -1732,7 +1732,7 @@
     "roue_route": {
      "triangles": [
       7546,
-      3980,
+      4116,
       959
      ],
      "pivot": [
@@ -1741,12 +1741,12 @@
       0.0
      ],
      "min": [
-      -0.088,
+      -0.0887,
       -0.33,
       -0.33
      ],
      "max": [
-      0.0886,
+      0.0887,
       0.33,
       0.33
      ],
@@ -1796,7 +1796,7 @@
     },
     "roue_crampons": {
      "triangles": [
-      6542,
+      6543,
       3568,
       832
      ],
@@ -1807,13 +1807,13 @@
      ],
      "min": [
       -0.1098,
-      -0.36,
-      -0.36
+      -0.3603,
+      -0.3603
      ],
      "max": [
       0.1098,
-      0.36,
-      0.36
+      0.3603,
+      0.3603
      ],
      "materiaux": [
       "acier",
@@ -1834,8 +1834,8 @@
     "roue_neige": {
      "triangles": [
       7989,
-      4257,
-      1016
+      4246,
+      1013
      ],
      "pivot": [
       0.0,
@@ -1843,7 +1843,7 @@
       0.0
      ],
      "min": [
-      -0.0879,
+      -0.0885,
       -0.33,
       -0.33
      ],
@@ -1870,7 +1870,7 @@
      "triangles": [
       5273,
       2876,
-      670
+      671
      ],
      "pivot": [
       0.0,
@@ -1878,12 +1878,12 @@
       0.0
      ],
      "min": [
-      -0.103,
+      -0.1037,
       -0.32,
       -0.32
      ],
      "max": [
-      0.1036,
+      0.1038,
       0.32,
       0.32
      ],
@@ -1904,9 +1904,9 @@
     },
     "roue_camion": {
      "triangles": [
-      7146,
+      7145,
       3897,
-      908
+      909
      ],
      "pivot": [
       0.0,
@@ -15288,6 +15288,593 @@
    "largeur": 2.24,
    "hauteur": 2.36,
    "hors_tout": 4.8
+  },
+  "carrosserie": {
+   "titre": "Pare-chocs, galeries et phares",
+   "fichiers": [
+    {
+     "nom": "carrosserie.glb",
+     "triangles": 39752,
+     "octets": 2763620,
+     "octets_video": 2700824
+    },
+    {
+     "nom": "carrosserie.n1.glb",
+     "triangles": 11783,
+     "octets": 1130652,
+     "octets_video": 1067826
+    },
+    {
+     "nom": "carrosserie.n2.glb",
+     "triangles": 2732,
+     "octets": 349636,
+     "octets_video": 287108
+    }
+   ],
+   "pieces": {
+    "parechoc_chrome": {
+     "triangles": [
+      1892,
+      566,
+      132
+     ],
+     "pivot": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "min": [
+      -0.82,
+      -0.066,
+      -0.155
+     ],
+     "max": [
+      0.82,
+      0.082,
+      0.155
+     ],
+     "materiaux": [
+      "acier",
+      "caoutchouc",
+      "chrome"
+     ]
+    },
+    "parechoc_tole": {
+     "triangles": [
+      1088,
+      326,
+      72
+     ],
+     "pivot": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "min": [
+      -0.816,
+      -0.075,
+      -0.135
+     ],
+     "max": [
+      0.816,
+      0.075,
+      0.121
+     ],
+     "materiaux": [
+      "acier",
+      "chrome",
+      "peinture"
+     ]
+    },
+    "parechoc_tube": {
+     "triangles": [
+      2616,
+      784,
+      178
+     ],
+     "pivot": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "min": [
+      -0.83,
+      -0.115,
+      -0.182
+     ],
+     "max": [
+      0.83,
+      0.137,
+      0.187
+     ],
+     "materiaux": [
+      "acier",
+      "noir",
+      "optique"
+     ]
+    },
+    "parechoc_treuil": {
+     "triangles": [
+      7376,
+      2210,
+      516
+     ],
+     "pivot": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "min": [
+      -0.814,
+      -0.08,
+      -0.085
+     ],
+     "max": [
+      0.814,
+      0.424,
+      0.3051
+     ],
+     "materiaux": [
+      "acier",
+      "noir",
+      "plastique"
+     ]
+    },
+    "parechoc_bois": {
+     "triangles": [
+      2092,
+      626,
+      144
+     ],
+     "pivot": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "min": [
+      -0.79,
+      -0.0705,
+      -0.06
+     ],
+     "max": [
+      0.79,
+      0.0705,
+      0.157
+     ],
+     "materiaux": [
+      "acier",
+      "bois"
+     ]
+    },
+    "parechoc_sport": {
+     "triangles": [
+      1844,
+      534,
+      128
+     ],
+     "pivot": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "min": [
+      -0.854,
+      -0.114,
+      -0.21
+     ],
+     "max": [
+      0.854,
+      0.07,
+      0.144
+     ],
+     "materiaux": [
+      "acier",
+      "noir",
+      "optique",
+      "peinture"
+     ]
+    },
+    "galerie_barres": {
+     "triangles": [
+      1184,
+      342,
+      66
+     ],
+     "pivot": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "min": [
+      -0.738,
+      -0.006,
+      -0.639
+     ],
+     "max": [
+      0.738,
+      0.12,
+      0.639
+     ],
+     "materiaux": [
+      "acier",
+      "alu",
+      "caoutchouc",
+      "noir"
+     ]
+    },
+    "galerie_panier": {
+     "triangles": [
+      2596,
+      736,
+      168
+     ],
+     "pivot": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "min": [
+      -0.714,
+      -0.006,
+      -0.914
+     ],
+     "max": [
+      0.714,
+      0.217,
+      0.914
+     ],
+     "materiaux": [
+      "acier",
+      "caoutchouc",
+      "noir"
+     ]
+    },
+    "galerie_bois": {
+     "triangles": [
+      3736,
+      1120,
+      222
+     ],
+     "pivot": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "min": [
+      -0.731,
+      -0.006,
+      -0.9036
+     ],
+     "max": [
+      0.731,
+      0.198,
+      0.9035
+     ],
+     "materiaux": [
+      "acier",
+      "bois",
+      "bois_clair",
+      "caoutchouc",
+      "noir"
+     ]
+    },
+    "galerie_expedition": {
+     "triangles": [
+      6964,
+      2054,
+      526
+     ],
+     "pivot": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "min": [
+      -0.716,
+      -0.006,
+      -0.916
+     ],
+     "max": [
+      0.747,
+      0.5068,
+      0.972
+     ],
+     "materiaux": [
+      "acier",
+      "alu",
+      "caoutchouc",
+      "noir",
+      "optique",
+      "orange",
+      "plastique",
+      "vert"
+     ]
+    },
+    "phare_rond": {
+     "triangles": [
+      1336,
+      400,
+      92
+     ],
+     "pivot": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "min": [
+      -0.116,
+      -0.1159,
+      -0.03
+     ],
+     "max": [
+      0.1156,
+      0.122,
+      0.0439
+     ],
+     "materiaux": [
+      "chrome",
+      "optique"
+     ]
+    },
+    "phare_carre": {
+     "triangles": [
+      582,
+      156,
+      40
+     ],
+     "pivot": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "min": [
+      -0.116,
+      -0.103,
+      -0.03
+     ],
+     "max": [
+      0.116,
+      0.103,
+      0.0265
+     ],
+     "materiaux": [
+      "chrome",
+      "optique"
+     ]
+    },
+    "phare_double": {
+     "triangles": [
+      2386,
+      714,
+      166
+     ],
+     "pivot": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "min": [
+      -0.15,
+      -0.111,
+      -0.03
+     ],
+     "max": [
+      0.15,
+      0.111,
+      0.0561
+     ],
+     "materiaux": [
+      "chrome",
+      "noir",
+      "optique"
+     ]
+    },
+    "phare_jaune": {
+     "triangles": [
+      1388,
+      415,
+      96
+     ],
+     "pivot": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "min": [
+      -0.116,
+      -0.1159,
+      -0.03
+     ],
+     "max": [
+      0.1156,
+      0.1163,
+      0.06
+     ],
+     "materiaux": [
+      "chrome",
+      "feu_orange"
+     ]
+    },
+    "phare_grille": {
+     "triangles": [
+      2672,
+      800,
+      186
+     ],
+     "pivot": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "min": [
+      -0.116,
+      -0.1159,
+      -0.03
+     ],
+     "max": [
+      0.1156,
+      0.1159,
+      0.0725
+     ],
+     "materiaux": [
+      "noir",
+      "optique"
+     ]
+    }
+   },
+   "ancrages": {},
+   "genre": "carrosserie",
+   "reference": {
+    "largeur": 1.6,
+    "seuil_x": 0.45,
+    "longueur": 1.8,
+    "seuil_z": 0.5,
+    "rayon_phare": 0.1
+   },
+   "montage": "Pare-chocs : milieu contre la caisse, demi-tour autour de y à l’arrière (sauf treuil). Galerie : centre du toit. Phare : sur l’optique d’origine, à l’échelle de son rayon.",
+   "fixations": {
+    "note": "pare-chocs : [hauteur, z de la tôle, largeur totale] ; galerie : [hauteur des pieds, z du centre, largeur, longueur] ; phare : [x, y, z, rayon] ; masquer : pièces d’origine à cacher",
+    "origine": {
+     "avant": [
+      0.55,
+      2.06,
+      1.84
+     ],
+     "arriere": [
+      0.535,
+      -2.055,
+      1.74
+     ],
+     "galerie": [
+      2.042,
+      -0.68,
+      1.6,
+      2.25
+     ],
+     "phare": [
+      0.576,
+      0.89,
+      2.055,
+      0.11
+     ]
+    },
+    "mini": {
+     "avant": [
+      0.4,
+      1.585,
+      1.43
+     ],
+     "arriere": [
+      0.415,
+      -1.61,
+      1.46
+     ],
+     "galerie": [
+      1.331,
+      -0.35,
+      1.28,
+      1.15
+     ],
+     "phare": [
+      0.545,
+      0.66,
+      1.512,
+      0.1
+     ]
+    },
+    "camion": {
+     "avant": [
+      0.67,
+      2.66,
+      2.0
+     ],
+     "arriere": null,
+     "galerie": [
+      2.87,
+      -1.635,
+      1.88,
+      2.2
+     ],
+     "phare": [
+      0.69,
+      1.085,
+      2.505,
+      0.108
+     ]
+    },
+    "sport": {
+     "avant": [
+      0.34,
+      1.885,
+      1.46
+     ],
+     "arriere": [
+      0.415,
+      -1.89,
+      1.46
+     ],
+     "galerie": [
+      1.13,
+      -0.4,
+      1.28,
+      1.0
+     ],
+     "phare": [
+      0.545,
+      0.612,
+      1.742,
+      0.09
+     ]
+    },
+    "bus": {
+     "avant": [
+      0.445,
+      2.07,
+      1.56
+     ],
+     "arriere": [
+      0.445,
+      -2.16,
+      1.62
+     ],
+     "galerie": [
+      1.846,
+      -0.6,
+      1.6,
+      2.2
+     ],
+     "phare": [
+      0.6,
+      0.8,
+      1.985,
+      0.095
+     ]
+    },
+    "pickup": {
+     "avant": [
+      0.5,
+      2.09,
+      1.78
+     ],
+     "arriere": [
+      0.52,
+      -2.478,
+      1.68
+     ],
+     "galerie": [
+      1.55,
+      -0.02,
+      1.48,
+      0.95
+     ],
+     "phare": [
+      0.625,
+      0.805,
+      2.02,
+      0.098
+     ]
+    }
+   }
   }
  }
 }

@@ -6,6 +6,7 @@ de la matière ; une roue fatiguée se monte simplement sans son enjoliveur.
 import os
 import sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import base
 from pieces import *
 
 VERS_X = Matrix(((0, 0, 1, 0), (0, 1, 0, 0), (-1, 0, 0, 0), (0, 0, 0, 1)))
@@ -342,8 +343,36 @@ def construire():
     p.finir()
 
 
+def reduit_roue(o, ratio, mini):
+    """Allège surtout la sculpture du pneu : jante et flanc gardent leur rond, un bord grossi s'y voit tout de suite."""
+    if ratio < 0.2 or not o.name.startswith('roue_'):
+        return base.reduit_plat(o, ratio, mini)
+    q = o.copy()
+    q.data = o.data.copy()
+    bpy.context.scene.collection.objects.link(q)
+    r = [math.hypot(v.co.y, v.co.z) for v in q.data.vertices]
+    R_ = max(r)
+    g = q.vertex_groups.new(name='sculpture')
+    for i, d in enumerate(r):
+        g.add([i], 0.08 + 0.92 * min(1.0, max(0.0, (d / R_ - 0.80) / 0.08)), 'REPLACE')
+    d = q.modifiers.new('d', 'DECIMATE')
+    d.ratio = max(ratio, mini / triangles(o))
+    d.vertex_group = 'sculpture'
+    d.invert_vertex_group = False
+    d.vertex_group_factor = 0.001 if mini > 1000 else 0.004
+    me = bpy.data.meshes.new_from_object(q.evaluated_get(bpy.context.evaluated_depsgraph_get()))
+    q.modifiers.clear()
+    q.vertex_groups.clear()
+    vieux = q.data
+    q.data = me
+    bpy.data.meshes.remove(vieux)
+    me.set_sharp_from_angle(angle=math.radians(50))
+    return q
+
+
 if __name__ == '__main__':
     vider()
     construire()
+    base.reduit_plat, base.reduit = base.reduit, reduit_roue
     exporter('roues', 'Roues', {'genre': 'roues', 'rouillee': 'même modèle, état bas et sans enjoliveur',
              'montage': 'Centre sur ancre_roue_*, demi-tour autour de y à gauche. Si rayon > rayon_max, lever la caisse de sorte que la roue passe sous la lèvre.'}, sol=None, pres=0.55)

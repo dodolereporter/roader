@@ -24,5 +24,6 @@ export * from './sites.ts';
 export * from './treillis.ts';
 export * from './collisions.ts';
 export * from './envoi.ts';
+export * from './gisements.ts';
 export * from './tunnels.ts';
 export * from './alleger.ts';

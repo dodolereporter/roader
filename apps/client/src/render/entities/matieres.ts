@@ -16,9 +16,13 @@ import { bounds, dUnTrait, type Etapes, type Grp } from './geo.ts';
 import { ATLAS, paintAtlas, type AtlasKey } from './atlas.ts';
 
 /** Motifs du fragment : voir le code GLSL plus bas. */
-export const T = { uni: 0, bois: 1, velours: 2, toile: 3, gomme: 4, livree: 5, patine: 6, atlas: 7, maille: 8, parquet: 9, vannerie: 10, peau: 11, /** garniture intérieure : jaunit et prend l'eau, ne s'écaille pas */ doublure: 12 } as const;
+export const T = { uni: 0, bois: 1, velours: 2, toile: 3, gomme: 4, livree: 5, patine: 6, atlas: 7, maille: 8, parquet: 9, vannerie: 10, peau: 11, /** garniture intérieure : jaunit et prend l'eau, ne s'écaille pas */ doublure: 12,
+  /** revêtements d'habitation : `c2` est leur seconde couleur, écrite à la place du métal */ rayures: 13, fleurettes: 14, cercles: 15, feuillage: 16, deux_tons: 17, lambris: 18, metro: 19, carreaux: 20, damier: 21, tomettes: 22, granito: 23, hongrie: 24 } as const;
+const REVETU = 13;
+/** Couleur sur 16 bits (5, 6, 5) : un seul nombre par sommet. */
+const serrer = (hex: string) => { const n = parseInt(hex.slice(1), 16); return Math.round((n >> 16) / 255 * 31) * 2048 + Math.round((n >> 8 & 255) / 255 * 63) * 32 + Math.round((n & 255) / 255 * 31); };
 /** Codes d'émission : 1 lampe de l'objet, 2 feu rouge, 3 clignotant gauche, 4 droit, 5 phare, 6 cadran rétroéclairé, 7 plafonnier. */
-export interface Look { c: string; r: number; m?: number; t?: number; e?: number }
+export interface Look { c: string; /** dessin ou joint d'un revêtement (types 13 et plus) */ c2?: string; r: number; m?: number; t?: number; e?: number }
 export const LOOKS: Record<string, Look> = {
   peinture: { c: '#1f5a4c', r: 0.34, t: T.livree }, peinture_toit: { c: '#e8dcc0', r: 0.42, t: T.patine }, 'apprêt': { c: '#8a6a58', r: 0.92, t: T.patine },
   noir: { c: '#17181a', r: 0.6 }, plastique: { c: '#c23b3b', r: 0.48 }, habitacle: { c: '#1d5045', r: 0.52, t: T.patine }, habitacle_clair: { c: '#ddd0b2', r: 0.7, t: T.doublure },
@@ -85,14 +89,18 @@ if(ty==1||ty==9){
  float k=vUvm.x*88.;float s=smoothstep(1.,.3,fw.x*88.);float c=cos(k*6.2832)*.5+.5;h=sqrt(c)*.0021*s;col*=mix(.8,mix(.42,1.12,c),s);col*=.8+.4*n2.r;col*=mix(1.,.72+.3*n1.g,.7);
 }else if(ty==3){
  float s=smoothstep(1.,.3,max(fw.x,fw.y)*330.);float c=sin(vUvm.x*2073.)*sin(vUvm.y*2073.);h=c*.00022*s;col*=1.+c*.12*s;col*=.86+.28*n2.g;
-}else if(ty==4){col*=.8+.5*n2.r;float pous=smoothstep(.45,.75,n1.g+uHabC.w*.35-.1);col=mix(col,vec3(.15,.143,.128),pous*.36); // poussière grise : une gomme ne rouille pas
+}else if(ty==4){col*=.8+.5*n2.r;float pous=smoothstep(.15,.95,n1.g*.35+n2.g*.65+uHabC.w*.35-.1);col=mix(col,vec3(.085,.080,.070),pous*(.16+.30*uHabC.w)); // poussière grise : une gomme ne rouille pas
 
 }else if(ty==8){
  vec2 q=vUvm*vec2(75.,52.);float s=smoothstep(1.,.35,max(fw.x*75.,fw.y*52.));float r=floor(q.x);float c=abs(sin((q.y+abs(fract(q.x)-.5)*1.2+r*.5)*3.1416))*(1.-pow(abs(fract(q.x)*2.-1.),3.));h=c*.0024*s;col*=mix(.9,.58+.5*c,s);
 }else if(ty==11){
  // peau : plis croisés, pores, sang sous la surface ; ni lisse ni plastique
+#ifdef COURT
+ col=mix(col,col*vec3(1.10,.89,.85),smoothstep(.45,.75,n2.r)*.45);
+#else
  vec4 p1=bruit3(P*vec3(47.,71.,47.),wn),p2=bruit3(P*118.,wn);float pli=smoothstep(.40,.5,p1.r)*(1.-smoothstep(.5,.60,p1.r));float vu=1.-smoothstep(.0015,.004,fwidth(P.x)+fwidth(P.y)+fwidth(P.z));
  col*=mix(1.,.95+.08*p2.g,.8*vu);col*=1.-pli*.045*vu;col=mix(col,col*vec3(1.10,.89,.85),smoothstep(.45,.75,n2.r)*.45);gRug=clamp(gRug+(p2.r-.5)*.14,.3,1.);h=((p2.g-.5)*.00004-pli*.00005)*vu;
+#endif
 }else if(ty==10){vec2 q=vUvm*40.;float s=smoothstep(1.,.3,max(fw.x,fw.y)*40.);float c=mod(floor(q.x)+floor(q.y),2.);vec2 f=abs(fract(q)-.5);h=(c>.5?f.x:f.y)*-.003*s;col*=mix(.85,.7+.4*c,s);}
 if(ty==12){
  // garniture : jaunie par grandes plages, auréoles d'eau au liseré fin, crasse dans les creux, grain de skaï au contact
@@ -100,11 +108,50 @@ if(ty==12){
  col=mix(col,vec3(dot(col,vec3(.33)))*vec3(1.10,.98,.74),w*(.25+.45*g1.g));col*=1.-w*.16*smoothstep(.35,.75,g2.g);
  float e=g1.r*.62+g2.r*.30+n2.r*.08,s0=1.02-.40*w,au=smoothstep(s0-.03,s0+.22,e),li=smoothstep(s0,s0+.018,e)*(1.-smoothstep(s0+.018,s0+.075,e));
  col=mix(col,col*vec3(.86,.76,.58),au*.55*step(.02,w));col=mix(col,col*vec3(.70,.55,.36),li*.42*step(.02,w));
+#ifdef COURT
+ gRug=clamp(gRug+w*.16,.3,.97);
+#else
  vec4 gr=bruit3(P*41.,wn);h=(gr.g-.5)*.00016*vu;gRug=clamp(gRug+w*.16+(gr.r-.5)*.1,.3,.97);
+#endif
+}
+if(ty>=13){
+ // parois habillées - fond, dessin ou joint d'une seconde couleur, cotes en mètres, lissé avant de papilloter
+ gMet=0.;float pk=floor(vMat.y+.5);vec3 c2=toLinearSpace(vec3(floor(pk/2048.)/31.,floor(mod(pk,2048.)/32.)/63.,mod(pk,32.)/31.));
+ vec2 q=vUvm;float aa=max(max(fw.x,fw.y),.0002),m=0.,moy=0.,pas=.1,jo=0.,ton=0.,bois=0.;vec2 gr=q;
+ if(ty==13){pas=.024;float d=abs(fract(q.x/.12)-.5)*.12;m=1.-smoothstep(.031-aa,.031+aa,d)+smoothstep(.0245-aa,.0245+aa,d)-1.+1.-smoothstep(.0215-aa,.0215+aa,d);moy=.45;}
+ else if(ty==14){pas=.03;vec2 s=q/.085;float l=floor(s.y);s.x+=mod(l,2.)*.5;vec2 id=vec2(floor(s.x),l),f=(fract(s)-.5)*.085;float a0=fract(sin(dot(id,vec2(12.99,78.23)))*437.5)*6.28,a=atan(f.y,f.x)+a0,d=length(f),rr=.0125*(.74+.26*cos(a*5.));
+  m=1.-smoothstep(rr-aa,rr+aa,d)-.75*(1.-smoothstep(.0036-aa,.0036+aa,d));float b0=-1.57+.6*sin(a0*3.),ca=cos(b0),sa=sin(b0);vec2 t=vec2(f.x*ca+f.y*sa,abs(f.y*ca-f.x*sa));float ti=(1.-smoothstep(.0008-aa,.0008+aa,t.y))*step(.009,t.x)*step(t.x,.031);
+  t-=vec2(.0225,.0056);t=vec2(t.x*.82+t.y*.57,t.y*.82-t.x*.57);m=max(m,.7*max(ti,1.-smoothstep(1.-aa*150.,1.+aa*150.,length(t/vec2(.0072,.0027)))));moy=.1;}
+ else if(ty==15){pas=.05;vec2 s=q/.17;float l=floor(s.y);s.x+=mod(l,2.)*.5;float d=length(fract(s)-.5)*.17;m=smoothstep(.058-aa,.058+aa,d)-smoothstep(.077-aa,.077+aa,d)+smoothstep(.02-aa,.02+aa,d)-smoothstep(.041-aa,.041+aa,d);moy=.42;}
+ else if(ty==16){pas=.05;vec2 s=q/vec2(.15,.21);float c=floor(s.x);s.y+=mod(c,2.)*.5;vec2 f=(fract(s)-.5)*vec2(.15,.21);float ti=abs(f.x+sin(f.y*29.9)*.006);m=(1.-smoothstep(.0014-aa,.0014+aa,ti))*.8;
+  float yy=f.y/.035,ky=floor(yy+.5);vec2 g=vec2(abs(f.x),(yy-ky)*.035);if(abs(ky)<2.6){g-=vec2(.026,.006);g=vec2(g.x*.86+g.y*.51,g.y*.86-g.x*.51);float e=abs(g.y)/max(.0085*(1.-g.x*g.x/.00048),.0001);m=max(m,(1.-smoothstep(1.-aa*120.,1.+aa*120.,e))*step(abs(g.x),.0219)*(.45+.55*smoothstep(.0004,.0012+aa,abs(g.y))));}moy=.33;}
+ else if(ty==17){pas=1.;float y=P.y-1.52-sin(q.x*2.7)*.0008;m=smoothstep(-aa,aa,y);m=max(m,1.-smoothstep(.004-aa,.004+aa,abs(y+.03)));moy=m;}
+ else if(ty==18){pas=.012;float s=q.x/.092,k=floor(s),d=(.5-abs(fract(s)-.5))*.092;jo=(1.-smoothstep(.0010,.0032+aa,d))*.8;ton=fract(sin(k*12.99)*437.5)-.5;bois=1.;gr=vec2(q.y,q.x+k*.37);}
+ else if(ty==19){pas=.012;vec2 s=q/vec2(.15,.075);s.x+=mod(floor(s.y),2.)*.5;vec2 f=(.5-abs(fract(s)-.5))*vec2(.15,.075);float d=min(f.x,f.y);m=1.-smoothstep(.0008,.0017+aa,d);ton=(fract(sin(dot(floor(s),vec2(12.99,78.23)))*437.5)-.5)*.35;h=smoothstep(.0,.007,d)*.0011;moy=.06;}
+ else if(ty==20){pas=.014;vec2 s=q/.1,f=(.5-abs(fract(s)-.5))*.1;float d=min(f.x,f.y);m=1.-smoothstep(.0010,.0021+aa,d);ton=(fract(sin(dot(floor(s),vec2(12.99,78.23)))*437.5)-.5)*.55;h=smoothstep(.0,.0045,d)*.0010;moy=.08;}
+ else if(ty==21){pas=.1;vec2 s=q/.2,f=(.5-abs(fract(s)-.5))*.2,b=smoothstep(-aa,aa,(abs(fract(s*.5)-.5)-.25)*.4);m=abs(b.x-b.y);jo=(1.-smoothstep(.0004,.0011+aa,min(f.x,f.y)))*.5*(1.-smoothstep(.002,.006,aa));ton=(fract(sin(dot(floor(s),vec2(12.99,78.23)))*437.5)-.5)*.18;moy=.5;h=-jo*.0004;}
+ else if(ty==22){pas=.02;vec2 s=q/.13,r2=vec2(1.,1.7320508),a=mod(s,r2)-r2*.5,b=mod(s-r2*.5,r2)-r2*.5,g=dot(a,a)<dot(b,b)?a:b,id=floor((s-g)*vec2(2.,1.1547005)+.5);g=abs(g);float d=(.5-max(g.x,dot(g,vec2(.5,.8660254))))*.13;m=1.-smoothstep(.0012,.0028+aa,d);ton=(fract(sin(dot(id,vec2(12.99,78.23)))*437.5)-.5)*.75;h=smoothstep(.0,.005,d)*.0012;moy=.08;}
+ else if(ty==23){pas=.009;for(int k=0;k<3;k++){float e=k==0?.034:k==1?.021:.013,o=float(k)*1.1+.4;vec2 s=mat2(cos(o),sin(o),-sin(o),cos(o))*q/e+float(k)*7.3,id=floor(s),r=fract(sin(vec2(dot(id,vec2(127.1,311.7)),dot(id,vec2(269.5,183.3))))*4375.85),f=fract(s)-.5-(r-.5)*.42;
+  float t=r.x*6.28,z=.13+.17*r.y,a=abs(f.x*cos(t)+f.y*sin(t))*(1.+r.x*.8),b=abs(f.x*cos(t+1.15)+f.y*sin(t+1.15)),d=abs(f.x*cos(t+2.2)+f.y*sin(t+2.2))*(.8+r.y*.5),g=(1.-smoothstep(z-aa/e,z+aa/e,max(max(a,b),d)))*step(.22,fract(r.x*7.7+r.y*3.1)),u=fract(r.x*13.7);m=max(m,g*step(u,.42)*.9);ton+=g*(u<.42?0.:u<.72?-.62:.42);}ton=clamp(ton,-.7,.45);moy=.12;}
+ else {pas=.03;float L=.34,c=q.x/L,k=floor(c),x=fract(c)*L,pr=mod(k,2.),y=q.y+(pr<.5?x:L-x)*.7,s=y/.092,n=floor(s),d=min((.5-abs(fract(s)-.5))*.092*.82,min(x,L-x));jo=(1.-smoothstep(.0004,.0011+aa,d))*(1.-smoothstep(.003,.012,aa));ton=fract(sin(dot(vec2(k,n),vec2(12.99,78.23)))*437.5)-.5;bois=1.;gr=pr<.5?vec2(q.x*.82-q.y*.57,q.y*.82+q.x*.57):vec2(q.x*.82+q.y*.57,q.y*.82-q.x*.57);gr+=n*.31;}
+ float vu=1.-smoothstep(pas*.35,pas*.9,aa);m=mix(moy,clamp(m,0.,1.),vu);ton*=vu;
+ if(bois>.5){float g=texture2D(uBruit,vec2(gr.x*.22,gr.y*2.3)).r,f=texture2D(uBruit,vec2(gr.x*.7,gr.y*13.)).g;col*=mix(vec3(.72,.62,.52),vec3(1.12,1.1,1.06),clamp(g*.8+f*.35-.06,0.,1.));col*=1.+ton*.3;gRug+=(f-.5)*.16;h=f*.0003-jo*.0016;}
+ else col*=1.+ton*.5;
+ if(ty!=18&&ty!=24)col=mix(col,c2,m);col*=1.-jo*.62;if(ty==19||ty==20||ty==22)gRug=mix(gRug,.93,m);
+ // âge - le papier jaunit et se tache, les joints et les creux prennent la crasse, le vernis se ternit
+ vec4 e1=bruit3(P*.47+.13,wn);col*=.95+.1*n1.g;float au=smoothstep(1.02-.4*w,1.27-.4*w,e1.r*.66+n2.r*.34);
+ col=mix(col,vec3(dot(col,vec3(.33)))*vec3(1.10,.98,.76),w*(.2+.4*e1.g));col=mix(col,col*vec3(.80,.68,.50),au*.6*step(.02,w));if(ty>=19&&ty<=22)col*=1.-m*w*.45*n2.g;
+ if(ty<=18){float ec=smoothstep(.80,.83,n2.a*.72+n1.g*.38)*smoothstep(.3,.6,w);col=mix(col,vec3(.42,.37,.29),ec*.7);h-=ec*.0004;}
+ gRug=clamp(gRug+w*.18,.1,.97);
+#ifndef COURT
+ vec4 gz=bruit3(P*41.,wn);h=(h+(ty<=17?(gz.g-.5)*.00010:0.))*vu;gRug=clamp(gRug+(gz.r-.5)*.08,.1,.97);
+#endif
 }
 if(ty==5||ty==6){
  // deux tirages de tailles différentes, choisis par grandes plages : la rouille ne se répète plus d'un panneau à l'autre
+#ifndef COURT
  n1=mix(n1,bruit3(P.zxy*.57+.21,wn.zxy),smoothstep(.44,.56,bruit3(P*.17+.63,wn).b));
+#endif
  float bas=smoothstep(1.25,.3,P.y);float haut=smoothstep(.6,1.,wn.y)*.05;float r=n1.r*.62+n2.r*.26+n1.a*.12;
  // grain fin : les bords de rouille et d'écaille gardent du détail au contact
  float fin=0.;
@@ -122,16 +169,18 @@ if(ty==5||ty==6){
 }
 float ps=uHabC.w*smoothstep(1.35,.25,P.y+n1.r*.35)*(.35+.65*n2.g);if(ty==5||ty==6||ty==0||ty==12){if(uHabC.w>0.){col=mix(col,vec3(.235,.19,.135),clamp(ps,0.,.75));gRug=mix(gRug,.93,clamp(ps,0.,.8));}}
 {float cr=sal*(.25+.75*w)*(.35+.65*n2.g)*.5;if(sal>0.&&ty!=5&&ty!=1){col=mix(col,vec3(.085,.07,.052),cr*.6);gRug=mix(gRug,.92,cr);}else if(sal>0.){col=mix(col,vec3(.12,.10,.075),cr*.45*w);gRug=mix(gRug,.9,cr*w);}} // crasse des dessous et des creux, relevée dans le modèle
+#ifndef COURT
 if(h!=0.)normalW=bosse(normalW,h,vPositionW);
+#endif
 if(em==1)gEmi=col*uHabB.x;else if(em==2)gEmi=vec3(1.,.035,.012)*uHabA.w;else if(em==3)gEmi=vec3(1.,.33,.015)*uHabC.x;else if(em==4)gEmi=vec3(1.,.33,.015)*uHabC.y;else if(em==5)gEmi=vec3(1.,.86,.60)*uHabC.z;else if(em==6)gEmi=col*uHabA.z;else if(em==7)gEmi=col*uHabB.y;
 surfaceAlbedo=col;
 }
 `;
 export class Habillage extends MaterialPluginBase {
-  constructor(m: PBRMaterial, private noise: BaseTexture, private atlas: BaseTexture, public livree: BaseTexture | null, public sobre: boolean) { super(m, 'Habillage', 120, { LIVREE: false, SOBRE: false }, true, false); this.registerForExtraEvents = true; this._enable(true); }
+  constructor(m: PBRMaterial, private noise: BaseTexture, private atlas: BaseTexture, public livree: BaseTexture | null, public sobre: boolean, /** en « Légère » : ni relief ni grain fin */ public court = sobre) { super(m, 'Habillage', 120, { LIVREE: false, SOBRE: false, COURT: false }, true, false); this.registerForExtraEvents = true; this._enable(true); }
   override getClassName() { return 'Habillage'; }
   override isCompatible(l: ShaderLanguage) { return l === ShaderLanguage.GLSL; }
-  override prepareDefines(d: Record<string, unknown> & never | any) { d.LIVREE = !!this.livree; d.SOBRE = this.sobre; }
+  override prepareDefines(d: Record<string, unknown> & never | any) { d.LIVREE = !!this.livree; d.SOBRE = this.sobre; d.COURT = this.court; }
   override isReadyForSubMesh() { return this.noise.isReadyOrNotBlocking() && this.atlas.isReadyOrNotBlocking() && (!this.livree || this.livree.isReadyOrNotBlocking()); }
   override getAttributes(a: string[]) { a.push('aUv', 'aTeinte', 'aMat'); }
   override getSamplers(s: string[]) { s.push('uBruit', 'uAtlas', 'uLivree'); }
@@ -208,12 +257,12 @@ export class Materials {
     for (const g of groups) {
       const L = { ...(LOOKS[g.mat] ?? LOOKS.plastique!), ...o.look?.(g.mat) }, key = o.atlas?.[g.mat] ?? (g.mat.startsWith('@') ? g.mat.slice(1) as AtlasKey : null), c = key ? lin('#ffffff') : lin(L.c), n = g.pos.length / 3;
       const cond = typeof o.cond === 'function' ? o.cond(g.mat) : o.cond ?? 1, b = bounds([g]), sz = [b.max[0] - b.min[0], b.max[1] - b.min[1], b.max[2] - b.min[2]] as Vec3, t = key ? T.atlas : L.t ?? 0;
-      const grain = t === T.bois || t === T.parquet, r = key ? ATLAS[key] : null, thin = r ? sz.indexOf(Math.min(...sz)) : 0;
+      const metal = t >= REVETU ? serrer(L.c2 ?? L.c) : L.m ?? 0, grain = t === T.bois || t === T.parquet, r = key ? ATLAS[key] : null, thin = r ? sz.indexOf(Math.min(...sz)) : 0;
       plages.push({ mat: g.mat, i0: b0, i1: b0 + n, cond });
       for (let i = 0; i < n; i++) {
         if (i % 3000 === 2999) yield; const j = b0 + i;
         const x = g.pos[i * 3]!, y = g.pos[i * 3 + 1]!, z = g.pos[i * 3 + 2]!, nx = Math.abs(g.nor[i * 3]!), ny = Math.abs(g.nor[i * 3 + 1]!), nz = Math.abs(g.nor[i * 3 + 2]!);
-        P[j * 3] = x; P[j * 3 + 1] = y; P[j * 3 + 2] = z; N[j * 3] = g.nor[i * 3]!; N[j * 3 + 1] = g.nor[i * 3 + 1]!; N[j * 3 + 2] = g.nor[i * 3 + 2]!; { const a = g.ao?.[i] ?? 1; C[j * 4] = c[0] * a; C[j * 4 + 1] = c[1] * a; C[j * 4 + 2] = c[2] * a; C[j * 4 + 3] = t + 0.45 * Math.max(0, Math.min(1, g.us?.[i * 2] ?? 0)); } /* la partie entière dit la matière, le reste l'arête exposée */ M[j * 4] = L.r; M[j * 4 + 1] = L.m ?? 0; M[j * 4 + 2] = cond; M[j * 4 + 3] = key ? (r!.glow ? 6 : 0) : (L.e === 3 && x > 0 ? 4 : L.e ?? 0) + 0.45 * Math.max(0, Math.min(1, g.us?.[i * 2 + 1] ?? 0));
+        P[j * 3] = x; P[j * 3 + 1] = y; P[j * 3 + 2] = z; N[j * 3] = g.nor[i * 3]!; N[j * 3 + 1] = g.nor[i * 3 + 1]!; N[j * 3 + 2] = g.nor[i * 3 + 2]!; { const a = g.ao?.[i] ?? 1; C[j * 4] = c[0] * a; C[j * 4 + 1] = c[1] * a; C[j * 4 + 2] = c[2] * a; C[j * 4 + 3] = t + 0.45 * Math.max(0, Math.min(1, g.us?.[i * 2] ?? 0)); } /* la partie entière dit la matière, le reste l'arête exposée */ M[j * 4] = L.r; M[j * 4 + 1] = metal; M[j * 4 + 2] = cond; M[j * 4 + 3] = key ? (r!.glow ? 6 : 0) : (L.e === 3 && x > 0 ? 4 : L.e ?? 0) + 0.45 * Math.max(0, Math.min(1, g.us?.[i * 2 + 1] ?? 0));
         if (r) { // vignette de l'atlas étirée sur la pièce
           let u: number, v: number;
           if (g.uv.length && g.mat.startsWith('@')) { u = g.uv[i * 2]!; v = g.uv[i * 2 + 1]!; }

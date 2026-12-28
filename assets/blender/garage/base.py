@@ -16,6 +16,7 @@ import bmesh
 from mathutils import Matrix, Vector
 from mathutils.bvhtree import BVHTree
 import commun
+import lanieres
 from commun import (V, PI, MATERIAUX, materiau, lerp, borne, pas, chemin, rect, cercle, arc, aire, repere, dans_axe,
                     face_conducteur, face_avant_, face_droite, motif, triangles)
 
@@ -815,6 +816,7 @@ def _ecrire(chemin_, objs):
     bpy.ops.export_scene.gltf(filepath=chemin_, export_format='GLB', use_selection=True, export_yup=True, export_apply=False, export_extras=True,
                               export_animations=False, export_skins=False, export_morph=False, export_cameras=False, export_lights=False,
                               export_vertex_color='ACTIVE', export_active_vertex_color_when_no_material=True)
+    lanieres.purger(chemin_)
 
 
 def reduit(o, ratio, mini):

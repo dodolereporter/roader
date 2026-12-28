@@ -1,6 +1,6 @@
 import RAPIER from '@dimforge/rapier3d-compat';
 import { gripOf, itemDef, itemSize, layoutOf, type ItemEnt, elanDe, coupleDe, retenueDe, isCar, type Elan, type Meca, type Layout, type ModuleSpec, type Parts, type Pose, type Quat, type Vec3 } from '@roader/content';
-import { actif, BACS, BOXES, ground, niveauEau, PONT, PONTS, pontMonde, RAILS, ROADS, suiviBacs, suiviPonts, treesIn, TREE_CELL, type FicheBac, type Pont, type Road } from '@roader/world';
+import { actif, BACS, BOXES, ground, niveauEau, obstaclesGisements, PONT, PONTS, pontMonde, RAILS, ROADS, suiviBacs, suiviPonts, treesIn, TREE_CELL, type FicheBac, type Pont, type Road } from '@roader/world';
 
 export { RAPIER };
 export const DT = 1 / 60;
@@ -86,7 +86,7 @@ function volume(i: ItemEnt): Vec3 | null {
 }
 /** Point autour duquel la physique vit : un joueur, un convoi qui roule. `sol` : il fait aussi charger le terrain. */
 interface Point { x: number; y: number | null; z: number; sol: boolean }
-interface Tuile { k: string; i: number; j: number; b: RAPIER.RigidBody; /** mobilier léger encore debout, par case de 16 m */ legers: Map<string, Leger[]> }
+interface Tuile { k: string; i: number; j: number; b: RAPIER.RigidBody; /** mobilier léger encore debout, par case de 16 m */ legers: Map<string, Leger[]>; /** volumes des gisements, récolte ouverte */ gis?: RAPIER.Collider[] }
 /**
  * Joueurs proches les uns des autres et tout ce qui les entoure. Rapier calcule en 32 bits : à 340 km du départ, ses positions avancent par pas de 3 cm.
  * Chaque groupe a donc son décalage, monde = moteur + (dx, dy, dz), qui garde ses corps à quelques kilomètres du zéro du moteur. Des multiples de 64 m : la conversion est exacte.
@@ -269,18 +269,34 @@ export class Sim {
       // hystérésis : une tuile n'est libérée que loin de tous les points
       if (this.groupes.some((q) => q !== g && voisine(q, t.i, t.j) && !q.tuiles.has(t.k))) g.cede.add(t.k); else this.liberer(g, t);
     }
-    if (actif) for (const [x, z] of points) for (let i = Math.floor((x - radius - 170) / TILE); i <= Math.floor((x + radius + 170) / TILE); i++) for (let k = Math.floor((z - radius - 170) / TILE); k <= Math.floor((z + radius + 170) / TILE); k++) if (!this.chargee(i + ',' + k)) actif.prevoir(i, k);
-    let left = budget, tout = true;
+    if (actif) for (const [x, z] of points) { // la tuile sous le point d'abord : le nombre de calculs en cours est compté
+      const a = Math.floor(x / TILE), b = Math.floor(z / TILE); if (!this.chargee(a + ',' + b)) actif.prevoir(a, b, true);
+      for (let i = Math.floor((x - radius - 170) / TILE); i <= Math.floor((x + radius + 170) / TILE); i++) for (let k = Math.floor((z - radius - 170) / TILE); k <= Math.floor((z + radius + 170) / TILE); k++) if (!this.chargee(i + ',' + k)) actif.prevoir(i, k);
+    }
+    let left = budget, tout = true; if (this.sansGis.size) for (const t of [...this.sansGis].slice(0, budget > 50 ? undefined : 1)) { this.sansGis.delete(t); this.garnir(t); } // une par image ; celle qui attend son canton repasse en queue
     for (const g of this.groupes) { const want = new Set<string>(); for (const { x, z, sol } of g.pts) if (sol) for (let i = Math.floor((x - radius) / TILE); i <= Math.floor((x + radius) / TILE); i++) for (let k = Math.floor((z - radius) / TILE); k <= Math.floor((z + radius) / TILE); k++) want.add(i + ',' + k);
       for (const k of want) { if (g.tuiles.has(k) || this.promise(k)) continue; if (left <= 0) return false; if (this.addTile(g, k, budget > 50)) left--; else tout = false; } }
     return tout;
   }
+  /** Vrai si la tuile de sol sous ce module est en service dans son groupe : sans elle, il tomberait dans le vide. */
+  solPret(m: Mod): boolean { if (!m.g) return true; const p = this.pose(m).p; return m.g.tuiles.has(Math.floor(p[0] / TILE) + ',' + Math.floor(p[2] / TILE)); }
   /** Clés des tuiles en service. */
   tuilesEnPlace() { const s = new Set<string>(); for (const g of this.groupes) for (const k of g.tuiles.keys()) s.add(k); return s; }
   private chargee(k: string) { return this.groupes.some((g) => g.tuiles.has(k)) || this.morts.some((g) => g.tuiles.has(k)); }
   /** Tuile déjà en mémoire, qui change de groupe au prochain pas. */
   private promise(k: string) { return this.morts.some((g) => g.tuiles.has(k)) || this.groupes.some((g) => g.cede.has(k)); }
+  /** Gisements pleins ? Suit l'interrupteur de la récolte, donné par le serveur : fermée, aucun volume et aucun calcul. */ private pleins = false; private sansGis = new Set<Tuile>();
+  recolter(ouverte: boolean) {
+    if (ouverte === this.pleins) return; this.pleins = ouverte; this.sansGis.clear();
+    for (const g of [...this.groupes, ...this.morts]) for (const t of g.tuiles.values()) { if (ouverte) { this.sansGis.add(t); continue; } for (const c of t.gis ?? []) { this.surf.delete(c.handle); this.world.removeCollider(c, true); } delete t.gis; }
+  }
+  /** Attachés au corps de la tuile : ils se déplacent et disparaissent avec elle. */
+  private garnir(t: Tuile) {
+    const S = obstaclesGisements(t.i, t.j); if (!S) { this.sansGis.add(t); return; } this.sansGis.delete(t); if (!S.length) return; t.gis = [];
+    for (let e = 0; e < S.length; e += 7) { const w = S[e + 3]! / 2, c = this.world.createCollider(RAPIER.ColliderDesc.cuboid(S[e + 4]!, S[e + 5]!, S[e + 6]!).setTranslation(S[e]!, S[e + 1]!, S[e + 2]!).setRotation({ x: 0, y: Math.sin(w), z: 0, w: Math.cos(w) }).setCollisionGroups(groups(HW, 0xffff)).setFriction(0.3), t.b); this.surf.set(c.handle, 'dur'); t.gis.push(c); }
+  }
   private liberer(g: Groupe, t: Tuile) {
+    this.sansGis.delete(t);
     for (let c = 0; c < t.b.numColliders(); c++) { const h = t.b.collider(c).handle; this.surf.delete(h); this.parCol.delete(h); } const O = this.poses.get(t.k); if (O) for (const o of O) o.cols = o.cols.filter((c) => c.parent()?.handle !== t.b.handle);
     this.world.removeRigidBody(t.b); g.tuiles.delete(t.k); g.cede.delete(t.k);
   }
@@ -302,7 +318,7 @@ export class Sim {
     const T = t.troncs; for (let e = 0; e < T.length; e += 4) this.world.createCollider(RAPIER.ColliderDesc.cylinder(1.6, T[e + 3]!).setTranslation(T[e]!, T[e + 1]! + 1.4, T[e + 2]!).setCollisionGroups(g).setFriction(0.2), b);
     const L = t.legers; for (let e = 0; e < L.length; e += 10) { const [x, cy, z, yaw, hx, hy, hz, kg, ox, oz] = L.subarray(e, e + 10) as unknown as [number, number, number, number, number, number, number, number, number, number]; if (this.couches.has(placeDe(X + ox, Z + oz))) continue; const c = `${Math.floor((X + x) / 16)},${Math.floor((Z + z) / 16)}`;
       const col = this.world.createCollider(RAPIER.ColliderDesc.cuboid(hx, hy, hz).setTranslation(x, cy, z).setRotation({ x: 0, y: Math.sin(yaw / 2), z: 0, w: Math.cos(yaw / 2) }).setCollisionGroups(groups(OBJ, WALK)).setFriction(0.4), b), o: Leger = { cols: [col], cle: '', x: X + x, y: cy - hy, z: Z + z, hx, hy, hz, yaw, lourd: false, kg, ox: X + ox, oz: Z + oz }; this.parCol.set(col.handle, o); const l = T0.legers.get(c); if (l) l.push(o); else T0.legers.set(c, [o]); }
-    G.tuiles.set(k, T0); for (const o of this.poses.get(k) ?? []) this.volumeSur(o, T0); return true;
+    G.tuiles.set(k, T0); for (const o of this.poses.get(k) ?? []) this.volumeSur(o, T0); if (this.pleins) this.garnir(T0); return true;
   }
   private retenir(r: Renverse) { this.couches.set(placeDe(r.x, r.z), r); if (this.couches.size > 400) this.couches.delete(this.couches.keys().next().value!); }
   /** Couche un objet léger renversé avant notre arrivée : son volume disparaît, sans élan ni annonce. */

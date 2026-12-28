@@ -43,7 +43,7 @@ const SURFACE = `
     float m=smoothstep(.70,1.05,b1.b*.7+max(normalW.y,0.)*.28+creux*.5+us*.25); alb=mix(alb,vec3(.075,.088,.030)*(.7+.7*b2.r),m*us*.85); alb*=mix(1.,.62+.5*b3.b,us*.7*(1.-abs(normalW.y)));
   } else if(g==4.){ alb=mix(alb,vec3(lu)*vec3(1.12,1.07,.96),us*.42*(.6+.6*b1.r)); alb*=1.-us*.28*smoothstep(.5,.85,b2.b); }
   alb=mix(alb,alb*vec3(.50,.44,.37),clamp(creux*1.15-.12,0.,.8)*(.45+.45*us));
-  if(dep>3.5){ gIndoor=.5; vec3 rb=vec3(0.); for(int i=0;i<${LAMPS_MAX};i++){ vec3 L=uLampP[i].xyz-vPositionW; float d2=dot(L,L), R=uLampP[i].w; if(uLampC[i].r>0.&&d2<R*R){ float f=1.-d2/(R*R); rb+=uLampC[i].rgb*f*f/(d2+1.5); } } gGlow+=alb*rb*mix(.125,.02,uLampK.x)*ao*(1.-gMetal); if(vT.w>.05&&vT.w<1.5) gGlow=max(gGlow,mix(vec3(1.,.66,.32),alb,.4)*vT.w*2.4); } // dans une salle : le ciel compte moitié moins, et les murs renvoient la lumière des lampes jusque dans le dos des bancs ; ses lampes restent allumées en plein jour
+  if(dep>3.5){ gIndoor=.5; vec3 rb=vec3(0.); for(int i=0;i<${LAMPS_MAX};i++){ vec3 L=uLampP[i].xyz-vPositionW; float d2=dot(L,L), R=uLampP[i].w; if(uLampC[i].r>0.&&d2<R*R){ float f=1.-d2/(R*R); rb+=uLampC[i].rgb*f*f/(d2+1.5); } } gGlow+=alb*rb*mix(.15,.03,uLampK.x)*ao*(1.-gMetal); if(vT.w>.05&&vT.w<1.5) gGlow=max(gGlow,mix(vec3(1.,.66,.32),alb,.4)*vT.w*2.4); } // dans une salle : le ciel compte moitié moins, et les murs renvoient la lumière des lampes jusque dans le dos des bancs ; ses lampes restent allumées en plein jour
   else if(dep>.5){
     float k=smoothstep(.38,.74,normalW.y+(b1.g-.5)*.55+(b2.b-.5)*.2-(dep>1.5?.10:0.));
     vec3 c=dep<1.5?vec3(.80,.85,.92):dep<2.5?vec3(.48,.345,.20):vec3(.080,.098,.030)*(.6+.9*b2.r); if(dep>2.5) k*=smoothstep(.45,.75,b1.b);

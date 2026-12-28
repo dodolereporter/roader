@@ -71,7 +71,7 @@ export function planter(cx: number, cz: number, seed: number, cantonEn: Cantons,
     for (const p of c.plats) if ((x - p.x) * (x - p.x) + (z - p.z) * (z - p.z) < (p.r + 2) * (p.r + 2)) return NaN;
     // fenêtre de vue : du côté de l'aire, pas de grand arbre entre la chaussée et son signal, sur 140 m de part et d'autre
     if (tronc) for (const p of c.plats) if (p.aire) { const dx = x - p.x, dz = z - p.z, u = Math.abs(dx * p.aire.lz - dz * p.aire.lx - p.aire.p.sens * 3.6), v = dx * p.aire.lx + dz * p.aire.lz; if (u < 140 && v > -36 - u * 0.05 && v < -20 + Math.min(4, u * 0.05)) return NaN; }
-    if (tronc) for (const q of d.jardins) { const dx = x - q.x, dz = z - q.z; if (Math.abs(dx) + Math.abs(dz) > q.w + q.d + 2) continue; const [s, k] = sinCos(q.yaw); if (Math.abs(dx * k - dz * s) < q.w / 2 + 1 && Math.abs(dx * s + dz * k) < q.d / 2 + 1) return NaN; }
+    if (tronc) for (const q of d.jardins) { const dx = x - q.x, dz = z - q.z; if (Math.abs(dx) + Math.abs(dz) > q.w + q.d + 2) continue; const [s, k] = sinCos(q.yaw); const u = Math.abs(dx * k - dz * s) - q.w / 2, v = Math.abs(dx * s + dz * k) - q.d / 2; if (u < 1 && v < 1 && !(q.ouvert && u < -1.2 && v < -1.2)) return NaN; }
     for (const q of d.batiments) { const m = tronc ? 3 : 1, dx = x - q.x, dz = z - q.z, r = q.w + q.d; if (dx * dx + dz * dz > r * r) continue; const [s, k] = sinCos(q.yaw); if (Math.abs(dx * k - dz * s) < q.w / 2 + m && Math.abs(dx * s + dz * k) < q.d / 2 + m) return NaN; }
     const sl = Math.abs(solCanton(c, x + 3, z).y - g.y) + Math.abs(solCanton(c, x, z + 3).y - g.y); return sl > pente ? NaN : g.y;
   };
@@ -125,6 +125,10 @@ export function planter(cx: number, cz: number, seed: number, cantonEn: Cantons,
   const cc = cantonEn(x0 + M / 2, z0 + M / 2).c; cc.T.nat(x0 + M / 2, z0 + M / 2);
   if (pt.eau < 150 && Pd.rives > 0) for (let i = 0; i < 40; i++) for (let j = 0; j < 40; j++) { const a = cx * 40 + i, b = cz * 40 + j, r = hash2(a, b, seed + 91), x = x0 + (i + hash2(a, b, seed + 92)) * 3.2, z = z0 + (j + hash2(a, b, seed + 93)) * 3.2; if (r > Pd.rives * 0.42 || (part < 1 && tirage(x, z) >= part)) continue; const c = cantonEn(x, z).c; c.T.nat(x, z); const e0 = pt.eau; if (e0 < 1.4 || e0 > 15 || r > Pd.rives * 0.42 * (1 - e0 / 18)) continue; if (vnoise(x / 60, z / 60, seed + 94) > (pt.lac < 30 ? 0.48 : 0.7)) continue; // berges ouvertes par endroits, surtout au bord des lacs
     const e = tire(Pd.rive, hash2(a, b, seed + 95)), y = place(x, z, 4, 5, PORT[e][1] !== 2); if (y === y) poser(x, y, z, e, Pd.t > 0.7 ? 0.95 : Pd.t * 1.2, a + 9e5, b); }
+
+  // --- Vergers clos des bourgs, plantés par le décor
+  { const vus = new Set<Decor>(); for (const [a, b] of [[0, 0], [M, 0], [0, M], [M, M]] as const) { const { d } = cantonEn(x0 + a * 0.999, z0 + b * 0.999); if (vus.has(d)) continue; vus.add(d);
+    for (const q of d.vergers) { if (q.x < x0 || q.x >= x0 + M || q.z < z0 || q.z >= z0 + M || (part < 1 && tirage(q.x, q.z) >= part)) continue; const y = solCanton(cantonEn(q.x, q.z).c, q.x, q.z).y; poser(q.x, y, q.z, b0 === 'mediterranee' ? 'olivier' : 'fruitier', 1, Math.floor(q.x), Math.floor(q.z)); } } }
 
   // --- Alignements : platanes ou peupliers, des deux côtés, sur des kilomètres entiers
   if (Pd.allees > 0) { const vus = new Set<string>(); for (const { c } of [[0, 0], [M, 0], [0, M], [M, M]].map(([a, b]) => cantonEn(x0 + a! * 0.999, z0 + b! * 0.999))) for (const r of c.index.routes) { if (vus.has(r.id) || r.rang !== 'principale' || r.classe === 4 || r.bb[0] > x0 + M + 12 || r.bb[2] < x0 - 12 || r.bb[1] > z0 + M + 12 || r.bb[3] < z0 - 12) continue; vus.add(r.id); const S = r.samples, g = Math.floor(S[0]!.x) + Math.floor(S[0]!.z) * 3;

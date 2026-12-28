@@ -1,5 +1,5 @@
 /** Validation de tout ce qui vient du réseau : types, bornes, tailles. Rien n'entre dans le jeu sans passer ici. */
-import { MODELES, MOTS, ORGANES, TOUS_OBJETS, KIND_LABEL, SLOT_LABEL, type Access, type DonneesHumain, type ItemKey, type ModuleKind, type ModuleSpec, type Opening, type Paint, type Slot, type Stripe, type Vec3, validerHumain } from '@roader/content';
+import { FRESQUES, MOTIFS_BANDE, estGarniture, estRevetement, ZONE_LABEL, MODELES, MOTS, PLACE_LABEL, POSTE_LABEL, ORGANES, TOUS_OBJETS, KIND_LABEL, SLOT_LABEL, type Access, type DonneesHumain, type ItemKey, type ModuleKind, type ModuleSpec, type Opening, type Paint, type Slot, type Stripe, type Vec3, validerHumain , RECETTES } from '@roader/content';
 import { APPEL, EMOTES, RADIO, type Act, type ActMsg, type Cmd, type InputMsg, type JoinOptions, type TradeOffer } from '@roader/protocol';
 
 export class Refus extends Error {}
@@ -27,12 +27,12 @@ export function texte(v: unknown, max: number, vide = false): string {
 /** Ne garde que les réglages connus, tous booléens, et exige qu'il en reste un. */
 function reglages<K extends string>(v: unknown, k: readonly K[]): Partial<Record<K, boolean>> { const o = obj(v), out: Partial<Record<K, boolean>> = {}; for (const q of k) if (o[q] !== undefined) out[q] = bool(o[q]); return Object.keys(out).length ? out : refuser('Aucun réglage demandé'); }
 
-const MOTIFS = ['sommets', 'vagues', 'soleil'] as const;
+const MOTIFS = cles(FRESQUES);
 const trois = (v: unknown) => { const c = liste(v, 3, hex); return c.length === 3 ? c as [string, string, string] : refuser('Trois couleurs attendues'); };
 function peinture(v: unknown): Paint {
   const o = obj(v), m = o.mural == null ? null : obj(o.mural);
   return { base: hex(o.base), roof: hex(o.roof), finish: parmi(o.finish, ['email', 'nacre', 'alu', 'satin']), text: texte(o.text ?? '', 24, true),
-    stripes: liste(o.stripes, 6, (s): Stripe => { const q = obj(s); return { y: nb(q.y, 0, 3), h: nb(q.h, 0.005, 1), color: hex(q.color) }; }),
+    stripes: liste(o.stripes, 6, (s): Stripe => { const q = obj(s); return { y: nb(q.y, 0, 3), h: nb(q.h, 0.005, 1), color: hex(q.color), ...(q.motif == null ? {} : { motif: parmi(q.motif, cles(MOTIFS_BANDE)), ...(q.color2 == null ? {} : { color2: hex(q.color2) }) }) }; }),
     mural: m && { motif: parmi(m.motif, MOTIFS), colors: trois(m.colors), phase: nb(m.phase, 0, 200), total: nb(m.total, 0.1, 200) } };
 }
 export function plan(v: unknown): ModuleSpec {
@@ -77,10 +77,10 @@ export function acte(v: unknown): Act {
     case 'nommer': return { k, module: id(o.module), name: texte(o.name, 28) };
     case 'restaurer': return { k, module: id(o.module), slot: piece(o.slot) };
     case 'monter': return { k, module: id(o.module), slot: piece(o.slot), item: id(o.item) };
-    case 'fouiller': return { k, spot: typeof o.spot === 'string' && /^epave[\w:,.-]{1,80}$/.test(o.spot) ? o.spot : refuser('Identifiant invalide') };
+    case 'fouiller': return { k, spot: typeof o.spot === 'string' && /^(?:epave|tas:)[\w:,.-]{1,100}$/.test(o.spot) ? o.spot : refuser('Identifiant invalide') };
     case 'reparer': return { k, module: id(o.module), mark: o.mark == null ? null : ent(o.mark, 0, 2 ** 31) };
     case 'garder': return { k, module: id(o.module), mark: ent(o.mark, 0, 2 ** 31) };
-    case 'examiner': return { k, what: id(o.what) };
+    case 'examiner': return { k, what: typeof o.what === 'string' && /^sherlock:[\w:,-]{1,40}$/.test(o.what) ? o.what : id(o.what) };
     case 'avatar': return { k, avatar: avatar(o.avatar), name: texte(o.name, 20) };
     case 'reglage': return { k, set: reglages(o.set, ['calm', 'stunt']) };
     case 'rejoindre': return { k, player: id(o.player) };
@@ -95,9 +95,15 @@ export function acte(v: unknown): Act {
     case 'verrou': return { k, trade: id(o.trade), on: bool(o.on) };
     case 'confirmer': case 'annuler': return { k, trade: id(o.trade) };
     case 'fabriquer': return { k, def: cle(o.def) };
+    case 'recolter': return { k, gisement: typeof o.gisement === 'string' && /^g:-?\d{1,6},-?\d{1,6}:\d{1,4}$/.test(o.gisement) ? o.gisement : refuser('Rien à récolter ici') };
+    case 'vrac': return { k, module: id(o.module), sens: parmi(o.sens, ['charger', 'reprendre']) };
+    case 'transformer': return { k, quoi: parmi(o.quoi, cles(RECETTES), 'Recette inconnue'), n: ent(o.n, 1, 20) };
     case 'capot': return { k, module: id(o.module), open: bool(o.open) };
     case 'deposer': return { k, module: id(o.module), quoi: parmi(o.quoi, ['moteur', 'boite', 'echappement', ...ORGANES] as const, 'Pièce inconnue') };
     case 'reposer': return { k, module: id(o.module), item: id(o.item) };
+    case 'equiper': return { k, module: id(o.module), place: parmi(o.place, cles(PLACE_LABEL), 'Place inconnue'), item: o.item == null ? null : id(o.item) };
+    case 'garnir': return { k, module: id(o.module), poste: parmi(o.poste, cles(POSTE_LABEL), 'Garniture inconnue'), cle: o.cle == null ? null : estGarniture(o.cle) ? o.cle : refuser('Garniture inconnue') };
+    case 'revetir': return { k, module: id(o.module), zone: parmi(o.zone, cles(ZONE_LABEL), 'Revêtement inconnu'), cle: o.cle == null ? null : estRevetement(o.cle) ? o.cle : refuser('Revêtement inconnu') };
     case 'eau': return { k, module: id(o.module) };
     case 'travail': return { k, ordre: parmi(o.ordre, ['prendre', 'finir', 'rendre']), id: typeof o.id === 'string' && /^\d{1,9}\|[0-9a-z]{1,4}\|[\w:,.|-]{3,90}$/.test(o.id) ? o.id : refuser('Annonce inconnue') };
     default: { const jamais: never = k; void jamais; return refuser('Action inconnue'); }

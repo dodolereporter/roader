@@ -38,9 +38,17 @@ export function virages(r: Route): { i: number; sens: Virage['sens'] }[] {
   }
   return out;
 }
+/** Ordre des travaux en poche : le plus proche passe devant. Il ne se refait que si la poche change, pour que le GPS n'hésite pas en route. */
+let poche = '', rangs: string[] = [];
+/** À vol d'oiseau : au-delà, une course attend la fin des premiers pas au garage. */
+const LOIN = 5000;
 export const lieuDe = (e: Etape): [number, number] => { if (e.p) return e.p; const f = FLATS.find((q) => q.id === e.ou)!; return [f.x, f.z]; };
 /** Travaux en poche : aller chercher, puis livrer. */
-const enCours = (): Omit<Etape & { fait: boolean }, 'rang'>[] => (ui.get().courses?.miens ?? []).map((t) => { const o = t.o, l = t.pret ? o.vers : o.de; return { id: 'travail:' + o.id, travail: o.id, fait: false, titre: o.titre, lieu: l.label, aide: `${t.pret ? o.texte : 'La charge vous attend là-bas.'} ${o.prime} crédits.${t.etat < 0.995 ? ` Intact à ${Math.round(t.etat * 100)} %.` : ''}`, ou: `travail:${o.id}:${t.pret ? 1 : 0}`, p: [l.p[0], l.p[2]] }; });
+const enCours = (): Omit<Etape & { fait: boolean }, 'rang'>[] => {
+  const l = ui.get().courses?.miens ?? [], q = ui.get().pos, d = (t: (typeof l)[number]) => { const p = (t.pret ? t.o.vers : t.o.de).p; return Math.hypot(p[0] - q[0], p[2] - q[2]); }, k = l.map((t) => t.o.id + +t.pret).join('|');
+  if (k !== poche) { poche = k; rangs = [...l].sort((a, b) => d(a) - d(b)).map((t) => t.o.id); }
+  return [...l].sort((a, b) => rangs.indexOf(a.o.id) - rangs.indexOf(b.o.id)).map((t) => { const o = t.o, l = t.pret ? o.vers : o.de; return { id: 'travail:' + o.id, travail: o.id, fait: false, titre: o.titre, lieu: l.label, aide: `${t.pret ? o.texte : 'La charge vous attend là-bas.'} ${o.prime} crédits.${t.etat < 0.995 ? ` Intact à ${Math.round(t.etat * 100)} %.` : ''}`, ou: `travail:${o.id}:${t.pret ? 1 : 0}`, p: [l.p[0], l.p[2]] }; });
+};
 /** Vrai nom d'un lieu dans le monde en service : Garage des Rives ici, Garage de Dourmorac ailleurs. */
 export const nomLieu = (id: string) => FLATS.find((q) => q.id === id)?.label ?? '';
 /** Nom du lieu le plus proche d'un repère, s'il est posé dessus. */
@@ -49,15 +57,16 @@ export const nomDe = (p: [number, number]) => FLATS.find((f) => Math.hypot(f.x -
 const tableau = (): { p?: [number, number] } => { const k = PONTS[0], H = k && halle(k); if (!H) return {}; const q = surMur(k, H, 'dedans', 1).p; return { p: [q[0], q[2]] }; };
 /** Premières choses à faire, dans l'ordre. Titres courts : ils doivent se lire d'un coup d'œil sur le GPS. */
 export function etapes(): (Etape & { fait: boolean })[] {
-  const s = ui.get(), me = s.me, fait = (k: string) => !!me?.journal.some((j) => j.key === k && j.done), porte = s.held?.def === 'demibatterie', n = s.bac?.slots.filter(Boolean).length ?? 0, belv = fait('sherlock-longue-vue'), pont = fait('sherlock-ponton');
+  const s = ui.get(), me = s.me, fait = (k: string) => !!me?.journal.some((j) => j.key === k && j.done), porte = s.held?.def === 'demibatterie', n = s.bac?.slots.filter(Boolean).length ?? 0;
+  const courses = enCours(), /** une annonce choisie au mur, pas un mot trouvé dans une carcasse */ choisie = fait('premier-travail') || courses.length > 1 || courses.some((e) => !e.travail!.includes('|note|')), loin = (e: { p?: [number, number] }) => !!e.p && Math.hypot(e.p[0] - s.pos[0], e.p[1] - s.pos[2]) > LOIN && !(fait('premiere-epave') && fait('retape') && choisie);
   return [
-    ...enCours(),
+    ...courses.filter((e) => !loin(e)),
     { id: 'epave', fait: fait('premiere-epave'), titre: 'Fouiller une épave', lieu: nomLieu('garage'), aide: 'À pied, dans la cour. Une pièce vous y attend.', ou: 'garage' },
     { id: 'retape', fait: fait('retape'), titre: 'Retaper le fourgon', lieu: nomLieu('garage'), aide: `${s.convoy.length > 1 ? 'Dételez dans le cadre peint « Remorque », puis avancez' : 'Avancez-le'} sur le pont élévateur du garage, puis montez une pièce ou restaurez-en une, touche ${keyName(settings.keys.garage!)}.`, ou: 'garage' },
-    { id: 'annonce', fait: fait('premier-travail'), titre: 'Décrocher une annonce', lieu: nomLieu('garage'), aide: 'Des papiers sont épinglés au mur de la halle. Le premier tient dans les bras.', ou: 'garage', ...tableau() },
+    { id: 'annonce', fait: choisie, titre: 'Décrocher une annonce', lieu: nomLieu('garage'), aide: 'Des papiers sont épinglés au mur de la halle. Le premier tient dans les bras.', ou: 'garage', ...tableau() },
+    ...courses.filter(loin),
     // déjà réparé par d'autres : chaque nouveau venu a sa propre part, au même salaire
     { id: 'bac', fait: !!s.bac?.active && ((me?.batteries ?? 0) >= 2 || s.bac.slots.some((q) => q?.by === me?.id)), titre: porte ? 'Livrer la batterie' : s.bac?.active ? `Réserve du bac ${me?.batteries ?? 0}/2` : `Batteries du bac ${n}/2`, lieu: nomLieu(porte ? 'quai' : 'poste'), aide: porte ? 'Portez-la jusqu’au bac, sur le quai.' : `${s.bac?.active ? 'Le bac roule sans batterie de rechange. ' : ''}60 crédits chacune. Elles sont au poste électrique, dans la montagne. Les deux tiennent dans la soute du fourgon, chargée par l’arrière.`, ou: porte ? 'quai' : 'poste' },
-    { id: 'sherlock', fait: belv && pont, titre: `Trouver Sherlock ${+belv + +pont}/2`, lieu: nomLieu(belv ? 'est' : 'belvedere'), aide: belv ? 'L’autre se cache sous le ponton.' : 'L’un d’eux surveille le lac depuis les hauteurs.', ou: belv ? 'est' : 'belvedere' },
   ].map((e, i) => ({ ...e, rang: i + 1 }));
 }
 /** Dernière étape signalée : on ne repose jamais un repère que le joueur a déplacé. */
@@ -67,12 +76,13 @@ export function demarrerSuivi(api: GameApi): () => void {
   let quand = 0, calcul = 0, cle = '', r: Route | null = null, cum: number[] = [], tours: { i: number; sens: Virage['sens'] }[] = [], ici = 0, ecart0 = 0, timer = 0, long: TrajetLong | null = null, vu: Route | null = null, sans = false;
   // remorque dételée puis oubliée : on le dit une fois, en s'éloignant
   const dites = new Set<string>(), oubli = () => {
-    const s = ui.get(), e = s.mode === 'volant' && s.me ? s.me.id : null; if (!e) return; for (const id of s.convoy.slice(1)) dites.delete(id); if (s.convoy.length !== 1 || s.speed < 12) return;
+    const s = ui.get(), e = s.mode === 'volant' && s.me ? s.me.id : null; if (!e) return;
+    if (s.speed > 12) for (const t of s.courses?.miens ?? []) { if (dites.has(t.o.id)) continue; const reste = s.items.filter((i) => t.objets.includes(i.id) && i.loc.at === 'monde').map((i) => Math.hypot((i.loc as { p: number[] }).p[0]! - s.pos[0], (i.loc as { p: number[] }).p[2]! - s.pos[2])).filter((d) => d > 40 && d < 160).length; if (reste) { dites.add(t.o.id); ui.toast(`${reste > 1 ? `Vos ${reste} colis sont restés` : 'Votre charge est restée'} par terre, derrière vous.`); return; } }
+    for (const id of s.convoy.slice(1)) dites.delete(id); if (s.convoy.length !== 1 || s.speed < 12) return;
     for (const m of s.modules) { if (m.owner !== e || isCar(m.spec.kind) || m.tow || dites.has(m.id)) continue; const d = Math.hypot(m.pose.p[0] - s.pos[0], m.pose.p[2] - s.pos[2]); if (d < 40 || d > 130) continue; dites.add(m.id); ui.toast(`${m.name} reste derrière vous. Réattelez avant de partir pour l’emmener.`); return; }
   };
   const pas = () => {
-    oubli();
-    timer = 0; quand = performance.now(); const s = ui.get(); let etape: Etape | null = null, total = 4;
+    timer = 0; quand = performance.now(); const s = ui.get(); if (!s.pos[0] && !s.pos[1] && !s.pos[2]) return; /* place du joueur pas encore connue : un trajet parti d'ici resterait faux */ oubli(); let etape: Etape | null = null, total = 4;
     if (s.me && s.bac) { const l = etapes(); total = l.length; const e = l.find((q) => !q.fait); etape = e ? (g.etape && g.etape.id === e.id && g.etape.titre === e.titre && g.etape.lieu === e.lieu ? g.etape : e) : null; const but = e ? (e.p ? e.id + e.ou : e.ou) : null; if (e && but !== signale) { signale = but; api.waypoint(lieuDe(e)); } }
     if (ami) {
       const p = s.players.find((q) => q.id === ami!.id && q.online), w = ui.get().waypoint; if (w !== ami.wp) ami = null; else if (p?.pos) { const loin = Math.hypot(p.pos[0] - s.pos[0], p.pos[2] - s.pos[2]);

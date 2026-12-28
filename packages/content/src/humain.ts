@@ -207,7 +207,7 @@ function piece(x: unknown, e: EmplacementHumain): PieceHumain | undefined {
   const p: PieceHumain = { id };
   if (o.c !== undefined) p.c = coul(o.c, '#808080');
   if (o.c2 !== undefined) p.c2 = coul(o.c2, '#ffffff');
-  if (MOTIFS_HUMAIN.includes(o.m as MotifHumain) && o.m !== 'uni') p.m = o.m as MotifHumain;
+  /* « uni » se garde : sur un tissu imprimé, il efface l'impression */ if (MOTIFS_HUMAIN.includes(o.m as MotifHumain)) p.m = o.m as MotifHumain;
   if (o.em !== undefined) p.em = num(o.em, 0.4, 3, 1);
   if (o.u !== undefined) p.u = num(o.u, 0, 1, 0);
   return p;

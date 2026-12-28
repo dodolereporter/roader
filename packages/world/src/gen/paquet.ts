@@ -1,7 +1,7 @@
 /** Départ mis en paquet par le serveur, qui l'a déjà calculé : le client le lit en quelques millisecondes au lieu de le refaire. Mêmes nombres au bit près. */
 import type { Depart } from './depart.ts';
 
-const MAGIE = 0x52444550, VERSION = 2;
+const MAGIE = 0x52444550, VERSION = 3;
 /** Entête, objets en JSON, puis les points des routes, alignés sur huit octets. */
 export function empaqueter(d: Depart, empreinte: string): Uint8Array<ArrayBuffer> {
   const texte = new TextEncoder().encode(JSON.stringify({ empreinte, tailles: d.cantons.map((c) => c.points.length), d: { ...d, cantons: d.cantons.map(({ points: _p, ...c }) => c) } })), debut = Math.ceil((12 + texte.length) / 8) * 8;

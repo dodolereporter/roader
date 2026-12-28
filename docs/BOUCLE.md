@@ -34,7 +34,7 @@ Le serveur tire l'annonce, pose la charge, suit la route et paie. Le travail, sa
 
 Rejoué au navigateur par un joueur automatique (`scripts/annonces-continent.ts`, scénario `joueur`), sans raccourci : papier décroché 47 secondes après l'arrivée, deux colis portés et posés dans la caravane à 61 et 81 secondes, arrivée à 201 secondes, paie à 210 secondes. 15 crédits, aucune hésitation, aucun recalage de position.
 
-Autres travaux menés jusqu'à la paie, en sautant une partie de la route : charge lourde (25 crédits), photo (20), réparation (25), convoi à deux (46 et 32).
+Autres travaux menés jusqu'à la paie, en sautant une partie de la route : charge lourde (25 crédits), photo (20), réparation (25), remorque à ramener (25), convoi à deux (46 et 32).
 
 ## Les chiffres
 
@@ -49,3 +49,28 @@ Simulation de dix heures, quatre voyageurs par ligne, vraies annonces et vraies 
 | Départ sans crédit ni matériau | 170 | 1,3 à 1,9 h | 2,8 à 3,4 h |
 
 Réglages : `packages/content/src/travaux.ts` (primes, usure, casse), `packages/world/src/travaux.ts` (annonces, distances), `apps/server/src/travaux.ts` (règles).
+
+## Récolte et exploration (demande du 28/12/2026, à construire)
+
+Une seule idée : **ce qu'on trouve loin permet d'aller plus loin.** Explorer → récolter → transformer → améliorer le convoi → atteindre une région plus dure, aux trouvailles plus rares.
+
+**Récolte**
+- Quatre matières d'abord : ferraille, bois, cuivre, tissu ; chacune n'entre que si elle sert à fabriquer quelque chose. Ensuite seulement verre, caoutchouc, huile, électronique, puis des matières rares propres à une région. Les « matériaux » actuels des sauvegardes sont conservés et restent utilisables.
+- Gestes différents : ramasser, démonter une épave pièce par pièce, scier, couper, siphonner, pêcher, cueillir. Chacun a son outil, son animation, son bruit et sa durée courte.
+- Une seule trousse, qui monte de niveau, plutôt qu'un outil par geste : elle va plus vite et ouvre des gisements nouveaux. Jamais de blocage : la première épave fouillée la donne.
+- La place dans le véhicule et le poids comptent : c'est la galerie, la remorque ou la caravane qui fait gagner du temps.
+- Le gisement repousse sur plusieurs heures, jamais sous les yeux de quelqu'un. Rester au même endroit rapporte moins parce que c'est vidé, et cela se voit : aucun malus caché.
+- Transformation au garage ou dans un atelier mobile : pièces, meubles, peintures, outils. La revente attend la simulation de dix heures : sans prix chiffrés, elle pourrait écraser les travaux.
+
+**Exploration**
+- La carte se dévoile en roulant ; les lieux importants se devinent de loin (fumée, clocher, pylône, phare, lueur) au lieu d'être marqués.
+- Lieux générés à trouver : granges fermées, caves, bunkers, mines, épaves en forêt, cabanes, bateaux échoués, tunnels abandonnés, îles. Chacun a une petite énigme de passage : clé, courant à rétablir, porte à dégager, treuil.
+- Pistes en plusieurs étapes : photo ancienne, note, fréquence de CB, demi-carte ; elles mènent à un coffre ou à un véhicule rare à restaurer.
+- Chaque région a ses trouvailles introuvables ailleurs (meubles, peintures, pièces, tenues) et sa page de collection au carnet.
+- Butin des coffres personnel, pour qu'un monde partagé ne soit pas vidé par le premier passé ; objets posés dans le décor et épaves communs à tous.
+
+**Garde-fous** : pas de personnage non joueur ; tout généré depuis la graine ; serveur seul juge ; aucune corvée obligatoire pour rouler ou rejoindre un ami ; pas de liste de tâches à l'écran ; à deux on gagne du temps, jamais une obligation.
+
+**Mesures attendues** : une trouvaille intéressante toutes les 3 à 5 minutes de route, un premier outil amélioré avant 45 minutes, une nouvelle région utile toutes les 1 h 30 à 2 h, et dix heures simulées sans méthode écrasante.
+
+**Tranche 1, relevés** (`tests/recolte-rythme.test.ts`, vraies routes, conduite et gestes remplacés par des durées ; grappes comptées à moins de 150 m) : sur le trajet d'essai, une grappe toutes les 5,3 minutes de route ; sur vingt trajets de 30 à 56 km, 3,1 à 3,5 minutes en moyenne, 16 au pire. Trousse d'atelier possible après 11 minutes sans compter la route. 43 matériaux par heure en récoltant tout, contre 180 pour la fouille des épaves tant qu'il en reste. `tests/recolte-acces.test.ts` refuse un gisement qu'on n'atteint pas à pied. Règles : `packages/content/src/recolte.ts`, `packages/world/src/gisements.ts`, `apps/server/src/recolte.ts`.

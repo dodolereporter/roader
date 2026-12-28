@@ -10,7 +10,7 @@ const SNAP = Math.PI / 2;
 export const VISER_SOL = 'Regardez par terre pour poser', VEHICULE = 'Un véhicule gêne', SANS_SOUTE = 'Rien ne se charge ici : il faut une remorque', PAR_L_ARRIERE = 'La soute se charge par l’arrière';
 export const sansFantome = (why: string | null) => why === VISER_SOL || why === VEHICULE || why === SANS_SOUTE || why === PAR_L_ARRIERE || why === 'La soute est pleine';
 /** Debout derrière un fourgon à soute : `at`, le joueur, dans le monde. */
-export function aLaSoute(e: ModuleEnt, pose: Pose, at: Vec3): boolean { const l = layoutOf(e.spec), c = toLocal(pose, at); return !!l.soute && c[2] < l.soute.z0 + 0.1 && c[2] > l.soute.z0 - 2.4 && Math.abs(c[0]) < e.spec.wid / 2 + 0.5; }
+export function aLaSoute(e: ModuleEnt, pose: Pose, at: Vec3): boolean { const l = layoutOf(e.spec), c = toLocal(pose, at); return !!l.soute && c[2] < l.soute.z0 + 0.1 && c[2] > l.soute.z0 - 2.9 && Math.abs(c[0]) < e.spec.wid / 2 + 0.5; }
 /** Première place libre de la soute, la plus proche du point visé : on ne vise pas à travers la tôle. */
 export function placeInSoute(e: ModuleEnt, pose: Pose, items: ItemEnt[], it: ItemEnt, aim: Vec3): Spot {
   const l = layoutOf(e.spec), v = volumeDe(l)!, s = itemSize(it), x = toLocal(pose, aim)[0]; let b: Spot | null = null, d = Infinity, why = 'La soute est pleine';

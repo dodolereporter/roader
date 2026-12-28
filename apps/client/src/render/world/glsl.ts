@@ -3,6 +3,7 @@
  * RW_SKY, RW_TERRAIN, RW_ROCK, RW_ROAD, RW_STRUCT, RW_FOLIAGE, RW_BILLBOARD, RW_WATER, RW_RAIN.
  */
 import { SOL_SURFACE } from '../continent/matieres.glsl.ts';
+import { GRAIN_LEGER, SOL_LEGER } from '../continent/leger.glsl.ts';
 /** Ronds dans l'eau vivants en même temps : x, z, âge, force. */
 export const ONDES_MAX = 24;
 export const LAMPS_MAX = 8;
@@ -17,6 +18,9 @@ vec3 skyBase(vec3 d){
   return textureLod(tSky,vec2(mix(.5/64.,1.-.5/64.,a),mix(.5/48.,1.-.5/48.,sqrt(clamp(d.y,0.,1.)))),0.).rgb;
 }
 float cloudField(vec2 p,float cover,float t){
+#ifdef RW_LEGER
+  return smoothstep(1.-cover,1.-cover+.34,texture(tNoise,p*.052+vec2(t*.00055,t*.0002)).r*.68+texture(tNoise,p*.21-vec2(t*.0009,0.)).g*.32);
+#endif
   vec4 a=texture(tNoise,p*.052+vec2(t*.00055,t*.0002)), b=texture(tNoise,p*.21-vec2(t*.0009,0.)), c=texture(tNoise,p*.83+vec2(0.,t*.0014));
   float n=a.r*.62+b.g*.26+c.b*.12;
   return smoothstep(1.-cover,1.-cover+.34,n);
@@ -26,15 +30,15 @@ vec3 skyFull(vec3 d,float disc){
   float t=uState.x, rain=uState.y, night=uState.w, up=max(d.y,0.);
   float mu=dot(d,uSun.xyz), pol=clamp(uFog.w-1.,0.,1.), nuit=night*step(.001,disc);
   // la nuit, presque noir au-dessus, une lueur au ras de l'horizon, et le halo des villages
-  c*=mix(1.,mix(.85,.40,smoothstep(0.,.45,up)),nuit); c+=vec3(1.,.64,.36)*.0030*pol*nuit*pow(1.-min(up,1.),5.);
-  // étoiles, derrière les nuages
-  if(night>.01&&disc>0.){
-    float vif=step(0.,uSunCol.w), clair=smoothstep(.0,.22,up)*night*(1.-.72*pol); vec3 N=vec3(.450,.351,.827), U=normalize(cross(N,vec3(0.,1.,0.))), W=cross(N,U);
+  c*=mix(1.,mix(.95,.42,smoothstep(0.,.45,up)),nuit); c+=vec3(1.,.64,.36)*.0030*pol*nuit*pow(1.-min(up,1.),5.);
+  // étoiles, derrière les nuages ; aucune sous l'averse
+  if(night>.01&&disc>0.&&rain<.45){
+    float vif=step(0.,uSunCol.w), clair=smoothstep(.0,.22,up)*night*(1.-.72*pol)*(1.-smoothstep(.1,.45,rain)); vec3 N=vec3(.450,.351,.827), U=normalize(cross(N,vec3(0.,1.,0.))), W=cross(N,U);
     // voie lactée : longitude et latitude dans son plan ; le cœur est plus large et plus dense, des nuées sombres le creusent
     float l=atan(dot(d,W),dot(d,U)), b=dot(d,N), coeur=exp(-(1.-cos(l-.9))*2.2); vec2 g=vec2(l*.15915,b);
     float n1=textureLod(tNoise,g*vec2(2.,.9)+.13,0.).r, n2=textureLod(tNoise,g*vec2(7.,3.1)+.37,0.).g, n3=textureLod(tNoise,g*vec2(23.,9.7),0.).b, bb=b+(n1-.5)*.10, larg=mix(.13,.24,coeur);
-    float bras=exp(-bb*bb/(larg*larg))*vif, nuee=smoothstep(.46,.72,n1*.45+n2*.38+n3*.17+.16*coeur)*exp(-(bb+.015)*(bb+.015)/(larg*larg*.38)), lait=bras*(.30+.70*coeur)*(.35+.9*n2*n2+.45*n3)*(1.-.88*nuee);
-    c+=mix(vec3(.62,.72,1.),vec3(1.,.83,.64),coeur*.75)*lait*clair*.0105;
+    float bras=exp(-bb*bb/(larg*larg))*vif, nuee=smoothstep(.46,.72,n1*.45+n2*.38+n3*.17+.16*coeur)*exp(-(bb+.015)*(bb+.015)/(larg*larg*.38)), lait=bras*(.30+.70*coeur)*(.35+.9*n2*n2+.45*n3)*(1.-.95*nuee);
+    c+=mix(vec3(.62,.72,1.),vec3(1.,.83,.64),coeur*.75)*lait*(.55+.85*lait)*clair*.0138;
     // étoiles : peu de brillantes, beaucoup de faibles, plus serrées dans la bande ; du rouge orangé au bleu
     vec3 q=d*170., i=floor(q); float h=fract(sin(dot(i,vec3(12.9898,78.233,37.719)))*43758.5453), r=fract(h*913.7), e=r*r*r*r*r; vec3 f=fract(q)-.5+(vec3(fract(h*57.1),fract(h*131.3),fract(h*271.9))-.5)*.4;
     c+=mix(mix(vec3(1.,.62,.36),vec3(1.,.95,.88),smoothstep(0.,.45,fract(h*377.3))),vec3(.60,.74,1.),smoothstep(.55,1.,fract(h*377.3)))*exp(-dot(f,f)*mix(24.,9.,e))*step(.990,h)*(.0065+.13*e)*(1.-(.12+.3*(1.-up))*(.5+.5*sin(t*(2.+3.*r)+h*900.)))*clair*(1.-.6*bras*nuee);
@@ -46,7 +50,11 @@ vec3 skyFull(vec3 d,float disc){
   // nuages : une couche de cumulus étirés et une couche haute de cirrus
   vec3 lit=uSunCol.rgb*mix(1.,.10+.80*smoothstep(.80,1.,mu),nuit), amb=textureLod(tSky,vec2(.5,.75),0.).rgb;
   float k=1./(up+.11); vec2 p=d.xz*k;
+#ifdef RW_LEGER
+  float hi=0.;
+#else
   float hi=cloudField(p*vec2(.8,1.9)*1.7+7.3,.5+.2*rain,t*1.7)*.42;
+#endif
   float cover=mix(.43,.86,rain);
   float dens=cloudField(p,cover,t), toward=cloudField(p+uSun.xz*.32,cover,t);
   float fade=smoothstep(.0,mix(.13,.42,rain),up);
@@ -54,7 +62,7 @@ vec3 skyFull(vec3 d,float disc){
   float phase=.16+.34*pow(max(mu*.5+.5,0.),4.);
   vec3 cu=amb*mix(1.05,.55,dens*(.35+rain*.65))+lit*phase*(edge*(1.-.85*rain)+silver*.55);
   float pl=texture(tNoise,p*.13+vec2(t*.0012,0.)).r*.6+texture(tNoise,p*.045).g*.4;
-  cu=mix(cu,amb*(.80+.75*smoothstep(.25,.75,pl)),rain*.85); cu=mix(cu,cu*vec3(.42,.40,.36)+vec3(1.,.66,.40)*.0022*pol,nuit);
+  cu=mix(cu,amb*(.80+.75*smoothstep(.25,.75,pl)),rain*.85); cu=mix(cu,cu*mix(vec3(.46,.48,.50),vec3(.62,.66,.70),rain)+vec3(1.,.66,.40)*(.0022+.0026*rain)*pol,nuit);
   vec3 ci=(amb*.9+lit*(phase*.75))*mix(1.,.40,nuit);
   c=mix(c,ci,hi*fade*(1.-rain*.7));
   if(disc>0.){ float o=(1.-dens)*(1.-hi*.6);
@@ -80,7 +88,7 @@ vec3 aerial(vec3 c,vec3 pos,vec3 eye){
   float mist=uFog.z*d*(abs(dy)<2.?a:(a-b)*hm/dy);
   vec3 T=exp(-vec3(.50,.78,1.25)*uFog.x*d*mean-mist);
   vec3 L=skyBase(vec3(v.x,max(v.y,0.)*.35+.015,v.z));
-  L=mix(L,textureLod(tSky,vec2(.5,.75),0.).rgb*.98,uState.y*.92*smoothstep(.02,.26,v.y));
+  if(uState.y>.004) L=mix(L,textureLod(tSky,vec2(.5,.75),0.).rgb*.98,uState.y*.92*smoothstep(.02,.26,v.y));
   return c*T+L*min(uFog.w,1.)*(1.-T);
 }
 `;
@@ -215,6 +223,7 @@ uniform sampler2D tDepth; uniform sampler2D tMirror;
 #endif
 float gRough, gAO, gMetal, gIndoor; vec3 gGlow;
 ${SKY_GLSL}
+${GRAIN_LEGER}
 float h21(vec2 p){ p=fract(p*vec2(123.34,456.21)); p+=dot(p,p+45.32); return fract(p.x*p.y); }
 #ifdef RW_ARRAYS
 // couches : 0 herbe, 1 sous-bois, 2 roche, 3 gravier, 4 neige, 5 enrobé, 6 pavés, 7 enduit, 8 moellons, 9 tuiles, 10 planches
@@ -385,6 +394,7 @@ float wet=uState.z, eyeD=distance(vEyePosition.xyz,vPositionW);
 }
 #endif
 ${SOL_SURFACE}
+${SOL_LEGER}
 #if defined(RW_FOLIAGE)||defined(RW_BILLBOARD)
 {
   float hh=vLeaf.y, trame=fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))));
@@ -427,6 +437,9 @@ export const FRAG_ROUGH = `metallicRoughness=vec2(gMetal,gRough);`;
 
 /** Avant composition : occlusion, contre-jour des feuillages, éclairage des lampes proches. */
 export const FRAG_LIT = `
+#if defined(RW_LEGER)&&defined(REFLECTION)&&!defined(ENVIRONMENTBRDF)
+  finalRadianceScaled*=.3; // sans table de réflexion, le ciel blanchirait feuilles et sol
+#endif
 #if !defined(RW_SKY)&&!defined(RW_RAIN)&&!defined(RW_WATER)
 {
   float env=gAO*(1.-.97*gIndoor);
@@ -452,10 +465,10 @@ export const FRAG_LIT = `
   float back=pow(clamp(dot(-viewDirectionW,uSun.xyz),0.,1.),3.); finalDiffuse+=surfaceAlbedo*vec3(1.2,1.15,.42)*uSunCol.rgb*back*.10*gAO*shadow*step(.5,uSun.w);
   #endif
   // relief lointain : la vallée s'assombrit le soir côté ombre
-  vec3 ld=vec3(0.), ls=vec3(0.); float a2=max(gRough*gRough,.012); a2*=a2;
-  for(int i=0;i<${LAMPS_MAX};i++){ vec3 k=uLampC[i].rgb; if(k.r<=0.) continue; vec3 L=uLampP[i].xyz-vPositionW; float d2=dot(L,L), R=uLampP[i].w; if(d2>R*R) continue;
-    float f=1.-d2/(R*R); f=f*f/(d2+1.); L*=inversesqrt(d2); float nl=max(dot(normalW,L),0.); ld+=k*f*nl;
-    vec3 H=normalize(L+viewDirectionW); float nh=max(dot(normalW,H),0.), q=nh*nh*(a2-1.)+1.; ls+=k*f*nl*a2/(3.14159*q*q)*.04/max(.1,dot(L,H)*dot(L,H)*4.)*3.; }
+  vec3 ld=vec3(0.), ls=vec3(0.); if(uLampC[0].r>0.){ float a2=max(gRough*gRough,.012), loin=1.+8.*smoothstep(.55,.3,gRough)*smoothstep(.3,.7,uState.z)*step(.5,normalW.y); a2*=a2;
+  for(int i=0;i<${LAMPS_MAX};i++){ vec3 k=uLampC[i].rgb; if(k.r<=0.) continue; vec3 L=uLampP[i].xyz-vPositionW; float d2=dot(L,L), R=uLampP[i].w, R2=R*R*loin; if(d2>R2) continue; // sol mouillé : le reflet d'une lampe s'étire bien au-delà de sa flaque de lumière
+    float f=max(1.-d2/(R*R),0.), fs=1.-d2/R2; f=f*f/(d2+1.); fs=fs*fs/(d2+1.); L*=inversesqrt(d2); float nl=max(dot(normalW,L),0.); ld+=k*f*nl;
+    vec3 H=normalize(L+viewDirectionW); float nh=max(dot(normalW,H),0.), q=nh*nh*(a2-1.)+1.; ls+=k*fs*nl*a2/(3.14159*q*q)*.04/max(.1,dot(L,H)*dot(L,H)*4.)*3.; } }
   finalDiffuse+=surfaceAlbedo*(1.-gMetal)*ld*.318; 
   #ifdef SPECULARTERM
   finalSpecularScaled+=min(ls,vec3(6.));

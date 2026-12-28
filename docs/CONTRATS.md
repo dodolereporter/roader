@@ -65,13 +65,22 @@ Modèles originaux de SherlockOS, créés par l'auteur du projet : **tous droits
 `sherlock.glb` (tenue de base) et `sherlock-hiver.glb` (écharpe). Même squelette et mêmes animations. Le client les met à l'échelle de l'objet `sherlock` (20 cm).
 
 Secret : rien ne l'annonce à l'écran, et aucun véhicule n'en a un d'office.
-- **Cachettes** (`world/cachettes.ts`) : un canton habité sur trois en garde un, à pied, jamais au départ ; dans le petit monde des Rives, sous le ponton de l'Est et derrière la longue-vue. La même cachette sert une fois à chaque joueur. Le serveur vérifie la distance (`examiner`, clé `sherlock:<canton>:<n>`).
+- **Cachettes** (`world/cachettes.ts`) : un canton habité sur trois en garde un, à pied, jamais au départ ; le petit monde des Rives a les siennes. La même cachette sert une fois à chaque joueur. Le serveur vérifie la distance (`examiner`, clé `sherlock:<canton>:<n>`).
 - **Objet** : trouvé, il passe en main ou au dépôt (`def: 'sherlock'`, `tenue` facultative). Il se pose, se reprend et se sauvegarde comme un autre objet, mais ne se vend, ne s'échange et ne se teinte pas.
 - **Tableau de bord** (`content/sherlock.ts`) : assis à l'avant, on le pose sur la planche ; place enregistrée pour la carrosserie de base, `ents.bord()` donne la vraie. Là, il se penche dans les virages, sursaute au freinage et regarde le conducteur à l'arrêt.
-- **Tenues** : à la loupe, écharpe (cachettes des pays froids), valise, lanterne, parapluie. Les trois dernières sont de petits accessoires posés contre lui : son modèle ne change pas. La collection apparaît au carnet après la première découverte (`Player.sherlock`).
+- **Tenues** : à la loupe, petite luge (cachettes des pays froids), valise, lanterne, parapluie. Tous sauf la loupe sont de petits accessoires posés contre lui : son modèle ne change pas. La collection apparaît au carnet après la première découverte (`Player.sherlock`).
 - **Klaxon** : trois coups de klaxon à l'arrêt, et il salue.
 - **Humeurs**, avec les animations du modèle : `repos` par défaut, `alerte` au freinage brusque, `inquiet` en forte descente, `dort` après deux minutes à l'arrêt, `enquete` près d'une cachette encore pleine, `reussite` quand le bac redémarre, `salut` au klaxon.
 - Modèle : 4 unités de haut, squelette de 30 os (32 en hiver), environ 30 000 triangles. À charger à la demande, quatre modèles détaillés au plus, animation coupée au-delà de 6 m et en qualité basse.
+
+## Récolte et carte dévoilée
+
+- **Interrupteur** : `Etat.recolteOuverte`, allumé par `RECOLTE=1`, coupé par défaut ; le client le lit dans `Hello.recolte`. Coupé : rien d'affiché, aucune action acceptée, rien d'écrit dans les sauvegardes, rien d'effacé non plus. Une fois allumé en ligne, un identifiant de `world/gisements.ts` ne change plus de sens : les gisements entamés sont retenus par lui.
+- **Règles** : `content/recolte.ts` (matières, gestes, sac, recettes) ; serveur `apps/server/src/recolte.ts`. Actes `recolter`, `vrac`, `transformer` ; messages `gisement` et `carte`.
+- **Retour** : règle commune de `content/retours.ts`. L'heure de chaque retour est tirée au moment où le gisement est vidé ; dans une même grappe (200 m), la moitié revient en premier ; jamais à moins de 150 m d'un joueur.
+- **Carte** : hors de l'exploré, seuls les villes, les grands axes et les lieux donnés par une étape ou une annonce ont un nom (`lieuConnu`, `ui/suivi.ts`).
+- **Carte** : `Fiche.carte`, cases de 1 024 m. À la première connexion, une seule fois (`carteReprise`), se dévoilent les lieux du carnet, le garage, la dernière aire et les véhicules du joueur. Le voile est peint par `ui/voile.ts` ; les grands axes restent au-dessus.
+- **Modèles** : `gis_<genre>`, `_entame`, `_vide` au catalogue, `decor: true`, couchés sur la pente par `ents.coucher()`.
 
 ## Règles communes serveur / prédiction (`packages/physics/src/regles.ts`, ajout du lot 6)
 - `driveOf(cmd, vitesse)` : commande réseau vers `Drive`. Le serveur et le client doivent passer par elle, sinon la prédiction diverge.
@@ -86,6 +95,8 @@ Secret : rien ne l'annonce à l'écran, et aucun véhicule n'en a un d'office.
 - `calage`, `surPont`, `courseDe`, `sousPont` : mêmes réponses sur le serveur et le client.
 - Actes : `{ k: 'pont', pont, ordre }` au boîtier ; `{ k: 'amener', pont, module }` pousse sur le pont un véhicule garé dans la cour.
 - `plan`, `fresque`, `restaurer`, `monter` (pièce) et `reparer` exigent le module sur un pont, ou une remorque atelier à moins de 25 m.
+- **Jamais bloqué par un autre** : si le pont est pris par quelqu'un, `Ponts.prisParAutrui` autorise la réparation au sol à moins de 60 m du pont. Un pont laissé en l'air par un absent redescend et le suivant y monte ; un convoi trop long est dételé, le reste attend dans la cour.
+- `{ k: 'embarquer', item, module }` : range à bord ce qu'on tient en main, à la première place libre (`placeABord`, `regles.ts`).
 - État `ponts` de la table `monde` : module levé et sa pose au sol. Au redémarrage, il y est rendu et le pont repart baissé.
 
 ## Monde procédural (exigence du 27/12/2026)

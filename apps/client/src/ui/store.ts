@@ -18,7 +18,7 @@ export interface UiState {
   hints: Hint[]; held: ItemEnt | null; toast: { id: number; text: string; action?: { nom: string; faire(): void } }[]; receipt: Receipt | null;
   /** convoi dont on lit ou laisse les mots */ motSur: string | null;
   me: Player | null; players: (PublicPlayer & { pos: [number, number, number] | null })[]; modules: ModuleEnt[]; items: ItemEnt[];
-  /** annonces en poche et papiers proches */ courses: VueTravaux | null;
+  /** annonces en poche et papiers proches */ courses: VueTravaux | null; /** cases de carte dévoilées, clé « i,j » ; un nouvel ensemble à chaque ajout ; null : pas de voile sur ce serveur */ carteVue: Set<string> | null;
   bac: Bac | null; ferry: FerryPhase | null; trade: Trade | null; invite: string; pont: PontVu | null; /** remorque atelier garée à côté : on travaille sans pont */ roulant: boolean; /** élément montré par l'atelier : la vue le cadre */ travaux: { module: string; flanc: 'gauche' | 'droite'; /** partie travaillée, cadrée de près */ vise?: Vise | null } | null; target: string | null; waypoint: [number, number] | null;
   /** niveau de rendu réellement en service */ qualite: Quality | null; /** viseur de l'appareil photo sorti */ viseur: boolean; /** photos prises, pour l'éclair de l'obturateur */ photos: number; /** adresse locale de la dernière photo, pour l'aperçu */ photo: string;
 }
@@ -46,7 +46,7 @@ export interface GameApi {
   look(dx: number, dy: number): void; press(key: 'agir' | 'secondaire' | 'klaxon'): void; rotateHeld(d: number): void; photo(): void; resume(): void;
 }
 let state: UiState = { status: 'chargement', progress: 'Ouverture de la route', avance: 0, error: '', mode: 'volant', panel: null, touch: false, speed: 0, hand: true, convoy: [], angles: [], surface: 'asphalte',
-  hour: 17.4, rain: 0, ping: 0, fps: 0, pos: [0, 0, 0], heading: 0, place: '', hints: [], held: null, toast: [], receipt: null, motSur: null, me: null, players: [], modules: [], items: [], courses: null, bac: null, ferry: null, trade: null, invite: '', pont: null, roulant: false, travaux: null, target: null, waypoint: null, qualite: null, viseur: false, photos: 0, photo: '' };
+  hour: 17.4, rain: 0, ping: 0, fps: 0, pos: [0, 0, 0], heading: 0, place: '', hints: [], held: null, toast: [], receipt: null, motSur: null, me: null, players: [], modules: [], items: [], courses: null, carteVue: null, bac: null, ferry: null, trade: null, invite: '', pont: null, roulant: false, travaux: null, target: null, waypoint: null, qualite: null, viseur: false, photos: 0, photo: '' };
 const subs = new Set<() => void>();
 let toastId = 0;
 export const ui = {

@@ -1,8 +1,12 @@
 /** Catalogue partagé : véhicules, remorques, mobilier, tenues. Unités : mètres, kilogrammes, radians. */
 
+import type { Habitacle } from './habitacle.ts';
+import type { Revetements } from './revetements.ts';
 import type { EtatPiece, Meca } from './capot.ts';
 import { modeleDe, MODELES, type CleModele } from './modeles.ts';
 import { INTERIEURS, type Interieur } from './interieurs.ts';
+import type { Tenue } from './sherlock.ts';
+import type { Lot } from './recolte.ts';
 export { hautA, INTERIEURS, type Fixe, type Interieur } from './interieurs.ts';
 export { modeleDe, MODELES, type CleModele, type Modele } from './modeles.ts';
 export { CHARNIERE, COURSE, patin, PEDALES, type Pedales } from './pedales.ts';
@@ -14,13 +18,19 @@ export type Quat = [number, number, number, number];
 export interface Pose { p: Vec3; q: Quat }
 
 // ---------------------------------------------------------------- peinture
-export interface Stripe { y: number; h: number; color: string }
+/** Motifs d'une bande ; sans motif, la bande est unie. */
+export const MOTIFS_BANDE = { filets: 'Filets', damier: 'Damier', chevrons: 'Chevrons', vague: 'Vague', dents: 'Crêtes', degrade: 'Dégradé', fleurs: 'Fleurs' } as const;
+export type MotifBande = keyof typeof MOTIFS_BANDE;
+/** Fresques du convoi. */
+export const FRESQUES = { sommets: 'Sommets', vagues: 'Vagues', soleil: 'Soleil', sapins: 'Sapins', dunes: 'Dunes', prairie: 'Prairie' } as const;
+export type MotifFresque = keyof typeof FRESQUES;
+export interface Stripe { y: number; h: number; color: string; motif?: MotifBande; /** seconde couleur du motif ; absente, la couleur de la carrosserie */ color2?: string }
 export interface Paint {
   base: string; roof: string;
   finish: 'email' | 'nacre' | 'alu' | 'satin';
   stripes: Stripe[];
   /** Fresque continue : `phase` est le décalage en mètres depuis le capot au moment où elle a été peinte. */
-  mural: null | { motif: 'sommets' | 'vagues' | 'soleil'; colors: [string, string, string]; phase: number; total: number };
+  mural: null | { motif: MotifFresque; colors: [string, string, string]; phase: number; total: number };
   text: string;
 }
 
@@ -220,7 +230,10 @@ export interface ModuleEnt {
   id: string; type: 'module'; rev: number; owner: string; name: string;
   spec: ModuleSpec; pose: Pose; tow: string | null; state: ModuleState; access: Access; marks: Mark[]; km: number; parts: Parts;
   /** Sous le capot des véhicules à moteur ; absent tant que personne n'y a touché. */ meca?: Meca;
+  /** Sièges, volant, pommeau et garnitures changés ; absent, habitacle d'origine. */ habitacle?: Habitacle;
+  /** Papiers peints, sols et peintures choisis pour l'intérieur ; absent, parois d'origine. */ revetements?: Revetements;
   /** Mots glissés sous l'essuie-glace par des gens de passage : `t` est un rang de `MOTS`, jamais un texte libre. */ mots?: Mot[];
+  /** Matières chargées en vrac. */ vrac?: Lot;
   /** Remorque à ramener : confiée le temps d'un travail, ni vendue ni démontée. */ travail?: string;
 }
 
@@ -288,7 +301,7 @@ export type ItemKey = keyof typeof ITEMS | CatalogueKey;
 export const itemDef = (k: ItemKey): ItemDef => (k in ITEMS ? (ITEMS as Record<string, ItemDef>)[k]! : (CATALOGUE as Record<string, ItemDef>)[k]!);
 /** Décor scellé au sol, trop lourd pour des bras : ni porté, ni rangé, ni cédé, ni fabriqué. */
 export const estFixe = (k: ItemKey): boolean => !!(itemDef(k) as Partial<CatalogueDef>).fixe;
-export const TOUS_OBJETS = [...Object.keys(ITEMS), ...Object.keys(CATALOGUE)] as ItemKey[];
+export const TOUS_OBJETS = [...Object.keys(ITEMS), ...Object.keys(CATALOGUE).filter((k) => !(CATALOGUE as Record<string, CatalogueDef>)[k]!.decor)] as ItemKey[];
 /** Ce qui s'allume ou se met en marche. Ce qui a une porte s'éclaire en l'ouvrant, sauf une flamme. */
 export const sAllume = (k: ItemKey): boolean => { const d = itemDef(k) as ItemDef & Partial<CatalogueDef>; return !!d.light || k === 'radio' || !!d.flamme || !!d.anim || !!d.son && k !== 'klaxon_poire' || (d.mobiles ?? []).some((m) => Math.abs(m.angle ?? 0) > 6.2); };
 export const eclaireEnOuvrant = (k: ItemKey): boolean => { const d = itemDef(k) as ItemDef & Partial<CatalogueDef>; return !!d.open && !!d.light && !d.flamme; };
@@ -310,6 +323,7 @@ export interface ItemEnt {
   /** Pièce de carrosserie récupérée. */
   part?: { slot: Slot; cond: number; color: string };
   /** Pièce mécanique : état, charge, organes restés sur le moteur. */ meca?: EtatPiece;
+  /** Sherlock : tenue de cet exemplaire. */ tenue?: Tenue;
   /** Charge confiée pour un travail : elle n'est à personne, son poids est celui de ce qu'elle contient. */ fret?: { travail: string; kg: number; nom: string };
 }
 /** Poids réel d'un objet, contenu confié compris. */
@@ -360,7 +374,7 @@ export function validateSpec(s: ModuleSpec): string | null {
     for (const q of s.openings) if (q !== o && q.side === o.side && Math.abs(q.z - o.z) < (q.w + o.w) / 2 + 0.04 && Math.abs(q.y - o.y) < (q.h + o.h) / 2 + 0.04) return 'Deux baies se chevauchent';
   }
   const hex = /^#[0-9a-f]{6}$/i, p = s.paint;
-  if (!hex.test(p.base) || !hex.test(p.roof) || p.stripes.length > 6 || p.stripes.some((q) => !hex.test(q.color) || !Number.isFinite(q.y) || !Number.isFinite(q.h))) return 'Peinture invalide';
+  if (!hex.test(p.base) || !hex.test(p.roof) || p.stripes.length > 6 || p.stripes.some((q) => !hex.test(q.color) || (q.color2 !== undefined && !hex.test(q.color2)) || (q.motif !== undefined && !Object.hasOwn(MOTIFS_BANDE, q.motif)) || !Number.isFinite(q.y) || !Number.isFinite(q.h))) return 'Peinture invalide';
   if (p.mural && (!p.mural.colors.every((c) => hex.test(c)) || !Number.isFinite(p.mural.phase) || !Number.isFinite(p.mural.total))) return 'Fresque invalide';
   if (typeof p.text !== 'string' || p.text.length > 24) return 'Texte trop long';
   return null;
@@ -391,6 +405,11 @@ export * from './capot.ts';
 export * from './rangement.ts';
 export * from './couchages.ts';
 export * from './travaux.ts';
+export * from './sherlock.ts';
+export * from './recolte.ts';
+export * from './garnitures.ts';
+export * from './habitacle.ts';
+export * from './revetements.ts';
 export { BOITES, chauffer, MOTEURS, RADIATEURS, T_CHAUD, T_PANNE, verserEau } from './mecanique.ts';
 export const START_CREDITS = 150;
 export const MAX_TRAILERS = 8;

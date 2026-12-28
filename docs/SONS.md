@@ -4,7 +4,9 @@ Plan fourni le 27/12/2026. **Première version : 80 à 120 sons bien choisis** ;
 
 ## État
 
-Le jeu joue 209 enregistrements réels du domaine public (CC0, tirés de FSD50K), en deux formats : 3,39 Mo en Opus et 3,43 Mo en AAC. Le moteur audio est dans `apps/client/src/audio/` ; les sons calculés de `apps/client/src/game/audio.ts` ne servent plus que de secours, et pour la radio. Chaque fichier a sa ligne dans `assets/sons/registre.json`. Les niveaux, l'absence de saturation et le branchement sont mesurés, mais personne n'a encore écouté le résultat : voir `docs/ECOUTE.md`.
+Le jeu joue 218 enregistrements réels du domaine public (CC0, tirés de FSD50K), en deux formats : 3,53 Mo en Opus et 3,56 Mo en AAC. Le moteur audio est dans `apps/client/src/audio/` ; les sons calculés de `apps/client/src/game/audio.ts` ne servent plus que de secours, et pour la radio. Chaque fichier a sa ligne dans `assets/sons/registre.json`. Les niveaux, l'absence de saturation et le branchement sont mesurés, mais personne n'a encore écouté le résultat : voir `docs/ECOUTE.md`.
+
+Mesures du 28/12/2026, rendu hors ligne : 49 scènes sans saturation, silence ni raccord audible au relevé ; un trajet de 5 minutes d'un seul tenant sort à −16,9 LUFS, crête à −2,6 dBFS. Le ralenti a été baissé (−18,6 → −21,8 LUFS) : il couvrait l'ambiance à l'arrêt. Les gestes de récolte (ramasser, scier, démonter) et leurs quatre bruits de gain culminent à −2,8 dBFS.
 
 ## Règles de licence, lues à la source le 27/12/2026
 

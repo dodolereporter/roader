@@ -213,6 +213,11 @@ export class Animateur {
   private plier(u: V, P: V, coude: V, force: number): V {
     if (force >= 1) return P; const k = dot(coude, u), c: V = [coude[0] - u[0] * k, coude[1] - u[1] * k, coude[2] - u[2] * k]; if (len(c) < 1e-4) return P; const n = nor(c); return rotQ(axe(u[0], u[1], u[2], Math.atan2(dot(cross(n, P), u), dot(n, P)) * force), n);
   }
+  /** Volant éloigné : l'épaule s'avance vers la main au lieu de laisser le bras tendu s'arrêter avant la jante. */
+  private epauler(c: '.L' | '.R', but: V, force: number) {
+    const s = this.sq, i = s.idx['clavicle' + c]!, C = s.p(i), A = s.p(s.idx['upperarm01' + c]!), L = len(sub(s.r(s.idx['lowerarm01' + c]!), s.r(s.idx['upperarm01' + c]!))) + len(sub(s.r(s.idx['wrist' + c]!), s.r(s.idx['lowerarm01' + c]!))), v = sub(but, A), manque = len(v) - L * 0.97; if (manque <= 0) return;
+    const r = sub(A, C), q = arc(r, add(r, nor(v), manque * 1.5)), an = 2 * Math.acos(borne(Math.abs(q[3]))); s.poserMonde(i, mulQ(slerpQ([0, 0, 0, 1], q, force * Math.min(1, 0.62 / Math.max(an, 1e-3))), s.q(i))); s.directe(i);
+  }
   membre(quoi: 'arm' | 'leg', c: '.L' | '.R', but: V, pole: V, fin: Q | null, force = 1) {
     const s = this.sq, a1 = s.idx[`upper${quoi}01${c}`]!, a2 = s.idx[`upper${quoi}02${c}`]!, b1 = s.idx[`lower${quoi}01${c}`]!, b2 = s.idx[`lower${quoi}02${c}`]!, h = s.idx[(quoi === 'arm' ? 'wrist' : 'foot') + c]!;
     const A = s.p(a1), B = s.p(b1), H = s.p(h), cib = force < 1 ? mixV(H, but, force) : but, l1 = len(sub(s.r(b1), s.r(a1))), l2 = len(sub(s.r(h), s.r(b1))); let v = sub(cib, A), d = len(v); const mx = (l1 + l2) * 0.9995; if (d > mx) { v = [(v[0] / d) * mx, (v[1] / d) * mx, (v[2] / d) * mx]; d = mx; } const u = nor(v);
@@ -259,7 +264,7 @@ export class Animateur {
         const an = j.o + w.angle, rad: V = add([0, 0, 0], add([dr[0] * Math.sin(an), dr[1] * Math.sin(an), dr[2] * Math.sin(an)], haut, Math.cos(an))), tg: V = nor(cross(av, rad)), mt: V = g < 0 ? [-tg[0], -tg[1], -tg[2]] : tg;
         // paume posée sur la jante, doigts passant par-dessus le bord extérieur ; mt descend le long de la jante côté poignet
         const x = nor(add(add(add([av[0] * 0.6, av[1] * 0.6, av[2] * 0.6], rad, 0.3), mt, -0.4), haut, 0.35)), n0 = nor(add([av[0] * 0.45, av[1] * 0.45, av[2] * 0.45], rad, -0.85)), n = nor(sub(n0, [x[0] * dot(n0, x), x[1] * dot(n0, x), x[2] * dot(n0, x)])), lm = len(sub(s.r(s.idx['finger3-1' + c]!), s.r(s.idx['wrist' + c]!)));
-        const p = add(add(w.centre, rad, w.rayon + leve * 0.02), ax, leve * 0.05), po = add(add(p, x, -lm * 0.93), n, -lm * 0.32); this.membre('arm', c, po, [g * 0.75, -1, -0.15], this.main(c, x, n), this.volant); this.doigts(c, 0.8 - leve * 0.6, 0.62 - leve * 0.5, this.volant);
+        const p = add(add(w.centre, rad, w.rayon + leve * 0.02), ax, leve * 0.05), po = add(add(p, x, -lm * 0.93), n, -lm * 0.32); this.epauler(c, po, this.volant); this.membre('arm', c, po, [g * 0.75, -1, -0.15], this.main(c, x, n), this.volant); this.doigts(c, 0.8 - leve * 0.6, 0.62 - leve * 0.5, this.volant);
       }
     }
     if (this.tenue > 0.01) for (const c of S) {

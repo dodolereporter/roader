@@ -1,5 +1,5 @@
 /** Prédiction locale : même simulation et même marcheur que le serveur, corrigés par ses états. */
-import { chargement, masseDe, type ItemEnt, type ModuleEnt, type Pose, type Vec3 } from '@roader/content';
+import { chargement, chargeVrac, masseDe, type ItemEnt, type ModuleEnt, type Pose, type Vec3 } from '@roader/content';
 import { BTN, type Cmd, type SelfState, type Snap } from '@roader/protocol';
 import { driveOf, driveSans, IDLE, montePont, Sim, WalkerCtl, yawOf, type Mod, type WalkState } from '@roader/physics';
 import { BACS, surLeBac } from '@roader/world';
@@ -34,7 +34,7 @@ export class Local {
     const e = this.ents.get(id)!, dyn = this.convoy.includes(id), m = this.sim.add(id, e.owner, e.spec, pose, e.parts, !dyn, e.meca);
     if (b) this.sim.setPose(m, { p: b.p, q: b.q }, b.v, b.w); this.load(id); return m;
   }
-  load(id: string) { if (!this.sim.mods.has(id)) return; const { kg, c } = chargement([...this.items.values()].filter((i) => this.moduleDe(i) === id).map((i) => { const l = i.loc.at === 'meuble' ? this.items.get(i.loc.meuble)?.loc : i.loc; return { kg: masseDe(i), p: l?.at === 'module' ? l.p : null }; })), m = this.sim.mods.get(id)!; if (m.load !== kg || c.some((v, i) => Math.abs(v - m.centre[i]!) > 1e-6)) this.sim.setLoad(id, kg, c); }
+  load(id: string) { if (!this.sim.mods.has(id)) return; const { kg, c } = chargement([...this.items.values()].filter((i) => this.moduleDe(i) === id).map((i) => { const l = i.loc.at === 'meuble' ? this.items.get(i.loc.meuble)?.loc : i.loc; return { kg: masseDe(i), p: l?.at === 'module' ? l.p : null }; }).concat(chargeVrac(this.ents.get(id)?.vrac))), m = this.sim.mods.get(id)!; if (m.load !== kg || c.some((v, i) => Math.abs(v - m.centre[i]!) > 1e-6)) this.sim.setLoad(id, kg, c); }
   /** Refait les attelages d'après les entités : reconstruire un corps les défait. */
   private relink() {
     for (const [id, e] of this.ents) { const m = this.sim.mods.get(id); if (!m || m.tow === e.tow) continue; if (e.tow && this.sim.mods.has(e.tow)) this.sim.hitch(e.tow, id); else if (m.tow) this.sim.unhitch(id); }
@@ -55,14 +55,16 @@ export class Local {
   }
   private bodies(): Convoy { const o: Convoy = new Map(); for (const id of this.convoy) { const m = this.sim.mods.get(id)!, p = this.sim.pose(m), v = m.body.linvel(), w = m.body.angvel(); o.set(id, { ...p, v: [v.x, v.y, v.z], w: [w.x, w.y, w.z] }); } return o; }
   private put(c: Convoy) { for (const [id, b] of c) { const m = this.sim.mods.get(id); if (m) this.sim.setPose(m, { p: b.p, q: b.q }, b.v, b.w); } }
-  private advance(c: Cmd) { const h = this.convoy[0]; this.sim.step((m: Mod) => m.id === h ? driveOf(c, this.sim.speed(m)) : IDLE); }
+  /** Le sol manque sous le convoi (reprise, dépanneuse, calcul en retard) : la prédiction attend, l'état du serveur fait foi. */
+  private get sansSol() { return this.convoy.some((id) => !this.sim.solPret(this.sim.mods.get(id)!)); }
+  private advance(c: Cmd) { if (this.sansSol) { /* le pas se fait quand même : c'est lui qui range les tuiles */ const b = this.bodies(); this.sim.step(() => IDLE); this.put(b); return; } const h = this.convoy[0]; this.sim.step((m: Mod) => m.id === h ? driveOf(c, this.sim.speed(m)) : IDLE); }
 
   /**
    * Image figée : le serveur a continué `n` pas sans commande fraîche. `gardees` : commandes jouées ici mais pas encore envoyées. On refait ces pas avec sa règle, l'écran rattrape en glissant,
    * au lieu d'attendre une correction. Au-delà d'une seconde, refaire les pas figerait encore : l'état du serveur recale.
    */
   rattraper(n: number, gardees = 0) {
-    const h = this.convoy[0], l = this.hist.pending(), k = l.length - gardees - 1, e = l[k]; if (!h || !e || e.state.t !== 'convoi' || n < 1 || n > 60) return; const avant = this.convoy.map((id) => this.sim.pose(this.sim.mods.get(id)!).p);
+    const h = this.convoy[0], l = this.hist.pending(), k = l.length - gardees - 1, e = l[k]; if (!h || !e || e.state.t !== 'convoi' || n < 1 || n > 60 || this.sansSol) return; const avant = this.convoy.map((id) => this.sim.pose(this.sim.mods.get(id)!).p);
     // les commandes pas encore parties n'ont pas été jouées là-bas : on revient avant elles, et on les rejoue après
     if (gardees) this.put(e.state.c); for (let i = 1; i <= n; i++) this.sim.step((m: Mod) => m.id === h ? driveSans(e.c, i, this.sim.speed(m)) : IDLE);
     for (const q of l.slice(k + 1)) { this.advance(q.c); q.state = { t: 'convoi', c: this.bodies() }; } this.convoy.forEach((id, i) => this.slide(id, avant[i]!, this.sim.pose(this.sim.mods.get(id)!).p));
@@ -100,6 +102,7 @@ export class Local {
     if (this.convoy.length) {
       const a: Convoy = new Map(); for (const id of this.convoy) { const b = auth(id); if (!b) return; a.set(id, b); }
       if (st?.t !== 'convoi') return; // accusé déjà traité, ou pas antérieur à la prise du volant
+      if (this.sansSol) { const avant = this.bodies(); this.put(a); this.hist.map((s) => s.t === 'convoi' ? { t: 'convoi', c: a } : s); for (const id of this.convoy) this.slide(id, avant.get(id)!.p, a.get(id)!.p); return; }
       const v = compareConvoy(st.c, a), h = this.convoy[0]!, p = st.c.get(h)?.p, q = a.get(h)!.p; if (p) this.lastError = Math.hypot(p[0] - q[0], p[1] - q[1], p[2] - q[2]);
       if (v.kind === 'doux') { this.corrections++; const before = this.bodies(), after = fixConvoy(before, v.fixes); this.put(after); for (const id of this.convoy) this.slide(id, before.get(id)!.p, after.get(id)!.p); this.hist.map((s) => s.t === 'convoi' ? { t: 'convoi', c: fixConvoy(s.c, v.fixes) } : s); }
       if (v.kind === 'recaler') {

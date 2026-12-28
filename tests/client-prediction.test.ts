@@ -12,9 +12,9 @@ beforeAll(() => initPhysics());
 
 const ent = (id: string, kind: ModuleKind, pose: Pose, tow: string | null): ModuleEnt => ({ id, type: 'module', rev: 1, owner: 'moi', name: id, spec: defaultSpec(kind), pose, tow, state: { door: true, curtain: false, deployed: false, lamp: false, parked: true }, access: 'tous', marks: [], km: 0, parts: newParts(kind) });
 const quais = new Map([['bac', { x: FERRY.west.x, z: FERRY.west.z }]]);
-function pair(kinds: ModuleKind[], s0 = 600) {
+function pair(kinds: ModuleKind[], s0 = 600, sol = true) {
   const r = ROADS[0]!, poses = alongRoad(r, s0, 1, kinds.map((k) => layoutOf(defaultSpec(k)))), ents = kinds.map((k, i) => ent('m' + i, k, poses[i]!, i ? 'm' + (i - 1) : null)), srv = new Sim(), cli = new Local(), q = poses[0]!.p;
-  srv.focus([[q[0], q[2]]], 220, 99); cli.sim.focus([[q[0], q[2]]], 220, 99);
+  srv.focus([[q[0], q[2]]], 220, 99); if (sol) cli.sim.focus([[q[0], q[2]]], 220, 99);
   for (const e of ents) { srv.add(e.id, e.owner, e.spec, e.pose, e.parts); if (e.tow) srv.hitch(e.tow, e.id); cli.setModule(e); } return { srv, cli, ents };
 }
 const bodyOf = (s: Sim, id: string): Body => { const m = s.mods.get(id)!, v = m.body.linvel(), w = m.body.angvel(); return { ...s.pose(m), v: [v.x, v.y, v.z], w: [w.x, w.y, w.z] }; };
@@ -38,6 +38,12 @@ function drive(kinds: ModuleKind[], sec: number, cmdAt: (t: number) => Cmd, lag 
   return { srv, cli, maxErr, gap, step: Math.max(...jumps), speed: cli.sim.speed(cli.sim.mods.get('m0')!) };
 }
 describe('prédiction du convoi', () => {
+  test('sol pas encore calculé : le convoi suit le serveur au lieu de tomber, puis repart sans correction', () => {
+    const { srv, cli, ents } = pair(['utilitaire', 'caravane'], 600, false), ids = ents.map((e) => e.id), va = (): void => { const s = cli.step([0, 0.8, 0, 0, 0, 0], quais, () => {}); srv.step((m) => m.id === 'm0' ? driveSans([0, 0.8, 0, 0, 0, 0], 0, srv.speed(m)) : IDLE); if (s % 3 === 0) cli.correct({ t: 0, ack: s, self: self([0, 0, 0]), mods: [], pl: [] } as Snap, (id) => bodyOf(srv, id), quais, () => 0, () => {}); };
+    const ecart = () => Math.max(...ids.map((id) => { const a = srv.pose(srv.mods.get(id)!).p, b = cli.sim.pose(cli.sim.mods.get(id)!).p; return Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]); }));
+    cli.predict(ids, (id) => bodyOf(srv, id)); let pire = 0; for (let t = 0; t < 180; t++) { va(); pire = Math.max(pire, ecart()); } expect(pire).toBeLessThan(0.6); expect(cli.corrections + cli.resets).toBe(0);
+    const q = srv.pose(srv.mods.get('m0')!).p; cli.sim.focus([[q[0], q[2]]], 220, 99); for (let t = 0; t < 120; t++) va(); expect(cli.resets).toBe(0); expect(ecart()).toBeLessThan(0.3);
+  });
   test('deux modules : la prédiction colle au serveur sans recalage', () => {
     const r = drive(['utilitaire', 'caravane'], 8, (t) => [0, t < 220 ? 0.9 : 0, Math.sin(t / 40) * 0.1, t > 300 ? 0.6 : 0, 0, 0]);
     expect(r.cli.resets).toBe(0); expect(r.maxErr).toBeLessThan(0.6); for (const g of r.gap) expect(g).toBeLessThan(0.12);

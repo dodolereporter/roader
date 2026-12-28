@@ -49,6 +49,9 @@ for nom in DEJA: b = os.path.join(PUB, 'textures', nom); a = image(b + '_arm.jpg
 for nom in CATAL: b = os.path.join(PUB, 'models/catalogue/textures', nom); range_(nom, image(b + '_c.jpg', 1024), image(b + '_n.jpg', 512), image(b + '_r.jpg', 512)[..., 0])
 for nom, res in PH.items(): s, credits[nom] = source(res); range_(nom, image(s['d'], 1024), image(s['n'], 512), image(s['a'], 512)[..., 1], image(s['a'], 1024)[..., 0]); print(nom, res, credits[nom])
 
+import subprocess, sys
+subprocess.run([sys.executable, '-I', os.path.join(ICI, 'ardoise.py')], check=True)  # après coup : l'ardoise se répète sans bandes
+
 # ------------------------------------------------------------------ écriteaux : mots génériques, aucune marque
 S = 1024; g = np.random.default_rng(3); im = Image.new('RGB', (S, S), '#cfc6b0'); d = ImageDraw.Draw(im); R = {}
 P = '/usr/share/fonts/liberation/LiberationSans-%s.ttf'; Pn = '/usr/share/fonts/liberation/LiberationSansNarrow-%s.ttf'; F = lambda t, s='Bold': ImageFont.truetype((Pn if s == 'Etroit' and os.path.exists(Pn % 'Bold') else P) % ('Bold' if s == 'Etroit' else s), t)

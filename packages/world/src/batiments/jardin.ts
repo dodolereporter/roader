@@ -17,7 +17,7 @@ const GENRES: Record<Famille, [Cloture[], Cloture[]]> = {
 };
 const BOIS = ['#e8e4d8', '#8a6a48', '#a9a294', '#5f7f7a', '#c9b48e', '#6b4c33'], VERTS = ['#5b7a36', '#6f8c42', '#4c6c38', '#7a8a48'];
 
-export interface DemandeJardin { id: string; x: number; z: number; yaw: number; w: number; d: number; biome: string; graine: number; mitoyen: { gauche: boolean; droite: boolean }; /** abscisse de la porte d'entrée, repère de la maison */ porte: number; /** emprise réelle, annexes comprises, repère de la maison */ bati: { x0: number; z0: number; x1: number; z1: number }; /** de la façade au bord de la voie publique */ recul: number }
+export interface DemandeJardin { id: string; x: number; z: number; yaw: number; w: number; d: number; biome: string; graine: number; mitoyen: { gauche: boolean; droite: boolean }; /** abscisse de la porte d'entrée, repère de la maison */ porte: number; /** emprise réelle, annexes comprises, repère de la maison */ bati: { x0: number; z0: number; x1: number; z1: number }; /** de la façade au bord de la voie publique */ recul: number; /** [sur rue, entre voisins], imposées */ clotures?: readonly [Cloture, Cloture] }
 /** Une bande de terrain est-elle libre de tout bâtiment, voie et eau ? */
 export type Permis = (r: Rect) => boolean;
 
@@ -36,7 +36,7 @@ export function planJardin(q: DemandeJardin, t: Terrain, permis: Permis, voisins
   const zb = f ? zf + 0.6 + f : q.d / 2 - 0.4;
 
   const O: Objet[] = [], P: Plan = { id: q.id, genre: 'jardin', graine: q.graine, cadre: C, emprise: { x0, z0: zl, x1, z1: zb }, objets: O, corps: [], epaves: [], solides: [], voies: [], sols: [], portes: [], lampes: [], enseignes: [], places: [], terrassement: null };
-  const [rue, cote] = GENRES[F], sur = rue[Math.floor(r() * r() * rue.length)]!, entre = cote[Math.floor(r() * cote.length)]!, bois: Teinte = teinte(F === 'littoral' && r() < 0.6 ? '#e8e4d8' : BOIS[Math.floor(r() * BOIS.length)]!), vert = teinte(VERTS[Math.floor(r() * VERTS.length)]!), us = 0.2 + r() * 0.5;
+  const [rue, cote] = GENRES[F], sur0 = rue[Math.floor(r() * r() * rue.length)]!, entre0 = cote[Math.floor(r() * cote.length)]!, [sur, entre] = q.clotures ?? [sur0, entre0], bois: Teinte = teinte(F === 'littoral' && r() < 0.6 ? '#e8e4d8' : BOIS[Math.floor(r() * BOIS.length)]!), vert = teinte(VERTS[Math.floor(r() * VERTS.length)]!), us = 0.2 + r() * 0.5;
   const couleur = (m: string): Teinte | undefined => (m.startsWith('haie') ? vert : m === 'cloture_grillage' || m === 'muret_moellons' ? undefined : m === 'muret_enduit' ? teinte(F === 'desert' ? '#d8ab7c' : '#e2d6bd') : bois);
   const poser = (modele: string, x: number, z: number, a: number, o: Partial<Objet> = {}) => { const [X, Z] = M(x, z), e: Objet = { modele, x: X, y: sol(x, z), z: Z, yaw: q.yaw + a, usure: us, ...o }, k = couleur(modele); if (k && /^(cloture|haie|muret|portillon_bois|portail)/.test(modele)) e.teinte = k; O.push(e); return e; };
   const mur = (xa: number, za: number, xb: number, zb_: number, y: number, h: number, ep: number) => { const L = Math.sqrt((xb - xa) * (xb - xa) + (zb_ - za) * (zb_ - za)), [X, Z] = M((xa + xb) / 2, (za + zb_) / 2), long = Math.abs(xb - xa) > Math.abs(zb_ - za); P.solides.push({ x: X, y: y + h / 2 - 0.2, z: Z, hx: long ? L / 2 : ep / 2, hy: h / 2 + 0.2, hz: long ? ep / 2 : L / 2, yaw: q.yaw, genre: 'cloture' }); };

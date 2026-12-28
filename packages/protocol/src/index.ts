@@ -1,5 +1,5 @@
 /** Contrat réseau client/serveur. Le client envoie des intentions, le serveur décide. */
-import type { VueTravaux, Access, CleModele, DonneesHumain, GenrePiece, ItemEnt, ItemKey, ModuleEnt, ModuleKind, ModuleSpec, Slot, Vec3 } from '@roader/content';
+import type { MotifFresque, CollectionSherlock, GesteRecolte, Matiere, Recette, Recolte, VueTravaux, Access, CleModele, DonneesHumain, GenrePiece, ItemEnt, ItemKey, ModuleEnt, ModuleKind, ModuleSpec, CleGarniture, CleRevetement, PlaceHabitacle, PosteGarniture, Slot, Vec3, ZoneRevetement } from '@roader/content';
 import type { ComAnnonce, ComReponse } from './communication.ts';
 export * from './communication.ts';
 
@@ -36,7 +36,7 @@ export interface InputMsg { s: number; c: Cmd[] } // s = numéro du premier pas 
 // ---- état
 export interface Player {
   id: string; name: string; avatar: DonneesHumain; online: boolean; credits: number; mat: number;
-  calm: boolean; stunt: boolean; friends: string[]; journal: JournalEntry[]; hosted: string | null;
+  calm: boolean; stunt: boolean; friends: string[]; /** Sherlock trouvés ; absent avant le premier */ sherlock?: CollectionSherlock; /** sac et outil ; absent avant la première récolte */ recolte?: Recolte; journal: JournalEntry[]; hosted: string | null;
   /** Demi-modules apportés au bac du départ, d'origine ou de rechange. */ batteries?: number;
 }
 /** Vue publique d'un joueur ; crédits, matériaux, carnet et amis ne partent qu'à l'intéressé. */
@@ -54,6 +54,7 @@ export interface Receipt { id: string; at: number; a: string; b: string; offers:
 
 export interface Hello {
   you: string; now: number; me: Player; players: PublicPlayer[]; modules: ModuleEnt[]; items: ItemEnt[]; bac: Bac; ferry: FerryPhase; /** bacs des autres bourgs en service */ traversees: FerryPhase[]; ponts: PontPhase[]; invite: string; spawn: SelfState; ciel: Ciel | null; travaux: VueTravaux;
+  /** récolte et voile de la carte allumés sur ce serveur */ recolte: boolean; /** gisements entamés : gestes restants, 0 pour vidé ; les autres sont entiers */ gisements: Record<string, number>; /** cases de carte dévoilées par ce joueur */ carte: string[];
 }
 /** État autoritaire du joueur : pieds, ou siège occupé. */
 export interface SelfState { p: Vec3; vy: number; ground: boolean; aboard: string | null; seat: { module: string; seat: number } | null; yaw: number; /** allongé : sous les hanches, repère du monde ou du module ; `yaw` va vers les pieds */ lit?: { p: Vec3; yaw: number; /** dans un hamac */ creux?: true } }
@@ -72,6 +73,8 @@ export type Ev =
   | { k: 'emote'; player: string; emote: Emote }
   | { k: 'klaxon'; module: string; on: boolean }
   | { k: 'fantome'; a: string; b: string; on: boolean }
+  | { k: 'recolte'; /** geste commencé : à jouer pendant `ms` */ player: string; id: string; geste: GesteRecolte; ms: number }
+  | { k: 'recolte-fin'; player: string; id: string; /** geste mené au bout, sinon interrompu */ ok: boolean; matiere: Matiere | null; n: number }
   | { k: 'info'; text: string }
   | { k: 'couches'; /** mobilier déjà renversé alentour : place d'origine, vitesse reçue */ l: [number, number, number, number][] }
   | { k: 'fret'; /** annonce dite à la CB, à prendre sur le moment */ id: string; text: string; until: number }
@@ -87,12 +90,16 @@ export type Emote = (typeof EMOTES)[number];
 export interface ToClient {
   hello: Hello; snap: Snap; mod: ModuleEnt; moddel: string; item: ItemEnt; itemdel: string; me: Player; player: PublicPlayer;
   bac: Bac; ferry: FerryPhase; pont: PontPhase; trade: Trade | null; travaux: VueTravaux; ev: Ev; res: ActResult;
+  /** un gisement change ; `reste` null : il a repoussé */ gisement: { id: string; reste: number | null }; /** cases tout juste dévoilées */ carte: string[];
   /** proximité, CB et téléphone */ com: ComAnnonce; comres: ComReponse;
 }
 export interface ActResult { n: number; ok: boolean; /** explication en français, affichable telle quelle */ why?: string; data?: unknown }
 
 // ---- actions : le client envoie 'act' { n, a } ; le serveur répond toujours 'res'. `n` sert aussi de clé d'idempotence par session.
 export type Act =
+  | { k: 'recolter'; gisement: string } // commence le geste ; le serveur le termine seul si l'on reste sur place
+  | { k: 'vrac'; module: string; sens: 'charger' | 'reprendre' } // sac vers véhicule, ou l'inverse
+  | { k: 'transformer'; quoi: Recette; n: number }
   | { k: 'assoir'; module: string; seat: number } | { k: 'descendre' }
   | { k: 'porte'; module: string; open: boolean }
   | { k: 'entrer'; module: string } // ouvre la porte si besoin et passe à l'intérieur d'une cellule
@@ -106,7 +113,7 @@ export type Act =
   | { k: 'signer'; item: string }
   | { k: 'atteler'; front: string; rear: string } | { k: 'deteler'; rear: string }
   | { k: 'plan'; module: string; rev: number; spec: ModuleSpec } // sur le pont élévateur ou près d'une remorque atelier : forme, baies, peinture
-  | { k: 'fresque'; module: string; motif: 'sommets' | 'vagues' | 'soleil' | null; colors: [string, string, string] } // l'élément sur le pont, à sa place dans le convoi ; tout le convoi près d'une remorque atelier
+  | { k: 'fresque'; module: string; motif: MotifFresque | null; colors: [string, string, string] } // l'élément sur le pont, à sa place dans le convoi ; tout le convoi près d'une remorque atelier
   | { k: 'pont'; pont: string; ordre: 'monter' | 'baisser' | 'arreter' } // pont élévateur, au boîtier de commande
   | { k: 'amener'; pont: string; module: string } // le garage pousse sur le pont un véhicule garé dans la cour, quand on n'arrive pas à l'y conduire
   | { k: 'construire'; kind: ModuleKind; name: string; color: string; /** modèle entier du garage */ modele?: CleModele }
@@ -130,6 +137,9 @@ export type Act =
   | { k: 'capot'; module: string; open: boolean } // sous le capot, à la main : partout, véhicule arrêté
   | { k: 'deposer'; module: string; quoi: GenrePiece | 'echappement' } // la pièce vient dans les mains ; le moteur, au bout du palan (pont ou remorque atelier)
   | { k: 'reposer'; module: string; item: string } // pièce tenue -> baie ; tout moteur va dans tout véhicule
+  | { k: 'equiper'; module: string; place: PlaceHabitacle; /** pièce tenue ; null : rend celle qui est montée */ item: string | null } // siège, banquette, volant, pommeau : sur le pont élévateur
+  | { k: 'garnir'; module: string; poste: PosteGarniture; /** null : comme à l'origine */ cle: CleGarniture | null }
+  | { k: 'revetir'; module: string; zone: ZoneRevetement; /** null : comme à l'origine */ cle: CleRevetement | null }
   | { k: 'eau'; module: string } // moteur trop chaud
   | { k: 'travail'; ordre: 'prendre' | 'finir' | 'rendre'; id: string }; // annonce d'un tableau, d'une note ou de la CB ; `finir` : livrer, réparer, signer, selon le travail
 export interface ActMsg { n: number; a: Act }

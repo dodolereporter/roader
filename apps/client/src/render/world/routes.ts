@@ -9,7 +9,7 @@ import type { Scene } from '@babylonjs/core/scene';
 import { type Air, WORLD_LAYER, worldMaterial } from './air.ts';
 import { Builder, flip, hex, type Skin, type V3 } from './build.ts';
 
-export interface Glow { x: number; y: number; z: number; c: V3; r: number; /** allumée aussi le jour */ always: boolean }
+export interface Glow { x: number; y: number; z: number; c: V3; r: number; /** allumée aussi le jour */ always: boolean; /** dans une petite salle meublée */ salle?: boolean }
 
 function vertexMesh(name: string, scene: Scene, pos: Float32Array | number[], idx: Uint32Array | number[], mat: PBRMaterial, tdata: Float32Array, uv?: Float32Array) {
   const m = new Mesh(name, scene), v = new VertexData(), nor: number[] = []; VertexData.ComputeNormals(pos, idx, nor);

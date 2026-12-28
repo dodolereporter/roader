@@ -1,7 +1,7 @@
 # Objectifs d'effets et de simulation
 
 Liste fournie le 27/12/2026, comparée au code le 28/12/2026 au matin. ✅ présent, 🟠 partiel, ⬜ absent. Les couleurs 🟢 🟡 🔴 sont les priorités d'origine.
-Bilan : 174 présents, 21 partiels, 134 absents. Priorités 🟢 : 103 présentes, 4 partielles, 1 absentes.
+Bilan : 184 présents, 21 partiels, 124 absents. Priorités 🟢 : 103 présentes, 4 partielles, 1 absentes.
 
 **Ce sont des objectifs de développement à tester**, y compris les distances de vue et les images par seconde. Certains effets avancés n'existent pas dans Babylon.js et demanderont nos propres shaders.
 Méthode : mesurer avant et après chaque effet, sur chaque profil. S'il coûte trop de fluidité, il est allégé, réservé aux profils hauts ou abandonné. Tout mouvement de caméra artificiel reste désactivable.
@@ -277,16 +277,16 @@ Pour ROADER, c'est une des parties les plus importantes puisque le jeu est exclu
 - ✅ 🟢 Stabilisation de l'horizon.
 - ✅ 🟢 Position de conduite ajustable.
 - ✅ 🟢 Mouvements naturels de la tête.
-- ⬜ 🟡 Léger recul lors d'une accélération.
-- ⬜ 🟡 Projection vers l'avant au freinage.
-- ⬜ 🟡 Inclinaison dans les virages.
-- ⬜ 🟡 Vibrations dépendantes du revêtement.
-- ⬜ 🟡 Secousses lors du passage dans un nid-de-poule.
-- ⬜ 🟡 Respiration très légère à pied.
+- ✅ 🟡 Léger recul lors d'une accélération. *(5 cm au plus, coupé par « Mouvements de caméra »)*
+- ✅ 🟡 Projection vers l'avant au freinage. *(7 cm et 1° au plus)*
+- ✅ 🟡 Inclinaison dans les virages. *(4,5 cm et 1° au plus)*
+- ✅ 🟡 Vibrations dépendantes du revêtement. *(moins de 3 mm sur route, 4 mm sur gravier ou terre)*
+- ✅ 🟡 Secousses lors du passage dans un nid-de-poule. *(3 cm au plus)*
+- ✅ 🟡 Respiration très légère à pied. *(3 mm, 9 mm après une course)*
 - ✅ 🟡 Balancement naturel pendant la marche.
 - ✅ 🟡 Regard vers les rétroviseurs.
-- ⬜ 🟡 Possibilité de se pencher par la fenêtre.
-- ⬜ 🟡 Variation légère du FOV à grande vitesse.
+- ✅ 🟡 Possibilité de se pencher par la fenêtre. *(vitre baissée, tête tournée vers elle)*
+- ✅ 🟡 Variation légère du FOV à grande vitesse. *(rien sous 60 km/h, 4° à 150)*
 - ⬜ 🟡 Animation de montée et de descente du véhicule.
 
 Tous les mouvements artificiels de caméra devront être réglables ou désactivables pour éviter le mal des transports.
@@ -345,7 +345,7 @@ J'éviterais l'aberration chromatique prononcée, le grain cinématographique pe
 - ✅ 🟡 Échos dans les canyons.
 - 🟠 🟡 Atténuation sonore derrière les murs. *(le chat vocal seulement)*
 - ✅ 🟡 Isolation acoustique de l'habitacle.
-- ⬜ 🟡 Grincements de suspension.
+- ✅ 🟡 Grincements de suspension.
 - ✅ 🟡 Claquements des attelages.
 - ✅ 🟡 Bruit des objets dans les placards.
 - ✅ 🟡 Craquements du mobilier.
@@ -355,7 +355,7 @@ J'éviterais l'aberration chromatique prononcée, le grain cinématographique pe
 - ✅ 🟡 Tonnerre décalé selon la distance.
 - ✅ 🟡 Ambiances naturelles propres à chaque biome.
 - ✅ 🟡 Chat vocal de proximité avec occlusion.
-- ⬜ 🟡 Radio légèrement perturbée dans certaines zones.
+- ✅ 🟡 Radio légèrement perturbée dans certaines zones.
 
 ## 18. Monde vivant sans PNJ
 

@@ -1,5 +1,5 @@
 /** Interaction par le regard : une cible, une action principale, une action secondaire, annoncées avant d'agir. */
-import { aPorte } from '@roader/content';
+import { posteBord, aPorte } from '@roader/content';
 import { LIGNE_ECHAPPEMENT, echappementDe, couchagesDe, estFixe, seBoit, dedans, placeLibre, rangeDe, mecaDe, objetDe, ORGANE_LABEL, pieceMeca, placeOrgane, prevenir, prevenirBoite, type CleBoite, type CleMoteur, eclaireEnOuvrant, isBox, isCar, itemDef, sAllume, KIND_LABEL, layoutOf, SLOT_LABEL, slotsOf, type ItemEnt, type ModuleEnt, type Pose, type Vec3 } from '@roader/content';
 import type { Act, Bac } from '@roader/protocol';
 import { FOUILLABLES, GUIDE, pontLocal, PONTS } from '@roader/world';
@@ -19,7 +19,7 @@ export interface Ctx {
 }
 /** Clés des lieux à examiner et leur intitulé. */
 export const PLACES: Record<string, string> = {
-  bac: 'Lire le panneau du bac', 'carte-garage': 'Étudier la carte murale', 'carte-postale': 'Lire la carte postale', 'sherlock-ponton': 'Saluer Sherlock', 'sherlock-longue-vue': 'Saluer Sherlock',
+  bac: 'Lire le panneau du bac', 'carte-garage': 'Étudier la carte murale', 'carte-postale': 'Lire la carte postale',
   'longue-vue': 'Regarder dans la longue-vue', poste: 'Examiner le poste électrique',
 };
 /** Vrai si le joueur se tient devant la porte d'une cellule, même s'il vise la paroi, l'embrasure ou le marchepied. */
@@ -91,10 +91,11 @@ export function choose(x: Ctx): Choice {
     const meuble = p?.t === 'item' ? x.items.get(p.id) : null; if (meuble && rangeDe(meuble.def) && (meuble.state.open || !itemDef(meuble.def).open)) { const r = placeLibre(meuble, h, dedans(x.items.values(), meuble.id)); if ('non' in r) out.info = r.non; else { out.primary = opt(`Ranger dans ${avecArticle(itemDef(meuble.def).label)}`, { k: 'ranger', item: h.id, meuble: meuble.id }, 'poser'); if (x.canPlace === null) out.secondary = { label: 'Poser à côté', run: x.place, place: true }; return out; } }
     // les mains pleines, on ouvre encore une porte, on tire un rideau et on s'assied
     const other = x.canPlace !== null && !x.seated && p && (p.t === 'porte' || p.t === 'rideau' || p.t === 'siege') ? choose({ ...x, held: null }) : null;
-    if (other?.primary) out.primary = other.primary; else if (x.canPlace === null) out.primary = { label: `Poser ${avecArticle(d.label)}`, run: x.place, place: true }; else if (x.canPlace) out.info ??= x.canPlace;
+    if (other?.primary) out.primary = other.primary; else if (x.canPlace === null) out.primary = { label: h.def === 'sherlock' ? x.seated ? 'Poser Sherlock sur le tableau de bord' : 'Poser Sherlock' : x.seated && posteBord(h.def) === 'retro' ? 'Accrocher au rétroviseur' : x.seated && posteBord(h.def) ? 'Poser sur le tableau de bord' : `Poser ${avecArticle(d.label)}`, run: x.place, place: true }; else if (x.canPlace) out.info ??= x.canPlace;
     if (d.light && !eclaireEnOuvrant(h.def)) out.secondary = opt(h.state.on ? 'Éteindre' : 'Allumer', { k: 'utiliser', item: h.id, set: { on: !h.state.on } }, 'lampe');
     else if (seBoit(h.def)) out.secondary = opt('Boire', { k: 'emote', emote: 'boire' });
     else if (d.feet) out.secondary = opt(h.state.feet ? 'Démonter les pieds' : 'Remonter les pieds', { k: 'utiliser', item: h.id, set: { feet: !h.state.feet } }, 'outil');
+    if (x.seated && Math.abs(x.speed) < 0.6) { const sortir = opt('Descendre', { k: 'descendre' }, 'porte'); if (!out.primary) out.primary = sortir; else out.secondary ??= sortir; }
     // une pose refusée laisse toujours une sortie
     if (x.retour) { const rendre: Option = { label: 'Remettre à sa place', run: x.retour }; if (!out.secondary) out.secondary = rendre; else if (!out.primary) out.primary = rendre; }
     return out;
@@ -102,8 +103,10 @@ export function choose(x: Ctx): Choice {
   if (x.couche) { out.primary = opt('Se lever', { k: 'lever' }); out.pick = null; return out; }
   const still = Math.abs(x.speed) < 0.6;
   if (x.seated) {
-    if (p?.t === 'item' && x.items.get(p.id)?.def === 'sherlock' || p?.t === 'lieu' && p.what === 'sherlock-bord') out.primary = { label: 'Gratter Sherlock derrière l’oreille', run: x.pet };
+    if (p?.t === 'item' && x.items.get(p.id)?.def === 'sherlock') { out.primary = { label: 'Gratter Sherlock derrière l’oreille', run: x.pet }; if (still) { out.secondary = opt('Prendre Sherlock', { k: 'prendre', item: p.id }, 'prendre'); return out; } }
     else if (still) out.primary = opt('Descendre', { k: 'descendre' }, 'porte');
+    // ce qui est posé sur la planche ou pend au rétroviseur s'allume et se reprend depuis son siège
+    { const i = p?.t === 'item' ? x.items.get(p.id) : null; if (i && i.loc.at === 'module' && posteBord(i.def)) { if (sAllume(i.def)) out.primary = opt(i.state.on ? 'Éteindre' : 'Allumer', { k: 'utiliser', item: i.id, set: { on: !i.state.on } }, 'lampe'); if (still) out.secondary = opt(`Prendre ${avecArticle(itemDef(i.def).label)}`, { k: 'prendre', item: i.id }, 'prendre'); if (still || out.primary) return out; } }
     // la manivelle se tourne en regardant sa portière, en roulant comme à l'arrêt
     const S = x.seat, tete = x.tete ?? 0, cote = p?.t === 'porte' && p.cote && p.module === S?.module ? p.cote : /* vitre baissée : le regard passe au travers */ S && p?.t !== 'item' && (S.seat === 0 ? tete < -0.75 && tete > -2 : S.seat === 1 && tete > 0.75 && tete < 2) ? (S.seat ? 'D' : 'G') : null;
     if (S && cote) { const m = x.modules.get(S.module), k = cote === 'G' ? 'vitreG' : 'vitreD'; if (m && isCar(m.spec.kind)) { const bas = !!m.state[k]; out.secondary = opt(bas ? 'Remonter la vitre' : 'Baisser la vitre', { k: 'module', module: m.id, set: { [k]: !bas } }); return out; } }
@@ -120,7 +123,7 @@ export function choose(x: Ctx): Choice {
   if ((p.t === 'porte' || p.t === 'siege' || p.t === 'attelage' || p.t === 'module') && x.pont?.leve && x.pont.module === p.module) { if (x.travail(p.module)) out.primary = { label: 'Ouvrir l’atelier', run: () => x.open('garage') }; if (x.dessous !== p.module) out.info = 'Baissez le pont pour monter à bord'; else deposerBoite(x, out); return out; }
   switch (p.t) {
     case 'item': {
-      const i = x.items.get(p.id); if (!i) break; const d = itemDef(i.def), take = opt(`Prendre ${avecArticle(d.label)}`, { k: 'prendre', item: i.id }, 'prendre'); if (pieceMeca(i.def)?.genre === 'moteur') take.label = `Accrocher au palan : ${d.label.replace(/^./, (c) => c.toLowerCase())}`;
+      const i = x.items.get(p.id); if (!i) break; const d = itemDef(i.def), take = opt(`Prendre ${avecArticle(d.label)}`, { k: 'prendre', item: i.id }, 'prendre'); if (i.def === 'sherlock') take.label = 'Prendre Sherlock'; if (pieceMeca(i.def)?.genre === 'moteur') take.label = `Accrocher au palan : ${d.label.replace(/^./, (c) => c.toLowerCase())}`;
       if (i.def === 'carte' && !x.read.has('carte-postale')) { out.primary = opt(PLACES['carte-postale']!, { k: 'examiner', what: 'carte-postale' }, 'page'); out.secondary = take; }
       else if (sAllume(i.def) && i.def !== 'radio' && !eclaireEnOuvrant(i.def)) { out.primary = opt(i.state.on ? (d.light ? 'Éteindre' : 'Arrêter') : d.light ? 'Allumer' : 'Mettre en marche', { k: 'utiliser', item: i.id, set: { on: !i.state.on } }, 'lampe'); out.secondary = take; }
       else if (d.open) { out.primary = opt(i.state.open ? d.open.unverb : d.open.verb, { k: 'utiliser', item: i.id, set: { open: !i.state.open } }, 'poser'); if (!i.state.open) out.secondary = take; else if (rangeDe(i.def)) { const n = dedans(x.items.values(), i.id).length; out.secondary = { label: n ? `Voir dedans (${n})` : 'Voir dedans', run: () => { casierVise.id = i.id; x.open('consigne'); } }; } }
@@ -182,7 +185,7 @@ export function choose(x: Ctx): Choice {
       else if (p.what.startsWith('lit:')) out.primary = opt('S’allonger', { k: 'coucher', lit: p.what.slice(4) }, 'poser');
       else if (/^tas:/.test(p.what)) out.primary = opt(FOUILLABLES[p.what.split(':')[1]!] ?? 'Fouiller', { k: 'fouiller', spot: p.what }, 'outil');
       else if (/^epave/.test(p.what)) out.primary = opt('Fouiller l’épave', { k: 'fouiller', spot: p.what.replace(/^epave_/, 'epave-') }, 'outil');
-      else { out.primary = { label: PLACES[p.what] ?? 'Examiner', run: () => { x.act({ k: 'examiner', what: p.what }, 'page'); x.note(p.what); } }; if (p.what === 'bac' && x.bac?.active) out.info = 'Le bac est en service'; }
+      else { out.primary = { label: p.what.startsWith('sherlock') ? 'Tendre la main' : PLACES[p.what] ?? 'Examiner', run: () => { x.act({ k: 'examiner', what: p.what }, 'page'); x.note(p.what); } }; if (p.what === 'bac' && x.bac?.active) out.info = 'Le bac est en service'; }
       break;
     case 'sol': break;
   }

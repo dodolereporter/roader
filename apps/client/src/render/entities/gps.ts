@@ -6,14 +6,14 @@ import { Vector2, Vector3 } from '@babylonjs/core/Maths/math.vector.js';
 import { CreateRibbon } from '@babylonjs/core/Meshes/Builders/ribbonBuilder.js';
 import { CreatePlane } from '@babylonjs/core/Meshes/Builders/planeBuilder.js';
 import { TransformNode } from '@babylonjs/core/Meshes/transformNode.js';
-import type { Mesh } from '@babylonjs/core';
+import type { Camera, Mesh } from '@babylonjs/core';
 import { modeleDe, type Vec3 } from '@roader/content';
 import { box, cyl } from './geo.ts';
 import { metaOf } from './matieres.ts';
 import type { Ctx, ModuleView } from './vehicule.ts';
 
 /** Image à afficher ; `n` change à chaque nouveau dessin. */
-export interface EcranGps { toile: HTMLCanvasElement; n: number; /** feuille de route sous le pare-soleil */ papier?: { toile: HTMLCanvasElement; n: number; montre: boolean } }
+export interface EcranGps { toile: HTMLCanvasElement; n: number; /** feuille de route sous le pare-soleil */ papier?: { toile: HTMLCanvasElement; n: number; montre: boolean; leve?: boolean }; /** champ de vision vertical réglé, en degrés */ readonly champ?: number }
 const L = 0.212, H = 0.135; /* assez grand pour lire la mission sans se pencher */
 /** Force d'une image lumineuse pour qu'elle garde sa clarté quelle que soit l'exposition. La matière standard l'applique avant de repasser en lumière linéaire, d'où la puissance. */
 export const clarte = (v: number, exposition: number) => (v / Math.max(0.02, exposition)) ** (1 / 2.2);
@@ -38,7 +38,16 @@ export class Gps {
     this.tex ??= new DynamicTexture('gps', { width: this.source.toile.width, height: this.source.toile.height }, this.c.scene, true); if (!this.mat) { this.mat = new StandardMaterial('gps', this.c.scene); this.mat.disableLighting = true; this.mat.emissiveTexture = this.tex; this.mat.diffuseColor = this.mat.specularColor = Color3.Black(); }
     const e = this.ecran = CreatePlane('gps-ecran', { width: L, height: H }, this.c.scene); e.material = this.mat; e.parent = r; e.position.set(0, y, -0.003); e.isPickable = false;
   }
-  update(exposition: number) {
+  /** Champ réglé et forme de l'écran : ce qui est posé dans la cabine tient entier dans l'image, regard droit. */
+  private champ = ''; private vues = { v: 0.73, h: 1.29 }; private base: { x: number; y: number; z: number; e: number } | null = null;
+  private cadrer(camera: Camera) {
+    const m = this.module, r = this.root; if (!m || !r) return; const g = camera.getEngine(), a = g.getRenderWidth() / Math.max(1, g.getRenderHeight()), f = this.source?.champ ?? 72, cle = `${f}|${a.toFixed(2)}|${r.uniqueId}`; if (cle === this.champ) return; this.champ = cle;
+    const v = Math.tan(f * Math.PI / 360), h = v * a, o = m.oeil(0), b = this.base ??= { x: r.position.x, y: r.position.y, z: r.position.z, e: r.scaling.x }; this.vues = { v, h }; this.feuille?.dispose(); this.feuille = null;
+    // bord droit du boîtier tourné vers le conducteur : on le glisse vers lui d'abord, on le réduit s'il le faut encore
+    const c = Math.cos(0.3), s = Math.sin(0.3), demi = L / 2 + 0.013, tient = (x: number, e: number) => (x + demi * e * c - o[0]) / (b.z - demi * e * s - o[2]) <= h * 0.95; let x = b.x, e = b.e; while (!tient(x, e) && x > b.x - 0.1) x -= 0.005; while (!tient(x, e) && e > b.e * 0.6) e -= 0.02; r.position.x = x; r.scaling.setAll(e);
+  }
+  update(exposition: number, camera: Camera) {
+    this.cadrer(camera); { const p = this.source?.papier, m = this.module; if (p) { let k = 0; if (m) { const d = camera.getForwardRay(1).direction, u = m.root.getWorldMatrix().m; k = d.x * u[4]! + d.y * u[5]! + d.z * u[6]!; } p.leve = p.leve ? k > 0.24 : k > 0.32; } }
     const s = this.source; if (!this.ecran || !this.tex || !s) return; this.tex.level = clarte(0.8, exposition); // un écran garde sa clarté, de jour comme de nuit
     this.papier(exposition); if (s.n !== this.vu) { this.vu = s.n; this.tex.getContext().drawImage(s.toile, 0, 0); this.tex.update(true); }
   }
@@ -49,12 +58,13 @@ export class Gps {
     if (!this.feuille) {
       this.fTex ??= new DynamicTexture('feuille', { width: p.toile.width, height: p.toile.height }, this.c.scene, true); if (!this.fMat) { this.fMat = new StandardMaterial('feuille', this.c.scene); this.fMat.disableLighting = true; this.fMat.emissiveTexture = this.fTex; this.fMat.diffuseColor = this.fMat.specularColor = Color3.Black(); this.fMat.backFaceCulling = false; }
       const modele = (m.ent.spec as { modele?: string }).modele, v = modele ? VISIERES[modele] : undefined; if (modele && !v) { this.pli = 0; return; }
-      const place = v ? sousVisiere(v, m.lay.seats[0]!) : null, l = place?.l ?? 0.22, h = l * p.toile.height / p.toile.width, N = 10, rangs = Array.from({ length: N + 1 }, (_, i) => { const t = i / N, y = -h * t, z = (v ? -0.006 : -0.014) * Math.sin(t * Math.PI * 0.8); return [new Vector3(-l / 2, y, z), new Vector3(l / 2, y, z)]; });
-      const f = this.feuille = CreateRibbon('feuille', { pathArray: rangs, uvs: rangs.flatMap((_, i) => [new Vector2(0, 1 - i / N), new Vector2(1, 1 - i / N)]) }, this.c.scene); f.material = this.fMat; f.parent = m.root; f.isPickable = false; if (place) { f.position.set(...place.p); f.rotation.set(place.a, 0, -0.02); }
-      else { const q: Vec3 = [-0.415, 1.665, 0.6]; f.position.set(...(m.forme ? m.forme.bord(...q) : q)); f.rotation.set(0.1, 0, -0.03); } this.fVu = -1;
+      const place = v ? sousVisiere(v, m.lay.seats[0]!) : null, q0: Vec3 = [-0.415, 1.665, 0.6], P = place?.p ?? (m.forme ? m.forme.bord(...q0) : q0), o = m.oeil(0), { v: V, h: Hz } = this.vues, dz = P[2] - o[2];
+      // petite et toujours entière : un tiers de la hauteur de l'image en largeur, contre le montant gauche, sous le bord haut de l'écran
+      const l = Math.min(0.6 * V * dz, place?.l ?? 0.3), h = l * p.toile.height / p.toile.width, haut = o[1] + dz * Math.tan(Math.atan(V * 0.95) - 0.035), blanc = Math.min(0.3, Math.max(place ? 0 : 0.02, P[1] - haut)), gauche = Math.max(-0.48, -Hz * 0.93) * dz + o[0], X = Math.min(P[0], Math.max(gauche, place ? P[0] - 0.1 : -9) + l / 2), N = 10, rangs = Array.from({ length: N + 1 }, (_, i) => { const t = i / N, y = -blanc - h * t, z = (v ? -0.006 : -0.014) * Math.sin(t * Math.PI * 0.8); return [new Vector3(-l / 2, y, z), new Vector3(l / 2, y, z)]; }), pince = blanc > 0.004; if (pince) rangs.unshift([new Vector3(-l / 2, 0, 0), new Vector3(l / 2, 0, 0)]); /* le papier descend du pare-soleil : sa marge haute reste vierge */
+      const f = this.feuille = CreateRibbon('feuille', { pathArray: rangs, uvs: rangs.flatMap((_, k) => { const t = pince ? Math.max(0, k - 1) : k, w = k || !pince ? 1 - t / N : 0.995; return [new Vector2(0, w), new Vector2(1, w)]; }) }, this.c.scene); f.material = this.fMat; f.parent = m.root; f.isPickable = false; f.position.set(X, P[1], P[2]); f.rotation.set(place ? Math.max(-0.12, place.a) : 0.04, 0, -0.02); this.fVu = -1;
     }
     this.feuille.setEnabled(true); this.feuille.scaling.y = Math.max(0.02, this.pli); this.fTex!.level = Math.min(clarte(0.55, expo), 1.6); if (p.n !== this.fVu) { this.fVu = p.n; this.fTex!.getContext().drawImage(p.toile, 0, 0); this.fTex!.update(true); }
   }
-  private retirer() { this.feuille?.dispose(); this.feuille = null; this.corps?.dispose(); this.ecran?.dispose(); this.root?.dispose(); this.corps = this.ecran = this.root = null; this.vu = -1; }
+  private retirer() { this.feuille?.dispose(); this.feuille = null; this.corps?.dispose(); this.ecran?.dispose(); this.root?.dispose(); this.corps = this.ecran = this.root = null; this.base = null; this.champ = ''; this.vu = -1; }
   dispose() { this.retirer(); this.mat?.dispose(); this.tex?.dispose(); this.fMat?.dispose(); this.fTex?.dispose(); }
 }

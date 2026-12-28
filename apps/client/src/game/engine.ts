@@ -3,7 +3,7 @@
 import { Engine } from '@babylonjs/core/Engines/engine';
 import type { AbstractEngine } from '@babylonjs/core/Engines/abstractEngine';
 
-export async function createEngine(canvas: HTMLCanvasElement): Promise<{ engine: AbstractEngine; canvas: HTMLCanvasElement; api: 'WebGPU' | 'WebGL 2' }> {
+export async function createEngine(canvas: HTMLCanvasElement, /** lissage du canevas lui-même : seulement si l’image y est dessinée directement */ lisse = true): Promise<{ engine: AbstractEngine; canvas: HTMLCanvasElement; api: 'WebGPU' | 'WebGL 2' }> {
   const q = new URLSearchParams(location.search);
   if (q.get('gpu') === '1' && q.get('gl') !== '1') try {
     const { WebGPUEngine } = await import('@babylonjs/core/Engines/webgpuEngine');
@@ -18,7 +18,7 @@ export async function createEngine(canvas: HTMLCanvasElement): Promise<{ engine:
     // un canevas déjà lié à WebGPU ne peut plus servir à WebGL
     const n = canvas.cloneNode() as HTMLCanvasElement; canvas.replaceWith(n); canvas = n;
   }
-  const engine = new Engine(canvas, true, { preserveDrawingBuffer: false, stencil: true, powerPreference: 'high-performance', audioEngine: false, adaptToDeviceRatio: false, /* matrices en double précision et origine flottante : voir render/world/repere.ts */ useLargeWorldRendering: true }, false);
+  const engine = new Engine(canvas, lisse, { preserveDrawingBuffer: false, stencil: true, powerPreference: 'high-performance', audioEngine: false, adaptToDeviceRatio: false, /* matrices en double précision et origine flottante : voir render/world/repere.ts */ useLargeWorldRendering: true }, false);
   if (engine.version < 2) throw new Error('Ce navigateur ne propose ni WebGPU ni WebGL 2');
   return { engine, canvas, api: 'WebGL 2' };
 }

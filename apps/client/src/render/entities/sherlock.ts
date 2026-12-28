@@ -1,5 +1,5 @@
 /**
- * Sherlock, la mascotte de SherlockOS (tous droits réservés à son auteur) : tableau de bord, cachettes et objet posé.
+ * Sherlock, la mascotte de SherlockOS (tous droits réservés à son auteur) : cachettes, puis objet que son découvreur pose où il veut.
  * Chargé à la demande, une seule instance animée à la fois, animation coupée au-delà de 6 m et en qualité basse.
  */
 import '@babylonjs/core/Bones/index.js';
@@ -9,18 +9,13 @@ import { Skeleton } from '@babylonjs/core/Bones/skeleton.js';
 import { TransformNode } from '@babylonjs/core/Meshes/transformNode.js';
 import { Texture } from '@babylonjs/core/Materials/Textures/texture.js';
 import type { Mesh, PBRMaterial, Scene } from '@babylonjs/core';
-import type { Vec3 } from '@roader/content';
+import type { ItemEnt, Tenue, Vec3 } from '@roader/content';
 import type { Pick, Quality } from '../api.ts';
-import { clamp, lerp, merge, orient, type Grp } from './geo.ts';
+import { box, clamp, cyl, lerp, merge, orient, tube, type Grp } from './geo.ts';
 import { materialsOf, metaOf, T, type Hab, type Look } from './matieres.ts';
 import { loadGlb, type Glb } from './models.ts';
 
 export type Humeur = 'repos' | 'alerte' | 'inquiet' | 'dort' | 'enquete' | 'reussite' | 'salut';
-/** Place prévue sur la planche de bord, repère du module, pour la longueur et la largeur par défaut. */
-export const PLACE_BORD: Vec3 = [0.2, 1.292, 0.885];
-/** Hiver astronomique, d'après la date réelle de l'appareil. */
-export const estHiver = (d = new Date()) => { const k = (d.getMonth() + 1) * 100 + d.getDate(); return k >= 1221 || k < 320; };
-export const tenueHiver = (altitude: number, d = new Date()) => estHiver(d) || altitude > 200;
 const BASE = `${import.meta.env?.BASE_URL ?? '/'}models/sherlock/`, HAUT = 3.34;
 
 interface Track { node: number; path: 't' | 'r' | 's'; time: Float32Array; val: Float32Array; n: number; step: boolean }
@@ -107,40 +102,68 @@ export class Sherlock {
   dispose() { if (actif === this) actif = null; this.mesh.dispose(); if (this.peau) materialsOf(this.scene).drop(this.peau); this.laine?.dispose(); this.skel.dispose(); this.root.dispose(); }
 }
 
-export interface Route { speed: number; accel: number; steer: number; pente: number; altitude: number; eye: Vec3; quality: Quality; indice?: boolean }
-/** Sherlock du tableau de bord : une humeur calculée d'après la route, sans aucune règle de jeu. */
-export class SherlockBord {
-  private s: Sherlock | null = null; private busy = false; private still = 0; private key = ''; private hiver: boolean | null = null; private hold = 0; private node: TransformNode | null = null; private at: Vec3 = PLACE_BORD; private id = ''; private seul = false;
-  constructor(private scene: Scene) {}
-  get instance() { return this.s; }
-  /** `node` : nœud du module ; null le range. */
-  installer(node: TransformNode | null, module = '', at: Vec3 = PLACE_BORD) { this.node = node; this.at = at; this.id = module; if (this.s) { this.s.montrer(!!node); if (node) { this.s.poser(at, 0.12, node).viser({ t: 'lieu', what: 'sherlock-bord' }); this.s.root.scaling.setAll(0.85); } } if (!node) this.still = 0; }
-  mood(h: Humeur) { if (h !== 'repos') this.still = 0; this.s?.mood(h); }
-  update(dt: number, r: Route) {
-    if (!this.node) return; if (this.hiver === null || (this.hold -= dt) < 0) { const w = tenueHiver(r.altitude + (this.hiver ? 12 : 0)); this.hold = 3; if (w !== this.hiver) { this.hiver = w; this.seul = false; } }
-    const key = this.hiver ? 'h' : 'b'; if (key !== this.key && !this.busy && !this.seul) { this.busy = true; void Sherlock.create(this.scene, !!this.hiver, 'sherlock-bord').then((n) => { this.busy = false; if (!n) { this.seul = true; return; } this.s?.dispose(); this.s = n; n.priorite = 2; this.key = key; this.installer(this.node, this.id, this.at); }); }
-    const s = this.s; if (!s) return; const v = Math.abs(r.speed); this.still = v < 0.4 ? this.still + dt : 0;
-    s.pencher(clamp(r.steer * v * 0.05, -0.3, 0.3), clamp(r.accel * 0.025, -0.22, 0.16));
-    if (r.accel < -5.5 && v > 3) s.mood('alerte');
-    const want: Humeur = this.still > 120 ? 'dort' : r.indice ? 'enquete' : r.pente < -0.075 && v > 4 ? 'inquiet' : 'repos'; if (LOOP[s.humeur] && want !== s.humeur) s.mood(want);
-    const w = Vector3.TransformCoordinates(Vector3.FromArray(r.eye), Matrix.Invert(this.node.getWorldMatrix())), a = Math.atan2(w.x - this.at[0], -(w.z - this.at[2])); s.regarder(v < 0.6 && this.still < 120 ? -a + 0.12 : 0); s.update(dt, Math.hypot(w.x - this.at[0], w.y - this.at[1], w.z - this.at[2]), r.quality);
-  }
-  dispose() { this.s?.dispose(); this.s = null; this.node = null; }
+export interface Route { speed: number; accel: number; steer: number; pente: number; eye: Vec3; quality: Quality; indice?: boolean }
+/** Petit bagage posé contre lui : le modèle de Sherlock, lui, ne change jamais. Repère de l'objet, face vers +z. */
+const BAGAGE: Partial<Record<Tenue, () => Grp[]>> = {
+  valise: () => [box('cuir_valise', [0.03, 0.055, 0.078], [0.088, 0.03, 0.012], 0.005), box('laiton', [0.032, 0.007, 0.012], [0.088, 0.044, 0.046], 0.002), box('noir', [0.031, 0.056, 0.006], [0.088, 0.03, -0.008], 0.001), tube('noir', [[0.088, 0.057, -0.002], [0.088, 0.068, 0.002], [0.088, 0.068, 0.022], [0.088, 0.057, 0.026]], 0.0028, 6)],
+  lanterne: () => [cyl('laiton', 0.017, 0.008, [0.09, 0.004, 0.03]), cyl('lampe', 0.011, 0.032, [0.09, 0.024, 0.03]), ...[0, 1, 2, 3].map((k) => cyl('laiton', 0.0016, 0.034, [0.09 + 0.014 * Math.cos(k * Math.PI / 2 + 0.78), 0.024, 0.03 + 0.014 * Math.sin(k * Math.PI / 2 + 0.78)], 'y', 6)), cyl('laiton', 0.018, 0.01, [0.09, 0.046, 0.03], 'y', 16, 0.007), tube('laiton', [[0.078, 0.05, 0.03], [0.082, 0.064, 0.03], [0.09, 0.069, 0.03], [0.098, 0.064, 0.03], [0.102, 0.05, 0.03]], 0.0014, 6)],
+  parapluie: () => [cyl('bois', 0.0032, 0.15, [0.09, 0.083, 0.004], 'y', 8), cyl('orange', 0.004, 0.098, [0.09, 0.075, 0.004], 'y', 12, 0.013), cyl('laiton', 0.002, 0.014, [0.09, 0.007, 0.004], 'y', 6), tube('bois', [[0.09, 0.156, 0.004], [0.09, 0.166, 0.006], [0.09, 0.17, 0.013], [0.09, 0.166, 0.02], [0.09, 0.158, 0.021]], 0.0032, 8)],
+};
+/** Ajoute son bagage à un Sherlock, sous le même nœud. */
+function bagage(scene: Scene, s: Sherlock, t: Tenue): Mesh | null {
+  const g = BAGAGE[t]?.(); if (!g) return null; const m = materialsOf(scene).mesh('sherlock-bagage', g, { look: (n) => (n === 'cuir_valise' ? { c: '#8a4f2a', r: 0.55 } : n === 'lampe' ? { e: 1.4 } : null) }); m.parent = s.root; m.rotation.y = Math.PI; m.isPickable = false; metaOf(m).hab!.dust = 0; return m;
 }
-/** Les deux cachettes à trouver à pied : ponton de l'Est et longue-vue du belvédère. Chargées à moins de 45 m. */
+interface Vue { root: TransformNode; meshes: Mesh[]; ent: ItemEnt }
+interface Pose1 { s: Sherlock | null; sac: Mesh | null; tenue: Tenue; occupe: boolean; ko: boolean }
+/** Loin de l'œil, la petite forme simple suffit ; et jamais plus de quatre modèles détaillés à la fois. */
+const PRES = 22, MAX = 4;
+/** Les Sherlock trouvés puis posés par les joueurs : ils ne vivent que là où quelqu'un les a mis. Une humeur suit la route quand il voyage avec nous. */
+export class SherlockPoses {
+  private l = new Map<string, Pose1>(); private still = 0; private avec: Sherlock[] = [];
+  constructor(private scene: Scene) {}
+  /** Un Sherlock voyage avec nous, ou se tient tout près. */ get present() { return this.avec.length > 0; }
+  mailles(id: string): Mesh[] { const p = this.l.get(id); return p?.s ? [p.s.mesh] : []; }
+  mood(h: Humeur) { if (h !== 'repos') this.still = 0; for (const s of this.avec) s.mood(h); }
+  oublier(id: string) { const p = this.l.get(id); if (p) { p.sac?.dispose(); p.s?.dispose(); this.l.delete(id); } }
+  /** `vues` : objets Sherlock affichés. `bord` : vraie place sur la planche de ce véhicule, ou null. */
+  update(dt: number, vues: Vue[], r: Route, module: string | null, bord: (module: string, p: Vec3) => Vec3 | null, amb: (module: string) => number) {
+    const v = Math.abs(r.speed); this.still = module && v < 0.4 ? this.still + dt : 0; this.avec = []; const la = new Set<string>(); if (!vues.length && !this.l.size) return;
+    const tri = vues.filter((q) => q.root.isEnabled()).map((q) => { const l = q.ent.loc, p = l.at === 'module' ? bord(l.module, l.p) : null; if (p) q.root.position.set(...p); q.root.computeWorldMatrix(true); const w = q.root.getAbsolutePosition(); return { q, p, w, d: Math.hypot(w.x - r.eye[0], w.y - r.eye[1], w.z - r.eye[2]) }; }).sort((a, b) => a.d - b.d);
+    tri.forEach(({ q, p, w, d }, n) => {
+      const id = q.ent.id, l = q.ent.loc, tenue = q.ent.tenue ?? 'base'; let e = this.l.get(id); if (n >= MAX || d > PRES + (e?.s ? 6 : 0)) return; la.add(id); if (e && e.tenue !== tenue) { this.oublier(id); e = undefined; }
+      if (!e) { const n1: Pose1 = e = { s: null, sac: null, tenue, occupe: true, ko: false }; this.l.set(id, n1); void Sherlock.create(this.scene, tenue === 'hiver', 'sherlock-' + id).then((s) => { n1.occupe = false; if (!s) { n1.ko = true; return; } if (this.l.get(id) !== n1) { s.dispose(); return; } n1.s = s; n1.sac = bagage(this.scene, s, tenue); }); }
+      const s = e.s; if (!s) return; for (const m of q.meshes) if (m.isEnabled(false)) m.setEnabled(false);
+      if (s.root.parent !== q.root) s.poser([0, 0, 0], Math.PI, q.root); s.viser(l.at === 'main' ? null : { t: 'item', id }); s.root.scaling.setAll(p ? 0.85 : 1);
+      const nous = l.at === 'module' && l.module === module; s.priorite = p && nous ? 2 : 0; if (nous || d < 4 && l.at !== 'main') this.avec.push(s); const a0 = l.at === 'module' ? amb(l.module) : 1; s.hab.amb = a0; if (e.sac) metaOf(e.sac).hab!.amb = a0;
+      if (nous) {
+        s.pencher(clamp(r.steer * v * 0.05, -0.3, 0.3), clamp(r.accel * 0.025, -0.22, 0.16)); if (r.accel < -5.5 && v > 3) s.mood('alerte');
+        const want: Humeur = this.still > 120 ? 'dort' : r.indice ? 'enquete' : r.pente < -0.075 && v > 4 ? 'inquiet' : 'repos'; if (LOOP[s.humeur] && want !== s.humeur) s.mood(want);
+      } else { s.pencher(0, 0); const want: Humeur = r.indice && d < 8 ? 'enquete' : 'repos'; if (LOOP[s.humeur] && want !== s.humeur) s.mood(want); }
+      const f = Vector3.TransformNormal(Vector3.Forward(), q.root.getWorldMatrix()), a = Math.atan2(r.eye[0] - w.x, r.eye[2] - w.z) - Math.atan2(f.x, f.z); s.regarder(d < 5 && (!nous || v < 0.6 && this.still < 120) ? Math.atan2(Math.sin(a), Math.cos(a)) : 0); s.update(dt, d, r.quality);
+    });
+    for (const id of [...this.l.keys()]) if (!la.has(id)) { const q = vues.find((o) => o.ent.id === id); this.oublier(id); for (const m of q?.meshes ?? []) m.setEnabled(true); }
+  }
+  dispose() { for (const id of [...this.l.keys()]) this.oublier(id); }
+}
+/** Un Sherlock caché, tel qu'il attend ce joueur. */
+export interface Cachette { what: string; p: Vec3; yaw: number; tenue: Tenue }
+/** Cachettes à trouver à pied, chargées à moins de 45 m. Celles que ce joueur a vidées n'y sont plus, pour lui. */
 export class SherlockCaches {
-  private list: { what: string; p: Vec3; yaw: number; s: Sherlock | null; busy: boolean; seen: boolean; ko: boolean }[] = [];
+  private list: (Cachette & { s: Sherlock | null; sac: Mesh | null; busy: boolean; seen: boolean; ko: boolean })[] = [];
   constructor(private scene: Scene) {}
   /** `what` est repris dans `metadata.pick` : { t: 'lieu', what }. Le lacet suit la convention du jeu : 0 regarde vers +z. */
-  cacher(what: string, p: Vec3, yaw = 0) { this.list.push({ what, p, yaw, s: null, busy: false, seen: false, ko: false }); return this; }
+  regler(l: Cachette[]) {
+    this.list = this.list.filter((c) => { const la = l.some((q) => q.what === c.what && q.tenue === c.tenue); if (!la) { c.ko = true; c.sac?.dispose(); c.s?.dispose(); c.s = null; } return la; });
+    for (const q of l) if (!this.list.some((c) => c.what === q.what)) this.list.push({ ...q, s: null, sac: null, busy: false, seen: false, ko: false });
+  }
   saluer(what: string) { this.list.find((c) => c.what === what)?.s?.mood('salut'); }
   update(dt: number, eye: Vec3, quality: Quality) {
     for (const c of this.list) {
       const dx = eye[0] - c.p[0], dz = eye[2] - c.p[2], d = Math.hypot(dx, eye[1] - c.p[1], dz);
-      if (d < 45 && !c.s && !c.busy && !c.ko) { c.busy = true; void Sherlock.create(this.scene, tenueHiver(c.p[1]), c.what).then((s) => { c.busy = false; c.s = s; c.ko = !s; s?.poser(c.p, c.yaw + Math.PI).viser({ t: 'lieu', what: c.what }); if (s) s.priorite = 1; }); }
-      else if (d > 60 && c.s) { c.s.dispose(); c.s = null; c.seen = false; }
+      if (d < 45 && !c.s && !c.busy && !c.ko) { c.busy = true; void Sherlock.create(this.scene, c.tenue === 'hiver', c.what).then((s) => { c.busy = false; if (c.ko) { s?.dispose(); return; } c.s = s; c.ko = !s; s?.poser(c.p, c.yaw + Math.PI).viser({ t: 'lieu', what: c.what }); if (s) { s.priorite = 1; c.sac = bagage(this.scene, s, c.tenue); } }); }
+      else if (d > 60 && c.s) { c.sac?.dispose(); c.sac = null; c.s.dispose(); c.s = null; c.seen = false; }
       if (!c.s) continue; const near = d < 2.4; if (near && !c.seen) { c.seen = true; c.s.mood('salut'); } if (d > 5) c.seen = false; let a = Math.atan2(dx, dz) - c.yaw; a = Math.atan2(Math.sin(a), Math.cos(a)); c.s.regarder(d < 5 ? a : 0); c.s.update(dt, d, quality);
     }
   }
-  dispose() { for (const c of this.list) c.s?.dispose(); this.list = []; }
+  dispose() { this.regler([]); }
 }

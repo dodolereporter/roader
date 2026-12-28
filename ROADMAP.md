@@ -16,9 +16,27 @@ Cette liste fait foi. Les cases des étapes plus bas datent parfois du 27/12 et 
    - [ ] Menu filmé en direct dans le vrai monde ; arrivée dans une grange avec un véhicule à remonter
    - [ ] Groupe de route, rejoindre, ami suivi en direct sur le GPS ; trajets panoramiques ou sans autoroute
    - [ ] Marché, prêts, contrats ; mode photo ; 134 effets sur 329 (21 partiels)
+   - [ ] **Récolte** (demande du 28/12) : ressources à ramasser, découper et démonter dans le monde, outils à améliorer, ateliers de transformation, revente ; repousse, et de plus en plus rare en s'éloignant
+   - [ ] **Exploration** (demande du 28/12) : lieux cachés, coffres, indices à suivre, points de vue, carte qui se dévoile en roulant, trouvailles propres à chaque région, collections au carnet
+   - [ ] **Tout se prend** (demande du 28/12) : chaque objet visible du décor peut être pris ; le lourd à deux, au diable, au treuil ou en remorque ; le scellé se démonte ; vu par tous et sauvegardé
 3. **À terminer ou à vérifier**
+   - [ ] Compte pour reprendre sa partie partout (demande du 28/12) : Discord et Google d'abord, Apple ensuite ; on joue sans compte, la partie en cours se rattache au compte sans rien perdre ; plusieurs appareils, déconnexion, suppression du compte, page de confidentialité. Aujourd'hui la partie tient à un jeton gardé dans le navigateur
+   - [ ] Applications (demande du 28/12, à étudier) : jeu installable depuis le navigateur, puis application PC légère, puis Android et iPhone après essais sur de vrais téléphones ; moteur entier en Rust non retenu pour l'instant
+   - [ ] WebGPU (accord du 28/12) : prototype mesuré contre WebGL 2 d'abord, puis conversion du décor si le gain est réel ; WebGL 2 reste en repli
+   - [ ] Retour des objets, coffres et ressources (demande du 28/12) : étalé, jamais tout vide d'un coup, part garantie pour chaque joueur, selon le nombre de joueurs
+   - [ ] Nuit lente sur petit portable en « Légère », fluide le jour (retour du 28/12) : mesurer jour contre nuit, but +5 % au plus ; toute mesure de vitesse se fait désormais aussi de nuit
+   - [ ] Tout interchangeable (demande du 28/12) : les pièces d'origine se démontent aussi et vont sur n'importe quel véhicule, avec adaptation et conséquences
+   - [ ] Rien ne se traverse (retour du 28/12) : pièces montées, décor, objets posés, portés et lancés, avec contrôle automatique
+   - [ ] Emotes (demande du 28/12) : roue pour les choisir, emotes seul et emotes à deux avec un autre joueur, sur invitation acceptée, vues par tous
+   - [ ] Ponts réalistes et variés (retour du 28/12 : « juste des blocs ») : pierre à arches, béton, métal, bois, suspendu, avec culées, piles, garde-corps et raccords aux berges
+   - [ ] Fins de route coupées net ou qui flottent en arrivant sur une place ; textures qui clignotent ou se chevauchent au sol (retour du 28/12)
+   - [ ] Lumières réalistes (retour du 28/12) : lampes, néons, phares, salles, soleil et ombres, avec une table commune des sources et la lumière rebondie
+   - [ ] Villes : toits, façades, vraies rues, boutiques utiles, styles par région
+   - [ ] Animations du joueur : pas fluides (retour du 28/12), marche, course et arrêts en premier
+   - [ ] Personnalisation du véhicule et du personnage à refaire : on voit chaque pièce, on l'essaie en direct avant de valider
+   - [ ] Optimisation dans tous les modes, sans perte visible en « Équilibrée » et « Détaillée »
    - [ ] Charge lourde, remorque, réparation, photo et convoi joués jusqu'à la paie
-   - [ ] Sherlock : à trouver dans le monde, plus jamais donné au départ
+   - [x] Sherlock : à trouver dans le monde, plus jamais donné au départ ; objet que l'on pose soi-même, cinq tenues, collection au carnet
    - [ ] Meubles, décos et objets à trouver sur la carte : posés dans le décor ou rangés dans des coffres, malles, valises et épaves ; tout le catalogue trouvable
    - [ ] Sac à dos, grille d'inventaire, dépôts ; nuit lisible ; rues vides ; gares, refuges et aires
    - [ ] Sons jugés à l'oreille ; voix avec de vrais micros ; parties à 4 puis 8 joueurs
@@ -42,7 +60,7 @@ Réussir d'abord une soirée à deux aux Rives, puis agrandir le monde. La plus 
 - Routes tracées par `scripts/bake-world.ts` et figées dans `roads.baked.json`.
 - Tuiles de 256 m au lieu des 512 m proposés : la même maille de 4 m sert au rendu proche et aux collisions.
 
-- **Easter eggs Sherlock** (demande du 27/12/2026) : la mascotte de SherlockOS se pose sur le tableau de bord, avec sa version hiver. Droits réservés à son auteur. Détail dans `docs/CONTRATS.md`.
+- **Easter eggs Sherlock** (demande du 27/12/2026) : la mascotte de SherlockOS se trouve dans le monde, puis se pose où l'on veut, tableau de bord compris. Droits réservés à son auteur. Détail dans `docs/CONTRATS.md`.
 
 ## Étape 0 : socle
 
@@ -104,7 +122,7 @@ Première partie, monter son véhicule :
 - [~] Cinq remorques construites, attelées, prêtées et dételées par clients réseau (`tests/adversaire.test.ts`), montée de la corniche et du Poste vérifiée ; pas fait à la main dans un navigateur
 - [~] Collision, mode tranquille, casse légère et réparation gratuite : règles vérifiées par clients réseau ; effet à l'écran pas vu
 - [~] Troc entre joueurs : règles vérifiées par clients réseau, table ouverte dans un navigateur ; échange complet à deux écrans pas fait
-- [~] Sherlock : tableau de bord, tenue d'hiver, caresse et deux cachettes vus en jeu ; salut au klaxon pas constaté
+- [~] Sherlock : départ sans lui, cachette, pose au tableau de bord, caresse et retour en partie vus en jeu ; salut au klaxon pas constaté
 
 ## Étape 2 quinquies : amis et GPS
 

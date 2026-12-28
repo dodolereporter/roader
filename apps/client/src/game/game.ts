@@ -1,5 +1,6 @@
 /** Cœur du jeu : relie réseau, prédiction, regard, rendu et son. Boucle à pas fixe de 60 Hz, affichage libre. */
 import { Attente } from './attente.ts';
+import { viserMaille } from './visee.ts';
 import { installerRepere } from '../render/world/repere.ts';
 import { FreeCamera } from '@babylonjs/core/Cameras/freeCamera';
 import { Ray } from '@babylonjs/core/Culling/ray';
@@ -9,10 +10,10 @@ import type { AbstractMesh } from '@babylonjs/core/Meshes/abstractMesh';
 import { Color4 } from '@babylonjs/core/Maths/math.color';
 import { Quaternion, Vector3 } from '@babylonjs/core/Maths/math.vector';
 import { Scene } from '@babylonjs/core/scene';
-import { aPorte, basse, bruitEchappement, estFixe, isBox, isCar, layoutOf, muet, overall, rapportDe, regimeDe, type ItemEnt, type ModuleEnt, type Pose, type Slot, type Vec3 } from '@roader/content';
+import { MATIERE, aPorte, basse, bruitEchappement, estFixe, isBox, isCar, layoutOf, muet, overall, placePlanche, surPlanche, rapportDe, regimeDe, type ItemEnt, type ModuleEnt, type Pose, type Slot, type Vec3 } from '@roader/content';
 import { BTN, DAY_MS, fixerCiel, hourAt, rainAt, REACH, wetnessAt, type Act, type Bac, type Cmd, type Emote, type Ev, type FerryPhase, type Hello, type Player, type PontPhase, type PublicPlayer, type SelfState, type Snap } from '@roader/protocol';
-import { courseDe, DT, EYE, EYE_LOW, ferryAt, initPhysics, pontA, sousPont, surPont, toWorld, wrap, yawOf } from '@roader/physics';
-import { actif, BACS, carcasses, distCarcasse, meubleVise, litVise, FLATS, garageProche, nearestRoad, PONT, pontLocal, pontMonde, pontProche, PONTS, suivreBacs, suivrePonts, WATER_Y, lakeDistance } from '@roader/world';
+import { checkPlace, courseDe, toLocal, DT, EYE, EYE_LOW, ferryAt, initPhysics, pontA, sousPont, surPont, toWorld, wrap, yawOf } from '@roader/physics';
+import { actif, BACS, carcasses, carcasseVisee, distCarcasse, FOUILLABLES, meubleVise, litVise, FLATS, garageProche, nearestRoad, PONT, pontLocal, pontMonde, pontProche, PONTS, suivreBacs, suivrePonts, WATER_Y, lakeDistance } from '@roader/world';
 import type { Env, Pick, Quality, WorldView } from '../render/api.ts';
 import type { EntityViewPlus } from '../render/entities/index.ts';
 import type { Humeur } from '../render/entities/sherlock.ts';
@@ -27,6 +28,7 @@ import { type Axes, Input, type Key } from './input.ts';
 import { choose, type Choice } from './interact.ts';
 import { Places } from './lieux.ts';
 import { Annonces } from './annonces.ts';
+import { Recoltes } from './recolte.ts';
 import { Presentoir } from '../render/presentoir.ts';
 import { debit } from '../render/debit.ts';
 import { Nuanceurs } from '../render/nuanceurs.ts';
@@ -66,6 +68,7 @@ export class Game {
     this.net = new Net({
       hello: (h) => this.hello(h), snap: (s) => this.snap(s), mod: (m) => this.late(() => this.module(m)), moddel: (id) => this.late(() => this.dropModule(id)), item: (i) => this.late(() => this.item(i)), itemdel: (id) => this.late(() => this.dropItem(id)),
       me: (p) => this.late(() => { if (JSON.stringify(this.meP?.avatar) !== JSON.stringify(p.avatar) || this.meP?.name !== p.name) this.ents.setPlayer(this.me, p.avatar, p.name); this.meP = p; ui.set({ me: p }); }), player: (p) => this.late(() => this.player(p)), bac: (b) => this.late(() => { const was = this.bac?.active; this.bac = b; this.places?.boards.setBac(b); ui.set({ bac: b }); if (was === false && b.active) { this.sound.play('reussite'); this.mood('reussite'); } }),
+      gisement: (g) => this.late(() => this.recoltes?.etat(g.id, g.reste)), carte: (l) => this.late(() => ui.set({ carteVue: new Set([...ui.get().carteVue ?? [], ...l]) })),
       ferry: (f) => this.late(() => { if (f.id) { this.traversees.set(f.id, f); return; } this.ferry = f; ui.set({ ferry: f }); }), pont: (f) => this.late(() => { const po = PONTS.find((q) => q.id === f.id); if (po) { const l = f.vers - f.de; /* l'index va au bon bouton : monter à gauche, baisser à droite, arrêt dessous */ this.ents.gesteProche?.(pontMonde(po, PONT.cx - 0.09, PONT.cy - (Math.abs(l) < 0.02 ? 0.09 : 0), PONT.cz + (Math.abs(l) < 0.02 ? 0 : l > 0 ? 0.055 : -0.055)), 1.6, 'bouton'); } this.ponts.set(f.id, { avant: this.ponts.get(f.id)?.f ?? null, f }); }), travaux: (v) => this.late(() => { this.annonces?.recevoir(v); ui.set({ courses: v }); }), trade: (t) => this.late(() => { const had = ui.get().trade; ui.set({ trade: t }); if (t && !had) this.open('troc'); if (!t && had && ui.get().panel === 'troc') this.open(null); }), ev: (e) => this.late(() => this.event(e)),
     }, (s, why) => { if (s === 'perime') { ui.set({ status: 'erreur', error: why }); return; } if (s === 'jeu') { if (this.entre) ui.set({ status: 'jeu', error: '' }); } else if (this.entre) ui.set({ status: 'coupure', error: why }); else ui.set({ status: 'chargement', progress: why ? `Le serveur se prépare (${why})` : 'Connexion' }); }, (ms) => { this.clock.rtt = ms; });
     this.com = new Communication({ me: () => this.me, seat: () => this.self?.seat ?? null, bord: () => this.local?.walk?.aboard ?? null, eye: () => this.rig.eye.p, forward: () => this.rig.forward, ents: () => this.ents, camera: this.camera, modules: () => this.local?.ents ?? new Map(), pose: (id) => this.shown.get(id) ?? null, bloque: (on) => { this.input.blocked = on; if (on) { this.input.unlock(); this.input.release(); } }, open: (p) => this.open(p), resume: () => { this.open(null); if (!coarse()) this.input.lock(); }, token: () => this.net.session?.token, mur: (a, b) => { const d = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], l = Math.hypot(...d); return l > 0.6 && !!this.local.sim.rayon([a[0], a[1], a[2]], [d[0]! / l, d[1]! / l, d[2]! / l], l - 0.3); }, son: (n) => this.sound.play(n), held: () => this.held(), exposition: () => Math.max(0.02, this.scene.imageProcessingConfiguration.exposure), assis: (id) => (this.peds.get(id)?.last()?.v.seat ?? -1) >= 0 });
@@ -82,7 +85,7 @@ export class Game {
     this.world = await this.make.world(this.scene, this.quality); say('Véhicules et personnages', 0.3);
     // le décor se fabrique dans les fils de calcul pendant que les véhicules et la physique se préparent ici
     const decor = (async () => { await joined; while (!this.wantHello) await new Promise((r) => setTimeout(r, 15)); const h: Hello = this.wantHello, id = h.spawn.seat?.module ?? h.spawn.aboard; await this.world.ready(h.modules.find((m) => m.id === id)?.pose.p ?? h.spawn.p, (part, quoi) => say(quoi, 0.3 + part * 0.6)); })(); decor.catch(() => {});
-    this.ents = await this.make.entities(this.scene, this.world, this.quality); this.ents.ecranGps(ecranGps); this.places = new Places(this.scene); this.annonces = new Annonces(this.scene, (a, n) => this.act(a, n), () => this.open('carte'), () => this.world.panneaux?.() ?? [], () => this.world.coffrets?.() ?? []); this.presentoir = new Presentoir(this.ents, this.scene);
+    this.ents = await this.make.entities(this.scene, this.world, this.quality); this.ents.ecranGps(ecranGps); this.places = new Places(this.scene); this.recoltes = new Recoltes(this.ents, (a, n) => this.act(a, n)); this.annonces = new Annonces(this.scene, (a, n) => this.act(a, n), () => this.open('carte'), () => this.world.panneaux?.() ?? [], () => this.world.coffrets?.() ?? []); this.presentoir = new Presentoir(this.ents, this.scene);
     await joined; while (!this.wantHello) await new Promise((r) => setTimeout(r, 30));
     const h = this.wantHello; this.wantHello = null; this.nuanceurs.ouvert = true; this.apply(h, true); this.ents.incarner(this.me); while (this.ents.avancer(12)) await new Promise((r) => setTimeout(r, 0)); const p = this.eyeStart(); await Promise.race([actif?.preparer(p[0], p[2], 700), new Promise((ok) => setTimeout(ok, 8000))]); suivreBacs([[p[0], p[2]]]);
     say('Sol sous les roues'); const chauffe = setInterval(() => this.scene.isReady(), 120); while (!this.local.sim.focus([[p[0], p[2], p[1]]], 150, 1)) await new Promise((r) => setTimeout(r, 0));
@@ -155,7 +158,7 @@ export class Game {
     l.predict([], () => null); for (const t of [...l.ents.keys()]) if (!h.modules.some((m) => m.id === t)) this.dropModule(t); for (const t of [...l.items.keys()]) if (!h.items.some((m) => m.id === t)) this.dropItem(t);
     for (const t of [...this.players.keys()]) if (!h.players.some((p) => p.id === t)) { this.players.delete(t); this.ents.removePlayer(t); this.peds.delete(t); }
     this.mods.clear(); this.peds.clear(); l.hist.resume(0); for (const m of h.modules) { l.ents.delete(m.id); l.sim.remove(m.id); } for (const i of h.items) this.item(i, false); for (const m of h.modules) this.module(m, false); if (!doux) this.ents.finir(); for (const p of h.players) this.player(p, false); this.ents.setPlayer(this.me, h.me.avatar, h.me.name);
-    this.mode(h.spawn); this.places?.boards.setBac(h.bac); this.publishLists(); this.annonces?.recevoir(h.travaux); ui.set({ courses: h.travaux, me: h.me, bac: h.bac, ferry: h.ferry, invite: h.invite ? (/^https?:/.test(h.invite) ? h.invite : `${location.origin}/?i=${h.invite}`) : '' });
+    this.mode(h.spawn); this.places?.boards.setBac(h.bac); this.publishLists(); this.annonces?.recevoir(h.travaux); this.local.sim.recolter(!!h.recolte); this.recoltes?.recevoir(!!h.recolte, h.gisements ?? {}); ui.set({ carteVue: h.recolte ? new Set(h.carte ?? []) : null, courses: h.travaux, me: h.me, bac: h.bac, ferry: h.ferry, invite: h.invite ? (/^https?:/.test(h.invite) ? h.invite : `${location.origin}/?i=${h.invite}`) : '' });
   }
 
   // -------------------------------------------------------------- entités
@@ -212,6 +215,8 @@ export class Game {
       case 'emote': this.emotes.set(e.player, { e: e.emote, until: now + (e.emote === 'dormir' ? 90_000 : 3500) }); break;
       case 'fantome': for (const m of this.local.sim.mods.values()) { const o = m.owner === e.a ? e.b : m.owner === e.b ? e.a : null; if (o) { if (e.on) m.ghost.add(o); else m.ghost.delete(o); } } break;
       case 'info': ui.toast(e.text); break;
+      case 'recolte': if (e.player === this.me) { this.recoltes?.commence(e.id, e.ms); this.sound.play('outil'); } this.recolter(e.id); break;
+      case 'recolte-fin': if (e.player === this.me) { this.recoltes?.finit(); if (e.ok && e.matiere) { this.sound.play('poser'); ui.toast(`${e.n} ${MATIERE[e.matiere].label.toLowerCase()} dans le sac`); } } break;
       case 'fret': this.annonces?.entendre(e.id, e.text, now + left(e.until) * 1000); ui.toast(e.text); this.sound.play('radio-ondes'); break;
       case 'recu': ui.set({ receipt: e.receipt }); this.sound.play('reussite'); break;
     }
@@ -302,7 +307,7 @@ export class Game {
     if (seat) { if (a.throttle && this.hand && seat.seat === 0) this.hand = false; c = [this.hand ? BTN.hand : 0, a.throttle, a.steer, a.brake, this.rig.yaw, pitch]; }
     else { if (a.jump) this.jumpT = 0.1; else this.jumpT -= DT; c = [(a.run ? BTN.run : 0) | (this.jumpT > 0 ? BTN.jump : 0) | (a.crouch ? BTN.crouch : 0), a.fwd, a.side, 0, wrap(this.rig.yaw), pitch]; }
     // on accélère sans avancer : proposer de se dégager
-    this.coince = seat?.seat === 0 && Math.abs(a.throttle) > 0.5 && Math.abs(v) < 0.5 ? this.coince + DT : Math.max(0, Math.min(this.coince, 6) - DT * (Math.abs(v) > 1.5 ? 4 : 1));
+    this.coince = seat?.seat === 0 && Math.abs(a.throttle) > 0.5 && Math.abs(v) < 0.5 ? this.coince + DT : /* « Dépannage » affiché reste sur la touche tant qu'on n'est pas reparti */ Math.max(0, Math.min(this.coince, 3) - DT * (Math.abs(v) > 1.5 ? 4 : seat?.seat === 0 && this.coince > 1.5 ? 0 : 1));
     if (this.rig.fall) c = [this.rising ? BTN.jump : 0, 0, 0, 0, this.rig.yaw, pitch];
     // valeurs arrondies : le serveur et la prédiction lisent exactement les mêmes nombres
     c = c.map((q, i) => i ? Math.round(q * 1e4) / 1e4 : q) as Cmd;
@@ -328,8 +333,8 @@ export class Game {
     const [x, y, z] = eye.p, far = Math.abs(this.speed()) * 5, fw = this.rig.forward; const corps = this.vol ? this.self.seat ? this.shown.get(this.self.seat.module)?.p ?? eye.p : l.walk!.p : null; l.sim.focus(corps ? [[corps[0], corps[2], corps[1]], [x, z, y]] : [[x, z, y], [x + fw[0] * Math.min(90, far), z + fw[2] * Math.min(90, far), y]], 130, 1);
     const srv = this.clock.now(now), hour = hourAt(srv), env: Env = { hour, rain: rainAt(srv), wetness: wetnessAt(srv), day: clamp(Math.sin((hour - 6.2) / 24 * 2 * Math.PI) * 2.2 + 0.18, 0, 1), time: srv / 1000, camera: eye.p, quality: this.quality, froid: this.froid += ((settings.ciel && actif && actif.gen.atlas.temperature(eye.p[0] + actif.ox, eye.p[2] + actif.oz, eye.p[1]) < -1 ? 1 : 0) - this.froid) * (1 - Math.exp(-dt / 3)), lune: (Math.floor(srv / DAY_MS + 0.5) / 8 + 0.5) % 1, region: this.pays(eye.p) }; if (!settings.ciel) { env.froid = -1; env.lune = -0.5; } l.sim.wetness = env.wetness;
     this.people(t, now, a, f, dt); this.mouiller(dt); this.rouler(dt, env); this.cockpit(dt); this.gaze(); this.presentoir.placer(dt, this.camera);
-    const near = { eye: eye.p, speed: this.speed(), quality: this.quality, clues: new Set(this.meP?.journal.map((j) => j.key) ?? []) };
-    this.annonces?.update(eye.p); this.ents.indice(this.places.clue(near)); for (const r of this.local.sim.renverses.splice(0)) { this.world.renverser?.(r.x, r.z, r.vx, r.vz); this.sound.play('chute', [r.x, this.floorAt([r.x, eye.p[1], r.z]), r.z], Math.min(1, r.kg / 25)); } this.world.update(dt, env); this.com.image3d(now); this.ents.update(dt, env, this.camera); this.places.update(dt, near);
+    const near = { eye: eye.p, speed: this.speed(), quality: this.quality, trouves: this.meP?.sherlock };
+    this.annonces?.update(eye.p); this.recoltes?.update(eye.p); this.ents.indice(this.ents.sherlock.present && this.places.clue(near)); for (const r of this.local.sim.renverses.splice(0)) { this.world.renverser?.(r.x, r.z, r.vx, r.vz); this.sound.play('chute', [r.x, this.floorAt([r.x, eye.p[1], r.z]), r.z], Math.min(1, r.kg / 25)); } this.world.update(dt, env); this.com.image3d(now); this.ents.update(dt, env, this.camera); this.places.update(dt, near);
     this.hear(dt, env, eye); this.nuanceurs.image(); if (this.prepare()) { this.scene.render(); this.attente.envoyee(now); } this.images++; this.presentoir.photographier(now); this.stats(dt, now, env);
   }
   /** Change de niveau de rendu. Les nuanceurs d'ombre changent de forme : l'image se fige un instant plutôt que de clignoter avec les anciens. */
@@ -406,7 +411,7 @@ export class Game {
     const g = this.local.sim.rayon([e[0], e[1], e[2]], [d[0], d[1], d[2]], REACH + 1);
     // le bâti dépasse parfois d'un meuble à utiliser : à quelques centimètres près, c'est le meuble qui répond
     if (g) ray.length = Math.min(ray.length, g.t + 0.25);
-    const tenu = this.held()?.id, hit = this.scene.pickWithRay(ray, (m) => ok(m) && m.metadata.pick.t !== 'sol' && !(m.metadata.pick.t === 'item' && m.metadata.pick.id === tenu)); // jamais l'objet porté : un moteur pend devant les yeux
+    const tenu = this.held()?.id, hit = viserMaille(this.scene, ray, (m) => ok(m) && m.metadata.pick.t !== 'sol' && !(m.metadata.pick.t === 'item' && m.metadata.pick.id === tenu)); // jamais l'objet porté : un moteur pend devant les yeux
     if (!hit?.hit || !hit.pickedPoint || g && hit.distance > g.t + 0.02 && hit.pickedMesh!.metadata.pick.t !== 'lieu') { if (!g) return null; const t = g.t; return { p: [e[0] + d[0] * t, e[1] + d[1] * t, e[2] + d[2] * t], n: g.n, dist: t, pick: { t: 'sol' } }; }
     const n = hit.getNormal(true, false) ?? Vector3.Up(); if (n.x * d[0] + n.y * d[1] + n.z * d[2] > 0) n.scaleInPlace(-1); return { p: [hit.pickedPoint!.x, hit.pickedPoint!.y, hit.pickedPoint!.z], n: [n.x, n.y, n.z], dist: hit.distance, pick: hit.pickedMesh!.metadata.pick as Pick };
   }
@@ -417,7 +422,7 @@ export class Game {
   private venu: { id: string; loc: ItemEnt['loc'] } | null = null;
   private gaze() {
     const l = this.local, held = this.held(), s = this.self!; let aim = this.rig.fall || this.vol || this.input.blocked ? null : this.sight(!!held); if (aim && aim.dist > REACH) aim = null; const aboard = l.walk?.aboard ?? null; this.spot = null;
-    if (aim?.pick?.t === 'sol' && !held && !aboard && !s.seat) { const q = aim.p, e = carcasses(q[0], q[2]).find((k) => distCarcasse(k, q) < 0.35 && q[1] > k.y + 0.12 && q[1] < k.y + k.haut + 0.6); if (e) aim = { ...aim, pick: { t: 'lieu', what: e.id } as Aim['pick'] }; else { const b = litVise(q); if (b) aim = { ...aim, pick: { t: 'lieu', what: 'lit:' + b.id } as Aim['pick'] }; else { const m = meubleVise(q); if (m) aim = { ...aim, pick: { t: 'lieu', what: m } as Aim['pick'] }; } } }
+    if (aim?.pick?.t === 'sol' && !held && !aboard && !s.seat) { const q = aim.p, e = carcasseVisee(this.rig.eye.p, this.rig.forward, aim.dist) ?? carcasses(q[0], q[2]).find((k) => distCarcasse(k, q) < 0.35 && q[1] > k.y + 0.12 && q[1] < k.y + k.haut + 0.6); if (e) aim = { ...aim, pick: { t: 'lieu', what: e.id } as Aim['pick'] }; else { const b = litVise(q); if (b) aim = { ...aim, pick: { t: 'lieu', what: 'lit:' + b.id } as Aim['pick'] }; else { const m = meubleVise(q); if (m) aim = { ...aim, pick: { t: 'lieu', what: m } as Aim['pick'] }; } } }
     if (!held && !aboard && !s.seat && !this.rig.fall && !this.vol && !this.input.blocked) aim = this.annonces?.viser(aim, this.rig.eye.p, this.rig.forward, REACH) ?? null;
     const wheel = this.input.takeWheel(); if (held) this.turnHeld = wrap(this.turnHeld + wheel * Math.PI / 36); else this.turnHeld = 0;
     // sans maillage visé, le sol simulé répond : la pose reste possible partout
@@ -429,6 +434,7 @@ export class Game {
       else if (this.spot?.why === VEHICULE && e && !layoutOf(e.spec).inside) this.spot = { ...this.spot, why: layoutOf(e.spec).soute ? PAR_L_ARRIERE : SANS_SOUTE };
       if (this.spot && e && estFixe(held.def)) this.spot = { ...this.spot, why: 'Trop lourd pour un véhicule : posez-le dehors' };
     }
+    if (held && s.seat && !this.vol && !this.input.blocked) this.spot = this.planche(held, s.seat);
     this.choice = this.rig.fall ? { primary: this.rig.fall.t > 0.9 ? { label: 'Se relever', run: () => this.rise() } : null, secondary: null, pick: null } : choose({
       couche: !!s.lit, me: this.me, pick: aim?.pick as Pick | null ?? null, at: this.rig.eye.p, seated: !!s.seat, tete: s.seat && !this.vol ? this.rig.yaw : 0, aboard, speed: this.speed(), held, pont: this.pontVu, travail: (id) => this.travail(id), dessous: this.sous = this.dessous(), radio: this.sound.radioOn, seat: s.seat, modules: l.ents, items: l.items, bac: this.bac, pose: (id) => this.shown.get(id) ?? null,
       occupied: (m, i) => { for (const [id, k] of this.peds) { const v = k.last()?.v; if (v?.module === m && v.seat === i) return this.players.get(id)?.name ?? 'un voyageur'; } return null; }, read: new Set(this.meP?.journal.map((j) => j.key) ?? []),
@@ -436,11 +442,25 @@ export class Game {
       act: (a, k) => { if (a.k === 'prendre') { const i = l.items.get(a.item); this.venu = i && (i.loc.at === 'module' || i.loc.at === 'monde') ? { id: i.id, loc: i.loc } : null; } this.act(a, k); }, open: (p) => this.open(p), place: () => this.place(), canPlace: this.spot ? this.spot.why : undefined, toggleRadio: () => this.sound.setRadio(!this.sound.radioOn), pet: () => { this.mood('salut'); }, note: (w) => this.places.found(w),
     });
     if (!this.rig.fall) this.com.proposer(this.choice, aim?.pick as Pick | null ?? null, !!s.seat && Math.abs(this.speed()) > 8, held ? 0 : wheel);
-    const c = this.choice.primary, g = sansFantome(this.spot?.why ?? null) ? null : c ? c.place ? this.spot : null : this.choice.pick?.t === 'organe' ? null : this.spot, /* refus d'une baie : la raison suffit, pas de gabarit rouge en travers du capot */ gp = g?.module ? this.shown.get(g.module) : null; if (g) { const q: Pose['q'] = [0, Math.sin(g.yaw / 2), 0, Math.cos(g.yaw / 2)]; this.ents.ghost(held, gp ? { p: toWorld(gp, g.p), q: mul(gp.q, q) } : { p: g.p, q }, !g.why); } else this.ents.ghost(held, null, false);
+    const c = this.choice.primary, g = sansFantome(this.spot?.why ?? null) ? null : c ? c.place ? this.spot : null : this.choice.pick?.t === 'organe' ? null : this.spot, /* refus d'une baie : la raison suffit, pas de gabarit rouge en travers du capot */ gp = g?.module ? this.shown.get(g.module) : null; if (g) { const q: Pose['q'] = [0, Math.sin(g.yaw / 2), 0, Math.cos(g.yaw / 2)]; this.ents.ghost(held, gp ? { p: toWorld(gp, (held && this.ents.bord(g.module!, g.p, held.def)) ?? g.p), q: mul(gp.q, q) } : { p: g.p, q }, !g.why); } else this.ents.ghost(held, null, false);
     if (held && !s.seat && !aboard && this.choice.secondary?.label === 'Boire' && this.eauDe(this.local.walk!.p, false).nage) this.choice.secondary = null; // on ne boit pas en nageant
-    if (this.annonces && !this.rig.fall) { const f = this.rig.forward; this.choice = this.annonces.choisir(this.choice, { pick: (aim?.pick ?? null) as Pick | null, held, seat: s.seat?.seat ?? null, aboard, speed: this.speed(), pos: this.rig.eye.p, cap: Math.atan2(f[0], f[2]), items: l.items }); }
+    if (held && !s.seat && !aboard && !this.rig.fall && !this.vol && !this.input.blocked) { // les bras pris, on fouille quand même : la trouvaille part au dépôt
+      const o = this.rig.eye.p, d = this.rig.forward, e = carcasseVisee(o, d, l.sim.rayon([o[0], o[1], o[2]], [d[0], d[1], d[2]], REACH)?.t ?? REACH);
+      if (e) this.choice.secondary = this.choice.primary ?? this.choice.secondary; if (e) this.choice.primary = { label: FOUILLABLES[e.id.split(':')[1]!] ?? 'Fouiller l’épave', run: () => this.act({ k: 'fouiller', spot: e.id }, 'outil') };
+    }
+    if (this.annonces && !this.rig.fall) { const f = this.rig.forward; const lu = held && !s.seat && !aboard && !this.vol && !this.input.blocked ? this.annonces.viser(null, this.rig.eye.p, f, REACH)?.pick : null; /* les bras pris, on lit et décroche quand même */ this.choice = this.annonces.choisir(this.choice, { pick: (lu ?? aim?.pick ?? null) as Pick | null, held, seat: s.seat?.seat ?? null, aboard, speed: this.speed(), pos: this.rig.eye.p, cap: Math.atan2(f[0], f[2]), items: l.items }); }
+    if (this.recoltes && !this.rig.fall && !this.vol && !this.input.blocked) this.choice = this.recoltes.choisir(this.choice, { pick: aim?.pick as Pick | null ?? null, at: this.rig.eye.p, pied: !s.seat && !aboard && !s.lit, held: !!held, recolte: this.meP?.recolte, modules: l.ents, vitesse: Math.abs(this.speed()), droit: (m) => m.owner === this.me || m.access === 'tous' || m.access === 'amis' && !!this.meP?.friends.includes(m.owner), ecart: (id) => { const q = this.shown.get(id), e = l.ents.get(id); if (!q || !e) return 99; const v = toLocal(q, this.rig.eye.p); return Math.hypot(Math.max(0, Math.abs(v[0]) - e.spec.wid / 2), Math.max(0, Math.abs(v[2]) - e.spec.len / 2)); } });
     if (this.coince > 1.5 && s.seat) this.choice.secondary = { label: 'Dépannage', run: () => { this.coince = 0; this.open('secours'); } };
     this.ents.highlight(this.choice.primary || this.choice.secondary ? this.choice.pick : null);
+  }
+  private recoltes: Recoltes | null = null;
+  /** En attendant les vrais gestes de récolte : qui se tient devant le gisement s'y affaire comme sur une réparation. */
+  private recolter(id: string) { const p = this.recoltes?.ou(id); if (p) this.ents.gesteProche?.(p, 3.4, 'reparer'); }
+  /** Assis à l'avant, le regard sur la planche de bord : la place libre la plus proche. */
+  private planche(h: ItemEnt, k: { module: string; seat: number }): Spot | null {
+    const e = this.local.ents.get(k.module), q = this.shown.get(k.module), c = placePlanche(0, h.def), b = e && surPlanche(e.spec.kind, h.def, c) ? this.ents.bord(k.module, c, h.def) : null; if (!e || !q || !b || k.seat > 1) return null;
+    const o = this.rig.eye.p, f = this.rig.forward, a = toLocal(q, o), v = toLocal(q, [o[0] + f[0], o[1] + f[1], o[2] + f[2]]), t = (b[2] - a[2]) / (v[2] - a[2]); if (!(t > 0 && t < 3)) return null; const y = a[1] + (v[1] - a[1]) * t; if (y < b[1] - 0.4 || y > b[1] + 0.3) return null;
+    const x = a[0] + (v[0] - a[0]) * t, p = placePlanche(c[1] > 1.5 ? x : x * c[0] / b[0], h.def), yaw = wrap(Math.PI + 0.3 + this.turnHeld); return { module: k.module, p, yaw, on: null, why: checkPlace(e.spec, this.local.itemsOf(e.id), h, p, yaw, null) };
   }
   private within(e: ModuleEnt, pose: Pose, p: Vec3) { const i = layoutOf(e.spec).inside!, y = yawOf(pose.q), dx = p[0] - pose.p[0], dz = p[2] - pose.p[2], x = dx * Math.cos(y) - dz * Math.sin(y), z = dx * Math.sin(y) + dz * Math.cos(y); return x > i.x0 - 0.02 && x < i.x1 + 0.02 && z > i.z0 - 0.02 && z < i.z1 + 0.02; }
   private place() { const h = this.held(), s = this.spot; if (h && s && !s.why) this.act({ k: 'poser', item: h.id, module: s.module, p: s.p, yaw: s.yaw, on: s.on }, 'poser'); }

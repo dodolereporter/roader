@@ -8,6 +8,15 @@ from formes import *
 ETOFFES = ['cuir', 'skai', 'velours', 'ras', 'tissu', 'tweed', 'carreaux', 'fleuri', 'toile', 'jute']
 
 
+# creux de l'assise, relevé sur les modèles : hauteur au milieu, recul du dossier 18 cm plus haut. Le véhicule y assied son occupant.
+CREUX = {'banquette_avant': (0.294, 0.267), 'banquette_capitonnee': (0.284, 0.237), 'banquette_rayures': (0.291, 0.268), 'siege_baquet': (0.189, 0.232), 'siege_billes': (0.313, 0.242), 'siege_capitonne': (0.316, 0.237), 'siege_deux_tons': (0.312, 0.27), 'siege_harnais': (0.193, 0.252), 'siege_haut_70': (0.314, 0.239), 'siege_lattes': (0.265, 0.208), 'siege_mouton': (0.325, 0.248), 'siege_plisse': (0.311, 0.249), 'siege_rotin': (0.269, 0.214), 'siege_routier': (0.365, 0.229), 'siege_toile_tubes': (0.21, 0.227), 'siege_tracteur': (0.252, 0.18)}
+
+
+def creux(o):
+    LEGERS[o.cle] = 1400 if 'banquette' in o.cle else 900  # le pick-up d'origine compte 911 triangles par place à ce niveau
+    return (0, -CREUX[o.cle][1], CREUX[o.cle][0])
+
+
 def fil(P, n=8):
     """Profil (y, z) lissé, paramétré par sa longueur : rend le point et la normale côté passager."""
     C = courbe([(0, y, z) for y, z in P], n); L = [0]
@@ -62,19 +71,19 @@ BAS = [(.245, .235), (.225, .285), (.12, .292), (-.02, .268), (-.13, .262), (-.1
 
 @fiche('siege_plisse', 'Siège à tuyaux piqués', (.50, .82, .60), 13, 62, 'années 60', 'commun', (), 'skai', ETOFFES, seat=True)
 def _(p, o):
-    o.monte('siege'); pieds(p, .38, .40, .13); socle(p); garni(p, BAS, .50, 'skai', .060, plis(.0445, .013, True, .18), .040, .012, nu=46, nv=22, dos='noir', passe='cuir_blanc'); bandeau(p, .243, 'skai')
+    o.monte('siege', creux(o)); pieds(p, .38, .40, .13); socle(p); garni(p, BAS, .50, 'skai', .060, plis(.0445, .013, True, .18), .040, .012, nu=46, nv=22, dos='noir', passe='cuir_blanc'); bandeau(p, .243, 'skai')
     p.lisse([(.258, .0, .21), (.272, -.06, .235), (.274, -.13, .275)], .006, 'chrome', 6, 4); p.boule(.011, (.274, -.135, .279), 'noir', 10, 7)
 
 
 @fiche('siege_haut_70', 'Siège à haut dossier, gros boudins', (.52, 1.06, .62), 15, 78, 'années 70', 'peu commun', (), 'velours', ETOFFES, seat=True)
 def _(p, o):
-    o.monte('siege'); pieds(p, .38, .40, .13); socle(p); P = BAS[:-1] + [(-.290, .70), (-.315, .84), (-.318, .985)]
+    o.monte('siege', creux(o)); pieds(p, .38, .40, .13); socle(p); P = BAS[:-1] + [(-.290, .70), (-.315, .84), (-.318, .985)]
     garni(p, P, .52, 'velours', .060, plis(.098, .024, False), .045, .016, lambda t: 1 - .30 * max(0, min(1, (t - .76) / .16)) ** 1.6, 22, 60, dos='velours'); bandeau(p, .250, 'velours')
 
 
 @fiche('siege_capitonne', 'Fauteuil de conduite capitonné', (.56, .94, .64), 19, 120, 'grande route', 'rare', (), 'cuir', ETOFFES, seat=True)
 def _(p, o):
-    o.monte('siege'); pieds(p, .40, .42, .13); socle(p, 'noyer'); P = BAS[:-1] + [(-.292, .69), (-.330, .85)]; pas = .118
+    o.monte('siege', creux(o)); pieds(p, .40, .42, .13); socle(p, 'noyer'); P = BAS[:-1] + [(-.292, .69), (-.330, .85)]; pas = .118
     f = garni(p, P, .54, 'cuir', .066, losanges(pas, .020), .045, .018, lambda t: 1 - .10 * max(0, (t - .85) / .15) ** 2, 50, 58, dos='cuir')
     for i in range(-4, 16):
         for j in range(-8, 12):  # un bouton au creux de chaque losange
@@ -86,7 +95,7 @@ def _(p, o):
 
 @fiche('siege_baquet', 'Baquet à coque peinte', (.50, .88, .58), 9, 95, 'course d’autrefois', 'peu commun', (), 'cuir', ETOFFES, seat=True)
 def _(p, o):
-    o.monte('siege'); pieds(p, .36, .36, .15); P = [(.250, .200), (.20, .235), (.05, .215), (-.10, .190), (-.180, .225), (-.225, .34), (-.262, .52), (-.300, .70), (-.325, .80)]; f = fil(P)
+    o.monte('siege', creux(o)); pieds(p, .36, .36, .15); P = [(.250, .200), (.20, .235), (.05, .215), (-.10, .190), (-.180, .225), (-.225, .34), (-.262, .52), (-.300, .70), (-.325, .80)]; f = fil(P)
     def coque(u, v):
         x = 1 - 2 * u; q, n = f(v); a = .118 * abs(x) ** 3 * (.55 + .45 * sin(pi * min(1, v * 1.35))) * (1 - .75 * max(0, (v - .72) / .28)); W = .250 * (1 - .24 * max(0, (v - .62) / .38) ** 1.7) * coin(v, f.long, .40, .12, .06); return (x * W, q[1] + n[1] * a, q[2] + n[2] * a)
     p.nappe(coque, 22, 26, 'vert', ep=.008); K = [coque(0, i / 24) for i in range(25)] + [coque(i / 8, 1) for i in range(1, 8)] + [coque(1, 1 - i / 24) for i in range(25)] + [coque(1 - i / 8, 0) for i in range(1, 8)]; p.tube(K, .0075, 'noir', 7, ferme=True)
@@ -95,7 +104,7 @@ def _(p, o):
 
 @fiche('siege_harnais', 'Baquet moderne à harnais', (.54, .98, .60), 11, 140, 'sport', 'rare', (), 'ras', ETOFFES, seat=True)
 def _(p, o):
-    o.monte('siege'); pieds(p, .38, .38, .16); P = [(.260, .215), (.20, .255), (.05, .228), (-.10, .200), (-.180, .230), (-.225, .34), (-.262, .52), (-.300, .72), (-.318, .93)]; f = fil(P); lar = lambda t: 1 - .34 * max(0, min(1, (t - .80) / .12)) ** 1.5
+    o.monte('siege', creux(o)); pieds(p, .38, .38, .16); P = [(.260, .215), (.20, .255), (.05, .228), (-.10, .200), (-.180, .230), (-.225, .34), (-.262, .52), (-.300, .72), (-.318, .93)]; f = fil(P); lar = lambda t: 1 - .34 * max(0, min(1, (t - .80) / .12)) ** 1.5
     def coque(u, v): x = 1 - 2 * u; q, n = f(v); a = .150 * abs(x) ** 3.4 * (.62 + .38 * math.exp(-((v - .58) / .16) ** 2)) * (1 - .55 * max(0, (v - .78) / .22)) - .006; W = .262 * lar(v) * coin(v, f.long, .40, .07, .06); return (x * W, q[1] + n[1] * a, q[2] + n[2] * a)
     p.nappe(coque, 22, 28, 'noir', ep=.010); garni(p, P, .46, 'ras', .030, plis(.060, .007, False), .024, .085, lar, 26, 52, t0=.03, t1=.97)
     for k in (-1, 1):  # sangles posées sur le dossier et l'assise
@@ -107,7 +116,7 @@ def _(p, o):
 
 @fiche('siege_routier', 'Siège suspendu de routier', (.60, 1.24, .62), 34, 160, 'grande route', 'rare', (), 'tweed', ETOFFES, seat=True)
 def _(p, o):
-    o.monte('siege'); p.boite((.44, .44, .020), (0, 0, .010), 'acier', .003); [p.vis([(k * .195, j * .195, .022) for j in (-1, 1)], 'acier', .009, 'Z', .008) for k in (-1, 1)]
+    o.monte('siege', creux(o)); p.boite((.44, .44, .020), (0, 0, .010), 'acier', .003); [p.vis([(k * .195, j * .195, .022) for j in (-1, 1)], 'acier', .009, 'Z', .008) for k in (-1, 1)]
     p.tour([(.150, .020)] + [(.165 if i % 2 else .135, .030 + .018 * i) for i in range(9)] + [(.150, .190)], 'caoutchouc', 28); p.boite((.44, .42, .030), (0, 0, .200), 'noir', .004); p.boite((.40, .40, .07), (0, .02, .245), 'noir', .01); P = [(y, z + .035) for y, z in BAS[:-1]] + [(-.292, .76), (-.318, .90)]
     garni(p, P, .52, 'tweed', .070, lambda x, s: (.010 * (abs(cos(pi * s / .115)) ** .5 - 1) if abs(x) < .16 else 0) - .012 * math.exp(-((abs(x) - .165) / .010) ** 2), .045, .030, None, 40, 40, dos='noir'); tetiere(p, (0, -.320, 1.00), .30, .19, 'tweed', 7, .11)
     for k in (-1, 1):
@@ -117,14 +126,14 @@ def _(p, o):
 
 @fiche('siege_mouton', 'Siège à housse en mouton', (.54, .96, .62), 15, 88, 'caravane', 'peu commun', ('montagne', 'haute', 'toundra'), 'laine_blanche', ['laine_blanche', 'eponge', 'peluche', 'laine'], seat=True)
 def _(p, o):
-    o.monte('siege'); pieds(p, .38, .40, .13); socle(p); P = BAS[:-1] + [(-.292, .69), (-.325, .86)]; g = p.rnd; A = [(g.uniform(40, 95), g.uniform(-95, 95), g.random() * 6.28) for _ in range(9)]
+    o.monte('siege', creux(o)); pieds(p, .38, .40, .13); socle(p); P = BAS[:-1] + [(-.292, .69), (-.325, .86)]; g = p.rnd; A = [(g.uniform(40, 95), g.uniform(-95, 95), g.random() * 6.28) for _ in range(9)]
     poil = lambda x, s: .0032 * sum(sin(a * x + b * s + c) for a, b, c in A) / 2 - .010 * math.exp(-((s - .47) / .018) ** 2)
     garni(p, P, .535, 'laine_blanche', .068, poil, .050, .018, lambda t: 1 - .13 * max(0, (t - .82) / .18) ** 2 + .012 * sin(31 * t), 44, 62, dos='laine_blanche'); bandeau(p, .240, 'skai')
 
 
 @fiche('siege_billes', 'Siège à housse en billes de bois', (.50, .86, .60), 15, 70, 'grande route', 'peu commun', ('mediterranee', 'plaine', 'dunes'), 'bois_clair', ['bois_clair', 'noyer'], seat=True)
 def _(p, o):
-    o.monte('siege'); pieds(p, .38, .40, .13); socle(p); P = BAS[:-1] + [(-.305, .75)]; f = garni(p, P, .50, 'skai', .055, None, .040, .010, nu=16, nv=20, dos='noir', passe='noir'); nl, nc = 25, 9; bandeau(p, .243, 'skai')
+    o.monte('siege', creux(o)); pieds(p, .38, .40, .13); socle(p); P = BAS[:-1] + [(-.305, .75)]; f = garni(p, P, .50, 'skai', .055, None, .040, .010, nu=16, nv=20, dos='noir', passe='noir'); nl, nc = 25, 9; bandeau(p, .243, 'skai')
     for j in range(nl):
         t = .10 + .84 * j / (nl - 1); q, n = f(t)
         for i in range(nc): p.boule(.0150, (-.165 + .33 * i / (nc - 1), q[1] + n[1] * .064, q[2] + n[2] * .064), 'bois_clair' if (i + j) % 6 else 'noyer', 6, 4, (1.12, 1, .92))
@@ -132,7 +141,7 @@ def _(p, o):
 
 @fiche('siege_lattes', 'Siège en lattes et sangles de cuir', (.50, .82, .60), 10, 84, 'atelier', 'peu commun', ('foret', 'bocage', 'montagne'), 'bois_clair', ['bois_clair', 'noyer', 'vieux_bois', 'vert', 'creme'], seat=True)
 def _(p, o):
-    o.monte('siege'); pieds(p, .36, .38, .13); P = [(.262, .235), (.215, .272), (.09, .262), (-.06, .240), (-.150, .240), (-.205, .285), (-.235, .40), (-.270, .56), (-.318, .76)]; f = fil(P); n = 17
+    o.monte('siege', creux(o)); pieds(p, .36, .38, .13); P = [(.262, .235), (.215, .272), (.09, .262), (-.06, .240), (-.150, .240), (-.205, .285), (-.235, .40), (-.270, .56), (-.318, .76)]; f = fil(P); n = 17
     for k in (-1, 1): p.tube([(k * .185, q[1] - m[1] * .016, q[2] - m[2] * .016) for q, m in (f(i / 18) for i in range(19))], .013, 'noir', 8); p.boite((.026, .30, .024), (k * .18, .02, .205), 'noir', .003); [p.boite((.022, .022, .095), (k * .18, y, .160), 'noir', .002) for y in (-.09, .13)]
     for i in range(n):
         q, m = f(.02 + .96 * i / (n - 1))
@@ -143,7 +152,7 @@ def _(p, o):
 
 @fiche('siege_tracteur', 'Siège de tôle sur ressort', (.46, .42, .50), 9, 58, 'campagne', 'peu commun', ('bocage', 'plaine', 'delta'), 'rouge', ['rouge', 'vert', 'bleu', 'ocre', 'noir', 'creme'], seat=True)
 def _(p, o):
-    o.monte('siege'); p.boite((.30, .30, .014), (0, -.05, .007), 'fonte', .003); [p.vis([(k * .12, y, .015) for y in (-.16, .06)], 'acier', .009, 'Z', .008) for k in (-1, 1)]
+    o.monte('siege', creux(o)); p.boite((.30, .30, .014), (0, -.05, .007), 'fonte', .003); [p.vis([(k * .12, y, .015) for y in (-.16, .06)], 'acier', .009, 'Z', .008) for k in (-1, 1)]
     p.lisse([(0, -.14, .02), (0, -.17, .06), (0, -.13, .13), (0, .02, .19), (0, .045, .255)], .016, 'fonte', 8, 6); p.ressort(.034, .16, 5, .0060, (0, .045, .050), 'acier', 12); p.cyl(.042, .070, (0, .045, .035), 'fonte', 18); p.cyl(.042, .012, (0, .045, .212), 'fonte', 18); p.cyl(.020, .04, (0, .045, .232), 'fonte', 12)
     def tole(u, v):
         a = 2 * pi * u; r = v; x, y = r * cos(a), r * sin(a); av, ar = max(0, y), max(0, -y); z = .285 - .030 * (1 - r ** 2) + .115 * ar ** 2.6 * r + .045 * abs(x) ** 3 - .030 * av ** 3 + .014 * av * math.exp(-(x / .16) ** 2) * r
@@ -158,7 +167,7 @@ def _(p, o):
 
 @fiche('siege_toile_tubes', 'Siège en toile tendue sur tubes', (.50, .82, .60), 6, 40, 'campagne', 'commun', ('bocage', 'plaine', 'mediterranee'), 'toile', ETOFFES, seat=True)
 def _(p, o):
-    o.monte('siege'); P = [(.250, .255), (.20, .262), (.05, .232), (-.09, .215), (-.165, .245), (-.212, .36), (-.262, .56), (-.312, .77)]; f = fil(P); tb = lambda k: [(k * .232, y, z + .010) for y, z in ((.262, .262), (.12, .268), (-.06, .262), (-.155, .275), (-.205, .36), (-.255, .56), (-.300, .75))]
+    o.monte('siege', creux(o)); P = [(.250, .255), (.20, .262), (.05, .232), (-.09, .215), (-.165, .245), (-.212, .36), (-.262, .56), (-.312, .77)]; f = fil(P); tb = lambda k: [(k * .232, y, z + .010) for y, z in ((.262, .262), (.12, .268), (-.06, .262), (-.155, .275), (-.205, .36), (-.255, .56), (-.300, .75))]
     p.lisse(tb(-1) + [(-.19, -.318, .800), (0, -.324, .806), (.19, -.318, .800)] + tb(1)[::-1] + [(.19, .285, .250), (0, .288, .248), (-.19, .285, .250)], .0125, 'creme', 9, 5, ferme=True)
     for k in (-1, 1): p.lisse([(k * .232, .20, .270), (k * .236, .19, .12), (k * .232, .17, .013), (k * .230, 0, .012), (k * .232, -.17, .013), (k * .236, -.16, .13), (k * .232, -.12, .268)], .0115, 'creme', 8, 5)
     p.tube([(-.23, 0, .013), (.23, 0, .013)], .010, 'creme', 8)
@@ -170,7 +179,7 @@ def _(p, o):
 
 @fiche('siege_rotin', 'Siège en rotin et coussin', (.54, .88, .60), 7, 96, 'bohème', 'rare', ('delta', 'plages', 'mediterranee'), 'fleuri', ETOFFES, seat=True)
 def _(p, o):
-    o.monte('siege'); pieds(p, .36, .36, .14, 'noyer'); P = [(.250, .235), (.20, .245), (.04, .225), (-.10, .215), (-.180, .255), (-.222, .38), (-.262, .56), (-.300, .74), (-.315, .84)]; f = fil(P); lar = lambda v: coin(v, f.long, .516, .235, .05)
+    o.monte('siege', creux(o)); pieds(p, .36, .36, .14, 'noyer'); P = [(.250, .235), (.20, .245), (.04, .225), (-.10, .215), (-.180, .255), (-.222, .38), (-.262, .56), (-.300, .74), (-.315, .84)]; f = fil(P); lar = lambda v: coin(v, f.long, .516, .235, .05)
     def coque(u, v): x = 1 - 2 * u; q, n = f(v); a = .085 * abs(x) ** 2.4 * sin(pi * min(1, .18 + v * .85)); return (x * .258 * lar(v), q[1] + n[1] * a, q[2] + n[2] * a)
     p.nappe(lambda u, v: coque(u, .72 * v / .6 if v < .6 else .72 + .28 * sin(pi / 2 * (v - .6) / .4)), 18, 30, 'rotin', ep=.009); S = [i / 14 * .72 for i in range(14)] + [.72 + .28 * sin(pi / 2 * i / 10) for i in range(10)] + [.9985]; K = [coque(0, v) for v in S] + [coque(1, v) for v in S[::-1]] + [coque(1 - i / 8, 0) for i in range(1, 8)]
     p.tube(K, .0125, 'rotin', 8, ferme=True); [p.tube([tuple(Vector(coque(.5 + k * .28, v / 14)) - f(v / 14)[1] * .014) for v in range(15)], .009, 'rotin', 7) for k in (-1, 0, 1)]
@@ -180,7 +189,7 @@ def _(p, o):
 
 @fiche('siege_deux_tons', 'Siège bas à deux tons', (.52, .74, .60), 12, 54, 'années 50', 'commun', ('plaine', 'canyon', 'plages'), 'skai', ETOFFES, seat=True)
 def _(p, o):
-    o.monte('siege'); pieds(p, .38, .40, .13); socle(p); P = BAS[:-1] + [(-.268, .63)]
+    o.monte('siege', creux(o)); pieds(p, .38, .40, .13); socle(p); P = BAS[:-1] + [(-.268, .63)]
     garni(p, P, .52, lambda u, v: 'cuir_blanc' if .24 < u < .76 else 'skai', .062, lambda x, s: -.011 * math.exp(-((abs(x) - .137) / .008) ** 2) + (.007 * (abs(cos(pi * s / .060)) ** .5 - 1) if abs(x) < .125 else 0), .044, .008, lambda t: 1 - .10 * max(0, (t - .84) / .16) ** 2, 50, 44, dos='skai'); bandeau(p, .252, 'skai')
     for k in (-1, 1): p.tube([(k * .258, .24, .205), (k * .260, 0, .20), (k * .258, -.16, .225)], .0055, 'chrome', 6)
 
@@ -188,7 +197,7 @@ def _(p, o):
 def longue(nom, titre, val, m, relief, passe, hauteur=.76, rare='commun', style='années 60', deux=None, nu=70, nv=26, boutons=0):
     @fiche(nom, titre, (1.24, hauteur, .62), 28, val, style, rare, (), m, ETOFFES, seat=True)
     def _(p, o):
-        o.monte('banquette'); w = 1.24
+        o.monte('banquette', creux(o)); w = 1.24
         for x in (-.50, .50): p.boite((.030, .40, .012), (x, 0, .006), 'acier', .001); p.boite((.020, .37, .010), (x, 0, .017), 'alu', .001); [p.boite((.024, .030, .115), (x, y, .072), 'acier', .002) for y in (-.13, .13)]
         p.boite((1.12, .42, .085), (0, .02, .170), 'noir', .015, 2); P = BAS[:-1] + ([(-.270, .64)] if hauteur < .8 else [(-.292, .69), (-.318, .80)])
         f = garni(p, P, w, deux or m, .062, relief, .044, 0, None, nu, nv, dos=m, passe=passe); p.nappe(lambda u, v: ((1 - 2 * u) * (w / 2 - .012), .268, .140 + .115 * v), 8, 3, m, ep=.02)

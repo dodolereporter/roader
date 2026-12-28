@@ -5,19 +5,16 @@ import { Color3 } from '@babylonjs/core/Maths/math.color';
 import { CreateBox } from '@babylonjs/core/Meshes/Builders/boxBuilder';
 import { CreatePlane } from '@babylonjs/core/Meshes/Builders/planeBuilder';
 import type { Scene } from '@babylonjs/core/scene';
-import type { Vec3 } from '@roader/content';
+import { tenueCachee, type CollectionSherlock, type Vec3 } from '@roader/content';
 import type { Bac } from '@roader/protocol';
-import { actif, duBac, FERRY, flat, ground, lakeDistance, ROADS, withFlats } from '@roader/world';
+import { actif, cachettes, duBac, FERRY, flat, lakeDistance, ROADS, withFlats } from '@roader/world';
 import type { Quality } from '../render/api.ts';
-import { SherlockCaches } from '../render/entities/sherlock.ts';
+import { SherlockCaches, type Cachette } from '../render/entities/sherlock.ts';
 
 const G = flat('garage'), Q = flat('quai'), E = flat('est'), B = flat('belvedere');
-export const SPOTS: Record<'carte-garage' | 'bac' | 'sherlock-ponton' | 'sherlock-longue-vue', { p: Vec3; yaw: number }> = {
+export const SPOTS: Record<'carte-garage' | 'bac', { p: Vec3; yaw: number }> = {
   'carte-garage': { p: [G.x + 6 - 4.8, G.y + 1.75, G.z + 3], yaw: Math.PI / 2 },
   bac: { p: (([x, z]) => [x, FERRY.deckY + 1.55, z] as Vec3)(duBac(FERRY.west.x, FERRY.west.z, -23, 5.9)), yaw: Math.PI + FERRY.yaw },
-  // au pied du quai, côté berge : le rebord le cache à qui reste sur les pavés
-  'sherlock-ponton': { p: [E.x - 53, ground(E.x - 53, FERRY.east.z + 7.35).y, FERRY.east.z + 7.35], yaw: 0.3 },
-  'sherlock-longue-vue': { p: [B.x + 9.55, B.y, B.z + 1.5], yaw: -Math.PI / 2 },
 };
 const SANS = '"Roader Sans","Noto Sans",sans-serif';
 
@@ -60,13 +57,17 @@ export class Boards {
   setBac(b: Bac | null) { const k = JSON.stringify(b && [b.active, b.slots]); if (!this.bac || k === this.shown) return; this.shown = k; paintBac(this.bac, b); }
 }
 
-export interface PlacesState { eye: Vec3; quality: Quality; clues: Set<string>; speed: number }
-/** Panneaux et cachettes de Sherlock. Celui du tableau de bord vit avec l'habitacle, dans le rendu des entités. */
+export interface PlacesState { eye: Vec3; quality: Quality; speed: number; /** cachettes vidées et tenues reçues par ce joueur */ trouves?: CollectionSherlock }
+/** Panneaux et cachettes de Sherlock. Une fois trouvé, il devient un objet ordinaire, dans le rendu des entités. */
 export class Places {
-  boards: Boards; private hides: SherlockCaches;
-  constructor(scene: Scene) { this.boards = new Boards(scene); this.boards.build(); this.hides = new SherlockCaches(scene); if (!actif) for (const k of ['sherlock-ponton', 'sherlock-longue-vue'] as const) this.hides.cacher(k, SPOTS[k].p, SPOTS[k].yaw); }
+  boards: Boards; private hides: SherlockCaches; private pres: Cachette[] = []; private quand = 0;
+  constructor(scene: Scene) { this.boards = new Boards(scene); this.boards.build(); this.hides = new SherlockCaches(scene); }
   found(what: string) { this.hides.saluer(what); }
-  /** Vrai quand un indice encore non lu se trouve à portée de regard. */
-  clue(s: PlacesState) { return !actif && Math.abs(s.speed) < 0.6 && Object.entries(SPOTS).some(([k, q]) => !s.clues.has(k) && Math.hypot(s.eye[0] - q.p[0], s.eye[1] - q.p[1], s.eye[2] - q.p[2]) < 26); }
-  update(dt: number, s: PlacesState) { this.hides.update(dt, s.eye, s.quality); }
+  /** Vrai quand une cachette encore pleine pour ce joueur est toute proche. */
+  clue(s: PlacesState) { return Math.abs(s.speed) < 0.6 && this.pres.some((q) => Math.hypot(s.eye[0] - q.p[0], s.eye[1] - q.p[1], s.eye[2] - q.p[2]) < 26); }
+  update(dt: number, s: PlacesState) {
+    // deux fois par seconde : seuls les cantons déjà là répondent
+    if ((this.quand -= dt) <= 0) { this.quand = 0.5; const c = s.trouves; this.pres = cachettes(s.eye[0], s.eye[2], 90).flatMap((q) => { const tenue = c?.vus.includes(q.id) ? null : tenueCachee(q.id, q.froid, c); return tenue ? [{ what: q.id, p: [q.x, q.y, q.z] as Vec3, yaw: q.yaw, tenue }] : []; }); this.hides.regler(this.pres); }
+    this.hides.update(dt, s.eye, s.quality);
+  }
 }

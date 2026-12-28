@@ -1,5 +1,5 @@
 /** Règles des objets : qui peut les manier, où ils peuvent aller, ce qu'ils portent. */
-import { aPorte, solDe, estFixe, fitsThrough, itemDef, itemSize, layoutOf, placeLibre, planDe, type ItemEnt, type ModuleSpec, type Vec3 } from '@roader/content';
+import { aPorte, solDe, estFixe, fitsThrough, itemDef, itemSize, layoutOf, placeLibre, planDe, surPlanche, type ItemEnt, type ModuleSpec, type Vec3 } from '@roader/content';
 import { checkPlace, RAPIER, toWorld, yawQuat } from '@roader/physics';
 import { chevauche, type Emprise } from './lieux.ts';
 import type { Partie, Session } from './partie.ts';
@@ -56,10 +56,11 @@ export function poser(p: Partie, s: Session, i: ItemEnt, a: { module: string | n
     if (autrui && m.e.owner !== i.owner && venu !== a.module) refuser(`C’est à ${nomDe(p, i.owner)} : reposez-le chez lui, ou proposez un échange`);
     const dedans = s.walk.aboard === a.module && !s.siege, monde = toWorld(p.sim.pose(b), a.p);
     if (Math.hypot(monde[0] - w[0], monde[2] - w[2]) > reach) refuser('Trop loin');
-    if (!dedans && aPorte(m.e.spec) && !m.e.state.door) refuser('La porte est fermée');
+    const planche = surPlanche(m.e.spec.kind, i.def, a.p); if (planche && (s.siege?.module !== a.module || s.siege.seat > 1)) refuser('Asseyez-vous d’abord à l’avant');
+    if (!planche && !dedans && aPorte(m.e.spec) && !m.e.state.door) refuser('La porte est fermée');
     if (venu !== a.module && !passe(i, m.e.spec)) refuser(d.feet && i.state.feet ? 'Ça ne passe pas la porte. Démontez les pieds' : 'Ça ne passe pas la porte');
-    const non = checkPlace(m.e.spec, p.etat.objetsDe(a.module), i, a.p, a.yaw, a.on); if (non) refuser(non);
-    p.deplacer(i, { at: 'module', module: a.module, p: a.p, yaw: a.yaw, on: a.on }); return;
+    const non = checkPlace(m.e.spec, p.etat.objetsDe(a.module), i, a.p, a.yaw, planche ? null : a.on); if (non) refuser(non);
+    p.deplacer(i, { at: 'module', module: a.module, p: a.p, yaw: a.yaw, on: planche ? null : a.on }); return;
   }
   if (d.wall) refuser('À fixer contre une paroi');
   if (Math.hypot(a.p[0] - w[0], a.p[2] - w[2]) > reach || Math.abs(a.p[1] - w[1]) > 2.6) refuser('Trop loin');

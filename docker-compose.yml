@@ -14,6 +14,7 @@ services:
       RELAIS: ${RELAIS:-1}
       # Vide : le jour, la nuit et la pluie suivent leur cours. 15.5 : toujours 15 h 30, sans pluie
       CIEL_FIXE: ${CIEL_FIXE:-}
+      RECOLTE: ${RECOLTE:-}
       # 1 : vol libre avec la touche L, pour essayer ; vide pour une vraie partie
       VOL: ${VOL:-}
     volumes:

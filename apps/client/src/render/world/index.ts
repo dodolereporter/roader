@@ -1,8 +1,10 @@
 /** Rendu du monde : ciel, relief, routes, bâti, lac, forêts, pluie et bac. Les données viennent toutes de @roader/world. */
+import { garderMatieres, garderOmbres } from '../economies.ts';
 import './ombres.ts';
 import { ground, nearestRoad, PONTS, ROOFS, type Roof, halle, surMur } from '@roader/world';
 import { DirectionalLight } from '@babylonjs/core/Lights/directionalLight';
 import { PointLight } from '@babylonjs/core/Lights/pointLight';
+import { PROCHE } from '../entities/volume.ts';
 import { CascadedShadowGenerator } from '@babylonjs/core/Lights/Shadows/cascadedShadowGenerator';
 import '@babylonjs/core/Lights/Shadows/shadowGeneratorSceneComponent';
 import { Color3, Color4 } from '@babylonjs/core/Maths/math.color';
@@ -34,7 +36,7 @@ import { Terrain } from './terrain.ts';
 import { loadLayers, noiseTexture } from './textures.ts';
 import { Vegetation } from './vegetation.ts';
 
-const CSM: Record<Quality, { map: number; n: number; far: number }> = { haut: { map: 2048, n: 4, far: 200 }, moyen: { map: 2048, n: 3, far: 130 }, bas: { map: 1536, n: 2, far: 50 } };
+const CSM: Record<Quality, { map: number; n: number; far: number }> = { haut: { map: 2048, n: 4, far: 200 }, moyen: { map: 2048, n: 3, far: 130 }, bas: { map: 1024, n: 1, far: 30 } };
 const lum = (c: number[]) => c[0]! * 0.2126 + c[1]! * 0.7152 + c[2]! * 0.0722;
 
 /** Ce qui change d'un monde à l'autre : Rives ici, le continent dans render/continent. Le reste (ciel, ombres, exposition, lampes, pluie) est commun. */
@@ -48,16 +50,19 @@ export class World implements WorldView {
   private fixed: AbstractMesh[] = []; private casters = new Set<AbstractMesh>(); private reflect: AbstractMesh[] = []; private wantFerry = new Map<string, [{ x: number; z: number }, boolean]>();
   constructor(private scene: Scene, private q: Quality, private air: Air, private sky: Sky, private pool: Pool, private terrain: Parties['terrain'], private veg: Vegetation, private lake: Parties['lake'], private rain: Rain, private post: Post, private ferry: Parties['ferry'], private ponts: Parties['ponts'], private dome: Mesh, private pays: Pays = RIVES) {
     this.sun = new DirectionalLight('soleil', new Vector3(0, -1, 0), scene); this.sun.intensity = 1; this.sun.renderPriority = 100; this.sun.autoUpdateExtends = false; this.sun.shadowMinZ = 0;
-    const c = CSM[q], g = this.shadows = new CascadedShadowGenerator(c.map, this.sun, false, scene.activeCamera, true); g.lambda = 0.94; /* première zone resserrée sur l'habitacle : points d'ombre trois fois plus fins */ g.stabilizeCascades = true; g.depthClamp = true; g.cascadeBlendPercentage = 0.15; g.bias = 0.002; g.normalBias = 0.04; g.transparencyShadow = false; g.setDarkness(0); g.autoCalcDepthBounds = false;
+    const c = CSM[q]; (CascadedShadowGenerator as { MIN_CASCADES_COUNT: number }).MIN_CASCADES_COUNT = 1; // « Légère » n'a qu'une zone, Babylon en impose deux
+    const g = this.shadows = new CascadedShadowGenerator(c.map, this.sun, false, scene.activeCamera, true); g.lambda = 0.94; /* première zone resserrée sur l'habitacle : points d'ombre trois fois plus fins */ g.stabilizeCascades = true; g.depthClamp = true; g.cascadeBlendPercentage = 0.15; g.bias = 0.002; g.normalBias = 0.04; g.transparencyShadow = false; g.setDarkness(0); g.autoCalcDepthBounds = false;
+    // ce qui cache d'abord (habitacle, bâtiments, objets, arbres proches), puis forêt lointaine, chaussée et sol, le ciel en dernier ; un point caché ne se calcule pas
+    { const rang = new Map<number, number>(), r = (m: { getMaterial(): { uniqueId: number; name: string } | null }) => { const t = m.getMaterial(); if (!t) return 0; let v = rang.get(t.uniqueId); if (v === undefined) rang.set(t.uniqueId, v = (/^ciel/.test(t.name) ? 3e9 : /^(continent sol|relief)/.test(t.name) ? 2e9 : /^(continent voie|chaussee)/.test(t.name) ? 1e9 : /^(habillage|peau|tissu|sherlock)/.test(t.name) ? 0 : /^foret/.test(t.name) ? 8e8 : 5e8) + t.uniqueId); return v; }; scene.setRenderingOrder(0, (p, q) => r(p) - r(q)); }
     // les zones d'ombre suivent la caméra du joueur : un rétroviseur n'en a pas. Il reçoit la même ombre rendue neutre, sinon chaque matière compilerait un double sans ombre (28 programmes)
     { const neutre = Object.create(g) as CascadedShadowGenerator, vrai = this.sun.getShadowGenerator.bind(this.sun); neutre.getDarkness = () => 1; this.sun.getShadowGenerator = (cam = null) => vrai(cam) ?? (cam ? neutre : null); }
-    this.eclairs = new Foudre(scene); this.remous = new Remous(scene, air, q); this.poussieres = new Poussieres(scene, air, q); this.traces = new Traces(scene, air, q); this.assises = new Assises(scene); this.ombresPretes(); this.shadowQuality(); terrain.onLeaf = (m, on) => this.cast(m, on);
+    this.eclairs = new Foudre(scene); this.remous = new Remous(scene, air, q); this.poussieres = new Poussieres(scene, air, q); this.traces = new Traces(scene, air, q); this.assises = new Assises(scene); this.ombresPretes(); garderOmbres(g, scene); garderMatieres(scene); this.shadowQuality(); terrain.onLeaf = (m, on) => this.cast(m, on);
     // deux lampes réelles éclairent véhicules et passants ; le décor, lui, reçoit les lampes par son propre greffon
     this.lights = [0, 1].map((i) => { const l = new PointLight('lampadaire ' + i, new Vector3(0, -900, 0), scene); l.excludeWithLayerMask = WORLD_LAYER; l.intensity = 0; l.range = 26; l.renderPriority = 10; return l; });
   }
   static async create(scene: Scene, q: Quality): Promise<World> {
     const e = scene.getEngine(); if (e.isWebGPU) console.warn('Le décor est écrit en GLSL : lancer le jeu en WebGL 2 (?gl=1) évite une traduction coûteuse.');
-    const air = new Air(); air.noise = noiseTexture(scene); const sky = new Sky(scene, air), [layers, pieces] = await Promise.all([loadLayers(scene, q), loadPieces()]); air.alb = layers.alb; air.nrm = layers.nrm;
+    const air = new Air(); air.leger = q === 'bas'; air.noise = noiseTexture(scene); const sky = new Sky(scene, air), [layers, pieces] = await Promise.all([loadLayers(scene, q), loadPieces()]); air.alb = layers.alb; air.nrm = layers.nrm;
     const cores = Math.max(1, Math.min(4, Math.floor((navigator.hardwareConcurrency || 4) / 2) - 1)), pool = new Pool(q === 'bas' ? Math.min(2, cores) : cores);
     const soil = worldMaterial('relief', scene, air, 'TERRAIN'), struct = worldMaterial('bati', scene, air, 'STRUCT'), terrain = new Terrain(scene, soil, pool, q), roads = buildRoads(scene, air, soil, struct), built = buildStructures(scene, air, struct), extra = furnish(scene, struct, pieces), ferry = new BacsVue(scene, struct, () => Promise.resolve(pieces)), ponts = await PontVue.create(scene, struct, PONTS);
     const dome = voute(scene, air);
@@ -88,7 +93,7 @@ export class World implements WorldView {
       const kx = 2 / (hi.x - lo.x), ky = 2 / (hi.y - lo.y), out = this.kept[k] ??= []; out.length = 0;
       // un objet proche n'est utile à une zone lointaine que si son ombre y tombe : on la prolonge le long du soleil jusqu'au sol, avec de la marge
       const cam = this.scene.activeCamera!, v = cam.getViewMatrix().m, L = this.sun.direction, av = this.scene.useRightHandedSystem ? -1 : 1, sl = Math.min(-0.05, L.y), Lz = Math.max(0, av * (L.x * v[2]! + L.y * v[6]! + L.z * v[10]!) / -sl), pied = cam.globalPosition.y - 6, debut = k ? (g as unknown as { _viewSpaceFrustumsZ: number[] })._viewSpaceFrustumsZ[k - 1]! * 0.88 - 3 : -1e9;
-      for (let i = 0; i < n; i++) { const e = list![i]!; if (!e.isEnabled()) continue; if (!e.alwaysSelectAsActiveMesh) { const b = e.getBoundingInfo().boundingSphere, r = b.radiusWorld, p = b.centerWorld, u = (e as Mesh).thinInstanceCount ? Math.min(r, e.getRawBoundingInfo().boundingSphere.radius * 1.6) /* la taille d'un exemplaire, pas celle du groupe */ : r; if (u * ky * c.map < 3 + k * 2.4 || (k && av * (p.x * v[2]! + p.y * v[6]! + p.z * v[10]! + v[14]!) + r + (p.y + r + 2 - Math.min(pied, p.y - r)) * Lz < debut) || Math.abs(p.x * m[0]! + p.y * m[4]! + p.z * m[8]! + m[12]!) > 1 + r * kx || Math.abs(p.x * m[1]! + p.y * m[5]! + p.z * m[9]! + m[13]!) > 1 + r * ky) continue; } if (e.layerMask === 0 && !e.isVisible) { e.isVisible = true; this.masques.push(e); } out.push(e); }
+      for (let i = 0; i < n; i++) { const e = list![i]!; if (!e.isEnabled()) continue; const z = PROCHE.get(e); if (z !== undefined && z !== (k === 0)) continue; if (!e.alwaysSelectAsActiveMesh) { const b = e.getBoundingInfo().boundingSphere, r = b.radiusWorld, p = b.centerWorld, u = (e as Mesh).thinInstanceCount ? Math.min(r, e.getRawBoundingInfo().boundingSphere.radius * 1.6) /* la taille d'un exemplaire, pas celle du groupe */ : r; if (u * ky * c.map < 3 + k * 2.4 || (k && av * (p.x * v[2]! + p.y * v[6]! + p.z * v[10]! + v[14]!) + r + (p.y + r + 2 - Math.min(pied, p.y - r)) * Lz < debut) || Math.abs(p.x * m[0]! + p.y * m[4]! + p.z * m[8]! + m[12]!) > 1 + r * kx || Math.abs(p.x * m[1]! + p.y * m[5]! + p.z * m[9]! + m[13]!) > 1 + r * ky) continue; } if (e.layerMask === 0 && !e.isVisible) { e.isVisible = true; this.masques.push(e); } out.push(e); }
       return out; };
     // calque 0 : porteurs d'ombre que ni l'œil ni les rétroviseurs ne doivent voir, montrés le temps de la carte
     if (map && map !== this.carte) { this.carte = map; map.onAfterUnbindObservable.add(() => { for (const e of this.masques) e.isVisible = false; this.masques.length = 0; }); } }
@@ -124,24 +129,31 @@ export class World implements WorldView {
     this.pays.suivre?.(x, y, z); const inside = this.pays.sousTerre(x, y, z) ? 1 : 0; this.under += (inside - this.under) * (this.first ? 1 : 1 - Math.exp(-dt * 2.2));
     if (this.first || this.tick % 12 === 0) this.hidden = this.behind(x, y, z); this.shade += (this.hidden - this.shade) * (this.first ? 1 : 1 - Math.exp(-dt * 0.8));
     this.sousbois += (this.veg.couvert - this.sousbois) * (this.first ? 1 : 1 - Math.exp(-dt * 0.7));
+    if (this.first || this.tick % 12 === 5) this.couvert = this.sousToit(x, y, z) ? 1 : 0; this.toit += (this.couvert - this.toit) * (this.first ? 1 : 1 - Math.exp(-dt * 4));
     const key = lum(this.sky.avg) * 1.0 + astre * Math.max(0.1, a.sun[1]!) * 0.14 + 0.0035, target = Math.min(26, 0.70 / Math.pow(key, 0.80)) * (1 + this.under * 0.9) * (1 + Math.max(this.shade * 0.6, this.sousbois * 0.55)) * this.lampe;
     this.exposure = this.first ? target : this.exposure * Math.pow(target / this.exposure, 1 - Math.exp(-dt * (target < this.exposure ? 2.4 : 0.9))); this.post.update(this.exposure); this.post.ambiance(env.day, env.rain, Math.max(0, env.froid ?? 0), (env.lune ?? 0) < 0, env.region);
-    const k = 1 - this.under * 0.93; s.environmentIntensity = k * 1.35; for (const m of a.materials) (m as unknown as { _environmentIntensity: number })._environmentIntensity = 1 / k; // champ direct : le mutateur recompilerait tout
+    const k = (1 - this.under * 0.93) * (1 - this.toit * night * 0.6) /* la nuit plus claire du dehors n'entre ni dans une pièce ni dans une cabine */; s.environmentIntensity = k * 1.35; for (const m of a.materials) (m as unknown as { _environmentIntensity: number })._environmentIntensity = 1 / k; // champ direct : le mutateur recompilerait tout
     this.lamps(x, y, z); this.terrain.update(x, y, z); this.veg.update(x, y, z); this.ferry.update(dt, env.time, x, z); for (const [id, q] of this.wantFerry) this.ferry.set(id, ...q); this.wantFerry.clear();
     this.rain.update(env.rain, inside > 0); { const x = this.post.pipe ? null : this.exposure, r = 0.6 + 0.4 * Math.sin(env.time * 0.55), v = (1 + env.rain * 5) * r; this.remous.update(dt, x); this.poussieres.update(dt, x, [v, v * 0.25]); this.traces.update(dt, x); } this.roofs(x, z);
     if (this.tick % 10 === 1) { const near = this.pays.miroir(x, z); const list: AbstractMesh[] = near && this.q === 'haut' ? [...this.reflect.filter((m) => m.isEnabled()), ...this.ferry.meshes, ...s.meshes.filter((m) => m.metadata?.relief && m.isEnabled() || m.name.startsWith('foret '))] : []; this.lake.update(y, near && y < 260, list); }
     a.caler(); this.first = false;
   }
   /** Lumière des villages alentour, 0 à 1 : elle éclaircit le ciel de nuit et cache les étoiles faibles. */ private halo = 0;
+  private toit = 0; private couvert = 0;
+  /** L'œil est-il dans une caisse de véhicule ou sous un toit ? */
+  private sousToit(x: number, y: number, z: number) {
+    for (const { m } of this.shelters) if ([0, 1, 2].every((i) => Math.abs(m[i]! * x + m[4 + i]! * y + m[8 + i]! * z + m[12 + i]!) < 1)) return true;
+    return this.pays.toits().some((r) => { const c = Math.cos(r.yaw), n = Math.sin(r.yaw), dx = x - r.x, dz = z - r.z; return Math.abs(dx * c - dz * n) < r.w / 2 && Math.abs(dx * n + dz * c) < r.d / 2 && y < r.y + r.h && y > r.y - 6; });
+  }
   private hidden = 0; private shade = 0; private sousbois = 0;
   /** 1 quand une montagne cache le soleil à l'œil : la pupille s'ouvre un peu. */
   private behind(x: number, y: number, z: number) { const s = this.air.sun; if (s[3]! < 0.5 || s[1]! < 0.01) return 0; const h = Math.hypot(s[0]!, s[2]!) || 1e-3, up = s[1]! / h; for (let d = 20; d < 450; d *= 1.13) if (this.pays.sol(x + (s[0]! / h) * d, z + (s[2]! / h) * d) > y + up * d) return 1; return 0; }
   /** Les lampes les plus proches éclairent le décor ; l'intensité s'annule à la limite, sans à-coup quand la liste change. */
   private lamps(x: number, y: number, z: number) {
-    const a = this.air, on = a.lampK[0]!, interieur = 16 * Math.min(1, 0.9 / Math.max(0.1, this.exposure)) /* l'œil s'ouvre d'après le ciel : sans cela un néon brûle toute la pièce la nuit */, kiosques: Glow[] = [] /* une petite lampe sous l'auvent de chaque panneau d'affichage */, all: { g: Glow; d: number }[] = []; for (const o of this.panneaux?.() ?? []) if (Math.hypot(o.x - x, o.z - z) < 45) kiosques.push({ x: o.x + Math.sin(o.yaw) * 0.5, y: o.y + 2.2, z: o.z + Math.cos(o.yaw) * 0.5, c: [0.036, 0.026, 0.015], r: 5, always: false }); for (const p of PONTS) if (Math.hypot(p.x - x, p.z - z) < 30) { const H = halle(p); if (!H) continue; const q = surMur(p, H, 'dedans', 0.5).p; kiosques.push({ x: q[0], y: q[1] + 0.82, z: q[2], c: [0.036, 0.026, 0.015], r: 5, always: false }); /* et une au-dessus du tableau de chaque halle */ } for (const g of [...this.glows, ...kiosques, ...this.ferry.glow()]) { if (!g.always && on < 0.02) continue; const d = Math.hypot(g.x - x, g.y - y, g.z - z); if (d < 170) all.push({ g, d }); }
+    const a = this.air, on = a.lampK[0]!, oeil = 1 / Math.max(0.12, this.exposure), feu = (g: Glow) => (g.always ? (9.4 + (g.salle ? -3.4 : 5) * on) * oeil : 7 * on) /* l'œil s'ouvre d'après le ciel : une lampe intérieure garde le même éclat à midi, à l'aube et la nuit ; dans une petite salle meublée, un peu moins le soir, sinon les nappes brûlent */, kiosques: Glow[] = [] /* une petite lampe sous l'auvent de chaque panneau d'affichage */, all: { g: Glow; d: number }[] = []; for (const o of this.panneaux?.() ?? []) if (Math.hypot(o.x - x, o.z - z) < 45) kiosques.push({ x: o.x + Math.sin(o.yaw) * 0.5, y: o.y + 2.2, z: o.z + Math.cos(o.yaw) * 0.5, c: [0.036, 0.026, 0.015], r: 5, always: false }); for (const p of PONTS) if (Math.hypot(p.x - x, p.z - z) < 30) { const H = halle(p); if (!H) continue; const q = surMur(p, H, 'dedans', 0.5).p; kiosques.push({ x: q[0], y: q[1] + 0.82, z: q[2], c: [0.036, 0.026, 0.015], r: 5, always: false }); /* et une au-dessus du tableau de chaque halle */ } for (const g of [...this.glows, ...kiosques, ...this.ferry.glow()]) { if (!g.always && on < 0.02) continue; const d = Math.hypot(g.x - x, g.y - y, g.z - z); if (d < 170) all.push({ g, d }); }
     all.sort((p, q) => p.d - q.d); const lim = Math.min(170, all[LAMPS_MAX]?.d ?? 170);
-    for (let i = 0; i < LAMPS_MAX; i++) { const e = all[i]; if (!e) { a.lampC[i * 4] = 0; continue; } const f = Math.min(1, Math.max(0, (lim - e.d) / Math.max(1, lim * 0.25))) * (e.g.always ? interieur : 7 * on); a.lampP.splice(i * 4, 4, e.g.x, e.g.y, e.g.z, e.g.r); a.lampC.splice(i * 4, 4, e.g.c[0] * f + 1e-5, e.g.c[1] * f, e.g.c[2] * f, 0); }
-    this.lights.forEach((l, i) => { const e = all[i]; if (!e) { l.intensity = 0; return; } l.position.set(e.g.x, e.g.y, e.g.z); l.diffuse = l.specular = new Color3(e.g.c[0], e.g.c[1], e.g.c[2]); l.intensity = a.lampC[i * 4]! > 0 ? (e.g.always ? interieur : 7 * on) : 0; });
+    for (let i = 0; i < LAMPS_MAX; i++) { const e = all[i]; if (!e) { a.lampC[i * 4] = 0; continue; } const f = Math.min(1, Math.max(0, (lim - e.d) / Math.max(1, lim * 0.25))) * feu(e.g); a.lampP.splice(i * 4, 4, e.g.x, e.g.y, e.g.z, e.g.r); a.lampC.splice(i * 4, 4, e.g.c[0] * f + 1e-5, e.g.c[1] * f, e.g.c[2] * f, 0); }
+    this.lights.forEach((l, i) => { const e = all[i]; if (!e) { l.intensity = 0; return; } l.position.set(e.g.x, e.g.y, e.g.z); l.diffuse = l.specular = new Color3(e.g.c[0], e.g.c[1], e.g.c[2]); l.intensity = a.lampC[i * 4]! > 0 ? feu(e.g) : 0; });
   }
   private shelters: { m: ArrayLike<number>; d: number }[] = [];
   /** Volumes sans pluie ni feuillage (caisse d'un véhicule) : matrice monde → cube unité [-1, 1], 16 réels en colonnes ; d = distance au carré. Au-delà de 8 m, les toits proches passent d'abord. */

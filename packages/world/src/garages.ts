@@ -56,6 +56,12 @@ export const FOUILLABLES: Record<string, string> = { voiture_bachee: 'Soulever l
 /** Tas et voitures bâchées appris de l'habillage déjà dessiné : l'écran ne recalcule rien. Le serveur, lui, les tire du générateur (`actif.tas`). */
 const appris = new Map<string, Carcasse[]>();
 export function noterTas(lieu: string, l: Carcasse[]) { if (!/:garage$/.test(lieu)) return; if (appris.size > 30) appris.delete(appris.keys().next().value!); appris.set(lieu, l); memo = null; }
+/** Première carcasse ou premier tas traversé par le regard avant `t` mètres : un moteur posé sur ses cales n'arrête pas le rayon du sol, on le vise quand même. */
+export function carcasseVisee(o: ArrayLike<number>, d: ArrayLike<number>, t: number): Carcasse | null {
+  const l = carcasses(o[0]!, o[2]!).filter((k) => distCarcasse(k, o) < t + 0.4); if (!l.length) return null;
+  for (let s = 0.2; s < t + 0.12; s += 0.08) { const q = [o[0]! + d[0]! * s, o[1]! + d[1]! * s, o[2]! + d[2]! * s], e = l.find((k) => q[1]! > k.y + 0.06 && q[1]! < k.y + k.haut + 0.1 && distCarcasse(k, q) < 0.05); if (e) return e; }
+  return null;
+}
 export interface Carcasse { id: string; x: number; y: number; z: number; yaw: number; long: number; larg: number; haut: number }
 let memo: { x: number; z: number; l: Carcasse[] } | null = null;
 /** Carcasses à moins de 60 m, près d'un garage seulement : son canton est alors déjà calculé. Vide à Rives, qui a ses trois épaves à part. */

@@ -34,7 +34,7 @@ def volant(cle, titre, d, val, style, rare, m, var, masse=2.2, h=.10, z=.05, br=
     def deco(fn):
         @fiche(cle, titre, (d, h, d), masse, val, style, rare, (), m, var)
         def _(p, o):
-            o.monte('volant', (0, 0, 0), d / 2); fn(p, d / 2); q = o.lointain(); G = d / 2 - .0145; q.tube(cercle(G, (0, 0, z), 14), .0145, m, 4, ferme=True); q.cyl(.045, z * .8, (0, 0, z * .4), 'noir' if m != 'creme' else m, 6)
+            o.monte('volant', (0, 0, z), d / 2); LEGERS[o.cle] = 1000; fn(p, d / 2); q = o.lointain(); G = d / 2 - .0145; q.tube(cercle(G, (0, 0, z), 14), .0145, m, 4, ferme=True); q.cyl(.045, z * .8, (0, 0, z * .4), 'noir' if m != 'creme' else m, 6)
             for a in br[0]:
                 with q.en(R('Z', a), T(0, 0, z * .55), R('Y', -math.degrees(math.atan2(z * .45, G)))): q.boite((G, .028, .008), (G / 2, 0, 0), br[1], 0)
         return fn
@@ -136,7 +136,7 @@ def rond(P, n=3): return [(max(0, q[0]), q[2]) for q in courbe([(a, 0, z) for a,
 def pommeau(cle, titre, val, style, rare, m, var, taille=(.05, .07, .05), masse=.18):
     def deco(fn):
         @fiche(cle, titre, taille, masse, val, style, rare, (), m, var)
-        def _(p, o): o.monte('pommeau', (0, 0, 0)); p.cyl(.0085, .012, (0, 0, .006), 'laiton' if m != 'laiton' else 'chrome', 14, b=.001); fn(p)
+        def _(p, o): o.monte('pommeau', (0, 0, .100 if o.cle == 'pommeau_cuir' else 0)); LEGERS[o.cle] = 190; p.cyl(.0085, .012, (0, 0, .006), 'laiton' if m != 'laiton' else 'chrome', 14, b=.001); fn(p)
         return fn
     return deco
 

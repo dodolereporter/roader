@@ -1,4 +1,5 @@
 /** Monte une coque calculée par coque-geo.ts : un seul maillage par lieu, seule la liste d'indices change quand l'œil se déplace. */
+import type { Quality } from '../api.ts';
 import type { Voie } from './envois.ts';
 import { visible } from './groupes.ts';
 import { formerCoque, type GeoCoque, type Loin } from './coque-geo.ts';
@@ -12,11 +13,12 @@ import { WORLD_LAYER } from '../world/air.ts';
 import type { Matieres } from './matiere.ts';
 
 export interface Coques { /** niveau le plus simple, à fondre avec les maisons voisines */ loin: Loin; /** vrai quand tous les corps sont au niveau le plus simple */ simple(): boolean; /** tous ses tampons sont sur la carte */ la(): boolean; /** un corps au moins est au niveau le plus fin : lui seul projette sa propre ombre */ pres(): boolean; meshes: Mesh[]; niveau(x: number, y: number, z: number): void; triangles(): number }
-const SEUIL = [26, 75] as const, SEUIL_BAS = [9, 30] as const;
-/** En « bas », ce corps en est à son niveau simple : ses fenêtres, volets et portes sont déjà peints dans le mur. */
-export const simplifie = (c: Plan['corps'][number], x: number, y: number, z: number) => Math.hypot(c.x - x, c.y - y, c.z - z) - Math.hypot(c.w, c.d) / 2 >= SEUIL_BAS[1];
-export function coques(scene: Scene, plan: Plan, mats: Matieres, envois: Voie, fini: () => void, G: GeoCoque = formerCoque(plan), leger = false): Coques {
-  const pas = leger ? SEUIL_BAS : SEUIL;
+/** Tuiles et chevrons en relief en deçà du premier ; au-delà du second, fenêtres et volets sont peints dans le mur. */
+const SEUIL: Record<Quality, readonly [number, number]> = { haut: [26, 75], moyen: [12, 48], bas: [9, 30] };
+/** Ce corps en est à son niveau simple : ses fenêtres, volets et portes, déjà peints dans le mur, seraient dessinés deux fois. */
+export const simplifie = (c: Plan['corps'][number], x: number, y: number, z: number, q: Quality) => Math.hypot(c.x - x, c.y - y, c.z - z) - Math.hypot(c.w, c.d) / 2 >= SEUIL[q][1];
+export function coques(scene: Scene, plan: Plan, mats: Matieres, envois: Voie, fini: () => void, G: GeoCoque = formerCoque(plan), q: Quality = 'haut'): Coques {
+  const pas = SEUIL[q];
   const ox = plan.cadre.x, oz = plan.cadre.z, oy = plan.corps[0]?.y ?? 0, plages = plan.corps.map((c, i) => ({ c, n: G.n[i]!, v: -1 }));
   const m = new Mesh('coque ' + plan.id, scene), e = scene.getEngine(), nv = G.pos.length / 3, hi = new Int8Array(nv * 4); for (let i = 0; i < nv; i++) hi[i * 4] = -127; m.setEnabled(false); let la = false; const voit = visible(), vif = () => !m.isDisposed();
   const vb = (d: Float32Array | Int8Array | Uint8Array, kind: string, size: number, stride: number, normalized: boolean) => { envois.ajouter(d.byteLength, () => { if (!m.isDisposed()) m.setVerticesBuffer(new VertexBuffer(e, d, kind, { type: d instanceof Float32Array ? VertexBuffer.FLOAT : d instanceof Int8Array ? VertexBuffer.BYTE : VertexBuffer.UNSIGNED_BYTE, normalized, stride, size, useBytes: true })); }, undefined, vif); };

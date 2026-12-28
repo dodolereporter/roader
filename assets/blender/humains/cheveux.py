@@ -183,7 +183,7 @@ def boucle_long(g, t): tete(g, t, CUIR(), 1200, raie(.1, -.3), lambda P: 1.5 + .
 @style('Crépu court', .95)
 def crepu(g, t): tete(g, t, CUIR(), 2100, dresse, .2, .02, 2, .12, cols=(5,), levee=.8, poids=0, desordre=.35, colle=0); return cq(.15)
 @style('Afro', .95)
-def afro(g, t): tete(g, t, CUIR(0, .1), 2600, dresse, lambda P: .50 + .32 * haut(P, 7.3, 8.2), .02, 3, .24, cols=(5,), levee=.8, poids=0, suivi=.1, desordre=.42, onde=.07, tours=1., colle=0, var=(.86, 1.02), effile=-.25); return cq(.62)
+def afro(g, t): tete(g, t, CUIR(0, .1), 2600, dresse, lambda P: .13 + .37 * haut(P, 6.85, 7.5) + .32 * haut(P, 7.3, 8.2), .02, 3, .24, cols=(5,), levee=.8, poids=0, suivi=.1, desordre=.42, onde=.07, tours=1., colle=0, var=(.86, 1.02), effile=-.25); return cq(.62)
 @style('Ondulé mi-long')
 def ondule(g, t): tete(g, t, CUIR(), 1200, raie(.35, -.25), lambda P: 1.0 + .75 * haut(P), lambda P: .06 + .17 * haut(P), 8, .15, cols=(3, 0, 1), trait=0.35, levee=.2, poids=.6, desordre=.07, onde=.04, tours=1.6); return cq(.18), .3
 @style('Long lisse')
