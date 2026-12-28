@@ -1,0 +1,168 @@
+/** Rendu du monde : ciel, relief, routes, bâti, lac, forêts, pluie et bac. Les données viennent toutes de @roader/world. */
+import './ombres.ts';
+import { ground, nearestRoad, PONTS, ROOFS, type Roof, halle, surMur } from '@roader/world';
+import { DirectionalLight } from '@babylonjs/core/Lights/directionalLight';
+import { PointLight } from '@babylonjs/core/Lights/pointLight';
+import { CascadedShadowGenerator } from '@babylonjs/core/Lights/Shadows/cascadedShadowGenerator';
+import '@babylonjs/core/Lights/Shadows/shadowGeneratorSceneComponent';
+import { Color3, Color4 } from '@babylonjs/core/Maths/math.color';
+import { Vector3 } from '@babylonjs/core/Maths/math.vector';
+import { CreateSphere } from '@babylonjs/core/Meshes/Builders/sphereBuilder';
+import type { AbstractMesh } from '@babylonjs/core/Meshes/abstractMesh';
+import type { Mesh } from '@babylonjs/core/Meshes/mesh';
+import type { Scene } from '@babylonjs/core/scene';
+import type { SubMesh } from '@babylonjs/core/Meshes/subMesh';
+import type { CreateWorldView, Env, Quality, WorldView } from '../api.ts';
+import { Air, WORLD_LAYER, worldMaterial } from './air.ts';
+import { buildStructures } from './bati.ts';
+import { Foudre } from './foudre.ts';
+import { BacsVue, furnish, loadPieces } from './decor.ts';
+import { LAMPS_MAX, SHELTERS_MAX } from './glsl.ts';
+import { Lake } from './lac.ts';
+import { Rain } from './pluie.ts';
+import { Remous } from './remous.ts';
+import { Poussieres } from './poussieres.ts';
+import { Traces } from './traces.ts';
+import { Assises } from './assises.ts';
+import { PontVue } from './pont.ts';
+import { Pool } from './pool.ts';
+import { Post } from './post.ts';
+import { buildRoads, type Glow } from './routes.ts';
+import { depuisRepere, suivreRepere } from './repere.ts';
+import { Sky } from './sky.ts';
+import { Terrain } from './terrain.ts';
+import { loadLayers, noiseTexture } from './textures.ts';
+import { Vegetation } from './vegetation.ts';
+
+const CSM: Record<Quality, { map: number; n: number; far: number }> = { haut: { map: 2048, n: 4, far: 200 }, moyen: { map: 2048, n: 3, far: 130 }, bas: { map: 1536, n: 2, far: 50 } };
+const lum = (c: number[]) => c[0]! * 0.2126 + c[1]! * 0.7152 + c[2]! * 0.0722;
+
+/** Ce qui change d'un monde à l'autre : Rives ici, le continent dans render/continent. Le reste (ciel, ombres, exposition, lampes, pluie) est commun. */
+export interface Pays { /** altitude du sol */ sol(x: number, z: number): number; /** l'œil est sous terre */ sousTerre(x: number, y: number, z: number): boolean; /** préaux proches : ni pluie ni feuillage dessous */ toits: () => Roof[]; /** le lac reflète la scène quand on en est là */ miroir(x: number, z: number): boolean; suivre?(x: number, y: number, z: number): void; pret?(): boolean; /** morceaux de la zone de départ faits et attendus ; remplace l'attente de toute la file */ avancement?(): { fait: number; total: number; quoi: string }; liberer?(): void }
+export interface Parties { terrain: Pick<Terrain, 'update' | 'has' | 'setQuality' | 'dispose' | 'tiles' | 'onLeaf'>; lake: Pick<Lake, 'update' | 'setQuality' | 'dispose' | 'loaded'>; ferry: Pick<BacsVue, 'update' | 'set' | 'glow' | 'dispose' | 'meshes'>; ponts: Pick<PontVue, 'set' | 'dispose' | 'suivre'> }
+const RIVES: Pays = { sol: (x, z) => ground(x, z).y, sousTerre: (x, y, z) => { const r = nearestRoad(x, z, 8); return !!r?.sample.tunnel && y < r.sample.y + 6 && y > r.sample.y - 1; }, toits: () => ROOFS, miroir: (x) => x > -900 && x < 900 };
+
+export class World implements WorldView {
+  shadows: CascadedShadowGenerator; private sun: DirectionalLight; private lights: PointLight[]; glows: Glow[] = []; private exposure = 0; /** baladeuse d'atelier : l'œil s'accommode à ce qu'on répare */ lampe = 1; private under = 0; private first = true; private tick = 0; private last: Env | null = null;
+  private eclairs!: Foudre; /** dernier éclair vu, pour le tonnerre */ get foudre() { return this.eclairs.dernier; }
+  private fixed: AbstractMesh[] = []; private casters = new Set<AbstractMesh>(); private reflect: AbstractMesh[] = []; private wantFerry = new Map<string, [{ x: number; z: number }, boolean]>();
+  constructor(private scene: Scene, private q: Quality, private air: Air, private sky: Sky, private pool: Pool, private terrain: Parties['terrain'], private veg: Vegetation, private lake: Parties['lake'], private rain: Rain, private post: Post, private ferry: Parties['ferry'], private ponts: Parties['ponts'], private dome: Mesh, private pays: Pays = RIVES) {
+    this.sun = new DirectionalLight('soleil', new Vector3(0, -1, 0), scene); this.sun.intensity = 1; this.sun.renderPriority = 100; this.sun.autoUpdateExtends = false; this.sun.shadowMinZ = 0;
+    const c = CSM[q], g = this.shadows = new CascadedShadowGenerator(c.map, this.sun, false, scene.activeCamera, true); g.lambda = 0.94; /* première zone resserrée sur l'habitacle : points d'ombre trois fois plus fins */ g.stabilizeCascades = true; g.depthClamp = true; g.cascadeBlendPercentage = 0.15; g.bias = 0.002; g.normalBias = 0.04; g.transparencyShadow = false; g.setDarkness(0); g.autoCalcDepthBounds = false;
+    // les zones d'ombre suivent la caméra du joueur : un rétroviseur n'en a pas. Il reçoit la même ombre rendue neutre, sinon chaque matière compilerait un double sans ombre (28 programmes)
+    { const neutre = Object.create(g) as CascadedShadowGenerator, vrai = this.sun.getShadowGenerator.bind(this.sun); neutre.getDarkness = () => 1; this.sun.getShadowGenerator = (cam = null) => vrai(cam) ?? (cam ? neutre : null); }
+    this.eclairs = new Foudre(scene); this.remous = new Remous(scene, air, q); this.poussieres = new Poussieres(scene, air, q); this.traces = new Traces(scene, air, q); this.assises = new Assises(scene); this.ombresPretes(); this.shadowQuality(); terrain.onLeaf = (m, on) => this.cast(m, on);
+    // deux lampes réelles éclairent véhicules et passants ; le décor, lui, reçoit les lampes par son propre greffon
+    this.lights = [0, 1].map((i) => { const l = new PointLight('lampadaire ' + i, new Vector3(0, -900, 0), scene); l.excludeWithLayerMask = WORLD_LAYER; l.intensity = 0; l.range = 26; l.renderPriority = 10; return l; });
+  }
+  static async create(scene: Scene, q: Quality): Promise<World> {
+    const e = scene.getEngine(); if (e.isWebGPU) console.warn('Le décor est écrit en GLSL : lancer le jeu en WebGL 2 (?gl=1) évite une traduction coûteuse.');
+    const air = new Air(); air.noise = noiseTexture(scene); const sky = new Sky(scene, air), [layers, pieces] = await Promise.all([loadLayers(scene, q), loadPieces()]); air.alb = layers.alb; air.nrm = layers.nrm;
+    const cores = Math.max(1, Math.min(4, Math.floor((navigator.hardwareConcurrency || 4) / 2) - 1)), pool = new Pool(q === 'bas' ? Math.min(2, cores) : cores);
+    const soil = worldMaterial('relief', scene, air, 'TERRAIN'), struct = worldMaterial('bati', scene, air, 'STRUCT'), terrain = new Terrain(scene, soil, pool, q), roads = buildRoads(scene, air, soil, struct), built = buildStructures(scene, air, struct), extra = furnish(scene, struct, pieces), ferry = new BacsVue(scene, struct, () => Promise.resolve(pieces)), ponts = await PontVue.create(scene, struct, PONTS);
+    const dome = voute(scene, air);
+    scene.environmentTexture = sky.env; scene.environmentIntensity = 1; scene.clearColor = new Color4(0.5, 0.6, 0.7, 1);
+    const w = new World(scene, q, air, sky, pool, terrain, new Vegetation(scene, air, pool, q), new Lake(scene, air, pool, q), new Rain(scene, air, q), new Post(scene, q), ferry, ponts, dome);
+    w.glows = [...roads.glows, ...built.glows]; w.fixed = [...roads.all, ...built.all, ...extra, ...ponts.meshes]; w.reflect = [...built.all, ...roads.casters, ...extra];
+    for (const m of [...roads.casters, ...built.casters, ...extra, ...ponts.meshes, ...w.veg.casters]) w.cast(m, true);
+    ferry.surOmbre = (m, on) => w.cast(m, on); return w;
+  }
+  /** N'agit que sur les maillages du décor : les véhicules s'inscrivent eux-mêmes auprès du même générateur. */
+  cast(m: AbstractMesh, on: boolean) { const l = this.shadows.getShadowMap()?.renderList; if (!l) return; if (on && !this.casters.has(m)) { this.casters.add(m); l.push(m); } else if (!on && this.casters.delete(m)) { const i = l.indexOf(m); if (i >= 0) l.splice(i, 1); } }
+  private vOmbre = 0;
+  /** Babylon recompose la liste des options d'ombre de chaque maillage, dans chaque cascade, à chaque image. Pour les matières opaques, la réponse ne change qu'avec les réglages : on la garde. */
+  private ombresPretes() {
+    interface G { isReady(s: SubMesh, i: boolean, t: boolean): boolean; _opacityTexture: unknown; _usesMaterialAlphaTest: boolean; _alphaFromRed: boolean }
+    interface Vu { v: number; m: unknown; k: Set<number> }
+    const g = this.shadows as unknown as G, vrai = g.isReady.bind(g), e = this.scene.getEngine(), vus = new WeakMap<SubMesh, Vu>();
+    g.isReady = (s, inst, t) => {
+      const m = s.getMaterial(), k = e.currentRenderPassId * 4 + (inst ? 2 : 0) + (t ? 1 : 0), u = vus.get(s);
+      if (u && u.v === this.vOmbre && u.m === m && u.k.has(k) && s._getDrawWrapper(undefined, true)?.effect?.isReady()) { g._opacityTexture = null; g._usesMaterialAlphaTest = false; g._alphaFromRed = false; return true; }
+      const ok = vrai(s, inst, t); if (!ok || !m || m.shadowDepthWrapper || g._opacityTexture || g._usesMaterialAlphaTest) return ok;
+      if (u && u.v === this.vOmbre && u.m === m) u.k.add(k); else vus.set(s, { v: this.vOmbre, m, k: new Set([k]) }); return ok;
+    };
+  }
+  private reglee = false; private shadowQuality() { const c = CSM[this.q], g = this.shadows; g.shadowMaxZ = c.far; this.vOmbre++; if (this.reglee) return; this.reglee = true; /* cartes, zones et lissage sont dans les nuanceurs : fixés au chargement, seule la portée change ensuite */ if (g.mapSize !== c.map) g.mapSize = c.map; if (g.numCascades !== c.n) g.numCascades = c.n; g.filter = CascadedShadowGenerator.FILTER_PCF; g.filteringQuality = this.q === 'bas' ? CascadedShadowGenerator.QUALITY_MEDIUM : CascadedShadowGenerator.QUALITY_HIGH; // jamais sans lissage : bords en escalier sinon
+    // Babylon redessine toute la liste dans chaque cascade : on écarte ce qui en sort ou n'y occupe pas trois points
+    const map = g.getShadowMap(); if (map) map.getCustomRenderList = (k, list, n) => { const m = g.getCascadeTransformMatrix(k)?.m, lo = g.getCascadeMinExtents(k), hi = g.getCascadeMaxExtents(k); if (!m || !lo || !hi) return null;
+      const kx = 2 / (hi.x - lo.x), ky = 2 / (hi.y - lo.y), out = this.kept[k] ??= []; out.length = 0;
+      // un objet proche n'est utile à une zone lointaine que si son ombre y tombe : on la prolonge le long du soleil jusqu'au sol, avec de la marge
+      const cam = this.scene.activeCamera!, v = cam.getViewMatrix().m, L = this.sun.direction, av = this.scene.useRightHandedSystem ? -1 : 1, sl = Math.min(-0.05, L.y), Lz = Math.max(0, av * (L.x * v[2]! + L.y * v[6]! + L.z * v[10]!) / -sl), pied = cam.globalPosition.y - 6, debut = k ? (g as unknown as { _viewSpaceFrustumsZ: number[] })._viewSpaceFrustumsZ[k - 1]! * 0.88 - 3 : -1e9;
+      for (let i = 0; i < n; i++) { const e = list![i]!; if (!e.isEnabled()) continue; if (!e.alwaysSelectAsActiveMesh) { const b = e.getBoundingInfo().boundingSphere, r = b.radiusWorld, p = b.centerWorld, u = (e as Mesh).thinInstanceCount ? Math.min(r, e.getRawBoundingInfo().boundingSphere.radius * 1.6) /* la taille d'un exemplaire, pas celle du groupe */ : r; if (u * ky * c.map < 3 + k * 2.4 || (k && av * (p.x * v[2]! + p.y * v[6]! + p.z * v[10]! + v[14]!) + r + (p.y + r + 2 - Math.min(pied, p.y - r)) * Lz < debut) || Math.abs(p.x * m[0]! + p.y * m[4]! + p.z * m[8]! + m[12]!) > 1 + r * kx || Math.abs(p.x * m[1]! + p.y * m[5]! + p.z * m[9]! + m[13]!) > 1 + r * ky) continue; } if (e.layerMask === 0 && !e.isVisible) { e.isVisible = true; this.masques.push(e); } out.push(e); }
+      return out; };
+    // calque 0 : porteurs d'ombre que ni l'œil ni les rétroviseurs ne doivent voir, montrés le temps de la carte
+    if (map && map !== this.carte) { this.carte = map; map.onAfterUnbindObservable.add(() => { for (const e of this.masques) e.isVisible = false; this.masques.length = 0; }); } }
+  remous: Remous; poussieres: Poussieres; traces: Traces; assises: Assises; renverser?: WorldView['renverser']; panneaux?: WorldView['panneaux']; coffrets?: WorldView['coffrets'];
+  private kept: AbstractMesh[][] = []; private masques: AbstractMesh[] = []; private carte: object | null = null;
+
+  async ready(p: [number, number, number], avance?: (part: number, quoi: string) => void) {
+    const t0 = performance.now(); let pic = 1, haut = 0; if (this.last) this.last = { ...this.last, camera: p }; const spin = () => new Promise<void>((r) => setTimeout(r, 25));
+    for (;;) {
+      if (!this.last) this.sky.update(12, 0, true); // le jeu attend le décor avant sa première image
+      this.terrain.update(p[0], p[1], p[2]); this.veg.update(p[0], p[1], p[2]); const av = this.pays.avancement?.();
+      // toutes les demander d'un coup : la carte graphique les compile alors en même temps
+      const matieres = this.air.materials.map((m) => { const b = this.scene.meshes.find((x) => x.material === m && x.isEnabled()); return !b || m.isReady(b); }).every(Boolean);
+      // part réelle : ce qui reste à fabriquer rapporté au plus gros de la file
+      const sol = this.terrain.has(p[0], p[2]); pic = Math.max(pic, this.pool.pending); haut = Math.max(haut, av ? 0.95 * av.fait / av.total : (sol ? 0.15 : 0) + 0.8 * (1 - this.pool.pending / pic) * (performance.now() - t0 > 400 ? 1 : 0)); avance?.(Math.min(0.97, haut), av ? av.quoi : !sol ? 'Relief et routes' : this.pool.pending ? `Forêts et bords de route, ${this.pool.pending} morceaux` : 'Matières et lumière');
+      if (sol && this.veg.ready && this.lake.loaded && (av ? av.fait >= av.total : (this.pays.pret?.() ?? true) && this.pool.pending === 0) && matieres) return;
+      // jamais d'attente sans fin : l'affichage se complète ensuite de lui-même
+      if (performance.now() - t0 > 60000) { console.warn('Décor encore incomplet après 60 s, affichage immédiat.'); return; } await spin();
+    }
+  }
+  /** Morceaux de la zone proche déjà posés, pour l'écran de chargement. */
+  avancement() { return this.pays.avancement?.() ?? null; }
+  update(dt: number, env: Env) {
+    this.last = env; const [x, y, z] = env.camera, a = this.air, s = this.scene; this.tick++; suivreRepere(s, x, z);
+    a.state[0] = env.time % 7200; a.state[1] = env.rain; a.state[2] = Math.max(env.wetness, 0); this.sky.update(env.hour, env.rain, this.first);
+    const night = a.state[3]!, dusk = Math.max(0, Math.min(1, (0.16 - this.sky.sunEl) / 0.14)), gloom = Math.min(1, env.rain * 0.8); a.lampK[0] = Math.max(dusk, gloom * 0.6);
+    if (this.first || this.tick % 30 === 7) { let n = 0; if (night > 0) for (const g of this.glows) { const d = ((g.x - x) ** 2 + (g.z - z) ** 2) / 14400; n += 1 / (1 + d * d); } const v = Math.min(1, n / 14) * night; this.halo += (v - this.halo) * (this.first ? 1 : 0.2); }
+    // brume : voile bleuté permanent, nappe de vallée au petit matin et sous la pluie
+    const dawn = Math.exp(-(((env.hour - 7) / 1.6) ** 2)); a.fog = [0.00021 + env.rain * 0.0011 + dawn * 0.00012, 45 + env.rain * 160, 0.00006 + dawn * 0.0011 + env.rain * 0.0007 + night * 0.00015, 1 + this.halo];
+    // soleil et exposition ; un éclair éclaire d'un coup nuages, sol et véhicules, sans que la pupille ait le temps de suivre
+    const astre = lum(a.sunCol), flash = this.first ? 0 : this.eclairs.update(env, (X, Z) => this.pays.sol(X, Z), this.exposure, this.under); if (flash) a.sunCol = [a.sunCol[0]! + flash * 0.84, a.sunCol[1]! + flash * 0.9, a.sunCol[2]! + flash, 0]; a.sunCol[3] = env.lune ?? 0.5; a.lampK[3] = env.froid ?? 0;
+    this.sun.direction.set(-a.sun[0]!, -a.sun[1]!, -a.sun[2]!); this.sun.diffuse.set(a.sunCol[0]!, a.sunCol[1]!, a.sunCol[2]!); this.sun.specular.copyFrom(this.sun.diffuse);
+    this.pays.suivre?.(x, y, z); const inside = this.pays.sousTerre(x, y, z) ? 1 : 0; this.under += (inside - this.under) * (this.first ? 1 : 1 - Math.exp(-dt * 2.2));
+    if (this.first || this.tick % 12 === 0) this.hidden = this.behind(x, y, z); this.shade += (this.hidden - this.shade) * (this.first ? 1 : 1 - Math.exp(-dt * 0.8));
+    this.sousbois += (this.veg.couvert - this.sousbois) * (this.first ? 1 : 1 - Math.exp(-dt * 0.7));
+    const key = lum(this.sky.avg) * 1.0 + astre * Math.max(0.1, a.sun[1]!) * 0.14 + 0.0035, target = Math.min(26, 0.70 / Math.pow(key, 0.80)) * (1 + this.under * 0.9) * (1 + Math.max(this.shade * 0.6, this.sousbois * 0.55)) * this.lampe;
+    this.exposure = this.first ? target : this.exposure * Math.pow(target / this.exposure, 1 - Math.exp(-dt * (target < this.exposure ? 2.4 : 0.9))); this.post.update(this.exposure); this.post.ambiance(env.day, env.rain, Math.max(0, env.froid ?? 0), (env.lune ?? 0) < 0, env.region);
+    const k = 1 - this.under * 0.93; s.environmentIntensity = k * 1.35; for (const m of a.materials) (m as unknown as { _environmentIntensity: number })._environmentIntensity = 1 / k; // champ direct : le mutateur recompilerait tout
+    this.lamps(x, y, z); this.terrain.update(x, y, z); this.veg.update(x, y, z); this.ferry.update(dt, env.time, x, z); for (const [id, q] of this.wantFerry) this.ferry.set(id, ...q); this.wantFerry.clear();
+    this.rain.update(env.rain, inside > 0); { const x = this.post.pipe ? null : this.exposure, r = 0.6 + 0.4 * Math.sin(env.time * 0.55), v = (1 + env.rain * 5) * r; this.remous.update(dt, x); this.poussieres.update(dt, x, [v, v * 0.25]); this.traces.update(dt, x); } this.roofs(x, z);
+    if (this.tick % 10 === 1) { const near = this.pays.miroir(x, z); const list: AbstractMesh[] = near && this.q === 'haut' ? [...this.reflect.filter((m) => m.isEnabled()), ...this.ferry.meshes, ...s.meshes.filter((m) => m.metadata?.relief && m.isEnabled() || m.name.startsWith('foret '))] : []; this.lake.update(y, near && y < 260, list); }
+    a.caler(); this.first = false;
+  }
+  /** Lumière des villages alentour, 0 à 1 : elle éclaircit le ciel de nuit et cache les étoiles faibles. */ private halo = 0;
+  private hidden = 0; private shade = 0; private sousbois = 0;
+  /** 1 quand une montagne cache le soleil à l'œil : la pupille s'ouvre un peu. */
+  private behind(x: number, y: number, z: number) { const s = this.air.sun; if (s[3]! < 0.5 || s[1]! < 0.01) return 0; const h = Math.hypot(s[0]!, s[2]!) || 1e-3, up = s[1]! / h; for (let d = 20; d < 450; d *= 1.13) if (this.pays.sol(x + (s[0]! / h) * d, z + (s[2]! / h) * d) > y + up * d) return 1; return 0; }
+  /** Les lampes les plus proches éclairent le décor ; l'intensité s'annule à la limite, sans à-coup quand la liste change. */
+  private lamps(x: number, y: number, z: number) {
+    const a = this.air, on = a.lampK[0]!, interieur = 16 * Math.min(1, 0.9 / Math.max(0.1, this.exposure)) /* l'œil s'ouvre d'après le ciel : sans cela un néon brûle toute la pièce la nuit */, kiosques: Glow[] = [] /* une petite lampe sous l'auvent de chaque panneau d'affichage */, all: { g: Glow; d: number }[] = []; for (const o of this.panneaux?.() ?? []) if (Math.hypot(o.x - x, o.z - z) < 45) kiosques.push({ x: o.x + Math.sin(o.yaw) * 0.5, y: o.y + 2.2, z: o.z + Math.cos(o.yaw) * 0.5, c: [0.036, 0.026, 0.015], r: 5, always: false }); for (const p of PONTS) if (Math.hypot(p.x - x, p.z - z) < 30) { const H = halle(p); if (!H) continue; const q = surMur(p, H, 'dedans', 0.5).p; kiosques.push({ x: q[0], y: q[1] + 0.82, z: q[2], c: [0.036, 0.026, 0.015], r: 5, always: false }); /* et une au-dessus du tableau de chaque halle */ } for (const g of [...this.glows, ...kiosques, ...this.ferry.glow()]) { if (!g.always && on < 0.02) continue; const d = Math.hypot(g.x - x, g.y - y, g.z - z); if (d < 170) all.push({ g, d }); }
+    all.sort((p, q) => p.d - q.d); const lim = Math.min(170, all[LAMPS_MAX]?.d ?? 170);
+    for (let i = 0; i < LAMPS_MAX; i++) { const e = all[i]; if (!e) { a.lampC[i * 4] = 0; continue; } const f = Math.min(1, Math.max(0, (lim - e.d) / Math.max(1, lim * 0.25))) * (e.g.always ? interieur : 7 * on); a.lampP.splice(i * 4, 4, e.g.x, e.g.y, e.g.z, e.g.r); a.lampC.splice(i * 4, 4, e.g.c[0] * f + 1e-5, e.g.c[1] * f, e.g.c[2] * f, 0); }
+    this.lights.forEach((l, i) => { const e = all[i]; if (!e) { l.intensity = 0; return; } l.position.set(e.g.x, e.g.y, e.g.z); l.diffuse = l.specular = new Color3(e.g.c[0], e.g.c[1], e.g.c[2]); l.intensity = a.lampC[i * 4]! > 0 ? (e.g.always ? interieur : 7 * on) : 0; });
+  }
+  private shelters: { m: ArrayLike<number>; d: number }[] = [];
+  /** Volumes sans pluie ni feuillage (caisse d'un véhicule) : matrice monde → cube unité [-1, 1], 16 réels en colonnes ; d = distance au carré. Au-delà de 8 m, les toits proches passent d'abord. */
+  setShelters(s: { m: ArrayLike<number>; d: number }[]) { this.shelters = s; }
+  private roofs(x: number, z: number) {
+    const a = this.air, near = this.pays.toits().map((r) => ({ r, d: Math.hypot(r.x - x, r.z - z) })).filter((e) => e.d < 32).sort((p, q) => p.d - q.d); let i = 0;
+    const pose = (s: { m: ArrayLike<number> }) => { if (i < SHELTERS_MAX) { for (let k = 0; k < 16; k++) a.shelter[i * 16 + k] = s.m[k]!; i++; } }; this.shelters.filter((s) => s.d < 60).slice(0, 3).forEach(pose);
+    for (const { r } of near) if (i < SHELTERS_MAX) { const c = Math.cos(r.yaw), n = Math.sin(r.yaw), sx = 2 / r.w, sy = 2 / (r.h + 8), sz = 2 / r.d, cy = r.y - 4 + r.h / 2;
+      const m = [c * sx, 0, n * sz, 0, 0, sy, 0, 0, -n * sx, 0, c * sz, 0, -(r.x * c - r.z * n) * sx, -cy * sy, -(r.x * n + r.z * c) * sz, 1]; for (let k = 0; k < 16; k++) a.shelter[i * 16 + k] = m[k]!; i++; }
+    this.shelters.filter((s, k) => s.d >= 60 || k > 2).forEach(pose);
+    for (; i < SHELTERS_MAX; i++) { for (let k = 0; k < 16; k++) a.shelter[i * 16 + k] = 0; a.shelter[i * 16 + 12] = 1e6; }
+  }
+  setFerry(id: string, p: { x: number; z: number }, active: boolean) { this.wantFerry.set(id, [{ x: p.x, z: p.z }, active]); }
+  setPont(id: string, h: number, bequille: number | null) { this.ponts.suivre(PONTS); this.ponts.set(id, h, bequille); }
+  /** Ombres dans les recoins, selon le réglage du joueur. */ recoins(oui: boolean) { this.post.recoins = oui; }
+  setQuality(q: Quality) { if (q === this.q) return; this.q = q; this.shadowQuality(); this.terrain.setQuality(q); this.veg.setQuality(q); this.lake.setQuality(q); this.rain.setQuality(q); this.remous.setQuality(q); this.poussieres.setQuality(q); this.traces.setQuality(q); this.post.setQuality(q); this.tick = 0; }
+  stats() { return { tiles: this.terrain.tiles, draws: this.scene.getActiveMeshes().length }; }
+  dispose() {
+    this.pays.liberer?.(); this.pool.dispose(); this.post.dispose(); this.terrain.dispose(); this.veg.dispose(); this.lake.dispose(); this.rain.dispose(); this.remous.dispose(); this.poussieres.dispose(); this.traces.dispose(); this.assises.dispose(); for (const m of this.fixed) m.dispose(); this.ferry.dispose(); this.ponts.dispose(); this.dome.dispose(); this.shadows.dispose(); this.sun.dispose(); for (const l of this.lights) l.dispose();
+    for (const m of this.air.materials) m.dispose(false, true); this.scene.environmentTexture = null; this.eclairs.dispose(); this.sky.dispose(); this.air.alb?.dispose(); this.air.nrm?.dispose(); this.air.noise.dispose();
+  }
+}
+export function voute(scene: Scene, air: Air): Mesh { const dome = CreateSphere('ciel', { diameter: 200, segments: 12, sideOrientation: 2 }, scene); dome.material = worldMaterial('ciel', scene, air, 'SKY'); dome.material.disableDepthWrite = true; dome.infiniteDistance = true; dome.isPickable = false; dome.alwaysSelectAsActiveMesh = true; dome.layerMask |= WORLD_LAYER; dome.applyFog = false; return dome; }
+export const createWorldView: CreateWorldView = (scene, quality) => World.create(scene, quality);

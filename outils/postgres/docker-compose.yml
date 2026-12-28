@@ -1,0 +1,21 @@
+# PostgreSQL facultatif : sans lui, le serveur utilise PGlite dans ./data.
+# docker compose -f outils/postgres/docker-compose.yml up -d, puis DATABASE_URL=postgres://roader:roader@localhost:5433/roader dans .env
+services:
+  base:
+    image: postgres:18-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: roader
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-roader}
+      POSTGRES_DB: roader
+    ports:
+      - "127.0.0.1:${POSTGRES_PORT:-5433}:5432"
+    volumes:
+      - base:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U roader"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+volumes:
+  base:

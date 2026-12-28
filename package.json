@@ -1,0 +1,27 @@
+{
+  "name": "roader",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "dev": "pnpm --parallel --filter \"./apps/*\" run dev",
+    "build": "pnpm --filter @roader/client build",
+    "start": "pnpm --filter @roader/server start",
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "test": "vitest run",
+    "e2e": "playwright test"
+  },
+  "devDependencies": {
+    "@colyseus/sdk": "^0.18.10",
+    "@playwright/test": "^1.66.1",
+    "@roader/content": "workspace:*",
+    "@roader/physics": "workspace:*",
+    "@roader/protocol": "workspace:*",
+    "@roader/world": "workspace:*",
+    "@types/node": "^26.6.12",
+    "tsx": "^4.23.16",
+    "typescript": "^7.1.2",
+    "vite": "^8.4.6",
+    "vitest": "^5.1.2"
+  }
+}

@@ -1,0 +1,5 @@
+#!/bin/bash
+# ./jeu "tenir W 2000; regarder 30 0; voir" : envoie des ordres au jeu, attend, affiche l'état et le chemin de l'image
+cd "$(dirname "$(readlink -f "$0")")" || exit 1; [ -f pret ] || { echo "Le jeu n'est pas lancé."; exit 1; }
+id="$(date +%s%N)-$$"; printf '%s' "$*" > "demandes/$id.part"; mv "demandes/$id.part" "demandes/$id.txt"
+for _ in $(seq 900); do [ -f "reponses/$id.txt" ] && { cat "reponses/$id.txt"; exit 0; }; sleep 0.1; done; echo "Pas de réponse en 90 s."; exit 1

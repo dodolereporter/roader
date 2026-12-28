@@ -1,0 +1,31 @@
+# Le serveur ROADER complet : page du jeu, API et parties en ligne.
+# Prévu pour Dokploy : aucun port publié, Traefik joint le service « roader » sur son port interne 2567.
+services:
+  roader:
+    build: .
+    restart: unless-stopped
+    init: true
+    expose:
+      - "2567"
+    environment:
+      MONDE: continent
+      JOUEURS_MAX: ${JOUEURS_MAX:-24}
+      # Un relais de confiance devant le jeu : Traefik
+      RELAIS: ${RELAIS:-1}
+      # Vide : le jour, la nuit et la pluie suivent leur cours. 15.5 : toujours 15 h 30, sans pluie
+      CIEL_FIXE: ${CIEL_FIXE:-}
+      # 1 : vol libre avec la touche L, pour essayer ; vide pour une vraie partie
+      VOL: ${VOL:-}
+    volumes:
+      # La partie partagée : à ne jamais supprimer
+      - donnees:/donnees
+    # Le temps d'enregistrer la partie avant l'arrêt
+    stop_grace_period: 40s
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:2567/api/etat').then((r) => process.exit(r.ok ? 0 : 1), () => process.exit(1))"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 60s
+volumes:
+  donnees:

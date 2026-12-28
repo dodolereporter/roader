@@ -1,0 +1,105 @@
+/** Met le continent à la place de Rives : listes vidées et remplies sur place, lieux de départ, routes de la région pour la carte. */
+import { activer, fabrique, type MondeActif } from './actif.ts';
+import { decoderAtlas } from './gen/atlas.ts';
+import type { Lieu } from './gen/canton.ts';
+import type { Route } from './gen/chemin.ts';
+import { collisions, type Collisions } from './gen/collisions.ts';
+import { solidesDans } from './gen/cases.ts';
+import { habillageDe, legersHabillage } from './habillage.monde.ts';
+import { tasDe } from './habillage.ts';
+import { MondeGen } from './gen/monde.ts';
+import { deballer, epavesDe, litsDe, type CantonEnvoye } from './gen/envoi.ts';
+import { preparerDepart, RAYON_DEPART, type Depart } from './gen/depart.ts';
+import { depaqueter, empaqueter } from './gen/paquet.ts';
+import type { Garage } from './garages.ts';
+import { FERRY, FLATS, type FicheBac, type Flat } from './places.ts';
+import { PONTS } from './ponts.ts';
+import { ROADS, type Road } from './roads.ts';
+import { BOXES, HOUSES, LAMPS, PARKING, RAILS, ROOFS, SAFE, SIGNS } from './statics.ts';
+
+const ORIGINE = 4096, /** canton de la première soirée pour la graine 11 : évite deux secondes de recherche */ CONNU = { empreinte: '9022eb38', i: 103, j: -56 };
+async function lire(): Promise<Uint8Array> {
+  const u = new URL('./gen/atlas.bin.gz', import.meta.url), node = (globalThis as { process?: { versions?: { node?: string } } }).process?.versions?.node && u.protocol === 'file:'; let b: Uint8Array;
+  if (node) { const nom = 'node:fs/promises', fs = (await import(/* @vite-ignore */ nom)) as typeof import('node:fs/promises'); b = new Uint8Array(await fs.readFile(u)); }
+  else { const r = await fetch(u); if (!r.ok) throw new Error('Atlas du continent introuvable'); b = new Uint8Array(await r.arrayBuffer()); }
+  if (b[0] !== 0x1f || b[1] !== 0x8b) return b; return new Uint8Array(await new Response(new Blob([b as Uint8Array<ArrayBuffer>]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
+}
+/** Captures d'un paysage lointain : VITE_ORIGINE="x,z" (mètres du monde) y place l'origine locale, donc toute la précision. Jamais en jeu. */
+function origineEssai(): [number, number] | null { const v = (import.meta as unknown as { env?: Record<string, string> }).env?.VITE_ORIGINE ?? (globalThis as { process?: { env?: Record<string, string | undefined> } }).process?.env?.VITE_ORIGINE; if (!v) return null; /* « adresse » : l'origine vient de l'adresse de la page, pour enchaîner plusieurs lieux sans reconstruire */ const w = v === 'adresse' ? new URLSearchParams((globalThis as { location?: { search: string } }).location?.search ?? '').get('origine') : v; if (!w) return null; const [x, z] = w.split(',').map(Number) as [number, number]; if (!Number.isFinite(x) || !Number.isFinite(z)) throw new Error('VITE_ORIGINE attend « x,z »'); return [Math.round(x / ORIGINE) * ORIGINE, Math.round(z / ORIGINE) * ORIGINE]; }
+/** Reconnaît l'atlas et le canton : un paquet fait pour un autre continent est refusé. */
+const empreinte = (o: Uint8Array) => { let h = 2166136261; for (let i = 0; i < o.length; i += 61) h = Math.imul(h ^ o[i]!, 16777619); return `${o.length}.${(h >>> 0).toString(36)}.${CONNU.i}.${CONNU.j}.${RAYON_DEPART}`; };
+/** Le serveur a déjà bâti le départ : il le donne tout fait. */
+async function duServeur(octets: Uint8Array): Promise<Depart | null> {
+  try { const r = await fetch('/api/depart'); if (!r.ok || !(r.headers.get('content-type') ?? '').includes('octet-stream') || !r.body) return null; return depaqueter(new Uint8Array(await new Response(r.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer()), empreinte(octets)); } catch { return null; }
+}
+/** Dans la page : paquet du serveur, ou calcul par un Worker s'il tarde ou manque ; ailleurs, sur place. */
+async function depart(gen: MondeGen, octets: Uint8Array): Promise<Depart> {
+  if (typeof document === 'undefined') return preparerDepart(gen, CONNU.i, CONNU.j);
+  const s = duServeur(octets), d = await Promise.race([s, new Promise<null>((ok) => setTimeout(() => ok(null), 1200))]); if (d) return d;
+  return Promise.race([calcule(gen, octets), s.then((e) => e ?? new Promise<never>(() => {}))]);
+}
+async function calcule(gen: MondeGen, octets: Uint8Array): Promise<Depart> {
+  if (typeof document !== 'undefined' && typeof Worker !== 'undefined') try {
+    const w = new Worker(new URL('./gen/depart.worker.ts', import.meta.url), { type: 'module' });
+    try { return await new Promise<Depart>((ok, non) => { const t = setTimeout(() => non(new Error('délai dépassé')), 20000); w.onmessage = (e: MessageEvent<Depart>) => { clearTimeout(t); ok(e.data); }; w.onerror = (e) => { clearTimeout(t); non(new Error(e.message)); }; w.postMessage({ octets, i: CONNU.i, j: CONNU.j }); }); } finally { w.terminate(); }
+  } catch (e) { console.warn('Départ calculé sur le fil principal :', (e as Error).message); }
+  return preparerDepart(gen, CONNU.i, CONNU.j);
+}
+export async function demarrerContinent(): Promise<void> {
+  const octets = await lire(), gen = new MondeGen({ atlas: decoderAtlas(octets) }), tot = await depart(gen, octets), d = tot.d, [ox, oz] = origineEssai() ?? [Math.round(d.aire.x / ORIGINE) * ORIGINE, Math.round(d.aire.z / ORIGINE) * ORIGINE];
+  const locales = new Map<string, Road>(); /** route en coordonnées locales, une seule copie par tracé */ const locale = (r: Route): Road => { let l = locales.get(r.id); if (!l) { if (locales.size > 90) for (const k of [...locales.keys()].slice(0, 30)) if (!fixes.has(k)) locales.delete(k); locales.set(r.id, l = { index: r.index, id: r.id, label: r.label, half: r.half, surface: r.surface, length: r.length, classe: r.classe, samples: r.samples.map((q) => ({ ...q, x: q.x - ox, z: q.z - oz })) }); } return l; }, fixes = new Set<string>();
+  const pretes = new Map<string, Collisions>(), enCours = new Set<string>(), garder = (k: string, c: Collisions) => { if (pretes.size > 40) pretes.delete(pretes.keys().next().value!); pretes.set(k, c); };
+  const prevoir = (i: number, j: number) => { const k = i + ',' + j; if (!fabrique.collisions || pretes.has(k) || enCours.has(k) || enCours.size > 12) return; enCours.add(k); void fabrique.collisions(i, j).then((c) => garder(k, c), (e) => console.error('Collisions :', e)).finally(() => enCours.delete(k)); };
+  const murs = new Map<string, ReturnType<MondeActif['solides']>>(), mursDe = (i: number, j: number) => { const k = i + ',' + j; let l = murs.get(k); if (!l) { if (murs.size > 60) murs.delete(murs.keys().next().value!); const s = solidesDans(gen, ox + i * 64, oz + j * 64, ox + (i + 1) * 64, oz + (j + 1) * 64); l = []; for (let e = 0; e < s.length; e += 7) l.push({ x: s[e]! - ox, y: s[e + 1]!, z: s[e + 2]! - oz, yaw: s[e + 3]!, hx: s[e + 4]!, hy: s[e + 5]!, hz: s[e + 6]! }); const g = legersHabillage(gen, ox + i * 64, oz + j * 64, ox + (i + 1) * 64, oz + (j + 1) * 64); for (let e = 0; e < g.length; e += 10) l.push({ x: g[e]! - ox, y: g[e + 1]!, z: g[e + 2]! - oz, yaw: g[e + 3]!, hx: g[e + 4]!, hy: g[e + 5]!, hz: g[e + 6]! }); murs.set(k, l); } return l; };
+  // cantons reçus d'un Worker : le jeu n'attend jamais leur construction. Sans Worker (serveur, essais, démarrage), tout se calcule sur place.
+  type C = ReturnType<MondeGen['canton']>; const recus = new Map<string, Pick<CantonEnvoye, 'ponts' | 'epaves' | 'lits'>>(), attendus = new Map<string, Promise<void>>();
+  for (const e of tot.cantons) { if (!gen.R.vu(e.i, e.j)) gen.R.recevoir(deballer(gen.R, e)); recus.set(e.i + ',' + e.j, { ponts: e.ponts, epaves: e.epaves, lits: e.lits }); }
+  const demander = (i: number, j: number): Promise<void> => { const k = i + ',' + j; let p = attendus.get(k); if (!p) { p = new Promise((ok) => fabrique.canton!(i, j, (e) => { if (!gen.R.vu(i, j)) gen.R.recevoir(deballer(gen.R, e)); if (recus.size > 60) recus.delete(recus.keys().next().value!); recus.set(k, { ponts: e.ponts, epaves: e.epaves, lits: e.lits }); attendus.delete(k); ok(); })); attendus.set(k, p); } return p; };
+  const la = (i: number, j: number) => !!gen.R.vu(i, j) && (recus.has(i + ',' + j) || i === d.i && j === d.j);
+  /** Vrai si le canton de ce point peut répondre tout de suite ; sinon il est demandé. */ const pretEn = (x: number, z: number) => { if (!fabrique.canton) return true; const [i, j] = gen.coordsCanton(x, z); if (gen.R.vu(i, j)) return true; void demander(i, j); return false; };
+  const dans = (x: number, z: number, r: number): C[] => { const X = x + ox, Z = z + oz; if (!fabrique.canton) return gen.cantonsDans(X - r, Z - r, X + r, Z + r); return gen.coordsDans(X - r, Z - r, X + r, Z + r).flatMap(([i, j]) => { if (la(i, j)) return [gen.canton(i, j)]; void demander(i, j); return []; }); };
+  const libre = { zone: 0 as const, road: 999 };
+  // un décor de canton ne se construit que si un garage est vraiment à portée
+  const garages = new Map<string, Garage[]>(), garagesDe = (c: ReturnType<MondeGen['canton']>, x: number, z: number, r: number): Garage[] => { const k = c.i + ',' + c.j, vu = garages.get(k); if (vu) return vu; const L = c.lieux.filter((l) => l.genre === 'garage'); if (L.length && !L.some((l) => Math.hypot(l.x - ox - x, l.z - oz - z) < r + 60)) return [];
+    const P = L.length ? recus.get(k)?.ponts ?? gen.decor(c.i, c.j).ponts : [], o = P.map((p, n): Garage => { const l = L.reduce((a, b) => (Math.hypot(b.x - p.x, b.z - p.z) < Math.hypot(a.x - p.x, a.z - p.z) ? b : a)), depart = c.i === d.i && c.j === d.j && n === 0; return { pont: { ...p, id: depart ? 'garage' : `pont:${k}${n ? ':' + n : ''}`, x: p.x - ox, z: p.z - oz }, lieu: depart ? FLATS.find((f) => f.id === 'garage')! : { id: l.id, label: l.label, x: l.x - ox, z: l.z - oz, y: l.y, r: l.r, blend: 20 } }; }); garages.set(k, o); return o; };
+  // bacs des autres bourgs : même fiche que celui du départ, en coordonnées locales
+  const bacs = new Map<string, FicheBac>(), bacDe = (b: ReturnType<MondeGen['canton']>['bacs'][number]): FicheBac => { let f = bacs.get(b.id); if (!f) { if (bacs.size > 40) bacs.delete(bacs.keys().next().value!); bacs.set(b.id, f = { id: b.id, nom: b.label, deckY: b.deckY, eau: gen.eau((b.a.x + b.b.x) / 2, (b.a.z + b.b.z) / 2)?.niveau ?? b.deckY - 2.2, len: b.len, wid: b.wid, yaw: b.yaw, speed: b.speed, dwell: b.dwell, west: { x: b.a.x - ox, z: b.a.z - oz }, east: { x: b.b.x - ox, z: b.b.z - oz }, reserve: [] }); } return f; };
+  let n = 0; const monde: MondeActif = { id: 'continent-11', ox, oz, gen, octets, prevoir,
+    preparer: async (x, z, r) => { if (fabrique.canton) await Promise.all(gen.coordsDans(x + ox - r, z + oz - r, x + ox + r, z + oz + r).map(([i, j]) => (la(i, j) ? null : demander(i, j)))); },
+    epaves: (x, z, r) => dans(x, z, r + 400).flatMap((c) => recus.get(c.i + ',' + c.j)?.epaves ?? epavesDe(gen.decor(c.i, c.j))).filter((e) => e.cx >= x + ox - r && e.cx < x + ox + r && e.cz >= z + oz - r && e.cz < z + oz + r),
+    lits: (x, z, r) => { const l = gen.coordsDans(x + ox - r, z + oz - r, x + ox + r, z + oz + r).map(([i, j]) => { const e = recus.get(i + ',' + j); if (e) return e.lits; if (!fabrique.canton) return litsDe(gen.decor(i, j)); void demander(i, j); return null; }); return l.includes(null) ? null : l.flatMap((q) => q!).filter((q) => Math.hypot(q.cx - ox - x, q.cz - oz - z) <= r); },
+    tas: (x, z) => { if (fabrique.canton) return null; const S = habillageDe(gen); return S.autour(x + ox, z + oz, 70).filter((e) => /:garage$/.test(e.id)).flatMap((e) => { const H = S.lieu(e.id); return H ? tasDe(H).map((t) => ({ ...t, x: t.x - ox, z: t.z - oz })) : []; }); },
+    ground: (x, z) => (pretEn(x + ox, z + oz) ? gen.ground(x + ox, z + oz) : { y: gen.naturel(x + ox, z + oz), ...libre }), surfaceY: (x, z) => (pretEn(x + ox, z + oz) ? gen.surfaceY(x + ox, z + oz) : gen.naturel(x + ox, z + oz)),
+    nearestRoad: (x, z, max = 40) => { if (!pretEn(x + ox, z + oz)) return null; const q = gen.nearestRoad(x + ox, z + oz, max); if (!q) return null; const road = locale(q.road), i = q.road.samples.indexOf(q.sample); return { road, sample: road.samples[i]!, dist: q.dist, side: q.side }; },
+    treesIn: (cx, cz) => gen.treesIn(cx + ox / 128, cz + oz / 128).map((t) => ({ ...t, x: t.x - ox, z: t.z - oz })),
+    rive: (x, z) => gen.eau(x + ox, z + oz)?.dist ?? 999, niveau: (x, z) => { const e = gen.eau(x + ox, z + oz); return e && e.dist < 0 ? e.niveau : null; },
+    tuile: (i, j, toutDeSuite = false) => { const k = i + ',' + j, c = pretes.get(k); if (c) { pretes.delete(k); return c; } if (!toutDeSuite && fabrique.collisions) { prevoir(i, j); return null; } if (++n % 200 === 0) gen.liberer([[ox + i * 256, oz + j * 256]], 14000); return collisions(gen, i, j, ox, oz); },
+    garages: (x, z, r) => dans(x, z, r).flatMap((c) => garagesDe(c, x, z, r)).filter((g) => Math.hypot(g.pont.x - x, g.pont.z - z) < r),
+    bacs: (x, z, r) => dans(x, z, r).filter((c) => c.i !== d.i || c.j !== d.j).flatMap((c) => c.bacs.map(bacDe)),
+    solides: (x, z, r) => { const o: ReturnType<MondeActif['solides']> = []; for (let i = Math.floor((x - r - 12) / 64); i <= Math.floor((x + r + 12) / 64); i++) for (let j = Math.floor((z - r - 12) / 64); j <= Math.floor((z + r + 12) / 64); j++) for (const b of mursDe(i, j)) if (Math.hypot(b.x - x, b.z - z) < r + Math.hypot(b.hx, b.hz)) o.push(b); return o; } };
+  // les lieux du bourg de départ reprennent les rôles que connaissent les missions, la carte et le serveur
+  const c = gen.canton(d.i, d.j), L = c.lieux, un = (...g: string[]): Lieu => { for (const q of g) { const l = L.find((e) => e.genre === q); if (l) return l; } return d.aire; }, poser = (id: string, l: Lieu) => { const f = FLATS.find((q) => q.id === id)!; Object.assign(f, { label: l.label, x: l.x - ox, z: l.z - oz, y: l.y, r: l.r, blend: 20 } satisfies Partial<Flat>); };
+  poser('depart', d.aire); poser('garage', un('garage')); poser('quai', un('quai')); poser('est', un('embarcadere', 'quai')); poser('motel', un('motel')); poser('pension', un('pension', 'cafe', 'motel')); poser('poste', un('poste')); poser('belvedere', un('belvedere')); poser('col', un('col', 'belvedere'));
+  const prises = new Set(['aire', 'garage', 'quai', 'embarcadere', 'motel', 'poste', 'belvedere', 'col'].map((g) => L.find((l) => l.genre === g)?.id)); const R = RAYON_DEPART, X = d.aire.x, Z = d.aire.z;
+  for (const l of gen.lieuxDans(X - R, Z - R, X + R, Z + R)) if (!prises.has(l.id)) FLATS.push({ id: l.id, label: l.label, x: l.x - ox, z: l.z - oz, r: l.r, blend: 20, y: l.y });
+  for (const l of [BOXES, HOUSES, ROOFS, SIGNS, LAMPS, RAILS, ROADS, PARKING] as unknown[][]) l.length = 0;
+  // le véhicule de tête s'avance : sa remorque reste sur la place
+  const places = [...d.places].sort((a, b) => b.long - a.long); for (const p of places) { const f = p.long > 12 ? 6 : 0; PARKING.push({ x: p.x - ox + Math.sin(p.yaw) * f, z: p.z - oz + Math.cos(p.yaw) * f, y: p.y, yaw: p.yaw }); }
+  for (const r of gen.routesDans(X - R, Z - R, X + R, Z + R)) if (r.rang === 'principale' || r.half > 2.4) { fixes.add(r.id); ROADS.push(locale(r)); } ROADS.forEach((r, i) => { r.index = i; });
+  PONTS.length = 0; { const g = garagesDe(c, FLATS.find((f) => f.id === 'garage')!.x, FLATS.find((f) => f.id === 'garage')!.z, 1e6)[0]; if (g) PONTS.push(g.pont); }
+  // le bac du bourg de départ, sur son axe ; sans bac dans ce canton, il reste au loin
+  const b = c.bacs[0]; if (b) {
+    Object.assign(FERRY, bacDe(b), { id: 'bac' });
+    if (tot.reserve) FERRY.reserve = tot.reserve.map((q) => ({ x: q.x - ox, y: q.y, z: q.z - oz, yaw: q.yaw }));
+  } else { Object.assign(FERRY, { deckY: -400, eau: -402.2 }); FERRY.west = { x: -60000, z: -60000 }; FERRY.east = { x: -59400, z: -60000 }; } void SAFE;
+  if (typeof document === 'undefined') monde.depart = () => empaqueter(tot, empreinte(octets));
+  activer(monde); await fil(octets, ox, oz);
+}
+/** Côté serveur, un fil à part prépare les tuiles ; sans lui, elles se calculent sur place. */
+async function fil(octets: Uint8Array, ox: number, oz: number) {
+  const P = (globalThis as { process?: { versions?: { node?: string }; env?: Record<string, string | undefined> } }).process; if (!P?.versions?.node || !import.meta.url.startsWith('file:')) return;
+  try { const nom = 'node:worker_threads', { Worker } = (await import(/* @vite-ignore */ nom)) as typeof import('node:worker_threads'), f = './gen/collisions.fil.ts', w = new Worker(new URL(/* @vite-ignore */ f, import.meta.url), { workerData: { octets, ox, oz }, env: { ...P.env, MONDE: '' } }), attente = new Map<number, [(c: Collisions) => void, (e: Error) => void]>(); let id = 0; w.unref();
+    w.on('message', ([k, c]: [number, Collisions]) => { attente.get(k)?.[0](c); attente.delete(k); }); w.on('error', (e: Error) => { console.error('Fil des collisions arrêté, calcul sur place :', e.message); fabrique.collisions = null; for (const [, non] of attente.values()) non(e); attente.clear(); });
+    fabrique.collisions = (i, j) => new Promise((ok, non) => { attente.set(++id, [ok, non]); w.postMessage([id, i, j]); });
+  } catch (e) { console.warn('Collisions calculées sur le fil principal :', (e as Error).message); }
+}

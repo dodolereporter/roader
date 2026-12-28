@@ -1,0 +1,21 @@
+node_modules
+dist
+/data
+.env
+test-results
+playwright-report
+.jouer/
+data-essai/
+data-continent/
+.jouer-continent/
+/data-*/
+.codex/
+__pycache__/
+*.blend1
+*.log
+.env.*
+!.env.example
+# images de travail, lourdes : seules les images de présentation sont partagées
+/docs/captures/*
+!/docs/captures/promo/
+/docs/retours-codex/

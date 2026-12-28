@@ -1,0 +1,3752 @@
+{
+ "version": 1,
+ "repere": "mètres, Y en haut, origine au pied ; accroche = haut : origine au point d’attache, face vers +Z",
+ "couleur_sommet": "COLOR_0 : r = souplesse au vent, v = phase, b = occlusion. Ce n’est pas une teinte.",
+ "opacite": "alpha test à 0,36 pour coniferes, feuillus et sol (alpha = 0,72 × couverture), 0,5 pour lointains : la densité tient à tous les niveaux de mip",
+ "modeles": [
+  {
+   "nom": "epicea_a",
+   "essence": "epicea",
+   "variante": "a",
+   "genre": "arbre",
+   "fichier": "coniferes.glb",
+   "noeuds": {
+    "proche": "epicea_a_proche",
+    "moyen": "epicea_a_moyen",
+    "loin": "epicea_a_loin"
+   },
+   "hauteur": 19.19,
+   "rayon": 2.9,
+   "triangles": {
+    "proche": 9118,
+    "moyen": 894,
+    "loin": 16
+   },
+   "distances": {
+    "proche": [
+     0,
+     38
+    ],
+    "moyen": [
+     38,
+     130
+    ],
+    "loin": [
+     130,
+     3000
+    ]
+   },
+   "milieu": {
+    "altitude": [
+     500,
+     1800
+    ],
+    "humidite": [
+     0.35,
+     1
+    ],
+    "pente": [
+     0,
+     0.45
+    ]
+   },
+   "fichier_loin": "lointains.glb"
+  },
+  {
+   "nom": "epicea_b",
+   "essence": "epicea",
+   "variante": "b",
+   "genre": "arbre",
+   "fichier": "coniferes.glb",
+   "noeuds": {
+    "proche": "epicea_b_proche",
+    "moyen": "epicea_b_moyen",
+    "loin": "epicea_b_loin"
+   },
+   "hauteur": 15.19,
+   "rayon": 2.74,
+   "triangles": {
+    "proche": 6214,
+    "moyen": 612,
+    "loin": 16
+   },
+   "distances": {
+    "proche": [
+     0,
+     38
+    ],
+    "moyen": [
+     38,
+     130
+    ],
+    "loin": [
+     130,
+     3000
+    ]
+   },
+   "milieu": {
+    "altitude": [
+     500,
+     1800
+    ],
+    "humidite": [
+     0.35,
+     1
+    ],
+    "pente": [
+     0,
+     0.45
+    ]
+   },
+   "fichier_loin": "lointains.glb"
+  },
+  {
+   "nom": "epicea_c",
+   "essence": "epicea",
+   "variante": "c",
+   "genre": "arbre",
+   "fichier": "coniferes.glb",
+   "noeuds": {
+    "proche": "epicea_c_proche",
+    "moyen": "epicea_c_moyen",
+    "loin": "epicea_c_loin"
+   },
+   "hauteur": 22.19,
+   "rayon": 2.73,
+   "triangles": {
+    "proche": 8502,
+    "moyen": 822,
+    "loin": 16
+   },
+   "distances": {
+    "proche": [
+     0,
+     38
+    ],
+    "moyen": [
+     38,
+     130
+    ],
+    "loin": [
+     130,
+     3000
+    ]
+   },
+   "milieu": {
+    "altitude": [
+     500,
+     1800
+    ],
+    "humidite": [
+     0.35,
+     1
+    ],
+    "pente": [
+     0,
+     0.45
+    ]
+   },
+   "fichier_loin": "lointains.glb"
+  },
+  {
+   "nom": "epicea_jeune",
+   "essence": "epicea",
+   "variante": "jeune",
+   "genre": "jeune",
+   "fichier": "coniferes.glb",
+   "noeuds": {
+    "proche": "epicea_jeune_proche",
+    "moyen": "epicea_jeune_moyen",
+    "loin": "epicea_jeune_loin"
+   },
+   "hauteur": 4.39,
+   "rayon": 1.49,
+   "triangles": {
+    "proche": 2346,
+    "moyen": 272,
+    "loin": 16
+   },
+   "distances": {
+    "proche": [
+     0,
+     22
+    ],
+    "moyen": [
+     22,
+     70
+    ],
+    "loin": [
+     70,
+     900
+    ]
+   },
+   "milieu": {
+    "altitude": [
+     500,
+     1800
+    ],
+    "humidite": [
+     0.35,
+     1
+    ],
+    "pente": [
+     0,
+     0.45
+    ]
+   },
+   "fichier_loin": "lointains.glb"
+  },
+  {
+   "nom": "pin_a",
+   "essence": "pin",
+   "variante": "a",
+   "genre": "arbre",
+   "fichier": "coniferes.glb",
+   "noeuds": {
+    "proche": "pin_a_proche",
+    "moyen": "pin_a_moyen",
+    "loin": "pin_a_loin"
+   },
+   "hauteur": 15.86,
+   "rayon": 3.46,
+   "triangles": {
+    "proche": 4952,
+    "moyen": 772,
+    "loin": 16
+   },
+   "distances": {
+    "proche": [
+     0,
+     38
+    ],
+    "moyen": [
+     38,
+     130
+    ],
+    "loin": [
+     130,
+     3000
+    ]
+   },
+   "milieu": {
+    "altitude": [
+     200,
+     1700
+    ],
+    "humidite": [
+     0,
+     0.55
+    ],
+    "pente": [
+     0,
+     0.55
+    ]
+   },
+   "fichier_loin": "lointains.glb"
+  },
+  {
+   "nom": "pin_b",
+   "essence": "pin",
+   "variante": "b",
+   "genre": "arbre",
+   "fichier": "coniferes.glb",
+   "noeuds": {
+    "proche": "pin_b_proche",
+    "moyen": "pin_b_moyen",
+    "loin": "pin_b_loin"
+   },
+   "hauteur": 12.76,
+   "rayon": 3.8,
+   "triangles": {
+    "proche": 5302,
+    "moyen": 956,
+    "loin": 16
+   },
+   "distances": {
+    "proche": [
+     0,
+     38
+    ],
+    "moyen": [
+     38,
+     130
+    ],
+    "loin": [
+     130,
+     3000
+    ]
+   },
+   "milieu": {
+    "altitude": [
+     200,
+     1700
+    ],
+    "humidite": [
+     0,
+     0.55
+    ],
+    "pente": [
+     0,
+     0.55
+    ]
+   },
+   "fichier_loin": "lointains.glb"
+  },
+  {
+   "nom": "pin_c",
+   "essence": "pin",
+   "variante": "c",
+   "genre": "arbre",
+   "fichier": "coniferes.glb",
+   "noeuds": {
+    "proche": "pin_c_proche",
+    "moyen": "pin_c_moyen",
+    "loin": "pin_c_loin"
+   },
+   "hauteur": 18.39,
+   "rayon": 3.53,
+   "triangles": {
+    "proche": 4354,
+    "moyen": 820,
+    "loin": 16
+   },
+   "distances": {
+    "proche": [
+     0,
+     38
+    ],
+    "moyen": [
+     38,
+     130
+    ],
+    "loin": [
+     130,
+     3000
+    ]
+   },
+   "milieu": {
+    "altitude": [
+     200,
+     1700
+    ],
+    "humidite": [
+     0,
+     0.55
+    ],
+    "pente": [
+     0,
+     0.55
+    ]
+   },
+   "fichier_loin": "lointains.glb"
+  },
+  {
+   "nom": "pin_jeune",
+   "essence": "pin",
+   "variante": "jeune",
+   "genre": "jeune",
+   "fichier": "coniferes.glb",
+   "noeuds": {
+    "proche": "pin_jeune_proche",
+    "moyen": "pin_jeune_moyen",
+    "loin": "pin_jeune_loin"
+   },
+   "hauteur": 4.8,
+   "rayon": 1.53,
+   "triangles": {
+    "proche": 2340,
+    "moyen": 222,
+    "loin": 16
+   },
+   "distances": {
+    "proche": [
+     0,
+     22
+    ],
+    "moyen": [
+     22,
+     70
+    ],
+    "loin": [
+     70,
+     900
+    ]
+   },
+   "milieu": {
+    "altitude": [
+     200,
+     1700
+    ],
+    "humidite": [
+     0,
+     0.55
+    ],
+    "pente": [
+     0,
+     0.55
+    ]
+   },
+   "fichier_loin": "lointains.glb"
+  },
+  {
+   "nom": "cypres_a",
+   "essence": "cypres",
+   "variante": "a",
+   "genre": "arbre",
+   "fichier": "coniferes.glb",
+   "noeuds": {
+    "proche": "cypres_a_proche",
+    "moyen": "cypres_a_moyen",
+    "loin": "cypres_a_loin"
+   },
+   "hauteur": 11.27,
+   "rayon": 1.06,
+   "triangles": {
+    "proche": 1168,
+    "moyen": 200,
+    "loin": 16
+   },
+   "distances": {
+    "proche": [
+     0,
+     38
+    ],
+    "moyen": [
+     38,
+     130
+    ],
+    "loin": [
+     130,
+     3000
+    ]
+   },
+   "milieu": {
+    "altitude": [
+     0,
+     600
+    ],
+    "humidite": [
+     0,
+     0.5
+    ],
+    "pente": [
+     0,
+     0.2
+    ],
+    "lieux": [
+     "village",
+     "jardin"
+    ]
+   },
+   "fichier_loin": "lointains.glb"
+  },
+  {
+   "nom": "cypres_b",
+   "essence": "cypres",
+   "variante": "b",
+   "genre": "arbre",
+   "fichier": "coniferes.glb",
+   "noeuds": {
+    "proche": "cypres_b_proche",
+    "moyen": "cypres_b_moyen",
+    "loin": "cypres_b_loin"
+   },
+   "hauteur": 8.67,
+   "rayon": 1.0,
+   "triangles": {
+    "proche": 900,
+    "moyen": 160,
+    "loin": 16
+   },
+   "distances": {
+    "proche": [
+     0,
+     38
+    ],
+    "moyen": [
+     38,
+     130
+    ],
+    "loin": [
+     130,
+     3000
+    ]
+   },
+   "milieu": {
+    "altitude": [
+     0,
+     600
+    ],
+    "humidite": [
+     0,
+     0.5
+    ],
+    "pente": [
+     0,
+     0.2
+    ],
+    "lieux": [
+     "village",
+     "jardin"
+    ]
+   },
+   "fichier_loin": "lointains.glb"
+  },
+  {
+   "nom": "cypres_c",
+   "essence": "cypres",
+   "variante": "c",
+   "genre": "arbre",
+   "fichier": "coniferes.glb",
+   "noeuds": {
+    "proche": "cypres_c_proche",
+    "moyen": "cypres_c_moyen",
+    "loin": "cypres_c_loin"
+   },
+   "hauteur": 13.82,
+   "rayon": 1.18,
+   "triangles": {
+    "proche": 1408,
+    "moyen": 238,
+    "loin": 16
+   },
+   "distances": {
+    "proche": [
+     0,
+     38
+    ],
+    "moyen": [
+     38,
+     130
+    ],
+    "loin": [
+     130,
+     3000
+    ]
+   },
+   "milieu": {
+    "altitude": [
+     0,
+     600
+    ],
+    "humidite": [
+     0,
+     0.5
+    ],
+    "pente": [
+     0,
+     0.2
+    ],
+    "lieux": [
+     "village",
+     "jardin"
+    ]
+   },
+   "fichier_loin": "lointains.glb"
+  },
+  {
+   "nom": "hetre_a",
+   "essence": "hetre",
+   "variante": "a",
+   "genre": "arbre",
+   "fichier": "feuillus.glb",
+   "noeuds": {
+    "proche": "hetre_a_proche",
+    "moyen": "hetre_a_moyen",
+    "loin": "hetre_a_loin"
+   },
+   "hauteur": 17.52,
+   "rayon": 5.18,
+   "triangles": {
+    "proche": 9428,
+    "moyen": 1022,
+    "loin": 16
+   },
+   "distances": {
+    "proche": [
+     0,
+     38
+    ],
+    "moyen": [
+     38,
+     130
+    ],
+    "loin": [
+     130,
+     3000
+    ]
+   },
+   "milieu": {
+    "altitude": [
+     300,
+     1300
+    ],
+    "humidite": [
+     0.4,
+     0.95
+    ],
+    "pente": [
+     0,
+     0.4
+    ]
+   },
+   "fichier_loin": "lointains.glb"
+  },
+  {
+   "nom": "hetre_b",
+   "essence": "hetre",
+   "variante": "b",
+   "genre": "arbre",
+   "fichier": "feuillus.glb",
+   "noeuds": {
+    "proche": "hetre_b_proche",
+    "moyen": "hetre_b_moyen",
+    "loin": "hetre_b_loin"
+   },
+   "hauteur": 14.83,
+   "rayon": 4.89,
+   "triangles": {
+    "proche": 7870,
+    "moyen": 760,
+    "loin": 16
+   },
+   "distances": {
+    "proche": [
+     0,
+     38
+    ],
+    "moyen": [
+     38,
+     130
+    ],
+    "loin": [
+     130,
+     3000
+    ]
+   },
+   "milieu": {
+    "altitude": [
+     300,
+     1300
+    ],
+    "humidite": [
+     0.4,
+     0.95
+    ],
+    "pente": [
+     0,
+     0.4
+    ]
+   },
+   "fichier_loin": "lointains.glb"
+  },
+  {
+   "nom": "hetre_c",
+   "essence": "hetre",
+   "variante": "c",
+   "genre": "arbre",
+   "fichier": "feuillus.glb",
+   "noeuds": {
+    "proche": "hetre_c_proche",
+    "moyen": "hetre_c_moyen",
+    "loin": "hetre_c_loin"
+   },
+   "hauteur": 21.42,
+   "rayon": 4.78,
+   "triangles": {
+    "proche": 9320,
+    "moyen": 1024,
+    "loin": 16
+   },
+   "distances": {
+    "proche": [
+     0,
+     38
+    ],
+    "moyen": [
+     38,
+     130
+    ],
+    "loin": [
+     130,
+     3000
+    ]
+   },
+   "milieu": {
+    "altitude": [
+     300,
+     1300
+    ],
+    "humidite": [
+     0.4,
+     0.95
+    ],
+    "pente": [
+     0,
+     0.4
+    ]
+   },
+   "fichier_loin": "lointains.glb"
+  },
+  {
+   "nom": "hetre_jeune",
+   "essence": "hetre",
+   "variante": "jeune",
+   "genre": "jeune",
+   "fichier": "feuillus.glb",
+   "noeuds": {
+    "proche": "hetre_jeune_proche",
+    "moyen": "hetre_jeune_moyen",
+    "loin": "hetre_jeune_loin"
+   },
+   "hauteur": 5.87,
+   "rayon": 2.39,
+   "triangles": {
+    "proche": 960,
+    "moyen": 158,
+    "loin": 16
+   },
+   "distances": {
+    "proche": [
+     0,
+     22
+    ],
+    "moyen": [
+     22,
+     70
+    ],
+    "loin": [
+     70,
+     900
+    ]
+   },
+   "milieu": {
+    "altitude": [
+     300,
+     1300
+    ],
+    "humidite": [
+     0.4,
+     0.95
+    ],
+    "pente": [
+     0,
+     0.4
+    ]
+   },
+   "fichier_loin": "lointains.glb"
+  },
+  {
+   "nom": "chene_a",
+   "essence": "chene",
+   "variante": "a",
+   "genre": "arbre",
+   "fichier": "feuillus.glb",
+   "noeuds": {
+    "proche": "chene_a_proche",
+    "moyen": "chene_a_moyen",
+    "loin": "chene_a_loin"
+   },
+   "hauteur": 13.91,
+   "rayon": 6.51,
+   "triangles": {
+    "proche": 10240,
+    "moyen": 1228,
+    "loin": 16
+   },
+   "distances": {
+    "proche": [
+     0,
+     38
+    ],
+    "moyen": [
+     38,
+     130
+    ],
+    "loin": [
+     130,
+     3000
+    ]
+   },
+   "milieu": {
+    "altitude": [
+     0,
+     900
+    ],
+    "humidite": [
+     0.2,
+     0.8
+    ],
+    "pente": [
+     0,
+     0.35
+    ]
+   },
+   "fichier_loin": "lointains.glb"
+  },
+  {
+   "nom": "chene_b",
+   "essence": "chene",
+   "variante": "b",
+   "genre": "arbre",
+   "fichier": "feuillus.glb",
+   "noeuds": {
+    "proche": "chene_b_proche",
+    "moyen": "chene_b_moyen",
+    "loin": "chene_b_loin"
+   },
+   "hauteur": 11.74,
+   "rayon": 5.34,
+   "triangles": {
+    "proche": 7476,
+    "moyen": 818,
+    "loin": 16
+   },
+   "distances": {
+    "proche": [
+     0,
+     38
+    ],
+    "moyen": [
+     38,
+     130
+    ],
+    "loin": [
+     130,
+     3000
+    ]
+   },
+   "milieu": {
+    "altitude": [
+     0,
+     900
+    ],
+    "humidite": [
+     0.2,
+     0.8
+    ],
+    "pente": [
+     0,
+     0.35
+    ]
+   },
+   "fichier_loin": "lointains.glb"
+  },
+  {
+   "nom": "chene_c",
+   "essence": "chene",
+   "variante": "c",
+   "genre": "arbre",
+   "fichier": "feuillus.glb",
+   "noeuds": {
+    "proche": "chene_c_proche",
+    "moyen": "chene_c_moyen",
+    "loin": "chene_c_loin"
+   },
+   "hauteur": 15.68,
+   "rayon": 6.27,
+   "triangles": {
+    "proche": 9498,
+    "moyen": 1254,
+    "loin": 16
+   },
+   "distances": {
+    "proche": [
+     0,
+     38
+    ],
+    "moyen": [
+     38,
+     130
+    ],
+    "loin": [
+     130,
+     3000
+    ]
+   },
+   "milieu": {
+    "altitude": [
+     0,
+     900
+    ],
+    "humidite": [
+     0.2,
+     0.8
+    ],
+    "pente": [
+     0,
+     0.35
+    ]
+   },
+   "fichier_loin": "lointains.glb"
+  },
+  {
+   "nom": "chene_jeune",
+   "essence": "chene",
+   "variante": "jeune",
+   "genre": "jeune",
+   "fichier": "feuillus.glb",
+   "noeuds": {
+    "proche": "chene_jeune_proche",
+    "moyen": "chene_jeune_moyen",
+    "loin": "chene_jeune_loin"
+   },
+   "hauteur": 5.07,
+   "rayon": 2.47,
+   "triangles": {
+    "proche": 1100,
+    "moyen": 154,
+    "loin": 16
+   },
+   "distances": {
+    "proche": [
+     0,
+     22
+    ],
+    "moyen": [
+     22,
+     70
+    ],
+    "loin": [
+     70,
+     900
+    ]
+   },
+   "milieu": {
+    "altitude": [
+     0,
+     900
+    ],
+    "humidite": [
+     0.2,
+     0.8
+    ],
+    "pente": [
+     0,
+     0.35
+    ]
+   },
+   "fichier_loin": "lointains.glb"
+  },
+  {
+   "nom": "platane_a",
+   "essence": "platane",
+   "variante": "a",
+   "genre": "arbre",
+   "fichier": "feuillus.glb",
+   "noeuds": {
+    "proche": "platane_a_proche",
+    "moyen": "platane_a_moyen",
+    "loin": "platane_a_loin"
+   },
+   "hauteur": 17.12,
+   "rayon": 6.24,
+   "triangles": {
+    "proche": 8156,
+    "moyen": 960,
+    "loin": 16
+   },
+   "distances": {
+    "proche": [
+     0,
+     38
+    ],
+    "moyen": [
+     38,
+     130
+    ],
+    "loin": [
+     130,
+     3000
+    ]
+   },
+   "milieu": {
+    "altitude": [
+     0,
+     600
+    ],
+    "humidite": [
+     0.2,
+     0.8
+    ],
+    "pente": [
+     0,
+     0.05
+    ],
+    "lieux": [
+     "quai",
+     "place",
+     "alignement"
+    ]
+   },
+   "fichier_loin": "lointains.glb"
+  },
+  {
+   "nom": "platane_b",
+   "essence": "platane",
+   "variante": "b",
+   "genre": "arbre",
+   "fichier": "feuillus.glb",
+   "noeuds": {
+    "proche": "platane_b_proche",
+    "moyen": "platane_b_moyen",
+    "loin": "platane_b_loin"
+   },
+   "hauteur": 14.27,
+   "rayon": 5.51,
+   "triangles": {
+    "proche": 6920,
+    "moyen": 746,
+    "loin": 16
+   },
+   "distances": {
+    "proche": [
+     0,
+     38
+    ],
+    "moyen": [
+     38,
+     130
+    ],
+    "loin": [
+     130,
+     3000
+    ]
+   },
+   "milieu": {
+    "altitude": [
+     0,
+     600
+    ],
+    "humidite": [
+     0.2,
+     0.8
+    ],
+    "pente": [
+     0,
+     0.05
+    ],
+    "lieux": [
+     "quai",
+     "place",
+     "alignement"
+    ]
+   },
+   "fichier_loin": "lointains.glb"
+  },
+  {
+   "nom": "platane_c",
+   "essence": "platane",
+   "variante": "c",
+   "genre": "arbre",
+   "fichier": "feuillus.glb",
+   "noeuds": {
+    "proche": "platane_c_proche",
+    "moyen": "platane_c_moyen",
+    "loin": "platane_c_loin"
+   },
+   "hauteur": 18.68,
+   "rayon": 6.63,
+   "triangles": {
+    "proche": 9462,
+    "moyen": 1188,
+    "loin": 16
+   },
+   "distances": {
+    "proche": [
+     0,
+     38
+    ],
+    "moyen": [
+     38,
+     130
+    ],
+    "loin": [
+     130,
+     3000
+    ]
+   },
+   "milieu": {
+    "altitude": [
+     0,
+     600
+    ],
+    "humidite": [
+     0.2,
+     0.8
+    ],
+    "pente": [
+     0,
+     0.05
+    ],
+    "lieux": [
+     "quai",
+     "place",
+     "alignement"
+    ]
+   },
+   "fichier_loin": "lointains.glb"
+  },
+  {
+   "nom": "acacia_a",
+   "essence": "acacia",
+   "variante": "a",
+   "genre": "arbre",
+   "fichier": "divers.glb",
+   "noeuds": {
+    "proche": "acacia_a_proche",
+    "moyen": "acacia_a_moyen",
+    "loin": "acacia_a_loin"
+   },
+   "hauteur": 7.12,
+   "rayon": 4.33,
+   "triangles": {
+    "proche": 3356,
+    "moyen": 364,
+    "loin": 16
+   },
+   "distances": {
+    "proche": [
+     0,
+     38
+    ],
+    "moyen": [
+     38,
+     130
+    ],
+    "loin": [
+     130,
+     3000
+    ]
+   },
+   "milieu": {
+    "altitude": [
+     0,
+     1500
+    ],
+    "humidite": [
+     0,
+     1
+    ],
+    "pente": [
+     0,
+     0.45
+    ]
+   },
+   "fichier_loin": "lointains.glb"
+  },
+  {
+   "nom": "acacia_b",
+   "essence": "acacia",
+   "variante": "b",
+   "genre": "arbre",
+   "fichier": "divers.glb",
+   "noeuds": {
+    "proche": "acacia_b_proche",
+    "moyen": "acacia_b_moyen",
+    "loin": "acacia_b_loin"
+   },
+   "hauteur": 8.08,
+   "rayon": 4.03,
+   "triangles": {
+    "proche": 3050,
+    "moyen": 350,
+    "loin": 16
+   },
+   "distances": {
+    "proche": [
+     0,
+     38
+    ],
+    "moyen": [
+     38,
+     130
+    ],
+    "loin": [
+     130,
+     3000
+    ]
+   },
+   "milieu": {
+    "altitude": [
+     0,
+     1500
+    ],
+    "humidite": [
+     0,
+     1
+    ],
+    "pente": [
+     0,
+     0.45
+    ]
+   },
+   "fichier_loin": "lointains.glb"
+  },
+  {
+   "nom": "acacia_c",
+   "essence": "acacia",
+   "variante": "c",
+   "genre": "arbre",
+   "fichier": "divers.glb",
+   "noeuds": {
+    "proche": "acacia_c_proche",
+    "moyen": "acacia_c_moyen",
+    "loin": "acacia_c_loin"
+   },
+   "hauteur": 5.63,
+   "rayon": 3.73,
+   "triangles": {
+    "proche": 2830,
+    "moyen": 336,
+    "loin": 16
+   },
+   "distances": {
+    "proche": [
+     0,
+     38
+    ],
+    "moyen": [
+     38,
+     130
+    ],
+    "loin": [
+     130,
+     3000
+    ]
+   },
+   "milieu": {
+    "altitude": [
+     0,
+     1500
+    ],
+    "humidite": [
+     0,
+     1
+    ],
+    "pente": [
+     0,
+     0.45
+    ]
+   },
+   "fichier_loin": "lointains.glb"
+  },
+  {
+   "nom": "palmier_a",
+   "essence": "palmier",
+   "variante": "a",
+   "genre": "arbre",
+   "fichier": "divers.glb",
+   "noeuds": {
+    "proche": "palmier_a_proche",
+    "moyen": "palmier_a_moyen",
+    "loin": "palmier_a_loin"
+   },
+   "hauteur": 11.33,
+   "rayon": 3.81,
+   "triangles": {
+    "proche": 1630,
+    "moyen": 222,
+    "loin": 16
+   },
+   "distances": {
+    "proche": [
+     0,
+     38
+    ],
+    "moyen": [
+     38,
+     130
+    ],
+    "loin": [
+     130,
+     3000
+    ]
+   },
+   "milieu": {
+    "altitude": [
+     0,
+     1500
+    ],
+    "humidite": [
+     0,
+     1
+    ],
+    "pente": [
+     0,
+     0.45
+    ]
+   },
+   "fichier_loin": "lointains.glb"
+  },
+  {
+   "nom": "palmier_b",
+   "essence": "palmier",
+   "variante": "b",
+   "genre": "arbre",
+   "fichier": "divers.glb",
+   "noeuds": {
+    "proche": "palmier_b_proche",
+    "moyen": "palmier_b_moyen",
+    "loin": "palmier_b_loin"
+   },
+   "hauteur": 8.56,
+   "rayon": 3.88,
+   "triangles": {
+    "proche": 1548,
+    "moyen": 222,
+    "loin": 16
+   },
+   "distances": {
+    "proche": [
+     0,
+     38
+    ],
+    "moyen": [
+     38,
+     130
+    ],
+    "loin": [
+     130,
+     3000
+    ]
+   },
+   "milieu": {
+    "altitude": [
+     0,
+     1500
+    ],
+    "humidite": [
+     0,
+     1
+    ],
+    "pente": [
+     0,
+     0.45
+    ]
+   },
+   "fichier_loin": "lointains.glb"
+  },
+  {
+   "nom": "palmier_c",
+   "essence": "palmier",
+   "variante": "c",
+   "genre": "arbre",
+   "fichier": "divers.glb",
+   "noeuds": {
+    "proche": "palmier_c_proche",
+    "moyen": "palmier_c_moyen",
+    "loin": "palmier_c_loin"
+   },
+   "hauteur": 14.12,
+   "rayon": 3.62,
+   "triangles": {
+    "proche": 1550,
+    "moyen": 204,
+    "loin": 16
+   },
+   "distances": {
+    "proche": [
+     0,
+     38
+    ],
+    "moyen": [
+     38,
+     130
+    ],
+    "loin": [
+     130,
+     3000
+    ]
+   },
+   "milieu": {
+    "altitude": [
+     0,
+     1500
+    ],
+    "humidite": [
+     0,
+     1
+    ],
+    "pente": [
+     0,
+     0.45
+    ]
+   },
+   "fichier_loin": "lointains.glb"
+  },
+  {
+   "nom": "mort_a",
+   "essence": "mort",
+   "variante": "a",
+   "genre": "arbre",
+   "fichier": "divers.glb",
+   "noeuds": {
+    "proche": "mort_a_proche",
+    "moyen": "mort_a_moyen",
+    "loin": "mort_a_loin"
+   },
+   "hauteur": 8.25,
+   "rayon": 2.37,
+   "triangles": {
+    "proche": 1766,
+    "moyen": 280,
+    "loin": 16
+   },
+   "distances": {
+    "proche": [
+     0,
+     38
+    ],
+    "moyen": [
+     38,
+     130
+    ],
+    "loin": [
+     130,
+     3000
+    ]
+   },
+   "milieu": {
+    "altitude": [
+     0,
+     1500
+    ],
+    "humidite": [
+     0,
+     1
+    ],
+    "pente": [
+     0,
+     0.45
+    ]
+   },
+   "fichier_loin": "lointains.glb"
+  },
+  {
+   "nom": "mort_b",
+   "essence": "mort",
+   "variante": "b",
+   "genre": "arbre",
+   "fichier": "divers.glb",
+   "noeuds": {
+    "proche": "mort_b_proche",
+    "moyen": "mort_b_moyen",
+    "loin": "mort_b_loin"
+   },
+   "hauteur": 6.31,
+   "rayon": 2.06,
+   "triangles": {
+    "proche": 1120,
+    "moyen": 182,
+    "loin": 16
+   },
+   "distances": {
+    "proche": [
+     0,
+     38
+    ],
+    "moyen": [
+     38,
+     130
+    ],
+    "loin": [
+     130,
+     3000
+    ]
+   },
+   "milieu": {
+    "altitude": [
+     0,
+     1500
+    ],
+    "humidite": [
+     0,
+     1
+    ],
+    "pente": [
+     0,
+     0.45
+    ]
+   },
+   "fichier_loin": "lointains.glb"
+  },
+  {
+   "nom": "mort_c",
+   "essence": "mort",
+   "variante": "c",
+   "genre": "arbre",
+   "fichier": "divers.glb",
+   "noeuds": {
+    "proche": "mort_c_proche",
+    "moyen": "mort_c_moyen",
+    "loin": "mort_c_loin"
+   },
+   "hauteur": 9.16,
+   "rayon": 2.06,
+   "triangles": {
+    "proche": 1770,
+    "moyen": 300,
+    "loin": 16
+   },
+   "distances": {
+    "proche": [
+     0,
+     38
+    ],
+    "moyen": [
+     38,
+     130
+    ],
+    "loin": [
+     130,
+     3000
+    ]
+   },
+   "milieu": {
+    "altitude": [
+     0,
+     1500
+    ],
+    "humidite": [
+     0,
+     1
+    ],
+    "pente": [
+     0,
+     0.45
+    ]
+   },
+   "fichier_loin": "lointains.glb"
+  },
+  {
+   "nom": "pinparasol_a",
+   "essence": "pinparasol",
+   "variante": "a",
+   "genre": "arbre",
+   "fichier": "coniferes.glb",
+   "noeuds": {
+    "proche": "pinparasol_a_proche",
+    "moyen": "pinparasol_a_moyen",
+    "loin": "pinparasol_a_loin"
+   },
+   "hauteur": 13.59,
+   "rayon": 5.11,
+   "triangles": {
+    "proche": 5030,
+    "moyen": 480,
+    "loin": 16
+   },
+   "distances": {
+    "proche": [
+     0,
+     38
+    ],
+    "moyen": [
+     38,
+     130
+    ],
+    "loin": [
+     130,
+     3000
+    ]
+   },
+   "milieu": {
+    "altitude": [
+     0,
+     1500
+    ],
+    "humidite": [
+     0,
+     1
+    ],
+    "pente": [
+     0,
+     0.45
+    ]
+   },
+   "fichier_loin": "lointains.glb"
+  },
+  {
+   "nom": "pinparasol_b",
+   "essence": "pinparasol",
+   "variante": "b",
+   "genre": "arbre",
+   "fichier": "coniferes.glb",
+   "noeuds": {
+    "proche": "pinparasol_b_proche",
+    "moyen": "pinparasol_b_moyen",
+    "loin": "pinparasol_b_loin"
+   },
+   "hauteur": 10.97,
+   "rayon": 4.36,
+   "triangles": {
+    "proche": 3846,
+    "moyen": 372,
+    "loin": 16
+   },
+   "distances": {
+    "proche": [
+     0,
+     38
+    ],
+    "moyen": [
+     38,
+     130
+    ],
+    "loin": [
+     130,
+     3000
+    ]
+   },
+   "milieu": {
+    "altitude": [
+     0,
+     1500
+    ],
+    "humidite": [
+     0,
+     1
+    ],
+    "pente": [
+     0,
+     0.45
+    ]
+   },
+   "fichier_loin": "lointains.glb"
+  },
+  {
+   "nom": "pinparasol_c",
+   "essence": "pinparasol",
+   "variante": "c",
+   "genre": "arbre",
+   "fichier": "coniferes.glb",
+   "noeuds": {
+    "proche": "pinparasol_c_proche",
+    "moyen": "pinparasol_c_moyen",
+    "loin": "pinparasol_c_loin"
+   },
+   "hauteur": 16.02,
+   "rayon": 5.2,
+   "triangles": {
+    "proche": 5292,
+    "moyen": 572,
+    "loin": 16
+   },
+   "distances": {
+    "proche": [
+     0,
+     38
+    ],
+    "moyen": [
+     38,
+     130
+    ],
+    "loin": [
+     130,
+     3000
+    ]
+   },
+   "milieu": {
+    "altitude": [
+     0,
+     1500
+    ],
+    "humidite": [
+     0,
+     1
+    ],
+    "pente": [
+     0,
+     0.45
+    ]
+   },
+   "fichier_loin": "lointains.glb"
+  },
+  {
+   "nom": "olivier_a",
+   "essence": "olivier",
+   "variante": "a",
+   "genre": "arbre",
+   "fichier": "divers.glb",
+   "noeuds": {
+    "proche": "olivier_a_proche",
+    "moyen": "olivier_a_moyen",
+    "loin": "olivier_a_loin"
+   },
+   "hauteur": 5.72,
+   "rayon": 3.11,
+   "triangles": {
+    "proche": 5612,
+    "moyen": 618,
+    "loin": 16
+   },
+   "distances": {
+    "proche": [
+     0,
+     38
+    ],
+    "moyen": [
+     38,
+     130
+    ],
+    "loin": [
+     130,
+     3000
+    ]
+   },
+   "milieu": {
+    "altitude": [
+     0,
+     1500
+    ],
+    "humidite": [
+     0,
+     1
+    ],
+    "pente": [
+     0,
+     0.45
+    ]
+   },
+   "fichier_loin": "lointains.glb"
+  },
+  {
+   "nom": "olivier_b",
+   "essence": "olivier",
+   "variante": "b",
+   "genre": "arbre",
+   "fichier": "divers.glb",
+   "noeuds": {
+    "proche": "olivier_b_proche",
+    "moyen": "olivier_b_moyen",
+    "loin": "olivier_b_loin"
+   },
+   "hauteur": 4.7,
+   "rayon": 3.05,
+   "triangles": {
+    "proche": 5374,
+    "moyen": 602,
+    "loin": 16
+   },
+   "distances": {
+    "proche": [
+     0,
+     38
+    ],
+    "moyen": [
+     38,
+     130
+    ],
+    "loin": [
+     130,
+     3000
+    ]
+   },
+   "milieu": {
+    "altitude": [
+     0,
+     1500
+    ],
+    "humidite": [
+     0,
+     1
+    ],
+    "pente": [
+     0,
+     0.45
+    ]
+   },
+   "fichier_loin": "lointains.glb"
+  },
+  {
+   "nom": "olivier_c",
+   "essence": "olivier",
+   "variante": "c",
+   "genre": "arbre",
+   "fichier": "divers.glb",
+   "noeuds": {
+    "proche": "olivier_c_proche",
+    "moyen": "olivier_c_moyen",
+    "loin": "olivier_c_loin"
+   },
+   "hauteur": 6.69,
+   "rayon": 3.47,
+   "triangles": {
+    "proche": 6820,
+    "moyen": 754,
+    "loin": 16
+   },
+   "distances": {
+    "proche": [
+     0,
+     38
+    ],
+    "moyen": [
+     38,
+     130
+    ],
+    "loin": [
+     130,
+     3000
+    ]
+   },
+   "milieu": {
+    "altitude": [
+     0,
+     1500
+    ],
+    "humidite": [
+     0,
+     1
+    ],
+    "pente": [
+     0,
+     0.45
+    ]
+   },
+   "fichier_loin": "lointains.glb"
+  },
+  {
+   "nom": "bouleau_a",
+   "essence": "bouleau",
+   "variante": "a",
+   "genre": "arbre",
+   "fichier": "divers.glb",
+   "noeuds": {
+    "proche": "bouleau_a_proche",
+    "moyen": "bouleau_a_moyen",
+    "loin": "bouleau_a_loin"
+   },
+   "hauteur": 13.47,
+   "rayon": 3.03,
+   "triangles": {
+    "proche": 4638,
+    "moyen": 430,
+    "loin": 16
+   },
+   "distances": {
+    "proche": [
+     0,
+     38
+    ],
+    "moyen": [
+     38,
+     130
+    ],
+    "loin": [
+     130,
+     3000
+    ]
+   },
+   "milieu": {
+    "altitude": [
+     0,
+     1500
+    ],
+    "humidite": [
+     0,
+     1
+    ],
+    "pente": [
+     0,
+     0.45
+    ]
+   },
+   "fichier_loin": "lointains.glb"
+  },
+  {
+   "nom": "bouleau_b",
+   "essence": "bouleau",
+   "variante": "b",
+   "genre": "arbre",
+   "fichier": "divers.glb",
+   "noeuds": {
+    "proche": "bouleau_b_proche",
+    "moyen": "bouleau_b_moyen",
+    "loin": "bouleau_b_loin"
+   },
+   "hauteur": 10.46,
+   "rayon": 2.72,
+   "triangles": {
+    "proche": 3408,
+    "moyen": 394,
+    "loin": 16
+   },
+   "distances": {
+    "proche": [
+     0,
+     38
+    ],
+    "moyen": [
+     38,
+     130
+    ],
+    "loin": [
+     130,
+     3000
+    ]
+   },
+   "milieu": {
+    "altitude": [
+     0,
+     1500
+    ],
+    "humidite": [
+     0,
+     1
+    ],
+    "pente": [
+     0,
+     0.45
+    ]
+   },
+   "fichier_loin": "lointains.glb"
+  },
+  {
+   "nom": "bouleau_c",
+   "essence": "bouleau",
+   "variante": "c",
+   "genre": "arbre",
+   "fichier": "divers.glb",
+   "noeuds": {
+    "proche": "bouleau_c_proche",
+    "moyen": "bouleau_c_moyen",
+    "loin": "bouleau_c_loin"
+   },
+   "hauteur": 15.8,
+   "rayon": 3.34,
+   "triangles": {
+    "proche": 5918,
+    "moyen": 542,
+    "loin": 16
+   },
+   "distances": {
+    "proche": [
+     0,
+     38
+    ],
+    "moyen": [
+     38,
+     130
+    ],
+    "loin": [
+     130,
+     3000
+    ]
+   },
+   "milieu": {
+    "altitude": [
+     0,
+     1500
+    ],
+    "humidite": [
+     0,
+     1
+    ],
+    "pente": [
+     0,
+     0.45
+    ]
+   },
+   "fichier_loin": "lointains.glb"
+  },
+  {
+   "nom": "meleze_a",
+   "essence": "meleze",
+   "variante": "a",
+   "genre": "arbre",
+   "fichier": "divers.glb",
+   "noeuds": {
+    "proche": "meleze_a_proche",
+    "moyen": "meleze_a_moyen",
+    "loin": "meleze_a_loin"
+   },
+   "hauteur": 18.16,
+   "rayon": 3.17,
+   "triangles": {
+    "proche": 6724,
+    "moyen": 666,
+    "loin": 16
+   },
+   "distances": {
+    "proche": [
+     0,
+     38
+    ],
+    "moyen": [
+     38,
+     130
+    ],
+    "loin": [
+     130,
+     3000
+    ]
+   },
+   "milieu": {
+    "altitude": [
+     0,
+     1500
+    ],
+    "humidite": [
+     0,
+     1
+    ],
+    "pente": [
+     0,
+     0.45
+    ]
+   },
+   "fichier_loin": "lointains.glb"
+  },
+  {
+   "nom": "meleze_b",
+   "essence": "meleze",
+   "variante": "b",
+   "genre": "arbre",
+   "fichier": "divers.glb",
+   "noeuds": {
+    "proche": "meleze_b_proche",
+    "moyen": "meleze_b_moyen",
+    "loin": "meleze_b_loin"
+   },
+   "hauteur": 14.06,
+   "rayon": 3.06,
+   "triangles": {
+    "proche": 5356,
+    "moyen": 464,
+    "loin": 16
+   },
+   "distances": {
+    "proche": [
+     0,
+     38
+    ],
+    "moyen": [
+     38,
+     130
+    ],
+    "loin": [
+     130,
+     3000
+    ]
+   },
+   "milieu": {
+    "altitude": [
+     0,
+     1500
+    ],
+    "humidite": [
+     0,
+     1
+    ],
+    "pente": [
+     0,
+     0.45
+    ]
+   },
+   "fichier_loin": "lointains.glb"
+  },
+  {
+   "nom": "meleze_c",
+   "essence": "meleze",
+   "variante": "c",
+   "genre": "arbre",
+   "fichier": "divers.glb",
+   "noeuds": {
+    "proche": "meleze_c_proche",
+    "moyen": "meleze_c_moyen",
+    "loin": "meleze_c_loin"
+   },
+   "hauteur": 21.06,
+   "rayon": 3.04,
+   "triangles": {
+    "proche": 7270,
+    "moyen": 602,
+    "loin": 16
+   },
+   "distances": {
+    "proche": [
+     0,
+     38
+    ],
+    "moyen": [
+     38,
+     130
+    ],
+    "loin": [
+     130,
+     3000
+    ]
+   },
+   "milieu": {
+    "altitude": [
+     0,
+     1500
+    ],
+    "humidite": [
+     0,
+     1
+    ],
+    "pente": [
+     0,
+     0.45
+    ]
+   },
+   "fichier_loin": "lointains.glb"
+  },
+  {
+   "nom": "saule_a",
+   "essence": "saule",
+   "variante": "a",
+   "genre": "arbre",
+   "fichier": "divers.glb",
+   "noeuds": {
+    "proche": "saule_a_proche",
+    "moyen": "saule_a_moyen",
+    "loin": "saule_a_loin"
+   },
+   "hauteur": 9.6,
+   "rayon": 6.17,
+   "triangles": {
+    "proche": 6028,
+    "moyen": 802,
+    "loin": 16
+   },
+   "distances": {
+    "proche": [
+     0,
+     38
+    ],
+    "moyen": [
+     38,
+     130
+    ],
+    "loin": [
+     130,
+     3000
+    ]
+   },
+   "milieu": {
+    "altitude": [
+     0,
+     1500
+    ],
+    "humidite": [
+     0,
+     1
+    ],
+    "pente": [
+     0,
+     0.45
+    ]
+   },
+   "fichier_loin": "lointains.glb"
+  },
+  {
+   "nom": "saule_b",
+   "essence": "saule",
+   "variante": "b",
+   "genre": "arbre",
+   "fichier": "divers.glb",
+   "noeuds": {
+    "proche": "saule_b_proche",
+    "moyen": "saule_b_moyen",
+    "loin": "saule_b_loin"
+   },
+   "hauteur": 8.01,
+   "rayon": 5.34,
+   "triangles": {
+    "proche": 4926,
+    "moyen": 564,
+    "loin": 16
+   },
+   "distances": {
+    "proche": [
+     0,
+     38
+    ],
+    "moyen": [
+     38,
+     130
+    ],
+    "loin": [
+     130,
+     3000
+    ]
+   },
+   "milieu": {
+    "altitude": [
+     0,
+     1500
+    ],
+    "humidite": [
+     0,
+     1
+    ],
+    "pente": [
+     0,
+     0.45
+    ]
+   },
+   "fichier_loin": "lointains.glb"
+  },
+  {
+   "nom": "peuplier_a",
+   "essence": "peuplier",
+   "variante": "a",
+   "genre": "arbre",
+   "fichier": "divers.glb",
+   "noeuds": {
+    "proche": "peuplier_a_proche",
+    "moyen": "peuplier_a_moyen",
+    "loin": "peuplier_a_loin"
+   },
+   "hauteur": 21.6,
+   "rayon": 1.96,
+   "triangles": {
+    "proche": 5296,
+    "moyen": 850,
+    "loin": 16
+   },
+   "distances": {
+    "proche": [
+     0,
+     38
+    ],
+    "moyen": [
+     38,
+     130
+    ],
+    "loin": [
+     130,
+     3000
+    ]
+   },
+   "milieu": {
+    "altitude": [
+     0,
+     1500
+    ],
+    "humidite": [
+     0,
+     1
+    ],
+    "pente": [
+     0,
+     0.45
+    ]
+   },
+   "fichier_loin": "lointains.glb"
+  },
+  {
+   "nom": "peuplier_b",
+   "essence": "peuplier",
+   "variante": "b",
+   "genre": "arbre",
+   "fichier": "divers.glb",
+   "noeuds": {
+    "proche": "peuplier_b_proche",
+    "moyen": "peuplier_b_moyen",
+    "loin": "peuplier_b_loin"
+   },
+   "hauteur": 17.49,
+   "rayon": 1.73,
+   "triangles": {
+    "proche": 3526,
+    "moyen": 346,
+    "loin": 16
+   },
+   "distances": {
+    "proche": [
+     0,
+     38
+    ],
+    "moyen": [
+     38,
+     130
+    ],
+    "loin": [
+     130,
+     3000
+    ]
+   },
+   "milieu": {
+    "altitude": [
+     0,
+     1500
+    ],
+    "humidite": [
+     0,
+     1
+    ],
+    "pente": [
+     0,
+     0.45
+    ]
+   },
+   "fichier_loin": "lointains.glb"
+  },
+  {
+   "nom": "peuplier_c",
+   "essence": "peuplier",
+   "variante": "c",
+   "genre": "arbre",
+   "fichier": "divers.glb",
+   "noeuds": {
+    "proche": "peuplier_c_proche",
+    "moyen": "peuplier_c_moyen",
+    "loin": "peuplier_c_loin"
+   },
+   "hauteur": 17.67,
+   "rayon": 4.61,
+   "triangles": {
+    "proche": 9354,
+    "moyen": 810,
+    "loin": 16
+   },
+   "distances": {
+    "proche": [
+     0,
+     38
+    ],
+    "moyen": [
+     38,
+     130
+    ],
+    "loin": [
+     130,
+     3000
+    ]
+   },
+   "milieu": {
+    "altitude": [
+     0,
+     1500
+    ],
+    "humidite": [
+     0,
+     1
+    ],
+    "pente": [
+     0,
+     0.45
+    ]
+   },
+   "fichier_loin": "lointains.glb"
+  },
+  {
+   "nom": "fruitier_a",
+   "essence": "fruitier",
+   "variante": "a",
+   "genre": "arbre",
+   "fichier": "divers.glb",
+   "noeuds": {
+    "proche": "fruitier_a_proche",
+    "moyen": "fruitier_a_moyen",
+    "loin": "fruitier_a_loin"
+   },
+   "hauteur": 5.0,
+   "rayon": 2.38,
+   "triangles": {
+    "proche": 2780,
+    "moyen": 328,
+    "loin": 16
+   },
+   "distances": {
+    "proche": [
+     0,
+     38
+    ],
+    "moyen": [
+     38,
+     130
+    ],
+    "loin": [
+     130,
+     3000
+    ]
+   },
+   "milieu": {
+    "altitude": [
+     0,
+     1500
+    ],
+    "humidite": [
+     0,
+     1
+    ],
+    "pente": [
+     0,
+     0.45
+    ]
+   },
+   "fichier_loin": "lointains.glb"
+  },
+  {
+   "nom": "fruitier_b",
+   "essence": "fruitier",
+   "variante": "b",
+   "genre": "arbre",
+   "fichier": "divers.glb",
+   "noeuds": {
+    "proche": "fruitier_b_proche",
+    "moyen": "fruitier_b_moyen",
+    "loin": "fruitier_b_loin"
+   },
+   "hauteur": 4.46,
+   "rayon": 2.56,
+   "triangles": {
+    "proche": 2316,
+    "moyen": 256,
+    "loin": 16
+   },
+   "distances": {
+    "proche": [
+     0,
+     38
+    ],
+    "moyen": [
+     38,
+     130
+    ],
+    "loin": [
+     130,
+     3000
+    ]
+   },
+   "milieu": {
+    "altitude": [
+     0,
+     1500
+    ],
+    "humidite": [
+     0,
+     1
+    ],
+    "pente": [
+     0,
+     0.45
+    ]
+   },
+   "fichier_loin": "lointains.glb"
+  },
+  {
+   "nom": "buisson_noisetier_a",
+   "essence": "buisson_noisetier",
+   "variante": "a",
+   "genre": "buisson",
+   "fichier": "sol.glb",
+   "noeuds": {
+    "proche": "buisson_noisetier_a_proche",
+    "moyen": "buisson_noisetier_a_moyen",
+    "loin": "buisson_noisetier_a_loin"
+   },
+   "hauteur": 2.2,
+   "rayon": 1.61,
+   "triangles": {
+    "proche": 336,
+    "moyen": 56,
+    "loin": 16
+   },
+   "distances": {
+    "proche": [
+     0,
+     18
+    ],
+    "moyen": [
+     18,
+     60
+    ],
+    "loin": [
+     60,
+     450
+    ]
+   },
+   "milieu": {
+    "altitude": [
+     0,
+     1300
+    ],
+    "humidite": [
+     0.35,
+     1
+    ],
+    "pente": [
+     0,
+     0.45
+    ]
+   },
+   "fichier_loin": "lointains.glb"
+  },
+  {
+   "nom": "buisson_saule_a",
+   "essence": "buisson_saule",
+   "variante": "a",
+   "genre": "buisson",
+   "fichier": "sol.glb",
+   "noeuds": {
+    "proche": "buisson_saule_a_proche",
+    "moyen": "buisson_saule_a_moyen",
+    "loin": "buisson_saule_a_loin"
+   },
+   "hauteur": 1.67,
+   "rayon": 1.38,
+   "triangles": {
+    "proche": 312,
+    "moyen": 52,
+    "loin": 16
+   },
+   "distances": {
+    "proche": [
+     0,
+     18
+    ],
+    "moyen": [
+     18,
+     60
+    ],
+    "loin": [
+     60,
+     450
+    ]
+   },
+   "milieu": {
+    "altitude": [
+     0,
+     1600
+    ],
+    "humidite": [
+     0.5,
+     1
+    ],
+    "pente": [
+     0,
+     0.35
+    ]
+   },
+   "fichier_loin": "lointains.glb"
+  },
+  {
+   "nom": "buisson_cornouiller_a",
+   "essence": "buisson_cornouiller",
+   "variante": "a",
+   "genre": "buisson",
+   "fichier": "sol.glb",
+   "noeuds": {
+    "proche": "buisson_cornouiller_a_proche",
+    "moyen": "buisson_cornouiller_a_moyen",
+    "loin": "buisson_cornouiller_a_loin"
+   },
+   "hauteur": 1.47,
+   "rayon": 1.34,
+   "triangles": {
+    "proche": 288,
+    "moyen": 48,
+    "loin": 16
+   },
+   "distances": {
+    "proche": [
+     0,
+     18
+    ],
+    "moyen": [
+     18,
+     60
+    ],
+    "loin": [
+     60,
+     450
+    ]
+   },
+   "milieu": {
+    "altitude": [
+     0,
+     1100
+    ],
+    "humidite": [
+     0.2,
+     0.7
+    ],
+    "pente": [
+     0,
+     0.45
+    ]
+   },
+   "fichier_loin": "lointains.glb"
+  },
+  {
+   "nom": "buisson_buis_a",
+   "essence": "buisson_buis",
+   "variante": "a",
+   "genre": "buisson",
+   "fichier": "sol.glb",
+   "noeuds": {
+    "proche": "buisson_buis_a_proche",
+    "moyen": "buisson_buis_a_moyen",
+    "loin": "buisson_buis_a_loin"
+   },
+   "hauteur": 1.15,
+   "rayon": 1.08,
+   "triangles": {
+    "proche": 360,
+    "moyen": 60,
+    "loin": 16
+   },
+   "distances": {
+    "proche": [
+     0,
+     18
+    ],
+    "moyen": [
+     18,
+     60
+    ],
+    "loin": [
+     60,
+     450
+    ]
+   },
+   "milieu": {
+    "altitude": [
+     0,
+     1200
+    ],
+    "humidite": [
+     0,
+     0.5
+    ],
+    "pente": [
+     0,
+     0.7
+    ]
+   },
+   "fichier_loin": "lointains.glb"
+  },
+  {
+   "nom": "fougere_a",
+   "essence": "fougere",
+   "variante": "a",
+   "genre": "bas",
+   "fichier": "sol.glb",
+   "noeuds": {
+    "proche": "fougere_a_proche",
+    "moyen": "fougere_a_moyen"
+   },
+   "hauteur": 0.64,
+   "rayon": 0.87,
+   "triangles": {
+    "proche": 112,
+    "moyen": 28
+   },
+   "distances": {
+    "proche": [
+     0,
+     14
+    ],
+    "moyen": [
+     14,
+     45
+    ]
+   },
+   "milieu": {
+    "altitude": [
+     200,
+     1500
+    ],
+    "humidite": [
+     0.55,
+     1
+    ],
+    "pente": [
+     0,
+     0.45
+    ],
+    "sous_bois": true
+   }
+  },
+  {
+   "nom": "fougere_b",
+   "essence": "fougere",
+   "variante": "b",
+   "genre": "bas",
+   "fichier": "sol.glb",
+   "noeuds": {
+    "proche": "fougere_b_proche",
+    "moyen": "fougere_b_moyen"
+   },
+   "hauteur": 0.41,
+   "rayon": 0.73,
+   "triangles": {
+    "proche": 72,
+    "moyen": 16
+   },
+   "distances": {
+    "proche": [
+     0,
+     14
+    ],
+    "moyen": [
+     14,
+     45
+    ]
+   },
+   "milieu": {
+    "altitude": [
+     200,
+     1500
+    ],
+    "humidite": [
+     0.55,
+     1
+    ],
+    "pente": [
+     0,
+     0.45
+    ],
+    "sous_bois": true
+   }
+  },
+  {
+   "nom": "herbe_verte_a",
+   "essence": "herbe_verte",
+   "variante": "a",
+   "genre": "bas",
+   "fichier": "sol.glb",
+   "noeuds": {
+    "proche": "herbe_verte_a_proche",
+    "moyen": "herbe_verte_a_moyen"
+   },
+   "hauteur": 0.38,
+   "rayon": 0.41,
+   "triangles": {
+    "proche": 20,
+    "moyen": 4
+   },
+   "distances": {
+    "proche": [
+     0,
+     14
+    ],
+    "moyen": [
+     14,
+     45
+    ]
+   },
+   "milieu": {
+    "altitude": [
+     0,
+     1900
+    ],
+    "humidite": [
+     0.4,
+     1
+    ],
+    "pente": [
+     0,
+     0.4
+    ]
+   }
+  },
+  {
+   "nom": "herbe_verte_b",
+   "essence": "herbe_verte",
+   "variante": "b",
+   "genre": "bas",
+   "fichier": "sol.glb",
+   "noeuds": {
+    "proche": "herbe_verte_b_proche",
+    "moyen": "herbe_verte_b_moyen"
+   },
+   "hauteur": 0.27,
+   "rayon": 0.48,
+   "triangles": {
+    "proche": 16,
+    "moyen": 4
+   },
+   "distances": {
+    "proche": [
+     0,
+     14
+    ],
+    "moyen": [
+     14,
+     45
+    ]
+   },
+   "milieu": {
+    "altitude": [
+     0,
+     1900
+    ],
+    "humidite": [
+     0.4,
+     1
+    ],
+    "pente": [
+     0,
+     0.4
+    ]
+   }
+  },
+  {
+   "nom": "herbe_seche_a",
+   "essence": "herbe_seche",
+   "variante": "a",
+   "genre": "bas",
+   "fichier": "sol.glb",
+   "noeuds": {
+    "proche": "herbe_seche_a_proche",
+    "moyen": "herbe_seche_a_moyen"
+   },
+   "hauteur": 0.39,
+   "rayon": 0.43,
+   "triangles": {
+    "proche": 20,
+    "moyen": 4
+   },
+   "distances": {
+    "proche": [
+     0,
+     14
+    ],
+    "moyen": [
+     14,
+     45
+    ]
+   },
+   "milieu": {
+    "altitude": [
+     0,
+     1700
+    ],
+    "humidite": [
+     0,
+     0.5
+    ],
+    "pente": [
+     0,
+     0.55
+    ]
+   }
+  },
+  {
+   "nom": "herbe_seche_b",
+   "essence": "herbe_seche",
+   "variante": "b",
+   "genre": "bas",
+   "fichier": "sol.glb",
+   "noeuds": {
+    "proche": "herbe_seche_b_proche",
+    "moyen": "herbe_seche_b_moyen"
+   },
+   "hauteur": 0.35,
+   "rayon": 0.43,
+   "triangles": {
+    "proche": 16,
+    "moyen": 4
+   },
+   "distances": {
+    "proche": [
+     0,
+     14
+    ],
+    "moyen": [
+     14,
+     45
+    ]
+   },
+   "milieu": {
+    "altitude": [
+     0,
+     1700
+    ],
+    "humidite": [
+     0,
+     0.5
+    ],
+    "pente": [
+     0,
+     0.55
+    ]
+   }
+  },
+  {
+   "nom": "herbe_haute_a",
+   "essence": "herbe_haute",
+   "variante": "a",
+   "genre": "bas",
+   "fichier": "sol.glb",
+   "noeuds": {
+    "proche": "herbe_haute_a_proche",
+    "moyen": "herbe_haute_a_moyen"
+   },
+   "hauteur": 1.1,
+   "rayon": 0.88,
+   "triangles": {
+    "proche": 20,
+    "moyen": 4
+   },
+   "distances": {
+    "proche": [
+     0,
+     14
+    ],
+    "moyen": [
+     14,
+     45
+    ]
+   },
+   "milieu": {
+    "altitude": [
+     0,
+     1500
+    ],
+    "humidite": [
+     0.2,
+     0.8
+    ],
+    "pente": [
+     0,
+     0.35
+    ]
+   }
+  },
+  {
+   "nom": "herbe_haute_b",
+   "essence": "herbe_haute",
+   "variante": "b",
+   "genre": "bas",
+   "fichier": "sol.glb",
+   "noeuds": {
+    "proche": "herbe_haute_b_proche",
+    "moyen": "herbe_haute_b_moyen"
+   },
+   "hauteur": 0.87,
+   "rayon": 0.7,
+   "triangles": {
+    "proche": 16,
+    "moyen": 4
+   },
+   "distances": {
+    "proche": [
+     0,
+     14
+    ],
+    "moyen": [
+     14,
+     45
+    ]
+   },
+   "milieu": {
+    "altitude": [
+     0,
+     1500
+    ],
+    "humidite": [
+     0.2,
+     0.8
+    ],
+    "pente": [
+     0,
+     0.35
+    ]
+   }
+  },
+  {
+   "nom": "fleurs_violettes_a",
+   "essence": "fleurs_violettes",
+   "variante": "a",
+   "genre": "bas",
+   "fichier": "sol.glb",
+   "noeuds": {
+    "proche": "fleurs_violettes_a_proche",
+    "moyen": "fleurs_violettes_a_moyen"
+   },
+   "hauteur": 0.63,
+   "rayon": 0.58,
+   "triangles": {
+    "proche": 16,
+    "moyen": 4
+   },
+   "distances": {
+    "proche": [
+     0,
+     14
+    ],
+    "moyen": [
+     14,
+     45
+    ]
+   },
+   "milieu": {
+    "altitude": [
+     0,
+     1700
+    ],
+    "humidite": [
+     0.2,
+     0.7
+    ],
+    "pente": [
+     0,
+     0.45
+    ],
+    "lieux": [
+     "talus"
+    ]
+   }
+  },
+  {
+   "nom": "fleurs_claires_a",
+   "essence": "fleurs_claires",
+   "variante": "a",
+   "genre": "bas",
+   "fichier": "sol.glb",
+   "noeuds": {
+    "proche": "fleurs_claires_a_proche",
+    "moyen": "fleurs_claires_a_moyen"
+   },
+   "hauteur": 0.59,
+   "rayon": 0.51,
+   "triangles": {
+    "proche": 16,
+    "moyen": 4
+   },
+   "distances": {
+    "proche": [
+     0,
+     14
+    ],
+    "moyen": [
+     14,
+     45
+    ]
+   },
+   "milieu": {
+    "altitude": [
+     0,
+     1900
+    ],
+    "humidite": [
+     0.3,
+     0.9
+    ],
+    "pente": [
+     0,
+     0.35
+    ],
+    "lieux": [
+     "talus",
+     "pré"
+    ]
+   }
+  },
+  {
+   "nom": "ortie_a",
+   "essence": "ortie",
+   "variante": "a",
+   "genre": "bas",
+   "fichier": "sol.glb",
+   "noeuds": {
+    "proche": "ortie_a_proche",
+    "moyen": "ortie_a_moyen"
+   },
+   "hauteur": 0.64,
+   "rayon": 0.7,
+   "triangles": {
+    "proche": 20,
+    "moyen": 4
+   },
+   "distances": {
+    "proche": [
+     0,
+     14
+    ],
+    "moyen": [
+     14,
+     45
+    ]
+   },
+   "milieu": {
+    "altitude": [
+     0,
+     1500
+    ],
+    "humidite": [
+     0.5,
+     1
+    ],
+    "pente": [
+     0,
+     0.25
+    ]
+   }
+  },
+  {
+   "nom": "lierre_a",
+   "essence": "lierre",
+   "variante": "a",
+   "genre": "bas",
+   "fichier": "sol.glb",
+   "noeuds": {
+    "proche": "lierre_a_proche",
+    "moyen": "lierre_a_moyen"
+   },
+   "hauteur": 1.97,
+   "rayon": 1.18,
+   "triangles": {
+    "proche": 48,
+    "moyen": 4
+   },
+   "distances": {
+    "proche": [
+     0,
+     14
+    ],
+    "moyen": [
+     14,
+     45
+    ]
+   },
+   "milieu": {
+    "altitude": [
+     0,
+     900
+    ],
+    "humidite": [
+     0.3,
+     1
+    ],
+    "pente": [
+     0.6,
+     1
+    ],
+    "lieux": [
+     "falaise",
+     "mur"
+    ]
+   },
+   "accroche": "haut"
+  },
+  {
+   "nom": "lierre_b",
+   "essence": "lierre",
+   "variante": "b",
+   "genre": "bas",
+   "fichier": "sol.glb",
+   "noeuds": {
+    "proche": "lierre_b_proche",
+    "moyen": "lierre_b_moyen"
+   },
+   "hauteur": 1.44,
+   "rayon": 0.97,
+   "triangles": {
+    "proche": 32,
+    "moyen": 2
+   },
+   "distances": {
+    "proche": [
+     0,
+     14
+    ],
+    "moyen": [
+     14,
+     45
+    ]
+   },
+   "milieu": {
+    "altitude": [
+     0,
+     900
+    ],
+    "humidite": [
+     0.3,
+     1
+    ],
+    "pente": [
+     0.6,
+     1
+    ],
+    "lieux": [
+     "falaise",
+     "mur"
+    ]
+   },
+   "accroche": "haut"
+  },
+  {
+   "nom": "falaise_a",
+   "essence": "falaise",
+   "variante": "a",
+   "genre": "bas",
+   "fichier": "sol.glb",
+   "noeuds": {
+    "proche": "falaise_a_proche",
+    "moyen": "falaise_a_moyen"
+   },
+   "hauteur": 1.24,
+   "rayon": 0.69,
+   "triangles": {
+    "proche": 40,
+    "moyen": 2
+   },
+   "distances": {
+    "proche": [
+     0,
+     14
+    ],
+    "moyen": [
+     14,
+     45
+    ]
+   },
+   "milieu": {
+    "altitude": [
+     0,
+     1600
+    ],
+    "humidite": [
+     0,
+     0.7
+    ],
+    "pente": [
+     0.6,
+     1
+    ],
+    "lieux": [
+     "falaise"
+    ]
+   },
+   "accroche": "haut"
+  },
+  {
+   "nom": "cactus_a",
+   "essence": "cactus",
+   "variante": "a",
+   "genre": "buisson",
+   "fichier": "divers.glb",
+   "noeuds": {
+    "proche": "cactus_a_proche",
+    "moyen": "cactus_a_moyen",
+    "loin": "cactus_a_loin"
+   },
+   "hauteur": 2.4,
+   "rayon": 0.54,
+   "triangles": {
+    "proche": 1040,
+    "moyen": 150,
+    "loin": 16
+   },
+   "distances": {
+    "proche": [
+     0,
+     18
+    ],
+    "moyen": [
+     18,
+     60
+    ],
+    "loin": [
+     60,
+     450
+    ]
+   },
+   "milieu": {
+    "altitude": [
+     0,
+     1500
+    ],
+    "humidite": [
+     0,
+     1
+    ],
+    "pente": [
+     0,
+     0.45
+    ]
+   },
+   "fichier_loin": "lointains.glb"
+  },
+  {
+   "nom": "cactus_b",
+   "essence": "cactus",
+   "variante": "b",
+   "genre": "buisson",
+   "fichier": "divers.glb",
+   "noeuds": {
+    "proche": "cactus_b_proche",
+    "moyen": "cactus_b_moyen",
+    "loin": "cactus_b_loin"
+   },
+   "hauteur": 1.31,
+   "rayon": 0.86,
+   "triangles": {
+    "proche": 340,
+    "moyen": 204,
+    "loin": 16
+   },
+   "distances": {
+    "proche": [
+     0,
+     18
+    ],
+    "moyen": [
+     18,
+     60
+    ],
+    "loin": [
+     60,
+     450
+    ]
+   },
+   "milieu": {
+    "altitude": [
+     0,
+     1500
+    ],
+    "humidite": [
+     0,
+     1
+    ],
+    "pente": [
+     0,
+     0.45
+    ]
+   },
+   "fichier_loin": "lointains.glb"
+  },
+  {
+   "nom": "cactus_c",
+   "essence": "cactus",
+   "variante": "c",
+   "genre": "buisson",
+   "fichier": "divers.glb",
+   "noeuds": {
+    "proche": "cactus_c_proche",
+    "moyen": "cactus_c_moyen",
+    "loin": "cactus_c_loin"
+   },
+   "hauteur": 1.7,
+   "rayon": 0.25,
+   "triangles": {
+    "proche": 336,
+    "moyen": 30,
+    "loin": 16
+   },
+   "distances": {
+    "proche": [
+     0,
+     18
+    ],
+    "moyen": [
+     18,
+     60
+    ],
+    "loin": [
+     60,
+     450
+    ]
+   },
+   "milieu": {
+    "altitude": [
+     0,
+     1500
+    ],
+    "humidite": [
+     0,
+     1
+    ],
+    "pente": [
+     0,
+     0.45
+    ]
+   },
+   "fichier_loin": "lointains.glb"
+  },
+  {
+   "nom": "genevrier_a",
+   "essence": "genevrier",
+   "variante": "a",
+   "genre": "buisson",
+   "fichier": "divers.glb",
+   "noeuds": {
+    "proche": "genevrier_a_proche",
+    "moyen": "genevrier_a_moyen",
+    "loin": "genevrier_a_loin"
+   },
+   "hauteur": 2.2,
+   "rayon": 0.88,
+   "triangles": {
+    "proche": 352,
+    "moyen": 88,
+    "loin": 16
+   },
+   "distances": {
+    "proche": [
+     0,
+     18
+    ],
+    "moyen": [
+     18,
+     60
+    ],
+    "loin": [
+     60,
+     450
+    ]
+   },
+   "milieu": {
+    "altitude": [
+     0,
+     1500
+    ],
+    "humidite": [
+     0,
+     1
+    ],
+    "pente": [
+     0,
+     0.45
+    ]
+   },
+   "fichier_loin": "lointains.glb"
+  },
+  {
+   "nom": "genevrier_b",
+   "essence": "genevrier",
+   "variante": "b",
+   "genre": "buisson",
+   "fichier": "divers.glb",
+   "noeuds": {
+    "proche": "genevrier_b_proche",
+    "moyen": "genevrier_b_moyen",
+    "loin": "genevrier_b_loin"
+   },
+   "hauteur": 1.21,
+   "rayon": 1.35,
+   "triangles": {
+    "proche": 352,
+    "moyen": 88,
+    "loin": 16
+   },
+   "distances": {
+    "proche": [
+     0,
+     18
+    ],
+    "moyen": [
+     18,
+     60
+    ],
+    "loin": [
+     60,
+     450
+    ]
+   },
+   "milieu": {
+    "altitude": [
+     0,
+     1500
+    ],
+    "humidite": [
+     0,
+     1
+    ],
+    "pente": [
+     0,
+     0.45
+    ]
+   },
+   "fichier_loin": "lointains.glb"
+  },
+  {
+   "nom": "garrigue_a",
+   "essence": "garrigue",
+   "variante": "a",
+   "genre": "buisson",
+   "fichier": "divers.glb",
+   "noeuds": {
+    "proche": "garrigue_a_proche",
+    "moyen": "garrigue_a_moyen",
+    "loin": "garrigue_a_loin"
+   },
+   "hauteur": 0.67,
+   "rayon": 0.89,
+   "triangles": {
+    "proche": 224,
+    "moyen": 38,
+    "loin": 16
+   },
+   "distances": {
+    "proche": [
+     0,
+     18
+    ],
+    "moyen": [
+     18,
+     60
+    ],
+    "loin": [
+     60,
+     450
+    ]
+   },
+   "milieu": {
+    "altitude": [
+     0,
+     1500
+    ],
+    "humidite": [
+     0,
+     1
+    ],
+    "pente": [
+     0,
+     0.45
+    ]
+   },
+   "fichier_loin": "lointains.glb"
+  },
+  {
+   "nom": "garrigue_b",
+   "essence": "garrigue",
+   "variante": "b",
+   "genre": "buisson",
+   "fichier": "divers.glb",
+   "noeuds": {
+    "proche": "garrigue_b_proche",
+    "moyen": "garrigue_b_moyen",
+    "loin": "garrigue_b_loin"
+   },
+   "hauteur": 0.46,
+   "rayon": 0.97,
+   "triangles": {
+    "proche": 248,
+    "moyen": 42,
+    "loin": 16
+   },
+   "distances": {
+    "proche": [
+     0,
+     18
+    ],
+    "moyen": [
+     18,
+     60
+    ],
+    "loin": [
+     60,
+     450
+    ]
+   },
+   "milieu": {
+    "altitude": [
+     0,
+     1500
+    ],
+    "humidite": [
+     0,
+     1
+    ],
+    "pente": [
+     0,
+     0.45
+    ]
+   },
+   "fichier_loin": "lointains.glb"
+  },
+  {
+   "nom": "roseau_a",
+   "essence": "roseau",
+   "variante": "a",
+   "genre": "buisson",
+   "fichier": "divers.glb",
+   "noeuds": {
+    "proche": "roseau_a_proche",
+    "moyen": "roseau_a_moyen",
+    "loin": "roseau_a_loin"
+   },
+   "hauteur": 2.18,
+   "rayon": 1.22,
+   "triangles": {
+    "proche": 54,
+    "moyen": 6,
+    "loin": 16
+   },
+   "distances": {
+    "proche": [
+     0,
+     18
+    ],
+    "moyen": [
+     18,
+     60
+    ],
+    "loin": [
+     60,
+     450
+    ]
+   },
+   "milieu": {
+    "altitude": [
+     0,
+     1500
+    ],
+    "humidite": [
+     0,
+     1
+    ],
+    "pente": [
+     0,
+     0.45
+    ]
+   },
+   "fichier_loin": "lointains.glb"
+  },
+  {
+   "nom": "roseau_b",
+   "essence": "roseau",
+   "variante": "b",
+   "genre": "buisson",
+   "fichier": "divers.glb",
+   "noeuds": {
+    "proche": "roseau_b_proche",
+    "moyen": "roseau_b_moyen",
+    "loin": "roseau_b_loin"
+   },
+   "hauteur": 1.74,
+   "rayon": 1.34,
+   "triangles": {
+    "proche": 72,
+    "moyen": 8,
+    "loin": 16
+   },
+   "distances": {
+    "proche": [
+     0,
+     18
+    ],
+    "moyen": [
+     18,
+     60
+    ],
+    "loin": [
+     60,
+     450
+    ]
+   },
+   "milieu": {
+    "altitude": [
+     0,
+     1500
+    ],
+    "humidite": [
+     0,
+     1
+    ],
+    "pente": [
+     0,
+     0.45
+    ]
+   },
+   "fichier_loin": "lointains.glb"
+  },
+  {
+   "nom": "vigne_a",
+   "essence": "vigne",
+   "variante": "a",
+   "genre": "buisson",
+   "fichier": "divers.glb",
+   "noeuds": {
+    "proche": "vigne_a_proche",
+    "moyen": "vigne_a_moyen",
+    "loin": "vigne_a_loin"
+   },
+   "hauteur": 1.46,
+   "rayon": 1.2,
+   "triangles": {
+    "proche": 182,
+    "moyen": 36,
+    "loin": 16
+   },
+   "distances": {
+    "proche": [
+     0,
+     18
+    ],
+    "moyen": [
+     18,
+     60
+    ],
+    "loin": [
+     60,
+     450
+    ]
+   },
+   "milieu": {
+    "altitude": [
+     0,
+     1500
+    ],
+    "humidite": [
+     0,
+     1
+    ],
+    "pente": [
+     0,
+     0.45
+    ]
+   },
+   "fichier_loin": "lointains.glb"
+  },
+  {
+   "nom": "vigne_b",
+   "essence": "vigne",
+   "variante": "b",
+   "genre": "buisson",
+   "fichier": "divers.glb",
+   "noeuds": {
+    "proche": "vigne_b_proche",
+    "moyen": "vigne_b_moyen",
+    "loin": "vigne_b_loin"
+   },
+   "hauteur": 1.44,
+   "rayon": 1.15,
+   "triangles": {
+    "proche": 166,
+    "moyen": 34,
+    "loin": 16
+   },
+   "distances": {
+    "proche": [
+     0,
+     18
+    ],
+    "moyen": [
+     18,
+     60
+    ],
+    "loin": [
+     60,
+     450
+    ]
+   },
+   "milieu": {
+    "altitude": [
+     0,
+     1500
+    ],
+    "humidite": [
+     0,
+     1
+    ],
+    "pente": [
+     0,
+     0.45
+    ]
+   },
+   "fichier_loin": "lointains.glb"
+  }
+ ]
+}

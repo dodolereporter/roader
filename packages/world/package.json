@@ -1,0 +1,1 @@
+{"name":"@roader/world","version":"0.1.0","private":true,"type":"module","exports":{".":"./src/index.ts","./gen":"./src/gen/index.ts","./batiments":"./src/batiments/index.ts","./annonces":"./src/travaux-ailleurs.ts","./noise":"./src/noise.ts","./habillage":"./src/habillage.monde.ts","./atlas.bin.gz":"./src/gen/atlas.bin.gz"},"dependencies":{"@roader/content":"workspace:*"}}

@@ -1,0 +1,14 @@
+**/node_modules
+**/dist
+.git
+.env
+.jouer*
+data*
+docs
+assets
+tests
+test-results
+playwright-report
+outils
+scripts
+*.md

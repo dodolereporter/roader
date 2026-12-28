@@ -1,0 +1,102 @@
+/** Guidage : un seul itinéraire pour toute l'interface (GPS, carte, téléphone) et l'étape en cours. Publié deux fois par seconde, recalculé seulement s'il le faut. */
+import { useSyncExternalStore } from 'react';
+import { isCar } from '@roader/content';
+import { FLATS, halle, PONTS, surMur } from '@roader/world';
+import { settings, ui, type GameApi } from './store.ts';
+import { keyName } from './touches.ts';
+import { danslaRegion, route, type Route } from './topo.ts';
+import { TrajetLong } from './trajet-long.ts';
+
+export interface Virage { sens: 'gauche' | 'droite' | 'bac' | 'demi-tour'; /** mètres restants jusqu'à lui */ m: number }
+export interface Etape { id: string; titre: string; lieu: string; aide: string; ou: string; rang: number; /** position, quand ce n'est pas un lieu de la région */ p?: [number, number]; /** travail en cours */ travail?: string }
+export interface Guide { route: Route | null; metres: number; secondes: number; virage: Virage | null; etape: Etape | null; /** nombre d'étapes */ total: number; /** nom de la destination quand ce n'est pas celle de l'étape : ami rejoint, lieu ou repère choisi */ but: string | null; /** aucune route n'y mène */ sans: boolean }
+let g: Guide = { route: null, metres: 0, secondes: 0, virage: null, etape: null, total: 4, but: null, sans: false };
+/** Ami que l'on va retrouver : le repère se déplace avec lui. Poser un autre repère y met fin. */
+let ami: { id: string; wp: [number, number] } | null = null;
+export const amiSuivi = () => ami?.id ?? null;
+export function retrouver(api: GameApi, id: string): boolean { const p = ui.get().players.find((q) => q.id === id && q.online); if (!p?.pos) return false; ami = { id, wp: [p.pos[0], p.pos[2]] }; api.waypoint(ami.wp); return true; }
+const subs = new Set<() => void>();
+export const guide = () => g;
+export const suivre = (f: () => void) => { subs.add(f); return () => { subs.delete(f); }; };
+export function useGuide<T>(sel: (g: Guide) => T): T { return useSyncExternalStore(suivre, () => sel(g)); }
+
+/** Changements de route qui demandent un coup de volant, avec leur place dans le tracé. */
+const trajet = (p: [number, number][], a: number, b: number) => { let s = 0; for (let k = a + 1; k <= b; k++) s += Math.hypot(p[k]![0] - p[k - 1]![0], p[k]![1] - p[k - 1]![1]); return s; };
+/** Voiture tournée à l'opposé du tracé : virage manqué, ou départ dans le mauvais sens. */
+export const aRebours = (p: [number, number][], i: number, cap: number) => { const b = Math.min(p.length - 1, i + 8); if (b - i < 3) return false; const d = Math.atan2(p[b]![0] - p[i]![0], p[b]![1] - p[i]![1]) - cap; return Math.cos(d) < -0.6; };
+export function virages(r: Route): { i: number; sens: Virage['sens'] }[] {
+  const out: { i: number; sens: Virage['sens'] }[] = [], p = r.points, cap = (a: number, b: number) => Math.atan2(p[b]![0] - p[a]![0], p[b]![1] - p[a]![1]);
+  // trajet long : les carrefours se lisent dans le tracé, un angle vif sur quelques mètres ; un lacet, même serré, tourne bien plus loin
+  const vif = (i: number) => { if (!r.suite && !r.voies.includes(9999) || i < 6 || i > p.length - 7) return false; const d = cap(i + 2, i + 6) - cap(i - 6, i - 2); return Math.abs(Math.atan2(Math.sin(d), Math.cos(d))) > 0.95; };
+  for (let i = 1; i < p.length; i++) {
+    if (r.voies[i] === r.voies[i - 1] && !vif(i)) continue;
+    if (Math.hypot(p[i]![0] - p[i - 1]![0], p[i]![1] - p[i - 1]![1]) > 80) { out.push({ i: i - 1, sens: 'bac' }); continue; }
+    const a = Math.max(0, i - 14), b = Math.min(p.length - 1, i + 13); if (i - a < 3 || b - i < 3) continue;
+    let d = cap(Math.min(i + 4, b - 1), b) - cap(a, Math.max(a + 1, i - 5)); d = Math.atan2(Math.sin(d), Math.cos(d)); const sens = d > 0 ? 'droite' : 'gauche', v = out[out.length - 1];
+    // un même carrefour ne s'annonce qu'une fois, même si le tracé y change deux fois de route
+    if (Math.abs(d) > 0.4 && !(v && (i - v.i < 8 || v.sens === sens && trajet(p, v.i, i) < 45))) out.push({ i, sens });
+  }
+  return out;
+}
+export const lieuDe = (e: Etape): [number, number] => { if (e.p) return e.p; const f = FLATS.find((q) => q.id === e.ou)!; return [f.x, f.z]; };
+/** Travaux en poche : aller chercher, puis livrer. */
+const enCours = (): Omit<Etape & { fait: boolean }, 'rang'>[] => (ui.get().courses?.miens ?? []).map((t) => { const o = t.o, l = t.pret ? o.vers : o.de; return { id: 'travail:' + o.id, travail: o.id, fait: false, titre: o.titre, lieu: l.label, aide: `${t.pret ? o.texte : 'La charge vous attend là-bas.'} ${o.prime} crédits.${t.etat < 0.995 ? ` Intact à ${Math.round(t.etat * 100)} %.` : ''}`, ou: `travail:${o.id}:${t.pret ? 1 : 0}`, p: [l.p[0], l.p[2]] }; });
+/** Vrai nom d'un lieu dans le monde en service : Garage des Rives ici, Garage de Dourmorac ailleurs. */
+export const nomLieu = (id: string) => FLATS.find((q) => q.id === id)?.label ?? '';
+/** Nom du lieu le plus proche d'un repère, s'il est posé dessus. */
+export const nomDe = (p: [number, number]) => FLATS.find((f) => Math.hypot(f.x - p[0], f.z - p[1]) < Math.max(25, f.r))?.label ?? null;
+/** Le tableau du garage de départ, dès que sa halle est connue : le repère se pose dessus, pas au milieu de la cour. */
+const tableau = (): { p?: [number, number] } => { const k = PONTS[0], H = k && halle(k); if (!H) return {}; const q = surMur(k, H, 'dedans', 1).p; return { p: [q[0], q[2]] }; };
+/** Premières choses à faire, dans l'ordre. Titres courts : ils doivent se lire d'un coup d'œil sur le GPS. */
+export function etapes(): (Etape & { fait: boolean })[] {
+  const s = ui.get(), me = s.me, fait = (k: string) => !!me?.journal.some((j) => j.key === k && j.done), porte = s.held?.def === 'demibatterie', n = s.bac?.slots.filter(Boolean).length ?? 0, belv = fait('sherlock-longue-vue'), pont = fait('sherlock-ponton');
+  return [
+    ...enCours(),
+    { id: 'epave', fait: fait('premiere-epave'), titre: 'Fouiller une épave', lieu: nomLieu('garage'), aide: 'À pied, dans la cour. Une pièce vous y attend.', ou: 'garage' },
+    { id: 'retape', fait: fait('retape'), titre: 'Retaper le fourgon', lieu: nomLieu('garage'), aide: `${s.convoy.length > 1 ? 'Dételez dans le cadre peint « Remorque », puis avancez' : 'Avancez-le'} sur le pont élévateur du garage, puis montez une pièce ou restaurez-en une, touche ${keyName(settings.keys.garage!)}.`, ou: 'garage' },
+    { id: 'annonce', fait: fait('premier-travail'), titre: 'Décrocher une annonce', lieu: nomLieu('garage'), aide: 'Des papiers sont épinglés au mur de la halle. Le premier tient dans les bras.', ou: 'garage', ...tableau() },
+    // déjà réparé par d'autres : chaque nouveau venu a sa propre part, au même salaire
+    { id: 'bac', fait: !!s.bac?.active && ((me?.batteries ?? 0) >= 2 || s.bac.slots.some((q) => q?.by === me?.id)), titre: porte ? 'Livrer la batterie' : s.bac?.active ? `Réserve du bac ${me?.batteries ?? 0}/2` : `Batteries du bac ${n}/2`, lieu: nomLieu(porte ? 'quai' : 'poste'), aide: porte ? 'Portez-la jusqu’au bac, sur le quai.' : `${s.bac?.active ? 'Le bac roule sans batterie de rechange. ' : ''}60 crédits chacune. Elles sont au poste électrique, dans la montagne. Les deux tiennent dans la soute du fourgon, chargée par l’arrière.`, ou: porte ? 'quai' : 'poste' },
+    { id: 'sherlock', fait: belv && pont, titre: `Trouver Sherlock ${+belv + +pont}/2`, lieu: nomLieu(belv ? 'est' : 'belvedere'), aide: belv ? 'L’autre se cache sous le ponton.' : 'L’un d’eux surveille le lac depuis les hauteurs.', ou: belv ? 'est' : 'belvedere' },
+  ].map((e, i) => ({ ...e, rang: i + 1 }));
+}
+/** Dernière étape signalée : on ne repose jamais un repère que le joueur a déplacé. */
+let signale: string | null = null;
+
+export function demarrerSuivi(api: GameApi): () => void {
+  let quand = 0, calcul = 0, cle = '', r: Route | null = null, cum: number[] = [], tours: { i: number; sens: Virage['sens'] }[] = [], ici = 0, ecart0 = 0, timer = 0, long: TrajetLong | null = null, vu: Route | null = null, sans = false;
+  // remorque dételée puis oubliée : on le dit une fois, en s'éloignant
+  const dites = new Set<string>(), oubli = () => {
+    const s = ui.get(), e = s.mode === 'volant' && s.me ? s.me.id : null; if (!e) return; for (const id of s.convoy.slice(1)) dites.delete(id); if (s.convoy.length !== 1 || s.speed < 12) return;
+    for (const m of s.modules) { if (m.owner !== e || isCar(m.spec.kind) || m.tow || dites.has(m.id)) continue; const d = Math.hypot(m.pose.p[0] - s.pos[0], m.pose.p[2] - s.pos[2]); if (d < 40 || d > 130) continue; dites.add(m.id); ui.toast(`${m.name} reste derrière vous. Réattelez avant de partir pour l’emmener.`); return; }
+  };
+  const pas = () => {
+    oubli();
+    timer = 0; quand = performance.now(); const s = ui.get(); let etape: Etape | null = null, total = 4;
+    if (s.me && s.bac) { const l = etapes(); total = l.length; const e = l.find((q) => !q.fait); etape = e ? (g.etape && g.etape.id === e.id && g.etape.titre === e.titre && g.etape.lieu === e.lieu ? g.etape : e) : null; const but = e ? (e.p ? e.id + e.ou : e.ou) : null; if (e && but !== signale) { signale = but; api.waypoint(lieuDe(e)); } }
+    if (ami) {
+      const p = s.players.find((q) => q.id === ami!.id && q.online), w = ui.get().waypoint; if (w !== ami.wp) ami = null; else if (p?.pos) { const loin = Math.hypot(p.pos[0] - s.pos[0], p.pos[2] - s.pos[2]);
+        if (loin < 30) { ui.toast(`${p.name} est là.`); ami = null; signale = null; api.waypoint(null); } // la mission reprend sa place
+        else if (Math.hypot(p.pos[0] - ami.wp[0], p.pos[2] - ami.wp[1]) > Math.max(25, loin * 0.04)) { ami = { id: ami.id, wp: [p.pos[0], p.pos[2]] }; api.waypoint(ami.wp); } }
+      else if (!p) { ui.toast('Votre ami a quitté la route.'); ami = null; signale = null; api.waypoint(null); }
+    }
+    const wp = ui.get().waypoint, x = s.pos[0], z = s.pos[2], n = Math.max(0, s.convoy.length - 1); let metres = 0, secondes = 0, virage: Virage | null = null;
+    if (!wp) { r = null; cle = ''; long?.fermer(); long = null; sans = false; } else {
+      const k = [wp, !!s.bac?.active, n].join(), proche = () => { let b = 0, bd = Infinity; const p = r!.points; const essai = (a: number, c: number) => { for (let i = Math.max(0, a); i <= Math.min(p.length - 1, c); i++) { const d = (p[i]![0] - x) ** 2 + (p[i]![1] - z) ** 2; if (d < bd) { bd = d; b = i; } } }; essai(ici - 20, ici + 90); if (bd > 900) essai(0, p.length - 1); return [b, Math.sqrt(bd)] as const; };
+      let [i, d] = r ? proche() : [0, 0];
+      const prendre = () => { vu = r; ici = 0; cum = [0]; tours = []; if (r) { const p = r.points; for (let q = 1; q < p.length; q++) cum.push(cum[q - 1]! + Math.hypot(p[q]![0] - p[q - 1]![0], p[q]![1] - p[q - 1]![1])); tours = virages(r); [i, d] = proche(); ecart0 = Math.max(12, d); } };
+      if (k !== cle || sans && quand - calcul > 20000 || r && d > ecart0 + 25 && quand - calcul > (long ? 5000 : 2000)) {
+        const neuf = k !== cle; cle = k; calcul = quand; long?.fermer(); long = null; sans = false; const ici2 = [x, z] as [number, number], loin = TrajetLong.possible() && !danslaRegion(ici2, wp); let q = loin ? null : route(ici2, wp, !!s.bac?.active, n);
+        // hors de la région : tracé par les Workers ; en cours de route, l'ancien tracé reste montré jusqu'au nouveau
+        if (!q && TrajetLong.possible()) { long = new TrajetLong(ici2, wp, n, () => appel()); q = neuf ? null : r; } r = q; if (r !== vu || neuf) prendre();
+      } else if (long?.route && long.route !== r) { r = long.route; prendre(); } else if (long?.echec) { sans = true; r = null; vu = null; }
+      if (r) { ici = i; if (d < ecart0) ecart0 = Math.max(12, d); const tout = cum[cum.length - 1] || 1, reste = Math.max(0, tout - cum[i]!); metres = reste + d + r.off + (r.suite?.m ?? 0); if (long && r === long.route) long.avancer(i, reste); secondes = r.seconds * Math.min(1, metres / Math.max(1, r.meters)); const t = tours.find((q) => q.i > i + 2); if (t) virage = { sens: t.sens, m: cum[t.i]! - cum[i]! };
+        if (s.mode === 'volant' && d < 30 && metres > 60 && aRebours(r.points, i, s.heading)) virage = { sens: 'demi-tour', m: 0 }; }
+    }
+    const la = etape && lieuDe(etape), but = !wp || la && la[0] === wp[0] && la[1] === wp[1] ? null : ami ? s.players.find((q) => q.id === ami!.id)?.name ?? 'Votre ami' : nomDe(wp) ?? 'Votre repère', v: Guide = { route: r, metres, secondes, virage, etape, total, but, sans };
+    if (v.route === g.route && Math.round(v.metres / 5) === Math.round(g.metres / 5) && v.etape === g.etape && v.but === g.but && v.sans === g.sans && v.virage?.sens === g.virage?.sens) return;
+    g = v; for (const f of subs) f();
+  };
+  const appel = () => { if (!timer) timer = window.setTimeout(pas, Math.max(0, 450 - (performance.now() - quand))); };
+  appel(); const fin = ui.sub(appel); return () => { fin(); clearTimeout(timer); };
+}

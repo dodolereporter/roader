@@ -1,0 +1,146 @@
+/**
+ * Sherlock, la mascotte de SherlockOS (tous droits réservés à son auteur) : tableau de bord, cachettes et objet posé.
+ * Chargé à la demande, une seule instance animée à la fois, animation coupée au-delà de 6 m et en qualité basse.
+ */
+import '@babylonjs/core/Bones/index.js';
+import { Bone } from '@babylonjs/core/Bones/bone.js';
+import { Matrix, Quaternion, Vector3 } from '@babylonjs/core/Maths/math.vector.js';
+import { Skeleton } from '@babylonjs/core/Bones/skeleton.js';
+import { TransformNode } from '@babylonjs/core/Meshes/transformNode.js';
+import { Texture } from '@babylonjs/core/Materials/Textures/texture.js';
+import type { Mesh, PBRMaterial, Scene } from '@babylonjs/core';
+import type { Vec3 } from '@roader/content';
+import type { Pick, Quality } from '../api.ts';
+import { clamp, lerp, merge, orient, type Grp } from './geo.ts';
+import { materialsOf, metaOf, T, type Hab, type Look } from './matieres.ts';
+import { loadGlb, type Glb } from './models.ts';
+
+export type Humeur = 'repos' | 'alerte' | 'inquiet' | 'dort' | 'enquete' | 'reussite' | 'salut';
+/** Place prévue sur la planche de bord, repère du module, pour la longueur et la largeur par défaut. */
+export const PLACE_BORD: Vec3 = [0.2, 1.292, 0.885];
+/** Hiver astronomique, d'après la date réelle de l'appareil. */
+export const estHiver = (d = new Date()) => { const k = (d.getMonth() + 1) * 100 + d.getDate(); return k >= 1221 || k < 320; };
+export const tenueHiver = (altitude: number, d = new Date()) => estHiver(d) || altitude > 200;
+const BASE = `${import.meta.env?.BASE_URL ?? '/'}models/sherlock/`, HAUT = 3.34;
+
+interface Track { node: number; path: 't' | 'r' | 's'; time: Float32Array; val: Float32Array; n: number; step: boolean }
+interface Clip { dur: number; tracks: Track[] }
+interface Pose { t: Vec3; r: [number, number, number, number]; s: Vec3 }
+interface Model { glb: Glb; /** tricot de l'écharpe */ tricot: Blob | null; /** ombrage peint par sommet */ ombre: number[]; groups: Grp[]; idx: number[]; wgt: number[]; looks: Record<string, Partial<Look>>; clips: Map<string, Clip>; rest: Pose[] }
+const models = new Map<string, Promise<Model | null>>();
+const hex = (f?: number[]) => '#' + (f ?? [0.8, 0.8, 0.8]).slice(0, 3).map((v) => Math.round(clamp(v <= 0.0031308 ? v * 12.92 : 1.055 * v ** (1 / 2.4) - 0.055) * 255).toString(16).padStart(2, '0')).join('');
+
+async function load(file: string): Promise<Model | null> {
+  const glb = await loadGlb(BASE + file); if (!glb) return null; const j = glb.json, rig = j.nodes.find((n) => n.mesh !== undefined)!, looks: Model['looks'] = {}, ombre: number[] = [], raw: Grp[] = [], sk: { i: number[]; w: number[] }[] = [];
+  let tricot: Blob | null = null; for (const p of j.meshes[rig.mesh!]!.primitives) {
+    const m = j.materials?.[p.material ?? 0], name = m?.name ?? 'plastique', q = m?.pbrMetallicRoughness; looks[name] = { c: hex(q?.baseColorFactor), r: Math.max(0.25, q?.roughnessFactor ?? 0.6), m: q?.metallicFactor ?? 0, t: q?.baseColorTexture ? T.livree : 0, e: 0 }; if (q?.baseColorTexture) { const s = (j as unknown as { textures: { source: number }[] }).textures[q.baseColorTexture.index]; tricot ??= s ? glb.image(s.source) : null; }
+    raw.push(orient({ mat: name, pos: [...glb.read(p.attributes.POSITION!)], nor: [...glb.read(p.attributes.NORMAL!)], uv: p.attributes.TEXCOORD_0 === undefined ? [] : [...glb.read(p.attributes.TEXCOORD_0)], idx: [...glb.read(p.indices!)] })); { const k = p.attributes.COLOR_0, a = k === undefined ? null : glb.read(k), w = k === undefined ? 4 : j.accessors[k]!.type === 'VEC3' ? 3 : 4; for (let i = 0; i < raw[raw.length - 1]!.pos.length / 3; i++) ombre.push(a ? a[i * w]! : 1); } sk.push({ i: [...glb.read(p.attributes.JOINTS_0!)], w: [...glb.read(p.attributes.WEIGHTS_0!)] });
+  }
+  const clips = new Map<string, Clip>();
+  for (const a of j.animations ?? []) {
+    const tracks: Track[] = []; let dur = 0;
+    for (const c of a.channels) { const s = a.samplers[c.sampler]!, path = c.target.path === 'translation' ? 't' : c.target.path === 'rotation' ? 'r' : c.target.path === 'scale' ? 's' : null; if (!path) continue; let val = glb.read(s.output); const n = path === 'r' ? 4 : 3, time = glb.read(s.input);
+      if (s.interpolation === 'CUBICSPLINE') { const v = new Float32Array(time.length * n); for (let k = 0; k < time.length; k++) v.set(val.subarray((k * 3 + 1) * n, (k * 3 + 2) * n), k * n); val = v; }
+      dur = Math.max(dur, time[time.length - 1]!); tracks.push({ node: c.target.node, path, time, val, n, step: s.interpolation === 'STEP' }); }
+    clips.set(a.name, { dur, tracks });
+  }
+  return { glb, tricot, ombre, groups: raw, idx: sk.flatMap((s) => s.i), wgt: sk.flatMap((s) => s.w), looks, clips, rest: j.nodes.map((n) => ({ t: (n.translation ?? [0, 0, 0]) as Vec3, r: (n.rotation ?? [0, 0, 0, 1]) as Pose['r'], s: (n.scale ?? [1, 1, 1]) as Vec3 })) };
+}
+/** Boucles d'humeur : entrée, boucle, sortie quand le modèle les propose. */
+const LOOP: Partial<Record<Humeur, true>> = { repos: true, inquiet: true, dort: true, enquete: true };
+let actif: Sherlock | null = null;
+
+export class Sherlock {
+  readonly root: TransformNode; readonly mesh: Mesh; private nodes: TransformNode[] = []; private queue: { clip: string; loop: boolean }[] = []; private clip = 'repos'; private loop = true; private t = 0; private fade = 1; private from: Pose[]; private now: Pose[]; private mood_: Humeur = 'repos';
+  private tilt = 0; private nod = 0; private turn = 0; private wantTurn = 0; private idle = 6; private frozen = false; private skel: Skeleton; private laine: Texture | null = null; private peau: PBRMaterial | null = null; priorite = 0;
+  private constructor(private scene: Scene, private m: Model, public readonly hiver: boolean, name: string) {
+    const mats = materialsOf(scene), g = merge(m.groups.map((q) => q)); this.root = new TransformNode(name, scene); const flip = new TransformNode(name + '-repere', scene), k = 0.2 / HAUT; flip.parent = this.root; flip.scaling.set(k, k, -k);
+    if (m.tricot) { const u = URL.createObjectURL(m.tricot); this.laine = new Texture(u, scene, { noMipmap: false, invertY: false, onLoad: () => URL.revokeObjectURL(u) }); this.peau = mats.make(name + '-tricot', this.laine); }
+    this.mesh = mats.mesh(name + '-corps', g, { look: (n) => m.looks[n] ?? null, ...(this.peau ? { mat: this.peau, uv: (q: Grp, i: number): [number, number] => [q.uv[i * 2] ?? 0, q.uv[i * 2 + 1] ?? 0] } : {}) }); const teinte = this.mesh.getVerticesData('aTeinte'); if (teinte && teinte.length === m.ombre.length * 4) { const t = Array.from(teinte); m.ombre.forEach((o, i) => { for (let k = 0; k < 3; k++) t[i * 4 + k] = t[i * 4 + k]! * o; }); this.mesh.setVerticesData('aTeinte', t, false, 4); } this.mesh.parent = flip; this.mesh.setVerticesData('matricesIndices', m.idx, false, 4); this.mesh.setVerticesData('matricesWeights', m.wgt, false, 4); this.mesh.numBoneInfluencers = 4; metaOf(this.mesh).hab!.dust = 0;
+    this.mesh.alwaysSelectAsActiveMesh = false; const j = m.glb.json; this.now = m.rest.map((p) => ({ t: [...p.t], r: [...p.r], s: [...p.s] })); this.from = m.rest.map((p) => ({ t: [...p.t], r: [...p.r], s: [...p.s] }));
+    j.nodes.forEach((n, i) => { const o = new TransformNode(`${name}-${n.name ?? i}`, scene); o.rotationQuaternion = Quaternion.Identity(); o.parent = flip; this.nodes.push(o); }); j.nodes.forEach((n, i) => n.children?.forEach((c) => { this.nodes[c]!.parent = this.nodes[i]!; }));
+    const skin = j.skins![0]!, ibm = m.glb.read(skin.inverseBindMatrices), sk = this.skel = new Skeleton(name + '-os', name, scene), bones = new Map<number, Bone>(), up = new Map<number, number>(); j.nodes.forEach((n, i) => n.children?.forEach((c) => up.set(c, i)));
+    const make = (i: number): Bone | null => {
+      const at = skin.joints.indexOf(i); if (at < 0) return null; const had = bones.get(i); if (had) return had; const p = up.get(i), par = p === undefined ? null : make(p), b = new Bone(j.nodes[i]!.name ?? `os${i}`, sk, par, Matrix.Identity(), null, null, at); bones.set(i, b);
+      const inv = Matrix.FromArray(ibm, at * 16), base = Matrix.Invert(inv); if (par) base.multiplyToRef(par.getAbsoluteInverseBindMatrix(), base); b.updateMatrix(base, false, false); b._updateAbsoluteBindMatrices(undefined, false); b.linkTransformNode(this.nodes[i]!); return b;
+    }; skin.joints.forEach((i) => make(i)); this.mesh.skeleton = sk; this.sample('repos', 0, this.now); this.write();
+  }
+  /** Charge la tenue voulue ; null si le fichier manque, le jeu continue sans lui. */
+  static async create(scene: Scene, hiver: boolean, name = 'sherlock'): Promise<Sherlock | null> { const f = hiver ? 'sherlock-hiver.glb' : 'sherlock.glb'; let p = models.get(f); if (!p) models.set(f, p = load(f).catch(() => null)); const m = await p; return m && !scene.isDisposed ? new Sherlock(scene, m, hiver, name) : null; }
+  get humeur() { return this.mood_; }
+  get hab(): Hab { return metaOf(this.mesh).hab!; }
+  /** Pose dans le monde, ou dans le repère d'un parent. Par défaut il regarde vers -z : le conducteur, s'il est sur la planche. */
+  poser(p: Vec3, yaw = 0, parent: TransformNode | null = null) { this.root.parent = parent; this.root.position.set(...p); this.root.rotation.y = yaw; return this; }
+  viser(p: Pick | null) { const m = metaOf(this.mesh); if (p) m.pick = p; else delete m.pick; this.mesh.isPickable = !!p; return this; }
+  montrer(on: boolean) { this.root.setEnabled(on); }
+  /** Change d'humeur ; les gestes brefs (alerte, réussite, salut) reviennent d'eux-mêmes à la précédente boucle. */
+  mood(h: Humeur) {
+    const gest = !LOOP[h]; if (h === this.mood_ && !gest) return; if (gest && this.clip === h && this.t < 0.6) return; const has = (c: string) => this.m.clips.has(c), out = !gest && this.mood_ !== 'repos' && has(this.mood_ + '_sortie') ? [{ clip: this.mood_ + '_sortie', loop: false }] : [];
+    if (gest) this.queue = [{ clip: h, loop: false }, { clip: this.mood_, loop: true }]; else { this.queue = [...out, ...(has(h + '_entree') ? [{ clip: h + '_entree', loop: false }] : []), { clip: h, loop: true }]; this.mood_ = h; }
+    this.next();
+  }
+  private next() { const q = this.queue.shift(); if (!q) return; for (let i = 0; i < this.now.length; i++) { const a = this.from[i]!, b = this.now[i]!; for (let k = 0; k < 3; k++) { a.t[k] = b.t[k]!; a.s[k] = b.s[k]!; } for (let k = 0; k < 4; k++) a.r[k] = b.r[k]!; } this.clip = q.clip; this.loop = q.loop; this.t = 0; this.fade = 0; }
+  /** Inclinaison dans les virages (rad) et bascule au freinage (rad), lissées. */
+  pencher(cote: number, avant: number) { this.tilt = cote; this.nod = avant; }
+  /** Cap du regard, relatif à sa pose. */
+  regarder(yaw: number) { this.wantTurn = clamp(yaw, -1.2, 1.2); }
+  private sample(name: string, t: number, out: Pose[]) {
+    const c = this.m.clips.get(name); for (let i = 0; i < out.length; i++) { const r = this.m.rest[i]!, o = out[i]!; for (let k = 0; k < 3; k++) { o.t[k] = r.t[k]!; o.s[k] = r.s[k]!; } for (let k = 0; k < 4; k++) o.r[k] = r.r[k]!; } if (!c) return;
+    for (const q of c.tracks) {
+      let a = 0, b = q.time.length - 1; while (b - a > 1) { const m = (a + b) >> 1; if (q.time[m]! <= t) a = m; else b = m; } const d = q.time[b]! - q.time[a]!, u = q.step ? 0 : d > 1e-6 ? clamp((t - q.time[a]!) / d) : 0, o = out[q.node]![q.path] as number[]; let s = 1;
+      if (q.n === 4) { let dot = 0; for (let k = 0; k < 4; k++) dot += q.val[a * 4 + k]! * q.val[b * 4 + k]!; s = dot < 0 ? -1 : 1; }
+      for (let k = 0; k < q.n; k++) o[k] = q.val[a * q.n + k]! * (1 - u) + q.val[b * q.n + k]! * u * s;
+    }
+  }
+  private write() { for (let i = 0; i < this.nodes.length; i++) { const n = this.nodes[i]!, p = this.now[i]!; n.position.set(p.t[0], p.t[1], p.t[2]); n.rotationQuaternion!.set(p.r[0], p.r[1], p.r[2], p.r[3]).normalize(); n.scaling.set(p.s[0], p.s[1], p.s[2]); } this.skel.prepare(true); }
+  update(dt: number, dist: number, q: Quality) {
+    if (!this.root.isEnabled()) { if (actif === this) actif = null; return; } this.root.rotation.z += (this.tilt - this.root.rotation.z) * (1 - Math.exp(-dt * 7)); this.root.rotation.x += (this.nod - this.root.rotation.x) * (1 - Math.exp(-dt * 10));
+    if (dist < 6 && q !== 'bas' && (!actif || actif === this || this.priorite > actif.priorite)) actif = this; else if (actif === this) actif = null;
+    if (actif !== this) { if (!this.frozen) { this.frozen = true; this.sample(this.mood_, 0, this.now); this.write(); } return; } this.frozen = false;
+    const c = this.m.clips.get(this.clip), dur = Math.max(0.05, c?.dur ?? 1); this.t += dt; this.fade = Math.min(1, this.fade + dt / 0.22);
+    if (this.t >= dur) { if (this.queue.length) this.next(); else if (this.loop) this.t %= dur; else this.t = dur; }
+    if (this.clip === 'repos' && this.mood_ === 'repos' && !this.queue.length && (this.idle -= dt) < 0) { this.idle = 5 + Math.random() * 8; this.queue = [{ clip: ['repos_variante_1', 'repos_variante_2', 'cligne'][Math.floor(Math.random() * 3)]!, loop: false }, { clip: 'repos', loop: true }]; this.next(); }
+    this.sample(this.clip, Math.min(this.t, dur), this.now);
+    if (this.fade < 1) { const u = this.fade * this.fade * (3 - 2 * this.fade); for (let i = 0; i < this.now.length; i++) { const a = this.from[i]!, b = this.now[i]!; for (let k = 0; k < 3; k++) { b.t[k] = lerp(a.t[k]!, b.t[k]!, u); b.s[k] = lerp(a.s[k]!, b.s[k]!, u); } const d = a.r[0] * b.r[0] + a.r[1] * b.r[1] + a.r[2] * b.r[2] + a.r[3] * b.r[3] < 0 ? -1 : 1; for (let k = 0; k < 4; k++) b.r[k] = lerp(a.r[k]! * d, b.r[k]!, u); } }
+    this.turn += (this.wantTurn - this.turn) * (1 - Math.exp(-dt * 4)); this.write(); const h = this.nodes[this.m.glb.json.nodes.findIndex((n) => n.name === 'head')]; if (h && Math.abs(this.turn) > 0.01) { h.rotationQuaternion!.multiplyInPlace(Quaternion.RotationAxis(Vector3.UpReadOnly, -this.turn)); this.skel.prepare(true); }
+  }
+  dispose() { if (actif === this) actif = null; this.mesh.dispose(); if (this.peau) materialsOf(this.scene).drop(this.peau); this.laine?.dispose(); this.skel.dispose(); this.root.dispose(); }
+}
+
+export interface Route { speed: number; accel: number; steer: number; pente: number; altitude: number; eye: Vec3; quality: Quality; indice?: boolean }
+/** Sherlock du tableau de bord : une humeur calculée d'après la route, sans aucune règle de jeu. */
+export class SherlockBord {
+  private s: Sherlock | null = null; private busy = false; private still = 0; private key = ''; private hiver: boolean | null = null; private hold = 0; private node: TransformNode | null = null; private at: Vec3 = PLACE_BORD; private id = ''; private seul = false;
+  constructor(private scene: Scene) {}
+  get instance() { return this.s; }
+  /** `node` : nœud du module ; null le range. */
+  installer(node: TransformNode | null, module = '', at: Vec3 = PLACE_BORD) { this.node = node; this.at = at; this.id = module; if (this.s) { this.s.montrer(!!node); if (node) { this.s.poser(at, 0.12, node).viser({ t: 'lieu', what: 'sherlock-bord' }); this.s.root.scaling.setAll(0.85); } } if (!node) this.still = 0; }
+  mood(h: Humeur) { if (h !== 'repos') this.still = 0; this.s?.mood(h); }
+  update(dt: number, r: Route) {
+    if (!this.node) return; if (this.hiver === null || (this.hold -= dt) < 0) { const w = tenueHiver(r.altitude + (this.hiver ? 12 : 0)); this.hold = 3; if (w !== this.hiver) { this.hiver = w; this.seul = false; } }
+    const key = this.hiver ? 'h' : 'b'; if (key !== this.key && !this.busy && !this.seul) { this.busy = true; void Sherlock.create(this.scene, !!this.hiver, 'sherlock-bord').then((n) => { this.busy = false; if (!n) { this.seul = true; return; } this.s?.dispose(); this.s = n; n.priorite = 2; this.key = key; this.installer(this.node, this.id, this.at); }); }
+    const s = this.s; if (!s) return; const v = Math.abs(r.speed); this.still = v < 0.4 ? this.still + dt : 0;
+    s.pencher(clamp(r.steer * v * 0.05, -0.3, 0.3), clamp(r.accel * 0.025, -0.22, 0.16));
+    if (r.accel < -5.5 && v > 3) s.mood('alerte');
+    const want: Humeur = this.still > 120 ? 'dort' : r.indice ? 'enquete' : r.pente < -0.075 && v > 4 ? 'inquiet' : 'repos'; if (LOOP[s.humeur] && want !== s.humeur) s.mood(want);
+    const w = Vector3.TransformCoordinates(Vector3.FromArray(r.eye), Matrix.Invert(this.node.getWorldMatrix())), a = Math.atan2(w.x - this.at[0], -(w.z - this.at[2])); s.regarder(v < 0.6 && this.still < 120 ? -a + 0.12 : 0); s.update(dt, Math.hypot(w.x - this.at[0], w.y - this.at[1], w.z - this.at[2]), r.quality);
+  }
+  dispose() { this.s?.dispose(); this.s = null; this.node = null; }
+}
+/** Les deux cachettes à trouver à pied : ponton de l'Est et longue-vue du belvédère. Chargées à moins de 45 m. */
+export class SherlockCaches {
+  private list: { what: string; p: Vec3; yaw: number; s: Sherlock | null; busy: boolean; seen: boolean; ko: boolean }[] = [];
+  constructor(private scene: Scene) {}
+  /** `what` est repris dans `metadata.pick` : { t: 'lieu', what }. Le lacet suit la convention du jeu : 0 regarde vers +z. */
+  cacher(what: string, p: Vec3, yaw = 0) { this.list.push({ what, p, yaw, s: null, busy: false, seen: false, ko: false }); return this; }
+  saluer(what: string) { this.list.find((c) => c.what === what)?.s?.mood('salut'); }
+  update(dt: number, eye: Vec3, quality: Quality) {
+    for (const c of this.list) {
+      const dx = eye[0] - c.p[0], dz = eye[2] - c.p[2], d = Math.hypot(dx, eye[1] - c.p[1], dz);
+      if (d < 45 && !c.s && !c.busy && !c.ko) { c.busy = true; void Sherlock.create(this.scene, tenueHiver(c.p[1]), c.what).then((s) => { c.busy = false; c.s = s; c.ko = !s; s?.poser(c.p, c.yaw + Math.PI).viser({ t: 'lieu', what: c.what }); if (s) s.priorite = 1; }); }
+      else if (d > 60 && c.s) { c.s.dispose(); c.s = null; c.seen = false; }
+      if (!c.s) continue; const near = d < 2.4; if (near && !c.seen) { c.seen = true; c.s.mood('salut'); } if (d > 5) c.seen = false; let a = Math.atan2(dx, dz) - c.yaw; a = Math.atan2(Math.sin(a), Math.cos(a)); c.s.regarder(d < 5 ? a : 0); c.s.update(dt, d, quality);
+    }
+  }
+  dispose() { for (const c of this.list) c.s?.dispose(); this.list = []; }
+}

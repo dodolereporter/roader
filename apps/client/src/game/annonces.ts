@@ -1,0 +1,107 @@
+/**
+ * Annonces dans le monde : papiers épinglés aux panneaux d'affichage et au mur des halles, notes trouvées dans les carcasses, fret entendu à la CB.
+ * On lit le papier, on le décroche. Aucune fenêtre : le contenu vient du serveur, qui reste seul juge.
+ */
+import { DynamicTexture } from '@babylonjs/core/Materials/Textures/dynamicTexture';
+import { PBRMaterial } from '@babylonjs/core/Materials/PBR/pbrMaterial';
+import { Color3 } from '@babylonjs/core/Maths/math.color';
+import { CreateBox } from '@babylonjs/core/Meshes/Builders/boxBuilder';
+import { CreatePlane } from '@babylonjs/core/Meshes/Builders/planeBuilder';
+import type { Mesh } from '@babylonjs/core/Meshes/mesh';
+import type { Scene } from '@babylonjs/core/scene';
+import { PAS_REPARATION, rondPrime, usureDe, type ItemEnt, type Offre, type Travail, type Vec3, type VueTravaux } from '@roader/content';
+import { arrivee, cadre, cantonDe, halle, MURS_HALLE, PONTS, actif, surMur } from '@roader/world';
+import type { Act } from '@roader/protocol';
+import type { Pick } from '../render/api.ts';
+import type { Choice } from './interact.ts';
+import type { Aim } from './placement.ts';
+import { prechargerObjet } from '../render/entities/catalogue.ts';
+import { peindreRegion } from './carte-murale.ts';
+
+const L = 1024, H = 696, LARGE = 1.5, HAUT = 1.02, MAIN = '"Segoe Print","Bradley Hand","Noto Sans",sans-serif', SANS = '"Roader Sans","Noto Sans",sans-serif';
+/** Place de chaque papier sur la planche, en pixels : centre, taille, inclinaison. */
+const PAPIERS = [[178, 176, 316, 312, -0.025], [512, 170, 316, 300, 0.02], [846, 180, 316, 316, -0.012], [344, 520, 330, 300, 0.018], [690, 524, 330, 304, -0.022]] as const, TONS = ['#f3ead2', '#efe3bf', '#e9eef0', '#f4e6d8', '#eef0dc'];
+interface Planche { p: Vec3; yaw: number; quoi: 'annonces' | 'carte'; w: number; h: number; pont?: string }
+const plat = (a: ArrayLike<number>, b: ArrayLike<number>) => Math.hypot(a[0]! - b[0]!, a[2]! - b[2]!);
+
+export interface Regard { pick: Pick | null; held: ItemEnt | null; seat: number | null; aboard: string | null; speed: number; pos: Vec3; cap: number; items: Map<string, ItemEnt> }
+export class Annonces {
+  vue: VueTravaux | null = null; private cb: { id: string; text: string; until: number } | null = null; private planches: Planche[] = []; private feuille: Mesh; private tex: DynamicTexture; private murs = new Map<string, Mesh[]>(); private montre = ''; private quand = 0; private pres: Planche | null = null;
+  constructor(private scene: Scene, private agir: (a: Act, son?: string) => void, private ouvrir: () => void, private panneaux: () => readonly { x: number; y: number; z: number; yaw: number }[], private coffrets: () => readonly { x: number; z: number }[] = () => []) {
+    this.tex = new DynamicTexture('annonces', { width: L, height: H }, scene, true); this.tex.anisotropicFilteringLevel = 8; this.tex.hasAlpha = true; const m = this.mat('annonces'); m.albedoTexture = this.tex; m.transparencyMode = 1; m.alphaCutOff = 0.5; /* du papier : il ne rend que la lumière reçue, celle du jour et des lampes proches */
+    const f = this.feuille = CreatePlane('annonces', { width: LARGE, height: HAUT }, scene); f.material = m; f.isPickable = false; f.setEnabled(false); f.receiveShadows = true;
+  }
+  private mat(n: string, hex = '#ffffff') { const m = new PBRMaterial(n, this.scene); m.albedoColor = Color3.FromHexString(hex).toLinearSpace(); m.metallic = 0; m.roughness = 0.85; m.maxSimultaneousLights = 7; /* soleil, phares et lampes de véhicule passent avant les lampadaires : à quatre, un tableau reste noir sous son applique */ return m; }
+  recevoir(v: VueTravaux) { this.vue = v; this.montre = ''; for (const o of v.tableau?.offres ?? []) if (o.fret) prechargerObjet(o.fret.def); }
+  entendre(id: string, text: string, until: number) { this.cb = { id, text, until }; }
+  /** Halles proches : une planche de liège et une carte sur le mur qui regarde la route. */
+  private halles() {
+    for (const [id, l] of this.murs) if (!PONTS.some((p) => p.id === id)) { for (const m of l) m.dispose(false, true); this.murs.delete(id); }
+    for (const p of PONTS) if (!this.murs.has(p.id)) {
+      const H = halle(p); if (!H) continue; const faire = (quoi: keyof typeof MURS_HALLE, c: string, bord: string) => { const q = MURS_HALLE[quoi], b = CreateBox('cadre ' + quoi, { width: q.w + 0.1, height: q.t + 0.1, depth: 0.045 }, this.scene), f = CreatePlane('fond ' + quoi, { width: q.w, height: q.t }, this.scene); b.material = this.mat('cadre', bord); f.material = this.mat('fond ' + quoi, c); const l = surMur(p, H, quoi); b.position.set(...l.p); b.rotation.y = l.yaw + Math.PI; f.parent = b; f.position.z = -0.024; b.isPickable = f.isPickable = false; b.receiveShadows = f.receiveShadows = true; return [b, f] as const; };
+      const a = faire('annonces', '#a97f52', '#5a3f28'), d = faire('dedans', '#a97f52', '#5a3f28'), c = faire('carte', '#ffffff', '#6b4a2e'); this.murs.set(p.id, [...a, ...d, ...c]); void peindreRegion(this.scene, [p.x, p.z]).then((t) => { const m = c[1].material as PBRMaterial | null; if (m && !c[1].isDisposed()) m.albedoTexture = t; else t.dispose(); });
+    }
+  }
+  /** Quatre fois par seconde : planches connues, et papiers sur la plus proche. */
+  update(oeil: Vec3) {
+    const t = performance.now(); if (t < this.quand || !actif) return; this.quand = t + 250; this.halles(); const l: Planche[] = [];
+    for (const p of PONTS) if (plat([p.x, 0, p.z], oeil) < 60) for (const quoi of ['annonces', 'dedans', 'carte'] as const) { const q = MURS_HALLE[quoi], H = halle(p); if (H) l.push({ quoi: quoi === 'carte' ? 'carte' : 'annonces', ...surMur(p, H, quoi, 0.03), w: q.w, h: q.t, pont: p.id }); }
+    for (const o of this.panneaux()) if (Math.hypot(o.x - oeil[0], o.z - oeil[2]) < 60) l.push({ quoi: 'annonces', p: [o.x + Math.sin(o.yaw) * 0.075, o.y + 1.38, o.z + Math.cos(o.yaw) * 0.075] /* devant les vieilles affiches, qui gondolent */, yaw: o.yaw, w: LARGE, h: HAUT });
+    this.planches = l; const a = l.filter((q) => q.quoi === 'annonces').sort((u, v) => plat(u.p, oeil) - plat(v.p, oeil))[0] ?? null, T = this.vue?.tableau; this.pres = a && T ? a : null; this.feuille.setEnabled(!!this.pres); if (!a || !T) return;
+    this.feuille.position.set(a.p[0], a.p[1], a.p[2]); this.feuille.position.x += Math.sin(a.yaw) * 0.006; this.feuille.position.z += Math.cos(a.yaw) * 0.006; this.feuille.rotation.y = a.yaw + Math.PI;
+    const cle = JSON.stringify([T.offres.map((o) => [o.id, this.prime(o), this.pris(o)])]); if (cle !== this.montre) { this.montre = cle; this.peindre(T.offres); }
+  }
+  private pris = (o: Offre) => !!this.vue?.pris.includes(o.id) && (this.vue.miens.some((t) => t.o.id === o.id) || !['reparer', 'photo', 'convoi'].includes(o.genre));
+  /** Ce que la course rapportera vraiment ici, si souvent déjà payé dans le coin. */
+  private prime(o: Offre) { const n = this.vue?.usure[cantonDe(o.genre === 'remorque' ? o.vers : o.de)] ?? 0; return n > 1 ? Math.max(1, Math.round(o.prime * usureDe(n))) : rondPrime(o.prime); }
+  private peindre(l: Offre[]) {
+    const g = this.tex.getContext() as CanvasRenderingContext2D; g.clearRect(0, 0, L, H); PAPIERS.forEach(([x, y, w, h, a], k) => {
+      const o = l[k]; if (!o) return; g.save(); g.translate(x, y); g.rotate(a); const pris = this.pris(o);
+      if (pris) { g.fillStyle = TONS[k]!; g.beginPath(); g.moveTo(-26, -h / 2); g.lineTo(28, -h / 2); g.lineTo(17, -h / 2 + 30); g.lineTo(3, -h / 2 + 22); g.lineTo(-15, -h / 2 + 34); g.fill(); } else {
+        g.fillStyle = 'rgb(70,52,34)'; g.fillRect(-w / 2 + 5, -h / 2 + 6, w, h); g.fillStyle = TONS[k]!; g.fillRect(-w / 2, -h / 2, w, h); g.textAlign = 'left'; g.fillStyle = '#2b2a2e'; let v = -h / 2 + 62;
+        const lignes = (s: string, police: string, pas: number, max: number) => { g.font = police; let ligne = '', n = 0; for (const m of s.split(' ')) { if (ligne && g.measureText(ligne + ' ' + m).width > w - 44) { g.fillText(ligne, -w / 2 + 22, v); v += pas; ligne = m; if (++n >= max) return; } else ligne = ligne ? ligne + ' ' + m : m; } g.fillText(ligne, -w / 2 + 22, v); v += pas; };
+        lignes(o.titre, `800 31px ${SANS}`, 35, 2); v += 4; g.fillStyle = '#28437a'; lignes(o.texte, `400 25px ${MAIN}`, 31, 5); g.fillStyle = '#a3341f'; g.font = `800 34px ${SANS}`; g.textAlign = 'right'; g.fillText(`${this.prime(o)} crédits`, w / 2 - 20, h / 2 - 18);
+      }
+      g.fillStyle = '#8f2f22'; g.beginPath(); g.arc(0, -h / 2 + 15, 9, 0, 7); g.fill(); g.fillStyle = '#e5a396'; g.beginPath(); g.arc(-3, -h / 2 + 12, 3, 0, 7); g.fill(); g.restore();
+    }); this.tex.update();
+  }
+  /** Papier ou carte murale dans l'axe du regard. Calcul direct : les maillages du décor ne se visent pas. */
+  viser(aim: Aim | null, e: Vec3, d: Vec3, portee: number): Aim | null {
+    for (const b of this.planches) {
+      const n: Vec3 = [Math.sin(b.yaw), 0, Math.cos(b.yaw)], face = d[0] * n[0] + d[2] * n[2]; if (face > -0.2) continue; const t = ((b.p[0] - e[0]) * n[0] + (b.p[2] - e[2]) * n[2]) / face; if (t < 0 || t > portee || aim && aim.dist < t - 0.45) continue;
+      const q: Vec3 = [e[0] + d[0] * t, e[1] + d[1] * t, e[2] + d[2] * t], c = Math.cos(b.yaw + Math.PI), s = Math.sin(b.yaw + Math.PI), x = (q[0] - b.p[0]) * c - (q[2] - b.p[2]) * s, y = q[1] - b.p[1]; if (Math.abs(x) > b.w / 2 || Math.abs(y) > b.h / 2) continue;
+      let what = b.quoi === 'carte' ? 'carte-garage' : ''; if (b === this.pres) { const px = (x / LARGE + 0.5) * L, py = (0.5 - y / HAUT) * H, k = PAPIERS.findIndex(([X, Y, w, h]) => Math.abs(px - X) < w / 2 && Math.abs(py - Y) < h / 2); if (k >= 0 && this.vue?.tableau?.offres[k]) what = 'annonce:' + k; }
+      if (what) return { p: q, n, dist: t, pick: { t: 'lieu', what } as Pick };
+    }
+    return aim;
+  }
+  /** Ajoute au choix du regard ce que les travaux permettent ici et maintenant. */
+  choisir(c: Choice, x: Regard): Choice {
+    const v = this.vue; if (!v) return c; const w = x.pick, act = (label: string, ordre: 'prendre' | 'finir', id: string, son = 'page') => ({ label, run: () => this.agir({ k: 'travail', ordre, id }, son) });
+    if (w?.t === 'lieu' && w.what.startsWith('annonce:')) { const o = v.tableau?.offres[+w.what.slice(8)]; if (!o) return { primary: null, secondary: null, pick: null }; return this.pris(o) ? { primary: null, secondary: null, pick: null, info: v.miens.some((t) => t.o.id === o.id) ? 'Celle-ci est dans votre poche' : 'Déjà prise' } : { primary: act('Décrocher l’annonce', 'prendre', o.id), secondary: null, pick: null }; }
+    if (w?.t === 'lieu' && w.what === 'carte-garage' && x.items && !this.depart(x.pos)) return { primary: { label: 'Étudier la carte murale', run: this.ouvrir }, secondary: null, pick: null };
+    if (w?.t === 'lieu' && !x.held) { const o = v.notes.find((q) => q.id.endsWith('|' + w.what.replace(/^epave_/, 'epave-'))); if (o && !v.pris.includes(o.id)) return { ...c, primary: act('Garder la note du pare-soleil', 'prendre', o.id), secondary: c.primary, info: `${o.titre}. ${o.texte} ${this.prime(o)} crédits` }; }
+    for (const t of v.miens) { const f = this.fin(t, x); if (f) return f(c); }
+    if (this.cb && x.seat === 0) { if (performance.now() > this.cb.until || v.miens.length) this.cb = null; else if (!c.secondary) return { ...c, secondary: act('Répondre au fret', 'prendre', this.cb.id, 'radio-ondes') }; }
+    return c;
+  }
+  private depart = (p: Vec3) => { const g = PONTS.find((q) => q.id === 'garage'); return !!g && plat([g.x, 0, g.z], p) < 40; };
+  /** Le geste qui termine ce travail, s'il est possible d'ici. */
+  private fin(t: Travail, x: Regard): ((c: Choice) => Choice) | null {
+    const o = t.o, la = plat(x.pos, o.vers.p) < arrivee(o.vers), faire = (label: string) => ({ label, run: () => this.agir({ k: 'travail', ordre: 'finir', id: o.id }, 'reussite') }); if (!la || Math.abs(x.speed) > 0.6) return null; const w = x.pick;
+    if (o.fret) { const i = w?.t === 'item' ? x.items.get(w.id) : null; if (i?.fret?.travail === o.id && !x.held) return (c) => ({ ...c, primary: faire(`Livrer ${o.fret!.nom}`), secondary: c.primary ?? c.secondary }); if (x.held?.fret?.travail === o.id) return (c) => ({ ...c, secondary: faire(`Livrer ${o.fret!.nom}`) });
+      // devant la remorque ou le véhicule qui porte la charge : on la remet sans la ressortir pièce à pièce
+      const m = x.seat === null && !x.held && w && 'module' in w ? w.module : null; return m && [...x.items.values()].some((q) => q.fret?.travail === o.id && q.loc.at === 'module' && q.loc.module === m) ? (c) => ({ ...c, primary: faire(`Livrer ${o.fret!.nom}`), secondary: c.primary ?? c.secondary }) : null; }
+    if (o.genre === 'remorque') return x.seat === null && w && 'module' in w && w.module === t.module ? (c) => ({ ...c, secondary: faire('Rendre la remorque') }) : null;
+    if (o.genre === 'reparer') {
+      if (x.seat !== null || x.aboard || x.held || !(t.parcouru > 0)) return null; const n = o.mat! - Math.ceil(o.mat! * t.pas / PAS_REPARATION), geste = faire(['Ouvrir le coffret', 'Refaire les contacts', 'Remettre le courant'][t.pas] ?? 'Réparer'), info = `Reste ${n} ${n > 1 ? 'matériaux' : 'matériau'} à poser`;
+      // un poste a ses armoires : on travaille devant l'une d'elles, en la regardant ; un phare n'en a pas, on s'y met où l'on est
+      const l = this.coffrets().filter((q) => plat([q.x, 0, q.z], o.vers.p) < o.vers.r + 30); if (!l.length) return (c) => c.primary ? c : { ...c, primary: geste, info };
+      const vu = l.some((q) => { const d = plat([q.x, 0, q.z], x.pos), a = Math.atan2(q.x - x.pos[0], q.z - x.pos[2]) - x.cap; return d < 2.6 && Math.cos(a) > 0.8; });
+      return vu ? (c) => ({ ...c, primary: geste, secondary: c.primary ?? c.secondary, info }) : (c) => c.primary || c.info ? c : { ...c, info: 'L’armoire électrique est dans l’enclos grillagé' };
+    }
+    if (o.genre === 'convoi') return x.seat === 0 ? (c) => ({ ...c, secondary: faire('Signer l’arrivée') }) : null; return null;
+  }
+  /** Une photo vient d'être prise : si elle cadre le lieu demandé, elle part avec l'annonce. Sinon, dit ce qui manque, près du lieu seulement. */
+  cliche(pos: Vec3, cap: number): string | null { const t = this.vue?.miens.find((q) => q.o.genre === 'photo' && plat(pos, q.o.vers.p) < q.o.vers.r + 170 && !cadre(q.o.vers, pos, cap)); if (t) { this.agir({ k: 'travail', ordre: 'finir', id: t.o.id }, 'reussite'); return null; } const p = this.vue?.miens.find((q) => q.o.genre === 'photo' && plat(pos, q.o.vers.p) < q.o.vers.r + 600); return p ? `Pour l’annonce : ${cadre(p.o.vers, pos, cap)?.toLowerCase()}` : null; }
+}

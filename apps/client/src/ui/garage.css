@@ -1,0 +1,25 @@
+/* Atelier : ce que porte le pont reste sous la main, quel que soit l'onglet ou le défilement. */
+.tete-pont { flex: none; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 12px; padding: 7px 14px 8px; color: var(--ivoire); }
+.tete-pont p { flex: 1 1 150px; min-width: 0; font: 600 17px/1.15 var(--titre); }
+.tete-pont .rangee { flex: 0 1 auto; gap: 7px; }
+.tete-pont.bouge .rangee { flex: 1 1 100%; } .tete-pont.bouge .btn.fort:enabled { flex: 1 1 auto; color: var(--ivoire); background-color: var(--rouge); }
+/* postes d'observation, posés sur la vue */
+.postes { position: absolute; left: 8px; right: 8px; bottom: 8px; display: flex; gap: 6px; justify-content: center; overflow-x: auto; scrollbar-width: none; }
+.postes::-webkit-scrollbar { display: none; }
+.postes button { flex: none; min-height: 44px; padding: 4px 14px; font: 700 17px/1.05 var(--titre); color: var(--ivoire); background: rgba(17, 46, 44, .82); border-radius: 4px; box-shadow: 0 0 0 1.5px rgba(255, 248, 223, .35); }
+.postes button[aria-pressed=true] { color: var(--encre); background: var(--jaune); }
+.postes button:disabled { opacity: .55; }
+.constat { position: absolute; left: 8px; top: 8px; max-width: calc(100% - 150px); padding: 7px 14px 8px; color: var(--ivoire); background: rgba(17, 46, 44, .82); border-radius: 4px; font: 600 16px/1.2 var(--titre); pointer-events: none; }
+.constat b { display: block; font-size: 19px; }
+.de-garage .scene-aide { bottom: 62px; }
+/* écran debout : les onglets tiennent sur deux lignes, aucun ne sort */
+@media (max-width: 700px) {
+  .de-garage .pose-tablette .tabs { flex-wrap: wrap; overflow: visible; row-gap: 0; }
+  .de-garage .pose-tablette .tabs button { flex: 1 0 30%; min-height: 44px; margin-top: 3px; }
+  .postes { justify-content: flex-start; } .postes button { padding: 4px 11px; font-size: 16px; }
+  .constat { font-size: 14px; padding: 5px 10px 6px; } .constat b { font-size: 16px; }
+  .de-garage .scene-aide { display: none; }
+}
+@media (max-height: 520px) { .tete-pont { padding: 3px 12px 5px; } .tete-pont p { font-size: 15px; } .postes button { font-size: 15px; padding: 3px 10px; } .constat { font-size: 13px; } .constat b { font-size: 15px; } }
+/* sur la toile sombre, les boutons gardent leur papier : l'encre y reste lisible */
+.tete-pont .btn.simple:enabled { color: var(--encre); background-color: #f6ebcd; } .tete-pont .btn.simple:disabled { color: rgba(255, 248, 223, .6); }

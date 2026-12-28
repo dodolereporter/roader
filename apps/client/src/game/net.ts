@@ -1,0 +1,74 @@
+/** Liaison avec le serveur : profil invité conservé, invitation, reconnexion automatique, actions numérotées. */
+import { Client, type Room } from '@colyseus/sdk';
+import { PROTOCOL, ROOM, type Act, type ActResult, type Cmd, type InputMsg, type Session, type ToClient } from '@roader/protocol';
+
+const KEY = 'roader.invite', INV = 'roader.invitation';
+type Handlers = { [K in keyof ToClient]?: (m: ToClient[K]) => void };
+const KINDS: (keyof ToClient)[] = ['hello', 'snap', 'mod', 'moddel', 'item', 'itemdel', 'me', 'player', 'bac', 'ferry', 'pont', 'trade', 'travaux', 'ev', 'res'];
+const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+/** Le code d'invitation survit au chargement, à un rechargement et à la création du profil. */
+export function takeInvite(): string | undefined {
+  const u = new URL(location.href), c = u.searchParams.get('i');
+  if (c && /^[\w-]{3,64}$/.test(c)) sessionStorage.setItem(INV, c);
+  return sessionStorage.getItem(INV) ?? undefined;
+}
+const clearInvite = () => { sessionStorage.removeItem(INV); const u = new URL(location.href); if (u.searchParams.has('i')) { u.searchParams.delete('i'); history.replaceState(null, '', u); } };
+
+export class Net {
+  private room: Room | null = null; private n = 0; private wait = new Map<number, { ok: (r: ActResult) => void; timer: ReturnType<typeof setTimeout> }>();
+  private closed = false; private pinger: ReturnType<typeof setInterval> | null = null; online = false; session: Session | null = null; /** prévenu à chaque nouvelle liaison */ surSalle: ((r: Room) => void) | null = null;
+  constructor(private on: Handlers, private status: (s: 'jeu' | 'coupure' | 'erreur' | 'perime', why: string) => void, private rtt: (ms: number) => void) {}
+
+  private async profile(fresh = false): Promise<Session> {
+    if (!fresh) try { const s = JSON.parse(localStorage.getItem(KEY) ?? 'null') as Session | null; if (s?.token) return s; } catch { /* profil illisible : on en crée un autre */ }
+    const r = await fetch('/api/invite', { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' });
+    if (!r.ok) throw new Error('Le serveur ne répond pas encore');
+    const s = await r.json() as Session; localStorage.setItem(KEY, JSON.stringify(s)); return s;
+  }
+  /** Boucle de connexion : n'abandonne jamais, espace seulement ses essais. */
+  async connect(): Promise<void> {
+    let tries = 0, refused = 0;
+    while (!this.closed) {
+      try {
+        this.session = await this.profile(refused >= 2); if (refused >= 2) refused = 0;
+        const c = new Client(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/salle`);
+        const room = await c.joinOrCreate(ROOM, { protocol: PROTOCOL, token: this.session.token, invite: takeInvite() });
+        this.attach(room); return;
+      } catch (e) {
+        const m = String((e as Error)?.message ?? e); if ((e as { code?: number })?.code === 4426 || /nouvelle version/i.test(m)) { this.closed = true; this.status('perime', m); return; } /* réessayer ne sert à rien : il faut la page neuve */ if (/jeton|token|profil|auth/i.test(m)) refused++;
+        this.status(tries ? 'coupure' : 'erreur', m || 'Serveur injoignable'); await wait(Math.min(6000, 600 * 1.6 ** tries++));
+      }
+    }
+  }
+  private attach(room: Room) {
+    this.room = room; room.reconnection.enabled = false;
+    for (const k of KINDS) room.onMessage(k, (m: never) => {
+      if (this.room !== room) return;
+      if (k === 'res') this.answer(m as ActResult);
+      if (k === 'hello') { this.online = true; clearInvite(); this.status('jeu', ''); }
+      (this.on[k] as ((v: never) => void) | undefined)?.(m);
+    });
+    this.surSalle?.(room);
+    room.onError(() => { /* la fermeture qui suit relance la connexion */ });
+    room.onLeave(() => {
+      if (this.room !== room) return; this.room = null; this.online = false; if (this.pinger) clearInterval(this.pinger);
+      for (const [n, w] of this.wait) { clearTimeout(w.timer); w.ok({ n, ok: false, why: 'Connexion interrompue' }); } this.wait.clear();
+      if (!this.closed) { this.status('coupure', 'La liaison est coupée, on la rétablit'); void wait(400).then(() => this.connect()); }
+    });
+    const ping = () => { if (this.room === room) room.ping((ms) => this.rtt(ms)); };
+    if (this.pinger) clearInterval(this.pinger); this.pinger = setInterval(ping, 2000); ping();
+  }
+  private answer(r: ActResult) { const w = this.wait.get(r.n); if (!w) return; clearTimeout(w.timer); this.wait.delete(r.n); w.ok(r); }
+  act(a: Act): Promise<ActResult> {
+    const n = ++this.n, room = this.room; if (!room || !this.online) return Promise.resolve({ n, ok: false, why: 'Hors connexion' });
+    return new Promise((ok) => {
+      this.wait.set(n, { ok, timer: setTimeout(() => { this.wait.delete(n); ok({ n, ok: false, why: 'Le serveur n’a pas répondu' }); }, 6000) });
+      room.send('act', { n, a });
+    });
+  }
+  input(s: number, c: Cmd[]) { if (this.online) this.room?.send('input', { s, c } satisfies InputMsg); }
+  /** Coupe la liaison sans la clore : sert aux essais de reconnexion. */
+  drop() { void this.room?.leave(false); }
+  close() { this.closed = true; void this.room?.leave(); }
+}
