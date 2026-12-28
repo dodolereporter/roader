@@ -1,6 +1,6 @@
 /** La partie : simulation à 60 Hz, joueurs présents, sièges, instantanés. Ne connaît ni Colyseus ni la base, seulement `Liaison` et `Etat`. */
 import { Renverses } from './renverses.ts';
-import { chargement, chargeVrac, couchagesDe, defaultSpec, isCar, itemDef, TOUS_OBJETS, layoutOf, masseDe, mecaOrigine, modeleDe, slotsOf, specModele, tiredParts, type CleModele, type CleMoteur, type ItemEnt, type ItemKey, type ItemLoc, type ModuleEnt, type ModuleKind, type Parts, type Pose, type Vec3 } from '@roader/content';
+import { chargement, chargeVrac, couchagesDe, defaultSpec, isCar, itemDef, TOUS_OBJETS, layoutOf, masseDe, mecaOrigine, modeleDe, slotsOf, specModele, tiredParts, type CleModele, type CleMoteur, type ItemEnt, type ItemKey, type ItemLoc, type ModuleEnt, type ModuleKind, type ModuleSpec, type Parts, type Pose, type Vec3 } from '@roader/content';
 import { BTN, cielImpose, wetnessAt, type ActResult, type Cmd, type Ev, type Hello, type InputMsg, type ModSnap, type PlaySnap, type SelfState, type Snap, type ToClient } from '@roader/protocol';
 import { checkPlace, driveSans, engage, RAPIER, Sim, toLocal, toWorld, WalkerCtl, walkWorld, wrap, yawOf, type Drive, type Mod, type WalkState } from '@roader/physics';
 import { actif, nearestRoad, niveauEau, PONTS, surfaceY } from '@roader/world';
@@ -38,7 +38,7 @@ export const PAS = 1000 / 60, GRACE_SIEGE = 15_000, GRACE_CONVOI = 120_000;
 /** Convois laissés garés par des absents : assez pour croiser du monde, assez peu pour rester fluide. */
 const GARES_MAX = 24, GARES_MS = 3 * 86_400_000;
 const RIEN: Cmd = [0, 0, 0, 0, 0, 0];
-const FILE_MAX = 18;
+const FILE_MAX = 30;
 const dist = (a: Vec3, b: Vec3) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
 const lieuProche = (p: Vec3) => lieuxAutour(p[0], p[2], 0).find((f) => Math.abs(p[1] - f.y) < 25);
 
@@ -195,6 +195,8 @@ export class Partie {
     c.forEach((m, i) => { const b = this.corps(m.e.id)!; this.sim.freeze(b, false); this.sim.setPose(b, poses[i]!); b.still = 0; b.steer = 0; this.vuA.delete(m.e.id); this.chocs.oublier(m.e.id); this.majModule(m); });
     this.chocs.menager(c.map((m) => m.e.id));
   }
+  /** Un véhicule posé là serait-il pris dans le décor ? Faux aussi quand les collisions n'y sont pas chargées. */
+  heurte = (q: Pose, s: ModuleSpec): boolean => { const c = toWorld(q, [0, 1.25, 0]); return this.sim.touche(c, q.q, new RAPIER.Cuboid(s.wid / 2 + 0.1, 0.6, s.len / 2 + 0.1)); };
   ranger(c: Module[]) {
     for (const m of c) this.ponts.lacher(m.e.id);
     for (const m of c) { const b = this.corps(m.e.id); if (b) m.e.pose = this.sim.pose(b); m.actif = false; this.etat.sale('modules', m.e.id); }
@@ -367,7 +369,7 @@ export class Partie {
     const debut = performance.now(); this.tick++; this.t += PAS; let r = this.reel();
     // horloge du système reculée : le monde continue sur la sienne, sinon délais, protections et bac resteraient bloqués d'autant
     if (r < this.t - 5000) { this.etat.epoque = Date.now() - this.t; this.etat.sale('monde', 'epoque'); r = this.t; }
-    if (Math.abs(r - this.t) > 250) this.t = r;
+    if (Math.abs(r - this.t) > 250) this.t = r; else if (r - this.t > 40) this.t += (r - this.t - 40) * 0.1; // des pas ont été perdus : l'heure se rattrape en douceur, les autres ne voient pas de saut
     this.bac.marcher(); this.ponts.avancer();
     for (const s of this.sessions.values()) this.avancer(s);
     this.sim.step(this.conduite); this.chocs.apres();
@@ -447,7 +449,7 @@ export class Partie {
     }
     for (const s of this.sessions.values()) if (s.liaison) {
       const p = this.posMonde(s), mien = s.siege ? this.sim.head(s.siege.module)?.id : null;
-      const snap: Snap = { t: this.t, ack: s.ack, self: this.selfDe(s), mods: [], pl: [] };
+      const snap: Snap = { t: this.t, ack: s.ack, ...(s.siege ? { file: s.file.length } : null), self: this.selfDe(s), mods: [], pl: [] };
       for (const m of mods) { const d = dist(m.p, p), n = m.tete === mien ? 1 : m.fige ? (d < 450 ? 10 : 40) : d < 160 ? 1 : d < 450 ? 2 : 20; if (k % n === 0) snap.mods.push(m.s); }
       for (const q of pl) { const d = dist(q.p, p), n = d < 300 ? 1 : d < 900 ? 2 : 20; if (k % n === 0) snap.pl.push(q.s); }
       s.liaison.envoyer('snap', snap);

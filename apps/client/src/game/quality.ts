@@ -5,13 +5,17 @@
  * La résolution remonte quand tout va bien, de plus en plus prudemment ; jamais d'aller-retour sans fin.
  */
 import type { Quality } from '../render/api.ts';
+/** Netteté voulue : « nette » ne descend jamais sous la taille normale, « fluide » dessine toujours plus petit. */
+export type Nettete = 'auto' | 'nette' | 'fluide';
 const ORDER: Quality[] = ['bas', 'moyen', 'haut'], PAS = 0.2, DOUX = 1.4, MAX = 1.8;
 export class AutoQuality {
-  level: Quality; scale = 1; private t = 0; private n = 0; private bad = 0; private good = 0; private fell = false; private warm = 6; private top: number; private patience = 15; /** cadence avant la dernière baisse de résolution */ private avant = 0; private somme = 0; private vus = 0; /** secondes sans nouvel essai de baisse */ private vain = 0;
+  level: Quality; scale = 1; private t = 0; private n = 0; private bad = 0; private good = 0; private fell = false; private warm = 6; private top: number; private patience = 15; /** cadence avant la dernière baisse de résolution */ private avant = 0; private somme = 0; private vus = 0; /** secondes sans nouvel essai de baisse */ private vain = 0; private min = 1; private max = MAX;
   constructor(mobile: boolean, private target = mobile ? 30 : 58) { this.level = mobile ? 'bas' : 'haut'; this.top = mobile ? 1 : 2; }
   /** Repart du niveau trouvé la dernière fois. */
   reprendre(q: Quality | null) { const i = q ? ORDER.indexOf(q) : -1; if (i >= 0 && i <= this.top) { this.level = q!; this.fell = i < this.top; } }
-  private regler(s: number, repos: number) { this.scale = Math.round(s * 100) / 100; this.bad = this.good = 0; this.somme = this.vus = 0; this.warm = repos; return true; }
+  /** Applique la netteté voulue. Renvoie vrai si l'échelle change tout de suite. */
+  nettete(n: Nettete): boolean { this.min = n === 'fluide' ? DOUX : 1; this.max = n === 'nette' ? 1 : MAX; const s = Math.min(this.max, Math.max(this.min, this.scale)); this.avant = this.vain = 0; return s !== this.scale && this.regler(s, 2); }
+  private regler(s: number, repos: number) { this.scale = Math.round(Math.min(this.max, Math.max(this.min, s)) * 100) / 100; this.bad = this.good = 0; this.somme = this.vus = 0; this.warm = repos; return true; }
   /** Renvoie vrai quand le niveau ou l'échelle de rendu change. `fixe` : niveau choisi par le joueur, on n'y touche pas. */
   frame(dt: number, fixe = false): boolean {
     if (dt > 0.25) return false; if (this.warm > 0) { this.warm -= dt; return false; }
@@ -23,14 +27,14 @@ export class AutoQuality {
       const ici = this.somme / Math.max(1, this.vus), baisser = (repos: number) => { this.avant = ici; return this.regler(this.scale + PAS, repos); }, plusBas = !fixe && i > 0;
       if (!fixe) this.fell = true; this.patience = Math.min(240, this.patience * 2);
       const inutile = this.avant > 0 && ici < this.avant * 1.05; this.avant = 0;
-      if (inutile) { this.vain = 90; if (plusBas) this.level = ORDER[i - 1]!; return this.regler(Math.max(1, this.scale - PAS), plusBas ? 5 : 2); }
-      if (!this.vain && this.scale < DOUX - 0.01) return baisser(2);
+      if (inutile) { this.vain = 90; if (plusBas) this.level = ORDER[i - 1]!; return this.regler(this.scale - PAS, plusBas ? 5 : 2); }
+      if (!this.vain && this.scale < Math.min(DOUX, this.max) - 0.01) return baisser(2);
       if (plusBas) { this.level = ORDER[i - 1]!; return this.regler(this.scale, 5); }
-      if (!this.vain && this.scale < MAX - 0.01) return baisser(2);
+      if (!this.vain && this.scale < this.max - 0.01) return baisser(2);
       this.bad = 0; this.somme = this.vus = 0;
     }
     if (this.good) this.avant = 0;
-    if (this.good >= this.patience && this.scale > 1.01) return this.regler(this.scale - PAS, 2);
+    if (this.good >= this.patience && this.scale > this.min + 0.01) return this.regler(this.scale - PAS, 2);
     if (!fixe && this.good >= 20 && !this.fell && i < this.top) { this.level = ORDER[i + 1]!; return this.regler(this.scale, 3); }
     return false;
   }

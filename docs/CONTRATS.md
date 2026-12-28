@@ -255,6 +255,11 @@ Le jeu ne doit jamais paraître lowpoly ou cartoon. Comparer chaque capture à `
 - Les anciens plafonds de triangles sont annulés. Ordre de grandeur au plus proche : meuble 5 000 à 30 000, personnage 30 000 à 60 000, véhicule 150 000 à 300 000, avec niveaux de détail pour le lointain et le mobile.
 - `personnages.glb` est provisoire et refusé : ne pas y passer de temps, il sera remplacé.
 
+## Convoi posé par le serveur
+
+- `poserConvoi` passe par `chocs.menager` : pendant 1,5 s simulée au plus, toucher le décor ne laisse pas de marque. Fini dès que le convoi dort, dépasse 1,5 m/s (tracté ou poussé compris), que son conducteur accélère, ou qu'un autre véhicule le touche.
+- `ranger` (départs) évite les solides connus et, là où les collisions sont chargées, tout ce que `partie.heurte` touche, troncs compris.
+
 ## Passer sous la carte
 
 - Juge : `partie.remontee.dessous(p)` (`apps/server/src/dessous.ts`). Vrai à plus de 2,5 m sous le relief, sans chaussée à cette hauteur (tunnel, tranchée), et pas un creux ouvert sur le ciel avec un sol dessous. Jamais une hauteur fixe.

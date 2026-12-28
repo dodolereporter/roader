@@ -73,7 +73,7 @@ export interface SelfState { p: Vec3; vy: number; ground: boolean; aboard: strin
 export type ModSnap = [string, number, number, number, number, number, number, number, number, number, number, number, number, number, number, number];
 /** id, x,y,z (repère monde ou module), lacet, tangage, module à bord|'' , siège|-1, drapeaux (1 sol, 2 accroupi, 4 cascade, 8 aplati, 16 marche, 32 court, 64 émote, 128 allongé) */
 export type PlaySnap = [string, number, number, number, number, number, string, number, number];
-export interface Snap { t: number; ack: number; self: SelfState; mods: ModSnap[]; pl: PlaySnap[] }
+export interface Snap { t: number; ack: number; /** commandes reçues et pas encore jouées, une fois assis : trop longue, le client ralentit ses pas */ file?: number; self: SelfState; mods: ModSnap[]; pl: PlaySnap[] }
 
 /** Événements ponctuels. */
 export type Ev =

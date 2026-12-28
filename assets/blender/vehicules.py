@@ -990,17 +990,26 @@ def retro_central():
     g.finir()
 
 
+# Dossiers : penchés de 11° vers l'arrière, côtes et passepoil vers l'avant. Les coussins ont leur beau côté sur +z.
+INCLINE = math.radians(11)
+
+
+def dossier(x, y, z):
+    return Matrix.Translation((x, y, z)) @ Matrix.Rotation(PI, 4, 'Z') @ Matrix.Rotation(PI / 2 - INCLINE, 4, 'X')
+
+
 def siege_av():
     z0 = PLANCHER
     p = Piece('siege_av', (-X_SIEGE, Y_SIEGE, z0))
-    p.M = Matrix.Translation((-X_SIEGE, Y_SIEGE, 0))
+    p.M = Matrix.Translation((-X_SIEGE, Y_SIEGE + 0.15, 0))  # avancé sur ses glissières : le dos du passager, à l'aplomb du pivot, touche le dossier
     # glissières et socle
     for s in (-1, 1):
-        p.boite((s * 0.17, -0.02, z0 + 0.012), (0.03, 0.44, 0.020), 'acier', 0.004)
-        p.tube(chemin([(s * 0.17, 0.17, z0 + 0.02), (s * 0.17, 0.17, z0 + 0.13), (s * 0.17, -0.20, z0 + 0.13), (s * 0.17, -0.20, z0 + 0.02)], 0.03, 3), 0.012, 'noir', 8)
-    p.boite((0, -0.015, z0 + 0.150), (0.44, 0.46, 0.04), 'noir', 0.012)
-    coussin(p, Matrix.Translation((0, -0.01, z0 + 0.245)) @ Matrix.Rotation(0.05, 4, 'X'), 0.48, 0.50, 0.155, 9)
-    D = Matrix.Translation((0, -0.255, z0 + 0.60)) @ Matrix.Rotation(-0.20 + PI / 2, 4, 'X')
+        p.boite((s * 0.17, -0.055, z0 + 0.012), (0.03, 0.38, 0.020), 'acier', 0.004)
+        p.tube(chemin([(s * 0.17, 0.10, z0 + 0.02), (s * 0.17, 0.10, z0 + 0.13), (s * 0.17, -0.20, z0 + 0.13), (s * 0.17, -0.20, z0 + 0.02)], 0.03, 3), 0.012, 'noir', 8)
+    p.boite((0, -0.055, z0 + 0.150), (0.44, 0.37, 0.04), 'noir', 0.012)
+    # assise courte : son bord s'arrête avant les mollets des petites tailles
+    coussin(p, Matrix.Translation((0, -0.055, z0 + 0.245)) @ Matrix.Rotation(0.05, 4, 'X'), 0.48, 0.40, 0.155, 9)
+    D = dossier(0, -0.279, z0 + 0.60)
     coussin(p, D, 0.47, 0.60, 0.125, 9)
     p.boite((0, 0, -0.068), (0.43, 0.56, 0.03), 'noir', 0.014, 2, D)
     for s in (-1, 1):
@@ -1036,8 +1045,8 @@ def siege_caisse():
     """La caisse en plastique du début, retournée, avec un vieux coussin ficelé dessus."""
     z0 = PLANCHER
     p = Piece('siege_caisse', (-X_SIEGE, Y_SIEGE, z0))
-    p.M = Matrix.Translation((-X_SIEGE, Y_SIEGE, z0))
-    l, L, h = 0.42, 0.36, 0.275
+    p.M = Matrix.Translation((-X_SIEGE, Y_SIEGE + 0.14, z0))
+    l, L, h = 0.42, 0.30, 0.275
     e = 0.008
     for (o, ax, w) in (((0, -L / 2, 0), (1, 0, 0), l), ((0, L / 2, 0), (-1, 0, 0), l), ((l / 2, 0, 0), (0, 1, 0), L), ((-l / 2, 0, 0), (0, -1, 0), L)):
         trous = []
@@ -1058,8 +1067,8 @@ def siege_caisse():
         for b in (-1, 1):
             p.boite((a * (l / 2 - 0.004), b * (L / 2 - 0.004), h / 2), (0.026, 0.026, h), 'plastique', 0.008)
     # fond de la caisse, devenu l'assise
-    for i in range(7):
-        p.boite((0, -L / 2 + 0.03 + i * 0.05, h - 0.004), (l - 0.01, 0.018, 0.010), 'plastique', 0.003)
+    for i in range(6):
+        p.boite((0, -L / 2 + 0.025 + i * 0.05, h - 0.004), (l - 0.01, 0.018, 0.010), 'plastique', 0.003)
     for i in range(6):
         p.boite((-l / 2 + 0.045 + i * 0.066, 0, h - 0.005), (0.016, L - 0.01, 0.008), 'plastique', 0.002)
     # coussin rapiécé et ficelle
@@ -1069,28 +1078,29 @@ def siege_caisse():
     an = []
     for t in [-1, -0.97, -0.85, -0.5, -0.15, 0.2, 0.55, 0.86, 0.97, 1]:
         k = (1 - abs(t) ** 5) ** 0.5 if abs(t) < 1 else 0
-        an.append([V((math.copysign(abs(math.cos(a)) ** 0.45, math.cos(a)) * 0.195, t * 0.17, h + 0.024 + (0.021 * k + 0.004) * math.copysign(abs(math.sin(a)) ** 0.6, math.sin(a)) + (0.003 * math.sin(7 * a + t * 9) if math.sin(a) > 0 else 0))) for a in [2 * PI * i / n for i in range(n)]])
+        an.append([V((math.copysign(abs(math.cos(a)) ** 0.45, math.cos(a)) * 0.195, t * 0.14, h + 0.024 + (0.021 * k + 0.004) * math.copysign(abs(math.sin(a)) ** 0.6, math.sin(a)) + (0.003 * math.sin(7 * a + t * 9) if math.sin(a) > 0 else 0))) for a in [2 * PI * i / n for i in range(n)]])
     p.loft(an, 'tissu')
     p.plaque(rect(-0.035, -0.03, 0.035, 0.03, 0.004), ep=0.003, mat='ocre', b=0.001, M=Matrix.Translation((0.09, 0.05, h + 0.0505)) @ Matrix.Rotation(0.3, 4, 'Z'))
     for x in (-0.10, 0.02):
-        p.tube(chemin([(x, -L / 2 - 0.008, 0.20), (x, -L / 2 - 0.006, h + 0.022), (x, -0.13, h + 0.051), (x, 0.13, h + 0.051), (x, L / 2 + 0.006, h + 0.022), (x, L / 2 + 0.008, 0.20)], 0.02, 3), 0.003, 'bois_clair', 6)
+        p.tube(chemin([(x, -L / 2 - 0.008, 0.20), (x, -L / 2 - 0.006, h + 0.022), (x, -0.10, h + 0.051), (x, 0.10, h + 0.051), (x, L / 2 + 0.006, h + 0.022), (x, L / 2 + 0.008, 0.20)], 0.02, 3), 0.003, 'bois_clair', 6)
     # dossier de fortune : planche et sangle sur deux tasseaux
+    D = Matrix.Translation((0, -0.21, 0.25)) @ Matrix.Rotation(INCLINE, 4, 'X')
     for x in (-0.15, 0.15):
-        p.boite((x, -0.225, 0.36), (0.035, 0.03, 0.72), 'bois', 0.004)
-    for z in (0.44, 0.555, 0.67):
-        p.boite((0, -0.203, z), (0.42, 0.018, 0.090), 'bois_clair', 0.004)
+        p.boite((x, 0, 0.12), (0.035, 0.03, 0.70), 'bois', 0.004, M=D)
+    for z in (0.19, 0.305, 0.42):
+        p.boite((0, 0.022, z), (0.42, 0.018, 0.090), 'bois_clair', 0.004, M=D)
         for x in (-0.15, 0.15):
-            p.vis((x, -0.194, z), (0, 1, 0), 0.005, 'acier', 0.002)
+            p.vis(D @ V((x, 0.031, z)), D.to_3x3() @ V((0, 1, 0)), 0.005, 'acier', 0.002)
     return p.finir()
 
 
 def banquette_ar():
     p = Piece('banquette_ar', extras={'places': 2})
-    y, z0 = -0.80, PLANCHER
-    p.boite((0, y - 0.02, z0 + 0.09), (1.10, 0.42, 0.16), 'noir', 0.012)
+    y, z0 = -0.67, PLANCHER
+    p.boite((0, y - 0.05, z0 + 0.09), (1.10, 0.36, 0.16), 'noir', 0.012)
     for s in (-1, 1):
-        coussin(p, Matrix.Translation((s * 0.286, y, z0 + 0.245)) @ Matrix.Rotation(0.05, 4, 'X'), 0.565, 0.50, 0.15, 9)
-        D = Matrix.Translation((s * 0.286, y - 0.245, z0 + 0.56)) @ Matrix.Rotation(-0.18 + PI / 2, 4, 'X')
+        coussin(p, Matrix.Translation((s * 0.286, y - 0.045, z0 + 0.245)) @ Matrix.Rotation(0.05, 4, 'X'), 0.565, 0.41, 0.15, 9)
+        D = dossier(s * 0.286, y - 0.249, z0 + 0.56)
         coussin(p, D, 0.565, 0.54, 0.12, 9)
         p.boite((0, 0, -0.065), (0.53, 0.51, 0.02), 'noir', 0.008, 2, D)
         p.boite((s * 0.12, y + 0.02, z0 + 0.335), (0.03, 0.06, 0.035), 'noir', 0.006)

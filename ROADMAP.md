@@ -501,3 +501,10 @@ Un seul passage joué par un script, environ 9 minutes : crédits à 0:46, épav
 - [x] Ciel de nuit, lune, neige au sol, buée, ombres des recoins (0,6 ms au plus en 720p), couleurs par région, frein moteur et place du chargement ; 174 effets présents sur 329
 - [ ] Fluidité en 1080p « haut » : jamais mesurée ; le bourg de 50 km prend 13 à 15 ms de carte graphique en 720p. Priorité, avant tout nouvel effet
 - [ ] Monter et descendre du véhicule animé ; essai à quatre joueurs puis huit personnages
+- [ ] Priorité basse : sol blanc dans Firefox en « Détaillée » quand `privacy.resistFingerprinting` est activé (réglage caché, éteint par défaut) ; le nuanceur du sol dépasse le nombre de varyings annoncé
+
+### Réseau et conduite (28/12, 23 h 54)
+- [x] Serveur en retard : la voiture n'est plus tirée en arrière (0 recul au banc de 80 à 500 ms, seule ou avec caravane) ; remorque qui rebondissait par gros délai
+- [ ] Après un choc contre une voiture garée, serveur lent et 200 ms de délai : 57 images de recul au banc, 16 cm au plus (130 avant la correction)
+- [ ] Image figée d'une demi-seconde : si les états du serveur passent avant l'image, un recalage d'environ 6 m au banc ; ordre réel dans un navigateur à vérifier
+- [ ] À pied, un client modifié marche deux fois plus vite : correction écrite, en relecture

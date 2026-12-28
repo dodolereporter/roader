@@ -32,6 +32,7 @@ import { SHELTERS_MAX } from './glsl.ts';
 import { visible } from '../batiments/groupes.ts';
 import type { Pool } from './pool.ts';
 import type { Req } from './sol.ts';
+import { envoyerDemi, type MoteurGL } from './reduire.ts';
 
 /** Hauteur en mètres d'un arbre de taille 1 : sapin, feuillu, buisson. */
 export const HAUTEUR = [13.2, 9.3, 1.7] as const;
@@ -120,7 +121,7 @@ class Poses {
 export class Vegetation {
   casters: Mesh[] = []; ready = false; private chunks = new Map<string, Chunk>(); private grass = new Map<string, { d: Float32Array; e: Uint8Array } | null>(); private rocks = new Map<string, Float32Array | null>();
   private proche: Forme[]; private moyen: Forme[]; private ombreM: (Forme | null)[]; private ombreL: (Forme | null)[]; private herbeP: Forme[]; private herbeM: Forme[]; private stones: Mesh[] = [];
-  private mats: Record<Fichier | 'ecorces' | 'lointains', PBRMaterial>; private ombres = {} as Record<Fichier | 'lointains', PBRMaterial>; private fonds = {} as Record<Fichier | 'lointains', ShaderMaterial>; private boites = Array.from({ length: SHELTERS_MAX }, () => new Matrix()); private glb = new Map<string, Glb>(); private photos: (Photo | null)[] = []; private urls: string[] = []; private mort = false; private demi: boolean;
+  private mats: Record<Fichier | 'ecorces' | 'lointains', PBRMaterial>; private ombres = {} as Record<Fichier | 'lointains', PBRMaterial>; private fonds = {} as Record<Fichier | 'lointains', ShaderMaterial>; private boites = Array.from({ length: SHELTERS_MAX }, () => new Matrix()); private glb = new Map<string, Glb>(); private photos: (Photo | null)[] = []; private urls: string[] = []; private mort = false; private demi: boolean; private fin = false;
   private at = [1e9, 0, 1e9]; private gAt = [1e9, 1e9]; private rAt = [1e9, 1e9]; private dirty = false; private gDirty = false; private rDirty = false; private eye = [0, 0, 0];
   /** fin du modèle fin, fin du modèle léger, portée de l'herbe, fin de l'herbe fine, portée des photos, des ombres détaillées, des rochers */
   /** Part des arbres à semer selon la distance du bloc ; tout, partout, par défaut. */
@@ -161,17 +162,25 @@ export class Vegetation {
     // photos : cadre et case de l'atlas, lus sur les deux cartes croisées
     const g = this.glb.get('lointains'); this.photos = MODELES.map((m) => { const pr = g && this.primitives(g, m.n + '_loin')[0]; if (!pr) return null; const P = g.read(pr.attributes['POSITION']!), U = g.read(pr.attributes['TEXCOORD_0']!), n = P.length / 6, vues: Photo['vues'] = []; let l = 0, h = 0;
       for (let v = 0; v < 2; v++) { let a = 1, b = 0, c = 1, e = 0; for (let i = v * n; i < (v + 1) * n; i++) { a = Math.min(a, U[i * 2]!); b = Math.max(b, U[i * 2]!); c = Math.min(c, U[i * 2 + 1]!); e = Math.max(e, U[i * 2 + 1]!); l = Math.max(l, Math.abs(P[i * 3]!), Math.abs(P[i * 3 + 2]!)); h = Math.max(h, P[i * 3 + 1]!); } vues.push([a, b, c, e]); } return { l: l * 2, h, vues }; });
-    this.ready = true; for (const c of this.chunks.values()) if (c.d) this.plant(c); this.dirty = this.gDirty = true;
+    this.ready = true; if (this.fin) void this.affiner(); for (const c of this.chunks.values()) if (c.d) this.plant(c); this.dirty = this.gDirty = true;
+  }
+  /** Passé en qualité haute en cours de partie : les images entières remplacent les demi-images, une à la fois. */
+  private async affiner() {
+    if (!this.demi) return; this.demi = false;
+    for (const n of ['sol', 'coniferes', 'ecorces', 'feuillus', 'divers', 'lointains'] as const) {
+      const g = this.glb.get(n === 'ecorces' ? 'coniferes' : n), t = g ? await this.texture(g, n === 'ecorces' ? 1 : 0).catch(() => null) : null; if (this.mort) { t?.dispose(); return; } if (!t) continue;
+      const m = this.mats[n], vieille = m.albedoTexture; m.albedoTexture = t; if (n !== 'ecorces') this.fonds[n].setTexture('tex', t); vieille?.dispose();
+    }
   }
   private primitives(g: Glb, noeud: string) { const n = (g.json.nodes as { name?: string; mesh?: number }[]).find((e) => e.name === noeud); return n?.mesh === undefined ? [] : g.json.meshes[n.mesh]!.primitives; }
   /** Image d'un matériau du GLB ; réduite de moitié hors qualité haute, soit quatre fois moins de mémoire vidéo. */
-  private async texture(g: Glb, i: number): Promise<Texture | null> {
+  private async texture(g: Glb, i: number, demi = this.demi): Promise<Texture | null> {
     const j = g.json as unknown as { materials: { pbrMetallicRoughness: { baseColorTexture: { index: number } } }[]; textures: { source?: number; extensions?: { EXT_texture_webp?: { source: number } } }[] }, t = j.textures[j.materials[i]!.pbrMetallicRoughness.baseColorTexture.index]!, blob = g.image(t.extensions?.EXT_texture_webp?.source ?? t.source ?? 0); if (!blob) return null;
-    if (this.demi) {
+    if (demi) {
       // envoi direct à la carte : passer par une toile multiplierait la couleur par l'opacité et noircirait le bord des feuilles
-      const o = { premultiplyAlpha: 'none', colorSpaceConversion: 'none' } as const, b = await createImageBitmap(blob, o), w = b.width >> 1, h = b.height >> 1, r = await createImageBitmap(b, { ...o, resizeWidth: w, resizeHeight: h, resizeQuality: 'high' }); b.close(); if (this.mort) { r.close(); return null; }
-      const x = RawTexture.CreateRGBATexture(null, w, h, this.scene, false, false, Constants.TEXTURE_TRILINEAR_SAMPLINGMODE), e = this.scene.getEngine() as unknown as { _gl: WebGL2RenderingContext; _bindTextureDirectly(t: number, i: unknown, f?: boolean): void; _unpackFlipY(v: boolean): void }, gl = e._gl, t = x.getInternalTexture()!;
-      e._bindTextureDirectly(gl.TEXTURE_2D, t, true); e._unpackFlipY(false); gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE, r); gl.generateMipmap(gl.TEXTURE_2D); e._bindTextureDirectly(gl.TEXTURE_2D, null, true); t.generateMipMaps = true; t.useMipMaps = true; r.close();
+      const o = { premultiplyAlpha: 'none', colorSpaceConversion: 'none' } as const, b = await createImageBitmap(blob, o), w = b.width >> 1, h = b.height >> 1; if (this.mort) { b.close(); return null; }
+      const x = RawTexture.CreateRGBATexture(null, w, h, this.scene, false, false, Constants.TEXTURE_TRILINEAR_SAMPLINGMODE), t = x.getInternalTexture()!;
+      envoyerDemi(this.scene.getEngine() as unknown as MoteurGL, t, b); t.generateMipMaps = true; t.useMipMaps = true; b.close();
       x.updateSamplingMode(Constants.TEXTURE_TRILINEAR_SAMPLINGMODE); x.wrapU = x.wrapV = Constants.TEXTURE_WRAP_ADDRESSMODE; x.anisotropicFilteringLevel = 2; return x;
     }
     return new Promise((ok) => { const url = URL.createObjectURL(blob); this.urls.push(url); const x: Texture = new Texture(url, this.scene, { invertY: false, samplingMode: Constants.TEXTURE_TRILINEAR_SAMPLINGMODE, onLoad: () => ok(x), onError: () => ok(null) }); x.anisotropicFilteringLevel = 4; });
@@ -185,7 +194,7 @@ export class Vegetation {
       const v = new VertexData(); v.positions = P; v.normals = N; v.uvs = U; v.indices = Uint32Array.from(g.read(pr.indices!)); v.applyToMesh(m); m.setVerticesBuffer(new VertexBuffer(this.scene.getEngine(), leaf, 'leaf', { stride: 3, size: 3 })); });
   }
   setQuality(q: Quality) {
-    this.lisse = q === 'haut'; for (const k of ['coniferes', 'feuillus', 'sol', 'divers'] as const) this.mats[k].alphaCutOff = 0.1; this.mats.lointains.alphaCutOff = 0.15;
+    this.lisse = this.fin = q === 'haut'; if (this.fin && this.ready) void this.affiner(); for (const k of ['coniferes', 'feuillus', 'sol', 'divers'] as const) this.mats[k].alphaCutOff = 0.1; this.mats.lointains.alphaCutOff = 0.15;
     [this.Rn, this.R, this.G, this.Gn, this.range, this.Ro, this.RR] = q === 'haut' ? [21, 95, 130, 10, 2600, 30, 150] : q === 'moyen' ? [14, 65, 60, 7, 1700, 25, 95] : [0, 34, 0, 0, 700, 0, 45];
     this.air.misc[0] = this.G; this.air.misc[3] = this.range; this.air.cell = [this.Rn, this.R, this.Gn, this.lisse ? 0 : 1]; this.at[0] = this.gAt[0] = this.rAt[0] = 1e9; this.tonte = null; if (!this.G) for (const h of [...this.herbeP, ...this.herbeM]) h.feuilles.setEnabled(false);
   }

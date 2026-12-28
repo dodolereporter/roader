@@ -4,7 +4,7 @@
  */
 import type { Layout, ModuleSpec, Pose, Vec3 } from '@roader/content';
 import { alongRoad, behind, yawOf, yawQuat } from '@roader/physics';
-import { actif, BOXES, FERRY, FLATS, ground, lieuAutour, nearestRoad, niveauEau, PARKING, PONT, pontMonde, PONTS, SAFE, suiviPonts, surfaceY, GARAGES, type Flat, type Road } from '@roader/world';
+import { actif, BOXES, FERRY, FLATS, ground, lieuAutour, nearestRoad, niveauEau, PARKING, PONT, pontMonde, PONTS, RAILS, ROADS, SAFE, suiviPonts, surfaceY, GARAGES, type Flat, type Road } from '@roader/world';
 
 export type { Flat };
 /** Rectangle orienté au sol. */
@@ -16,7 +16,9 @@ const colonnesDe = () => PONTS.flatMap((p) => [-1, 1].flatMap((i) => [-1, 1].map
 let colonnes = colonnesDe(), vues = suiviPonts.version;
 /** Colonnes des ponts en service, refaites quand la région change. */
 const poteaux = () => { if (vues !== suiviPonts.version) { vues = suiviPonts.version; colonnes = colonnesDe(); } return colonnes; };
-for (const b of [...BOXES, ...colonnes]) if (!b.ghost) {
+/** Glissières du monde d'origine, qui ne sont pas dans BOXES ; celles du continent sont déjà dans `solides`. */
+const glissieres = RAILS.flatMap((g) => { const r = ROADS[g.road]!, l: { x: number; y: number; z: number; hx: number; hy: number; hz: number; yaw: number; ghost: boolean }[] = []; for (let i = g.from; i < g.to; i += 2) { const a = r.samples[i]!, b = r.samples[Math.min(i + 2, g.to)]!, o = (r.half + 0.75) * g.side, ax = a.x + a.tz * o, az = a.z - a.tx * o, bx = b.x + b.tz * o, bz = b.z - b.tx * o; l.push({ x: (ax + bx) / 2, y: (a.y + b.y) / 2 + 0.4, z: (az + bz) / 2, hx: 0.06, hy: 0.45, hz: Math.hypot(bx - ax, bz - az) / 2 + 0.05, yaw: Math.atan2(bx - ax, bz - az), ghost: false }); } return l; });
+for (const b of [...BOXES, ...colonnes, ...glissieres]) if (!b.ghost) {
   const e = { x: b.x, z: b.z, hx: b.hx, hz: b.hz, yaw: b.yaw, bas: b.y - b.hy, haut: b.y + b.hy }, r = Math.hypot(b.hx, b.hz);
   for (let i = Math.floor((b.x - r) / GRILLE); i <= Math.floor((b.x + r) / GRILLE); i++) for (let k = Math.floor((b.z - r) / GRILLE); k <= Math.floor((b.z + r) / GRILLE); k++) { const c = i + ',' + k, a = cases.get(c); if (a) a.push(e); else cases.set(c, [e]); }
 }
@@ -87,11 +89,11 @@ export function accotement(r: Road, s: number, dir: 1 | -1, long: number, demi: 
   return true;
 }
 /** Convoi rangé hors de la chaussée, au plus près d'un point. */
-export function placeAccotement(p: Vec3, g: Gabarit[], autres: Emprise[], loin = 240, /** dénivelé toléré sous les roues : davantage quand rien de plat n'est proche */ pente = 0.4): Pose[] | null {
+export function placeAccotement(p: Vec3, g: Gabarit[], autres: Emprise[], loin = 240, /** dénivelé toléré sous les roues : davantage quand rien de plat n'est proche */ pente = 0.4, /** collisions réellement en place : troncs d'arbres compris, que `libre` ne connaît pas */ heurte?: (q: Pose, s: ModuleSpec) => boolean): Pose[] | null {
   const n = nearestRoad(p[0], p[2], 30); if (!n || Math.abs(n.sample.y - p[1]) > 12) return null; const r = n.road, long = g.reduce((a, q) => a + q.spec.len + 1.3, 0), large = Math.max(...g.map((q) => q.spec.wid / 2 + Math.max(0, q.spec.fender)));
   for (let e = 0; e <= loin; e += 6) for (const [sens, dir] of [[1, 1], [1, -1], [-1, 1], [-1, -1]] as const) {
     const s = n.sample.s + e * sens; if (!e && sens < 0 || (dir > 0 ? s < long + 4 || s > r.length - 6 : s > r.length - long - 4 || s < 6)) continue; const poses = alongRoad(r, s, dir, g.map((q) => q.lay), r.half + large + 0.35);
-    if (!poses.every((q, i) => { const f = emprise(q, g[i]!.spec), c = Math.cos(f.yaw), t = Math.sin(f.yaw); if (r.samples[Math.round(s / 2)]?.tunnel || chaussee(q.p, g[i]!.spec.wid / 2)) return false; let haut = -1e9; for (const [x, z] of [[1, 1], [1, -1], [-1, 1], [-1, -1], [0, 0]] as const) { const X = q.p[0] + c * x * f.hx + t * z * f.hz, Z = q.p[2] - t * x * f.hx + c * z * f.hz; if (!bordPlat(r, X, Z, q.p[1], pente)) return false; haut = Math.max(haut, ground(X, Z).y); } q.p[1] = haut + 0.06; return true; }) || !libre(poses, g, autres, 0.3)) continue;
+    if (!poses.every((q, i) => { const f = emprise(q, g[i]!.spec), c = Math.cos(f.yaw), t = Math.sin(f.yaw); if (r.samples[Math.round(s / 2)]?.tunnel || chaussee(q.p, g[i]!.spec.wid / 2)) return false; let haut = -1e9; for (const [x, z] of [[1, 1], [1, -1], [-1, 1], [-1, -1], [0, 0]] as const) { const X = q.p[0] + c * x * f.hx + t * z * f.hz, Z = q.p[2] - t * x * f.hx + c * z * f.hz; if (!bordPlat(r, X, Z, q.p[1], pente)) return false; haut = Math.max(haut, ground(X, Z).y); } q.p[1] = haut + 0.06; return true; }) || !libre(poses, g, autres, 0.3) || heurte && poses.some((q, i) => heurte(q, g[i]!.spec))) continue;
     return poses;
   }
   return null;

@@ -1,4 +1,5 @@
 /** Pont entre la boucle de jeu et React. Le jeu publie au plus 10 fois par seconde ; React ne se redessine jamais à chaque image. */
+import type { Nettete } from '../game/quality.ts';
 import type { Flanc, PlaceCarrosserie } from '@roader/content';
 import type { PosteGarniture, ZoneRevetement, VueTravaux, DonneesHumain, ItemEnt, ModuleEnt, Slot } from '@roader/content';
 import type { Act, ActResult, Bac, FerryPhase, Player, PublicPlayer, Receipt, Trade } from '@roader/protocol';
@@ -22,16 +23,16 @@ export interface UiState {
   /** annonces en poche et papiers proches */ courses: VueTravaux | null; /** cases de carte dévoilées, clé « i,j » ; un nouvel ensemble à chaque ajout ; null : pas de voile sur ce serveur */ carteVue: Set<string> | null;
   bac: Bac | null; ferry: FerryPhase | null; trade: Trade | null; invite: string; pont: PontVu | null; /** remorque atelier garée à côté : on travaille sans pont */ roulant: boolean; /** élément montré par l'atelier : la vue le cadre */ travaux: { module: string; flanc: 'gauche' | 'droite'; /** partie travaillée, cadrée de près */ vise?: Vise | null; /** l'atelier s'allume : on choisit des teintes */ clair?: boolean; /** habitacle ou caisse vus du dedans : la partie à cadrer */ dedans?: PosteGarniture | ZoneRevetement } | null; target: string | null; waypoint: [number, number] | null;
   /** test de fluidité : étape en cours, puis son résultat */ test: { etape: string; texte: string } | null;
-  /** niveau de rendu réellement en service */ qualite: Quality | null; /** viseur de l'appareil photo sorti */ viseur: boolean; /** photos prises, pour l'éclair de l'obturateur */ photos: number; /** adresse locale de la dernière photo, pour l'aperçu */ photo: string;
+  /** niveau de rendu réellement en service */ qualite: Quality | null; /** taille de l'image dessinée, en points */ dessin: [number, number] | null; /** viseur de l'appareil photo sorti */ viseur: boolean; /** photos prises, pour l'éclair de l'obturateur */ photos: number; /** adresse locale de la dernière photo, pour l'aperçu */ photo: string;
 }
-export interface Settings { quality: Quality | 'auto'; fov: number; sens: number; invertY: boolean; volume: number; engine: number; radio: number; ambiance: number; motion: boolean; /** poussière, embruns, fumées ; traces de roues ; pluie, buée et saleté sur le pare-brise */ particules: boolean; traces: boolean; parebrise: boolean; /** ombre douce sous les véhicules ; rafales, neige qui tombe, lune, voie lactée, arc-en-ciel */ contact: boolean; ciel: boolean; /** agrandissement du texte des planches */ texte: number; /** papiers et mots qui s'affichent d'eux-mêmes */ aides: boolean; assist: boolean; /** pose des objets : libre, ou alignée sur ce qui est à côté */ poseLibre: boolean; seat: number; keys: Record<string, string> }
+export interface Settings { quality: Quality | 'auto'; nettete: Nettete; fov: number; sens: number; invertY: boolean; volume: number; engine: number; radio: number; ambiance: number; motion: boolean; /** poussière, embruns, fumées ; traces de roues ; pluie, buée et saleté sur le pare-brise */ particules: boolean; traces: boolean; parebrise: boolean; /** ombre douce sous les véhicules ; rafales, neige qui tombe, lune, voie lactée, arc-en-ciel */ contact: boolean; ciel: boolean; /** agrandissement du texte des planches */ texte: number; /** papiers et mots qui s'affichent d'eux-mêmes */ aides: boolean; assist: boolean; /** pose des objets : libre, ou alignée sur ce qui est à côté */ poseLibre: boolean; seat: number; keys: Record<string, string> }
 /** Codes physiques : ZQSD sur AZERTY, WASD sur QWERTY. */
 export const DEFAULT_KEYS: Record<string, string> = {
   avant: 'KeyW', arriere: 'KeyS', gauche: 'KeyA', droite: 'KeyD', frein: 'Space', main: 'KeyX', courir: 'ShiftLeft', accroupi: 'KeyC',
   agir: 'KeyE', secondaire: 'KeyF', carte: 'KeyM', carnet: 'KeyJ', garage: 'KeyG', radio: 'KeyR', klaxon: 'KeyH', menu: 'Escape',
   telephone: 'KeyT', parler: 'KeyB', micro: 'KeyN', ecrire: 'Enter', geste: 'KeyV', aligner: 'KeyZ',
 };
-export const DEFAULT_SETTINGS: Settings = { quality: 'auto', fov: 72, sens: 1, invertY: false, volume: 0.7, engine: 0.8, radio: 0.8, ambiance: 0.8, motion: true, particules: true, traces: true, parebrise: true, contact: true, ciel: true, texte: 1, aides: true, assist: true, poseLibre: false, seat: 0, keys: { ...DEFAULT_KEYS } };
+export const DEFAULT_SETTINGS: Settings = { quality: 'auto', nettete: 'auto', fov: 72, sens: 1, invertY: false, volume: 0.7, engine: 0.8, radio: 0.8, ambiance: 0.8, motion: true, particules: true, traces: true, parebrise: true, contact: true, ciel: true, texte: 1, aides: true, assist: true, poseLibre: false, seat: 0, keys: { ...DEFAULT_KEYS } };
 
 /** Vrai modèle montré à côté d'un écran, dans la place laissée par `.scene3d`. */
 export type Presente = { genre: 'joueur'; avatar: DonneesHumain; /** lèvres ouvertes, pour voir les dents */ sourire?: boolean; /** sur le tabouret, comme au volant */ assis?: boolean; /** angle voulu, en radians : 0 de face */ angle?: number; plan: 'pied' | 'visage' | 'coiffure' | 'chaussures' | 'jambes' | 'buste' | 'dos' } | { genre: 'objet'; item: ItemEnt } | { genre: 'module'; /** rien du monde autour : fond uni */ seul?: boolean; ent: ModuleEnt; /** reste de trois quarts avant, sans faire le tour */ pose?: boolean };
@@ -55,7 +56,7 @@ export interface GameApi {
   look(dx: number, dy: number): void; press(key: 'agir' | 'secondaire' | 'klaxon'): void; rotateHeld(d: number): void; /** pose libre ou alignée ; le choix est gardé */ basculerPose(): void; photo(): void; resume(): void; /** mesure ce qui coûte, de jour puis de nuit ; tout est remis en place ensuite */ fluidite(avance: (part: number, etape: string) => void, arret: AbortSignal): Promise<string>;
 }
 let state: UiState = { status: 'chargement', test: null, progress: 'Ouverture de la route', avance: 0, error: '', mode: 'volant', panel: null, touch: false, speed: 0, hand: true, convoy: [], angles: [], surface: 'asphalte',
-  hour: 17.4, rain: 0, ping: 0, fps: 0, pos: [0, 0, 0], heading: 0, place: '', hints: [], held: null, pose: null, toast: [], receipt: null, motSur: null, me: null, players: [], modules: [], items: [], courses: null, carteVue: null, bac: null, ferry: null, trade: null, invite: '', pont: null, roulant: false, travaux: null, target: null, waypoint: null, qualite: null, viseur: false, photos: 0, photo: '' };
+  hour: 17.4, rain: 0, ping: 0, fps: 0, pos: [0, 0, 0], heading: 0, place: '', hints: [], held: null, pose: null, toast: [], receipt: null, motSur: null, me: null, players: [], modules: [], items: [], courses: null, carteVue: null, bac: null, ferry: null, trade: null, invite: '', pont: null, roulant: false, travaux: null, target: null, waypoint: null, qualite: null, dessin: null, viseur: false, photos: 0, photo: '' };
 const subs = new Set<() => void>();
 let toastId = 0;
 export const ui = {

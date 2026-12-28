@@ -73,9 +73,10 @@ def assise(cle, titre, veh, nom, masse, val, poste='siege', teinte='velours', va
     def _(p, o):
         c = reprendre(p, L); o.monte(poste, creux(L, c)); LEGERS[o.cle] = N1[poste]
         if cle == 'origine_siege_caisse':  # caisse ajourée et lattes : la réduction automatique n'en vient pas à bout
-            q = o.lointain(); q.boite((.44, .40, .27), (0, .0, .135), 'plastique_rouge', 0); q.boite((.40, .37, .05), (0, .0, .30), 'toile_olive', 0)
-            for i in range(3): q.boite((.40, .02, .085), (0, -.165 - .012 * i, .45 + .115 * i), 'bois_clair', 0)
-            for k in (-1, 1): q.boite((.035, .02, .45), (k * .14, -.19, .49), 'bois', 0)
+            q = o.lointain(); q.boite((.44, .30, .27), (0, .08, .135), 'plastique_rouge', 0); q.boite((.40, .28, .05), (0, .08, .30), 'toile_olive', 0)
+            with q.en(T(0, -.129, .25), R('X', 11)):
+                for i in range(3): q.boite((.40, .02, .09), (0, .02, .19 + .115 * i), 'bois_clair', 0)
+                for k in (-1, 1): q.boite((.035, .02, .46), (k * .14, 0, .24), 'bois', 0)
 
 
 assise('origine_siege_caisse', 'Siège de fortune du fourgon', 'fourgon', 'siege_caisse', 6, 8, teinte='plastique_rouge', var=['plastique_rouge', 'plastique'], renomme={'plastique': 'plastique_rouge', 'tissu': 'toile_olive'})

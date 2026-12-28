@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, test } from 'vitest';
 import { layoutOf, defaultSpec, SPEC_LIMITS, START_CREDITS, type Vec3 } from '@roader/content';
-import { flat, FERRY, ROADS } from '@roader/world';
+import { flat, FERRY, RAILS, ROADS } from '@roader/world';
 import { FERRY_MS, toWorld, yawOf } from '@roader/physics';
 import { banc, jusqua, pause, Voyageur, type Banc } from './serveur.outils.ts';
 
@@ -117,6 +117,24 @@ describe('collisions', () => {
     const poser = await scene(640), a = await Voyageur.arriver(b.port), c = await Voyageur.arriver(b.port); poser(a, 0); poser(c, 9, -1); await pause(1800);
     lancer(a.voiture().id, 9); await jusqua(() => a.evs.find((e) => e.k === 'choc') && c.evs.find((e) => e.k === 'choc'), 'choc annoncé'); const e = a.evs.find((q) => q.k === 'choc')!; expect(e.k === 'choc' && e.kept).toBe(false);
     b.serveur.partie.chocs.traverser(a.id, c.id); await jusqua(() => a.evs.some((q) => q.k === 'fantome' && q.on), 'fantôme'); await pause(1700); for (const v of [a, c]) for (const m of v.modules.values()) expect(m.marks.length).toBe(0); await a.partir(); await c.partir();
+  });
+  test('posé par le serveur contre une glissière : aucune marque ; lancé aussitôt dans un mur ou poussé, il en prend', async () => {
+    degage(); const a = await Voyageur.arriver(b.port), P = b.serveur.partie, G = flat('garage'), c = b.serveur.etat.convoi(a.voiture().id), { alongRoad } = await import('@roader/physics'), { enLigne } = await import('../apps/server/src/lieux.ts'), id = c[0]!.e.id, marques = () => c.reduce((n, m) => n + m.e.marks.length, 0);
+    const g = RAILS.find((q) => { const u = ROADS[q.road]!.samples[q.from]!, v = ROADS[q.road]!.samples[q.to]!; return q.to - q.from > 24 && u.tx * v.tx + u.tz * v.tz > 0.99; })!, r = ROADS[g.road]!, larg = c[0]!.e.spec.wid / 2;
+    P.poserConvoi(c, alongRoad(r, (g.to - 3) * 2, 1, P.gabarits(c).map((q) => q.lay), g.side * (r.half + 0.75 - larg + 0.12))); a.evs = []; await pause(2600); expect(marques(), 'posé contre la glissière').toBe(0); expect(a.evs.some((e) => e.k === 'choc')).toBe(false);
+    P.poserConvoi(c, enLigne({ p: [G.x - 7, G.y + 0.04, G.z], q: [0, Math.SQRT1_2, 0, Math.SQRT1_2] }, P.gabarits(c))); lancer(id, 9); await jusqua(() => marques() > 0, 'marque du mur', 6000); await a.partir();
+  });
+  test('à peine posé : tracté, poussé par un autre véhicule ou conduit, il prend de nouveau des dégâts', async () => {
+    degage(); const a = await Voyageur.arriver(b.port), P = b.serveur.partie, G = flat('garage'), c = b.serveur.etat.convoi(a.voiture().id), u = c[0]!, r = c[1]!, { enLigne } = await import('../apps/server/src/lieux.ts'), reste = (id: string) => (P.chocs as unknown as { tassement: Map<string, number> }).tassement.has(id), t0 = () => P.t;
+    const est: [number, number, number, number] = [0, Math.SQRT1_2, 0, Math.SQRT1_2], ouest: [number, number, number, number] = [0, -Math.SQRT1_2, 0, Math.SQRT1_2], en = (x: number, q = est) => ({ p: [G.x + x, G.y + 0.04, G.z] as Vec3, q });
+    P.poserConvoi(c, enLigne(en(-10, ouest), P.gabarits(c))); let t = t0(); lancer(u.e.id, -9); await jusqua(() => r.e.marks.length > 0, 'la caravane tractée est marquée', 5000); expect(t0() - t, 'choc pendant la période protégée').toBeLessThan(1500 + 1300);
+    P.poserConvoi(c, enLigne(en(-14), P.gabarits(c))); await pause(1800); await a.faire({ k: 'deteler', rear: r.e.id }); r.e.marks = []; P.poserConvoi([u], [en(-14)]); P.poserConvoi([r], [en(-4)]); t = t0(); expect(reste(r.e.id)).toBe(true); lancer(u.e.id, 11); await jusqua(() => !reste(r.e.id), 'touchée, la caravane n’est plus protégée', 1400); expect(t0() - t).toBeLessThan(1400); await jusqua(() => r.e.marks.length > 0, 'la caravane poussée est marquée', 5000);
+    P.poserConvoi([r], [en(-30)]); P.poserConvoi([u], [en(-14)]); expect(reste(u.e.id)).toBe(true); await a.tenir([0, 1, 0, 0, 0, 0], 300); expect(reste(u.e.id), 'dès l’accélérateur').toBe(false); await a.partir();
+  });
+  test('rangé au bord de la route : jamais dans une glissière ni un mur', async () => {
+    degage(); const a = await Voyageur.arriver(b.port), P = b.serveur.partie, c = b.serveur.etat.convoi(a.voiture().id), g = P.gabarits(c), { placeAccotement } = await import('../apps/server/src/lieux.ts'), { RAPIER } = await import('@roader/physics'); let n = 0; const dedans: string[] = [];
+    for (const r of ROADS) for (let k = 60; k < r.samples.length - 60; k += 45) { const s = r.samples[k]!, v: Vec3 = [s.x, s.y, s.z], q = placeAccotement(v, g, [], 90, 0.4, P.heurte) ?? placeAccotement(v, g, [], 300, 0.8, P.heurte); if (!q) continue; n++; q.forEach((p, i) => { const e = g[i]!.spec, f = new RAPIER.Cuboid(e.wid / 2, 0.3, e.len / 2); if (P.sim.touche([p.p[0], p.p[1] + 0.95, p.p[2]], p.q, f)) dedans.push(`${p.p.map((v) => v.toFixed(1))}`); }); }
+    process.stderr.write(`>> rangés ${n}, dans un obstacle ${dedans.length} ${dedans.slice(0, 5).join(' ; ')}\n`); expect(n).toBeGreaterThan(20); expect(dedans).toEqual([]); await a.partir();
   });
   test('accident solo : une seule annonce, une marque, réparation gratuite', async () => {
     degage(); const a = await Voyageur.arriver(b.port), P = b.serveur.partie, G = flat('garage'), c = b.serveur.etat.convoi(a.voiture().id), { enLigne } = await import('../apps/server/src/lieux.ts'); // droit sur le mur du garage

@@ -3,7 +3,7 @@ import { chargement, chargeVrac, masseDe, type ItemEnt, type ModuleEnt, type Pos
 import { BTN, type Cmd, type SelfState, type Snap } from '@roader/protocol';
 import { driveOf, driveSans, IDLE, montePont, Sim, WalkerCtl, yawOf, type Mod, type WalkState } from '@roader/physics';
 import { BACS, surLeBac } from '@roader/world';
-import { compareConvoy, fixConvoy, History, slerp, lerp3, Smooth, wrapAngle, type Body, type Convoy } from './sync.ts';
+import { Allure, compareConvoy, fixConvoy, History, slerp, lerp3, Smooth, wrapAngle, type Body, type Convoy } from './sync.ts';
 
 type State = { t: 'convoi'; c: Convoy } | { t: 'pied'; w: WalkState; bacs: Bacs } | { t: 'rien' };
 const copy = (w: WalkState): WalkState => ({ ...w, p: [...w.p] });
@@ -13,7 +13,7 @@ export type Bacs = ReadonlyMap<string, { x: number; z: number }>;
 export const bacSous = (p: Vec3, bacs: Bacs): string => { for (const b of BACS) { const f = bacs.get(b.id); if (f && surLeBac(p, f.x, f.z, b)) return b.id; } return ''; };
 
 export class Local {
-  sim = new Sim(); walker = new WalkerCtl(this.sim); hist = new History<State>(); walk: WalkState | null = null; smooth = new Smooth();
+  sim = new Sim(); walker = new WalkerCtl(this.sim); hist = new History<State>(); walk: WalkState | null = null; smooth = new Smooth(); /** ralentit nos pas quand le serveur ne suit plus */ allure = new Allure();
   ents = new Map<string, ModuleEnt>(); items = new Map<string, ItemEnt>();
   /** Convoi prédit, de la voiture à la dernière remorque ; vide quand on ne conduit pas. */
   convoy: string[] = []; private prev = new Map<string, Pose>(); private cur = new Map<string, Pose>(); private shift = new Map<string, Smooth>();
@@ -44,7 +44,7 @@ export class Local {
   /** Choisit le convoi à prédire. Les corps passent de cinématiques à dynamiques, tous ensemble. */
   predict(ids: string[], auth: (id: string) => Body | null) {
     if (ids.length === this.convoy.length && ids.every((d, i) => d === this.convoy[i])) return;
-    const old = this.convoy; this.convoy = ids; this.hist.map(() => ({ t: 'rien' }));
+    const old = this.convoy; this.convoy = ids; this.allure.recevoir(undefined); this.hist.map(() => ({ t: 'rien' }));
     for (const id of new Set([...old, ...ids])) { if (!this.ents.has(id)) continue; const a = auth(id), m = this.sim.mods.get(id); this.build(id, a ? { p: a.p, q: a.q } : m ? this.sim.pose(m) : this.ents.get(id)!.pose, a ?? undefined); }
     this.relink(); this.prev.clear(); this.cur.clear(); this.shift.clear(); for (const id of ids) { const p = this.sim.pose(this.sim.mods.get(id)!); this.prev.set(id, p); this.cur.set(id, p); this.shift.set(id, new Smooth()); }
   }
@@ -98,7 +98,7 @@ export class Local {
   /** Recale le marcheur sur l'état donné, sans rejouer : changement de siège, chute, téléportation. */
   stand(s: SelfState) { this.walk = { p: [...s.p], vy: s.vy, ground: s.ground, crouch: false, aboard: s.aboard }; this.walkPrev = [...s.p]; this.smooth.d = [0, 0, 0]; this.hist.map(() => ({ t: 'rien' })); }
   correct(snap: Snap, auth: (id: string) => Body | null, alors: Bacs, worldYaw: () => number, setYaw: (y: number) => void) {
-    const st = this.hist.ack(snap.ack);
+    this.allure.recevoir(this.convoy.length ? snap.file : undefined); const st = this.hist.ack(snap.ack);
     if (this.convoy.length) {
       const a: Convoy = new Map(); for (const id of this.convoy) { const b = auth(id); if (!b) return; a.set(id, b); }
       if (st?.t !== 'convoi') return; // accusé déjà traité, ou pas antérieur à la prise du volant

@@ -39,6 +39,17 @@ export class ServerClock {
   reset() { this.win = []; this.set = false; this.jitter = 0; }
 }
 
+/**
+ * Allure des pas du client. Un serveur en retard joue moins de pas que nous : sa file s'allonge, il finirait par jeter des
+ * commandes et tirer le convoi en arrière. On ralentit donc un peu, juste assez pour qu'elle se vide. La plus courte file
+ * d'un tiers de seconde compte : un paquet groupé ne ralentit personne.
+ */
+export class Allure {
+  private f: number[] = []; v = 1;
+  recevoir(file: number | undefined) { if (file === undefined) { this.f = []; return; } this.f.push(file); if (this.f.length > 7) this.f.shift(); }
+  pas(dt: number) { const trop = this.f.length < 7 ? 0 : Math.min(...this.f) - 3; this.v = lerp(this.v, 1 - clamp(trop * 0.025, 0, 0.5), 1 - Math.exp(-dt / 0.2)); if (this.v > 0.999) this.v = 1; return dt * this.v; }
+}
+
 /** Commandes numérotées en attente d'accusé de réception. */
 export class History<S> {
   seq = 0; private q: { s: number; c: Cmd; state: S }[] = [];
@@ -77,6 +88,9 @@ export function compareConvoy(pred: Convoy, auth: Convoy, gain = 0.16): Verdict 
   if (worst < 0.004 && turn < 0.002 && vel < 0.02) return { kind: 'ok' };
   // l'erreur visible se rattrape plus vite quand elle grandit
   const k = clamp(gain + worst * 0.12, gain, 0.45), s = (v: Vec3): Vec3 => [v[0] * k, v[1] * k, v[2] * k], fixes = new Map<string, Fix>();
+  // hauteur, roulis et tangage : la route et les ressorts les remettent seuls. Les corriger avec un aller-retour de retard entretenait le rebond, jusqu'à décoller les roues
+  const nul = (b: Body) => Math.hypot(...b.v) + Math.hypot(...b.w) < 0.02; // endormi, rien ne le remet en place : on corrige tout
+  for (const [id, f] of raw) { const n = Math.hypot(f.dq[1], f.dq[3]); if (nul(auth.get(id)!) && nul(pred.get(id)!) || Math.abs(f.dp[1]) > 0.2 || Math.abs(f.dq[0]) + Math.abs(f.dq[2]) > 0.08) continue; f.dp = [f.dp[0], 0, f.dp[2]]; f.dv = [f.dv[0], 0, f.dv[2]]; f.dw = [0, f.dw[1], 0]; f.dq = [0, f.dq[1] / n, 0, f.dq[3] / n]; }
   for (const [id, f] of raw) fixes.set(id, { dp: s(f.dp), dq: slerp(I, f.dq, k), dv: s(f.dv), dw: s(f.dw) });
   return { kind: 'doux', fixes };
 }

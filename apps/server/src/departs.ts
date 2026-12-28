@@ -73,7 +73,7 @@ export class Departs {
     // quelqu'un juste à côté : on attend qu'il s'éloigne, trois minutes au plus
     if (c.some((m) => this.pres(this.pose(m).p, 12))) { const t = this.attente.get(id); if (t === undefined) this.attente.set(id, p.t); if (p.t - (t ?? p.t) < 180_000) return; } this.attente.delete(id); this.ranger(c);
   }
-  private ranger(c: Module[]) { const p = this.p, g = p.gabarits(c), autres = [...p.emprises(new Set(c.map((m) => m.e.id))), ...this.gens()], q = this.pose(c[0]!).p; p.poserConvoi(c, placeAccotement(q, g, autres, 90) ?? placeAccotement(q, g, autres, 300, 0.8) ?? placeAccotement(q, g, autres, 1200, 0.8) ?? p.trouver(g, autres, q)); for (const m of c) m.e.state.parked = true; }
+  private ranger(c: Module[]) { const p = this.p, g = p.gabarits(c), autres = [...p.emprises(new Set(c.map((m) => m.e.id))), ...this.gens()], q = this.pose(c[0]!).p; p.poserConvoi(c, placeAccotement(q, g, autres, 90, 0.4, p.heurte) ?? placeAccotement(q, g, autres, 300, 0.8, p.heurte) ?? placeAccotement(q, g, autres, 1200, 0.8, p.heurte) ?? p.trouver(g, autres, q)); for (const m of c) m.e.state.parked = true; }
 
   // -------------------------------------------------------------- retrait des convois
   /** Quelqu'un à bord peut prendre le volant : le convoi reste tant qu'il s'en sert. */

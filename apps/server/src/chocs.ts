@@ -18,14 +18,22 @@ export class Chocs {
   constructor(private p: Partie) {}
   oublier(id: string) { this.accidents.delete(id); this.proteges.delete(id); }
   /** Convoi posé d'autorité : ses contacts sont neutralisés jusqu'à ce qu'il soit dégagé. */
-  menager(ids: string[]) { for (const id of ids) this.menages.set(id, this.p.t + 1500); this.regler(); }
+  menager(ids: string[]) { for (const id of ids) { this.menages.set(id, this.p.t + 1500); this.tassement.set(id, 1500); } this.regler(); }
+  /** Convoi que le serveur vient de poser et qui se tasse encore : toucher le décor n'est pas un accident. Temps restant, en ms simulées. */
+  private tassement = new Map<string, number>(); private avant = 0;
+  /** Fini dès que le convoi dort, qu'on le conduit, qu'il roule ou qu'un autre véhicule le touche : les dégâts redeviennent normaux. */
+  private tasser() {
+    const { sim, t } = this.p, dt = t - this.avant; this.avant = t;
+    for (const [id, reste] of this.tassement) { const m = sim.mods.get(id); if (m && !m.g && !m.frozen) continue; /* personne à portée : rien ne bouge encore */ if (!m || m.frozen || reste <= dt || this.enRoute(m)) this.tassement.delete(id); else this.tassement.set(id, reste - dt); }
+  }
+  private enRoute(m: Mod) { const h = this.p.sim.head(m.id) ?? m, c = this.p.conducteur(h.id); return Math.hypot(m.pv[0], m.pv[2]) > 1.5 || !!c && Math.abs(c.cmd[1]) > 0.05; }
   protege(id: string) { return (this.proteges.get(id) ?? 0) > this.p.t; }
   private proteger(m: Mod) { for (const q of this.p.sim.chain(m.id)) { this.proteges.set(q.id, this.p.t + PROTECTION); const a = this.accidents.get(q.id); if (a) a.inter = true; } }
   private tranquille(id: string) { return !!this.p.etat.joueurs.get(id)?.calm; }
   private cascadeurs(a: string, b: string) { return !!this.p.etat.joueurs.get(a)?.stunt && !!this.p.etat.joueurs.get(b)?.stunt; }
 
   apres() {
-    const { sim, t } = this.p;
+    const { sim, t } = this.p; if (this.tassement.size) this.tasser(); else this.avant = t;
     sim.drainContacts((id, autre) => { const m = sim.mods.get(id), o = autre ? sim.mods.get(autre) ?? null : null; if (!m || m.carried || autre && !o) return; if (o && (o.carried || sim.head(m.id) === sim.head(o.id) || m.ghost.has(o.owner) || o.ghost.has(m.owner))) return; this.contact(m, o); });
     for (const [id, a] of this.accidents) {
       const m = sim.mods.get(id); if (!m) { this.accidents.delete(id); continue; }
@@ -44,6 +52,7 @@ export class Chocs {
   private contact(m: Mod, o: Mod | null) {
     const { sim, t } = this.p, pt = this.point(m, o), dv = Math.hypot(m.body.linvel().x - m.pv[0], m.body.linvel().y - m.pv[1], m.body.linvel().z - m.pv[2]);
     if (!o && pt && Math.abs(pt.n[1]) > 0.7 && dv < 3) return; // le bas de caisse touche le sol
+    if (o) for (const q of [...sim.chain(m.id), ...sim.chain(o.id)]) this.tassement.delete(q.id); else if (this.tassement.has(m.id) && !this.enRoute(m)) return;
     const ra = this.p.responsable(m), rb = o && this.p.responsable(o), inter = !!o && (ra !== rb || m.owner !== o.owner);
     // l'accident est commun à tout le convoi, rebonds compris
     let a: Accident | undefined; for (const q of sim.chain(m.id)) a ??= this.accidents.get(q.id);
