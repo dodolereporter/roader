@@ -29,7 +29,7 @@ const L = 1024, H = 696, LARGE = 1.5, HAUT = 1.02, MAIN = '"Segoe Print","Bradle
 /** Place de chaque papier sur la planche, en pixels : centre, taille, inclinaison. */
 const PAPIERS = [[178, 176, 316, 312, -0.025], [512, 170, 316, 300, 0.02], [846, 180, 316, 316, -0.012], [178, 522, 316, 300, 0.018], [512, 526, 316, 304, -0.022], /* à plusieurs */ [846, 524, 316, 312, 0.012]] as const, TONS = ['#f3ead2', '#efe3bf', '#e9eef0', '#f4e6d8', '#eef0dc', '#f6e2a8'], QUETE = 5;
 interface Papier { titre: string; texte: string; prime: number; pris: boolean; /** peu de mots, écrits plus gros */ gros?: boolean }
-interface Planche { p: Vec3; yaw: number; quoi: 'annonces' | 'carte'; w: number; h: number; pont?: string }
+interface Planche { p: Vec3; yaw: number; quoi: 'annonces' | 'carte'; w: number; h: number; pont?: string; panneau?: true }
 const plat = (a: ArrayLike<number>, b: ArrayLike<number>) => Math.hypot(a[0]! - b[0]!, a[2]! - b[2]!);
 
 export interface Regard { pick: Pick | null; held: ItemEnt | null; seat: number | null; aboard: string | null; speed: number; pos: Vec3; cap: number; items: Map<string, ItemEnt> }
@@ -39,6 +39,12 @@ export class Annonces {
     this.depots = new Depots(scene);
     this.tex = new DynamicTexture('annonces', { width: L, height: H }, scene, true); this.tex.anisotropicFilteringLevel = 8; this.tex.hasAlpha = true; const m = this.mat('annonces'); m.albedoTexture = this.tex; m.transparencyMode = 1; m.alphaCutOff = 0.5; /* du papier : il ne rend que la lumière reçue, celle du jour et des lampes proches */
     this.matiere = m;
+  }
+  /** Réglette sous l'auvent des tableaux, allumée du soir au matin : elle éclaire les papiers, et eux seuls. */
+  private reglettes: Mesh[] = []; private tube: PBRMaterial | null = null;
+  private eclairer() {
+    const h = ui.get().hour, n = Math.max(0, Math.min(1, Math.max(h - 18.8, 6.9 - h))), l = this.pres.filter((q) => q.panneau); if (n > 0) this.matiere.emissiveTexture = this.tex; this.matiere.emissiveColor.set(0.014 * n, 0.0115 * n, 0.008 * n);
+    this.tube ??= (() => { const m = this.mat('reglette', '#d8d2c0'); m.roughness = 0.5; return m; })(); this.tube.emissiveColor.set(0.14 * n, 0.115 * n, 0.075 * n); l.forEach((a, k) => { const f = this.reglettes[k] ??= (() => { const b = CreateBox('reglette', { width: 0.86, height: 0.028, depth: 0.045 }, this.scene); b.material = this.tube; b.isPickable = false; return b; })(); f.setEnabled(true); f.position.set(a.p[0] + Math.sin(a.yaw) * 0.1, a.p[1] + HAUT / 2 + 0.035, a.p[2] + Math.cos(a.yaw) * 0.1); f.rotation.y = a.yaw; }); for (const [k, f] of this.reglettes.entries()) if (k >= l.length) f.setEnabled(false);
   }
   private feuille(k: number) { return this.feuilles[k] ??= (() => { const f = CreatePlane('annonces', { width: LARGE, height: HAUT }, this.scene); f.material = this.matiere; f.isPickable = false; f.setEnabled(false); f.receiveShadows = true; return f; })(); }
   private mat(n: string, hex = '#ffffff') { const m = new PBRMaterial(n, this.scene); m.albedoColor = Color3.FromHexString(hex).toLinearSpace(); m.metallic = 0; m.roughness = 0.85; m.maxSimultaneousLights = 7; /* soleil, phares et lampes de véhicule passent avant les lampadaires : à quatre, un tableau reste noir sous son applique */ return m; }
@@ -69,8 +75,8 @@ export class Annonces {
   update(oeil: Vec3) {
     const t = performance.now(); if (t < this.quand || !actif) return; this.quand = t + 250; this.guider(oeil); this.halles(); const l: Planche[] = [];
     for (const p of PONTS) if (plat([p.x, 0, p.z], oeil) < 60) for (const quoi of ['annonces', 'dedans', 'carte'] as const) { const q = MURS_HALLE[quoi], H = halle(p); if (H) l.push({ quoi: quoi === 'carte' ? 'carte' : 'annonces', ...surMur(p, H, quoi, 0.03), w: q.w, h: q.t, pont: p.id }); }
-    for (const o of this.panneaux()) if (Math.hypot(o.x - oeil[0], o.z - oeil[2]) < 60) l.push({ quoi: 'annonces', p: [o.x + Math.sin(o.yaw) * 0.075, o.y + 1.38, o.z + Math.cos(o.yaw) * 0.075] /* devant les vieilles affiches, qui gondolent */, yaw: o.yaw, w: LARGE, h: HAUT });
-    this.planches = l; const T = this.vue?.tableau; this.pres = T ? l.filter((q) => q.quoi === 'annonces').sort((u, v) => plat(u.p, oeil) - plat(v.p, oeil)).slice(0, 4) : []; for (const [k, f] of this.feuilles.entries()) if (k >= this.pres.length) f.setEnabled(false); if (!this.pres.length || !T) return;
+    for (const o of this.panneaux()) if (Math.hypot(o.x - oeil[0], o.z - oeil[2]) < 60) l.push({ quoi: 'annonces', p: [o.x + Math.sin(o.yaw) * 0.075, o.y + 1.38, o.z + Math.cos(o.yaw) * 0.075] /* devant les vieilles affiches, qui gondolent */, yaw: o.yaw, w: LARGE, h: HAUT, panneau: true });
+    this.planches = l; const T = this.vue?.tableau; this.pres = T ? l.filter((q) => q.quoi === 'annonces').sort((u, v) => plat(u.p, oeil) - plat(v.p, oeil)).slice(0, 4) : []; for (const [k, f] of this.feuilles.entries()) if (k >= this.pres.length) f.setEnabled(false); this.eclairer(); if (!this.pres.length || !T) return;
     this.pres.forEach((a, k) => { const f = this.feuille(k); f.setEnabled(true); f.position.set(a.p[0] + Math.sin(a.yaw) * 0.006, a.p[1], a.p[2] + Math.cos(a.yaw) * 0.006); f.rotation.y = a.yaw + Math.PI; });
     const l6: (Papier | undefined)[] = PAPIERS.slice(0, QUETE).map((_, k) => { const o = T.offres[k]; return o && { titre: o.titre, texte: o.texte, prime: this.prime(o), pris: this.pris(o) }; }), Q = T.quete; if (Q) l6[QUETE] = { titre: Q.titre, texte: Q.texte, prime: Q.prime, pris: !!this.vue?.pris.includes(Q.id), gros: true }; const cle = JSON.stringify([T.lieu, l6]); if (cle !== this.montre) { this.montre = cle; this.peindre(l6); }
   }

@@ -7,11 +7,11 @@ import { demandeDe, detaillee, planMaison } from './batiments/maison.ts';
 import { routeDe } from './batiments/monde.ts';
 import type { Ouverture, Plan } from './batiments/types.ts';
 import { batirAire, planAire, type PlanCle } from './gen/aires.ts';
-import { graine as grainer, sinCos } from './gen/maths.ts';
+import { atan2D, graine as grainer, sinCos } from './gen/maths.ts';
 import type { Maison } from './gen/decor.ts';
 import type { MondeGen } from './gen/monde.ts';
 import type { SiteADecorer } from './gen/sites.ts';
-import { LES_AMES, type Ame, type Piece, THEMES, type Theme, boitesHabillage, croise, ecart, emprise, enMonde, FICHES_DECOR, habiller, type Bord, type HabillageLieu, type Lieu3, type Mur, type PlanLieu, type Rect, salle, type RoleLieu, type Voie } from './habillage.ts';
+import { LES_AMES, type Ame, type Piece, THEMES, type Theme, boitesHabillage, croise, ecart, emprise, enMonde, FICHES_DECOR, habiller, surPassage, surVoie, type Bord, type HabillageLieu, type Lieu3, type Mur, type PlanLieu, type Rect, salle, type RoleLieu, type Voie } from './habillage.ts';
 import { hash2 } from './noise.ts';
 import { panneauxDe, type PanneauDe } from './gen/panneaux.ts';
 import { corpsMeubles, detailsAbri, garnirRecoin, type Recoin, recoinsDe } from './recoins.ts';
@@ -67,6 +67,9 @@ const VA_AVEC: Record<PlanCle, [Record<string, number>, number, PlanLieu['bornes
   verger: [{ pique_nique: 2, marche: 2, table_pause: 1, voiture_bachee: 1 }, 0.6, [CB]], puits: [{ cactus: 4, virevoltants: 4, pompe_vent: 0.5, pancarte: 2, feu_camp: 1 }, 0.8, []], refuge: [{ feu_camp: 2, bivouac: 1, pancarte: 2, croix: 1 }, 0.4, [PN]], pecheurs: [{ cabines: 2, pique_nique: 1, depart_manque: 1, roseaux: 2 }, 0.6, [CH]],
   pierres: [{ bivouac: 2, muret: 3, feu_camp: 1, pancarte: 1 }, 0.4, [MU]], cinema: [{ affichage: 2, depart_manque: 2, voiture_bachee: 2, virevoltants: 1 }, 0.4, []],
 };
+/** Lieux habités ou de passage ; jamais un lieu abandonné ou sauvage. */
+export const A_TABLEAU: ReadonlySet<string> = new Set(['aire', 'motel', 'garage', 'port', 'quai', 'embarcadere', 'bourg']);
+const dist2 = (a: { x: number; z: number }, b: { x: number; z: number }) => (a.x - b.x) * (a.x - b.x) + (a.z - b.z) * (a.z - b.z);
 export class MondeHabille implements SourceLieux {
   private memo = new Map<string, HabillageLieu | null>(); /** panneaux d'approche, un petit lieu chacun */ private panneaux = new Map<string, PanneauDe>(); private sites = new Map<string, SiteADecorer>(); private routiers = new Map<string, { x: number; z: number; y: number }>(); private cantons = new Map<string, Repere[]>(); private rues = new Map<string, Maison[]>(); private salles = new Map<string, Piece>(); /** petits intérieurs que le bâti laisse nus */ private recoins = new Map<string, Recoin>();
   private m: MondeGen; constructor(m: MondeGen) { this.m = m; }
@@ -87,6 +90,7 @@ export class MondeHabille implements SourceLieux {
   autour(x: number, z: number, rayon: number) { return proches(this.m.cantonsDans(x - rayon, z - rayon, x + rayon, z + rayon).flatMap((c) => this.canton(c.i, c.j)), x, z, rayon); }
   /** Troncs du générateur : des obstacles comme les autres. */
   private troncs(x: number, z: number, r: number): Rect[] { const o: Rect[] = []; for (let i = Math.floor((x - r) / 128); i <= Math.floor((x + r) / 128); i++) for (let j = Math.floor((z - r) / 128); j <= Math.floor((z + r) / 128); j++) for (const t of this.m.treesIn(i, j)) if (t.kind !== 2 && (t.x - x) * (t.x - x) + (t.z - z) * (t.z - z) < r * r) o.push(rect(t.x, t.z, 0, 0.6, 0.6)); return o; }
+  private buissons(x: number, z: number, r: number): Rect[] { const o: Rect[] = []; for (let i = Math.floor((x - r) / 128); i <= Math.floor((x + r) / 128); i++) for (let j = Math.floor((z - r) / 128); j <= Math.floor((z + r) / 128); j++) for (const t of this.m.treesIn(i, j)) if (t.kind === 2 && (t.x - x) * (t.x - x) + (t.z - z) * (t.z - z) < r * r) o.push(rect(t.x, t.z, 0, 0.8, 0.8)); return o; }
   private bord(id: string, { x, z, y }: { x: number; z: number; y: number }): Lieu3 {
     const m = this.m, R = 40, st = m.statiquesDans(x - R, z - R, x + R, z + R), b = deBoites(st.boxes, st.houses, st.roofs, (u, v) => m.ground(u, v).y, x, z, 18, false), a = m.ambiance(x, z, y); return { id, role: 'campagne', x, z, y, r: 14, biome: a.biome, graine: grainer(Math.floor(x), Math.floor(z), m.graine, 9000), durs: dursPres(st.boxes, x, z, 22), voies: m.routesDans(x - R, z - R, x + R, z + R).map((q) => ({ pts: pas2(q.samples, x, z, R), half: q.half })).filter((v) => v.pts.length > 0), murs: [], pleins: b.pleins.concat(this.troncs(x, z, 18)), reserves: b.reserves.concat(st.places.map((p) => rect(p.x, p.z, p.yaw, 1.9, p.long / 2 + 0.6))), acces: [], bords: [], sol: (u, v) => m.ground(u, v).y, eau: null, neige: a.neige };
   }
@@ -136,7 +140,30 @@ export class MondeHabille implements SourceLieux {
     for (const q of V) for (const o of this.brut(q.id)?.objets ?? []) { if ((o.x - e.x) * (o.x - e.x) + (o.z - e.z) * (o.z - e.z) > (e.r + 8) * (e.r + 8)) continue; const v = vol(o), prime = avant(q.id, id), facade = !!o.facade; if (v && (prime || !facade)) autres.push({ ...v, prime, facade }); } // une décoration de façade ne chasse jamais un objet posé, et lui cède même s'il est au voisin le moins important
     let R = H; if (autres.length) { const l = H.objets.filter((o) => { const v = vol(o); return !v || !autres.some((w) => (o.facade ? w.prime || !w.facade : w.prime && !w.facade) && Math.abs(w.q.x - v.q.x) < 4 && Math.abs(w.q.z - v.q.z) < 4 && v.y0 < w.y1 - 0.02 && w.y0 < v.y1 - 0.02 && croise(v.q, w.q, -0.01)); }); if (l.length < H.objets.length) { const g = new Set(l), partis = H.objets.filter((o) => !g.has(o) && !o.facade).map((o) => emprise(o)!); // ce qui était posé dessus et l'ombre de contact partent avec
       R = { ...H, objets: l.filter((o) => !partis.some((p) => ecart(p, o.x, o.z) <= 0)), traces: H.traces.filter((t) => t.genre !== 'contact' || !partis.some((p) => Math.abs(t.x - p.x) < 0.02 && Math.abs(t.z - p.z) < 0.02)) }; } }
-    this.tries.set(id, R); return R;
+    R = this.avecTableau(id, R); this.tries.set(id, R); return R;
+  }
+  /**
+   * Un tableau d'annonces dans chaque lieu habité ou de passage qui n'en a pas : au bord de la cour, face à la chaussée ou à la place, sous un lampadaire si possible.
+   * Posé en tout dernier, après le décor : rien ne bouge, rien ne change de numéro. Aucune place franche : pas de tableau.
+   */
+  private avecTableau(id: string, H: HabillageLieu): HabillageLieu {
+    const s = this.sites.get(id), aUn = (h: HabillageLieu | null) => !!h?.objets.some((o) => o.cle === 'panneau_affichage'); if (!s || !A_TABLEAU.has(s.role) || aUn(H)) return H; const L = this.decrire(s), M = H.manoeuvre ?? habiller(L).manoeuvre, V = this.autour(L.x, L.z, L.r + 4).filter((q) => q.id !== id && !/^(salle|coin):/.test(q.id));
+    if (s.role === 'bourg' && V.some((q) => this.brut(q.id)?.objets.some((o) => o.cle === 'panneau_affichage' && dist2(o, L) < 45 * 45))) return H; // la place du village a déjà le sien, dans la rue
+    const pres = (o: { x: number; z: number }) => dist2(o, L) < (L.r + 8) * (L.r + 8), decor = [H, ...V.map((q) => this.brut(q.id))].flatMap((h) => h?.objets ?? []).filter(pres).flatMap((o) => { if (o.src === 'vegetation') return [rect(o.x, o.z, 0, 0.5, 0.5)]; const q = /^(cable|plaque_egout|grille_eau)/.test(o.cle) ? null : emprise(o); return q ? [q] : []; });
+    const durs = (L.durs ?? []).filter((d) => d.y + d.hy > L.sol(d.x, d.z) + 0.25 && d.y - d.hy < L.sol(d.x, d.z) + 3).map((d) => rect(d.x, d.z, d.yaw, d.hx, d.hz)), murs = L.murs.map((w) => ({ x: w.x, z: w.z, fx: w.fx, fz: w.fz, hx: w.l / 2, hz: 0.15 })), pleins = [...L.pleins, ...decor, ...durs, ...murs], haies = this.buissons(L.x, L.z, L.r + 9), lampes = this.m.statiquesDans(L.x - L.r - 9, L.z - L.r - 9, L.x + L.r + 9, L.z + L.r + 9).lamps, axes = L.voies.flatMap((v) => v.pts.map((p) => ({ x: p.x, z: p.z, h: v.half })));
+    let mieux: { x: number; z: number; yaw: number } | null = null, note = Infinity; const R = L.r + (s.role === 'bourg' ? 8 : 2);
+    for (let a = -R; a <= R; a += 1.25) for (let b = -R; b <= R; b += 1.25) {
+      if (a * a + b * b > R * R) continue; const x = L.x + a, z = L.z + b; let bord = 1e9, vx = L.x, vz = L.z; for (const p of axes) { const d = Math.sqrt((p.x - x) * (p.x - x) + (p.z - z) * (p.z - z)) - p.h; if (d < bord) { bord = d; vx = p.x; vz = p.z; } } if (bord < 1.6) continue;
+      let lampe = 9; for (const l of lampes) { const d = Math.sqrt((l.x - x) * (l.x - x) + (l.z - z) * (l.z - z)); if (d < lampe) lampe = d; }
+      const cote = (tx: number, tz: number): number | null => { const l = Math.sqrt((tx - x) * (tx - x) + (tz - z) * (tz - z)); return l < 0.5 ? null : Math.round(atan2D(tx - x, tz - z) / (Math.PI / 12)) * (Math.PI / 12); };
+      for (const [k, yaw] of [cote(vx, vz), cote(L.x, L.z)].entries()) {
+        if (yaw === null) continue; const n = Math.abs(bord - 3.5) * 0.7 + (lampe < 2 ? 2 : lampe) * 1.1 + Math.sqrt(a * a + b * b) * 0.12 + k * 1.5; if (n >= note) continue;
+        const q = rect(x, z, yaw, 1.15, 0.45), devant = { ...q, x: x + q.fx * 1.35, z: z + q.fz * 1.35, hx: 0.9, hz: 0.9 }; if (L.voies.some((v) => surVoie(q, v, 1.2) || surVoie(devant, v, 0.2)) || [q, devant].some((e) => L.reserves.some((w) => croise(e, w)) || L.prives?.some((w) => croise(e, w)) || pleins.some((w) => croise(e, w)) || haies.some((w) => croise(e, w))) || surPassage(q, M)) continue;
+        let bas = Infinity, haut = -Infinity, sec = true; for (const u of [-1, 0, 1]) for (const w of [-1, 0, 3]) { const [X, Z] = enMonde(q, u * q.hx, w * q.hz), y = L.sol(X, Z); if (L.eau !== null && y < L.eau + 0.3) sec = false; if (y < bas) bas = y; if (y > haut) haut = y; } if (!sec || haut - bas > 0.35) continue;
+        mieux = { x, z, yaw }; note = n;
+      }
+    }
+    if (!mieux) return H; const { x, z, yaw } = mieux, y = L.sol(x, z); return { ...H, objets: [...H.objets, { cle: 'panneau_affichage', src: 'habillage', x, y, z, yaw, ech: [1, 1, 1], usure: 0.3, depot: (L.neige ?? 0) > 0.4 ? 1 : 0, solide: true, scene: -1, action: { geste: 'lire', texte: 'Lire les affiches', id: `${id}:tableau` } }], traces: [...H.traces, { genre: 'contact', x, y, z, yaw, w: 2.3, l: 0.6, g: 0.5 }] };
   }
   private tries = new Map<string, HabillageLieu>();
   private repere(id: string): Repere | null { const s = this.sites.get(id); if (s) return { id, x: s.emprise.x, z: s.emprise.z, r: s.emprise.r }; const b = this.routiers.get(id); for (const l of this.cantons.values()) { const e = l.find((q) => q.id === id); if (e) return e; } return b ? { id, x: b.x, z: b.z, r: 14 } : null; }

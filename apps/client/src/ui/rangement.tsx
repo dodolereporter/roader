@@ -2,7 +2,7 @@
 import { Fragment, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { REACH, type Act } from '@roader/protocol';
-import { estFixe, catalogueDef, craftCost, dedans, placeLibre, rangeDe, ITEMS, TOUS_OBJETS, itemDef, itemSize, SLOT_LABEL, type CatalogueKey, type ItemEnt, type ItemKey, type ModuleEnt } from '@roader/content';
+import { estAvertisseur, estFixe, catalogueDef, craftCost, dedans, placeLibre, rangeDe, ITEMS, TOUS_OBJETS, itemDef, itemSize, SLOT_LABEL, type CatalogueKey, type ItemEnt, type ItemKey, type ModuleEnt } from '@roader/content';
 import { actif, garageProche, SAFE } from '@roader/world';
 import { casierVise, ui } from './store.ts';
 import { Btn, Color, manque, mat, Scene3D, Sheet, Soldes, Tabs, useAct, useApi, usePresenter, useUi, Vignette } from './commun.tsx';
@@ -14,7 +14,7 @@ export const itemName = (i: ItemEnt) => (i.nom ? i.nom : i.part ? SLOT_LABEL[i.p
 const origine = (o: string) => (o === 'Hérité' ? 'Héritage' : actif ? o.replace(/^Casse des Rives$/, 'Casse').replace(/^Les Rives$/, 'Trouvé en route') : o), kilos = (n: number) => `${n.toString().replace('.', ',')} kg`;
 export const itemFacts = (i: ItemEnt) => [i.part && `état ${Math.round(i.part.cond * 100)} %`, kilos(itemDef(i.def).mass), origine(i.tag.origin), i.tag.km > 0.5 && `${Math.round(i.tag.km)} km de route`, i.tag.restored > 0 && `restauré ${i.tag.restored} fois`].filter(Boolean).join(', ');
 /** Fabricable à l'établi : tout sauf les objets uniques, d'indice ou de mission. */
-const CRAFT = [...new Set(TOUS_OBJETS)].filter((k) => itemDef(k).value > 0 && k !== 'piece' && !estFixe(k));
+const CRAFT = [...new Set(TOUS_OBJETS)].filter((k) => itemDef(k).value > 0 && k !== 'piece' && !estFixe(k) && !estAvertisseur(k));
 const FAMILLES: Record<string, string> = { base: 'Essentiels', mecanique: 'Mécanique', cuisine: 'Cuisine', salon: 'Salon', deco: 'Déco', plantes: 'Plantes', confort: 'Confort', camping: 'Camping', atelier: 'Atelier', loisirs: 'Loisirs', exterieur: 'Extérieur', garage: 'Garage', equipement: 'Équipement', casse: 'Casse' };
 const familleDe = (k: ItemKey) => (/^(mec|moteur)_/.test(k) ? 'mecanique' : k in ITEMS ? 'base' : catalogueDef(k as CatalogueKey)?.famille ?? 'base'), nu = (t: string) => t.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
 const RANGS = Object.keys(FAMILLES).map((f) => [f, CRAFT.filter((k) => familleDe(k) === f).length] as const).filter(([, n]) => n > 0); let derniereFamille = 'base';

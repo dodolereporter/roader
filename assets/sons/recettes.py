@@ -96,5 +96,11 @@ PAQUETS = {
         S('fourgon', 'd331542', 4.36, 5.0, -16, 'Dodge Charger, assez grave pour un fourgon', hp=80, attaque=0.12, duree=0.35, fond=0.04, plat=False),
         S('pickup', 'e349922', 2.53, 2.94, -16, 'avertisseur de 4x4', hp=80, attaque=0.05, duree=0.25, fond=0.02, plat=False),
         S('bus', 'e83465', 1.35, 1.79, -16, 'Honda Accord, abaissée pour un minibus', hp=80, vitesse=0.94, attaque=0.1, duree=0.3, fond=0.04, plat=False),
-        S('camion', 'e68999', 0.35, 1.5, -16, 'corne à air comprimé, abaissée pour un camion', hp=60, vitesse=0.72, attaque=0.25, duree=1.1, fond=0.06, plat=False)]},
+        S('camion', 'e68999', 0.35, 1.5, -16, 'corne à air comprimé, abaissée pour un camion', hp=60, vitesse=0.72, attaque=0.25, duree=1.1, fond=0.06, plat=False),
+        # klaxons à trouver, montés à la place de celui d'origine ; la trompe d'air de camion reprend « camion »
+        S('deux-tons', 'e83465', 1.35, 1.79, -16, 'Honda Accord, relevée : deux trompes en accord', hp=80, vitesse=1.15, attaque=0.05, duree=0.28, fond=0.02, plat=False),
+        S('ancien', 'd371853', 0.1, 2.0, -16, 'vieux klaxon de voiture', hp=80, attaque=0.05, duree=1.0, fond=0.02, plat=False),
+        S('musique', 'e68999', 0.34, 1.0, -16, 'phrase originale de sept notes, composée pour le jeu et jouée par une seule trompe réelle, transposée note par note', hp=80, air=[(0, .17), (7, .17), (4, .17), (9, .34), (5, .17), (2, .17), (0, .42), (None, .14)], exact=True),
+        S('locomotive', 'd278176', 11.55, 12.42, -16, 'corne de locomotive, un peu abaissée', hp=60, vitesse=0.85, attaque=0.1, duree=0.3, fond=0.02, plat=False),
+        S('poire', 'd397807', 0, None, -18, 'klaxon jouet que l’on presse, très abaissé, faute de vraie trompe à poire libre', hp=80, vitesse=0.4, exact=True)]},
 }

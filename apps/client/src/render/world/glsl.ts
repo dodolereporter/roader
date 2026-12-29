@@ -437,7 +437,9 @@ ${SOL_LEGER}
   }
   #if defined(ALBEDO)&&defined(ALPHATEST)
   // brins : couleur lue un cran plus flou, le détail plus fin que le point ne ferait que scintiller
-  if(vLeaf.w<-.5){ vec3 fl=texture(albedoSampler,vAlbedoUV,1.2).rgb; surfaceAlbedo*=(fl+.004)/(texture(albedoSampler,vAlbedoUV).rgb+.004); }
+  if(vLeaf.w<-.5){ vec3 fl=texture(albedoSampler,vAlbedoUV,1.2).rgb; surfaceAlbedo*=(fl+.004)/(texture(albedoSampler,vAlbedoUV).rgb+.004);
+    // un pétale blanc de moins de deux points ne ferait qu'un carré isolé : il prend le vert clair d'une touffe fleurie ; la paille, plus rouge que verte, n'est pas touchée
+    vec3 sa=surfaceAlbedo; surfaceAlbedo=mix(sa,vec3(.24,.26,.15),.85*smoothstep(.6,.75,sa.b/(sa.g+.004))*(1.-smoothstep(1.08,1.2,sa.r/(sa.g+.004)))*smoothstep(.15,.3,sa.g)*smoothstep(.009,.018,pt)); }
   #endif
   vec3 tn=mix(vec3(.86,.95,.84),vec3(1.14,1.06,.86),hh)*(.80+.34*fract(hh*7.3)); float pre=step(vLeaf.w,-.5), pl=pre*mix(.3,1.,smoothstep(8.,48.,eyeD)); surfaceAlbedo*=mix(tn,vec3(1.),max(vLeaf.w,0.))*mix(vec3(1.),vec3(1.22,1.45,1.02),pre);
   // l'herbe éloignée se fond dans le pré au lieu de s'en détacher touffe par touffe

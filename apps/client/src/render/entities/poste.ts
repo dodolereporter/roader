@@ -1,6 +1,8 @@
 /** Habitacle changé par le joueur : sièges, volant et pommeau du catalogue à la place de ceux d'origine, et garnitures. La pièce d'origine n'est cachée qu'une fois l'autre prête. */
 import { PROCHE } from './volume.ts';
 import { TransformNode } from '@babylonjs/core/Meshes/transformNode.js';
+import { Ray } from '@babylonjs/core/Culling/ray.js';
+import { Vector3 } from '@babylonjs/core/Maths/math.vector.js';
 import type { Mesh, ShadowGenerator } from '@babylonjs/core';
 import { CATALOGUE, GARNITURES, REVETEMENTS, type Finition, type MotifRevetement, type Revetements, type ZoneRevetement, itemDef, MATIERES, montageHabitacle, SIEGES_DE, type CatalogueKey, type CleModele, type Habitacle, type ItemEnt, type ItemKey, type Layout, type ModuleSpec, type PlaceHabitacle, type PosteGarniture, type Vec3 } from '@roader/content';
 import type { Pick } from '../api.ts';
@@ -20,17 +22,33 @@ export function tasser(a: number, b: number): (y: number) => number { const c = 
 /** Ce que le poste lit et règle dans le véhicule affiché. */
 export interface Hote { spec: ModuleSpec; id: string; lay: Layout; corps: TransformNode; volant: TransformNode | null; levier: TransformNode | null; tige: { p: Vec3; dir: Vec3; /** levier sans pommeau, autour de son pivot */ g?: Grp[]; mesh?: Mesh | null } | null; dz: number; rayon: number; seats: Mesh[]; roue: Mesh | null; amb: number; ombres: ShadowGenerator | null; leger: boolean }
 export type Cotes = { [k in 'spec' | 'lay' | 'tige' | 'dz' | 'rayon']: Hote[k] };
-interface Montee { cle: string; n: TransformNode; x: Exemplaire; e: ItemEnt; vus: Mesh[]; pret: boolean }
+interface Montee { cle: string; n: TransformNode; x: Exemplaire; e: ItemEnt; vus: Mesh[]; pret: boolean; /** klaxon : place trouvée sur le toit, ou aucune */ ici?: { p: Vec3; r: Vec3 }; cache?: boolean }
 
 /** Où et à quelle taille monter la pièce dans ce véhicule. */
 export function ajuster(place: PlaceHabitacle, def: string, h: Cotes): { p: Vec3; r: Vec3; s: Vec3; assise?: [number, number]; rayon?: number } {
   const m = montageHabitacle(def)!, [mx, my, mz] = m.p as Vec3;
   if (place === 'volant') { const k = Math.max(0.85, Math.min(1, (h.rayon * 1.12) / m.rayon!)); /* couché dans son fichier, face vers le haut : on le relève face au conducteur, jante au centre du volant d'origine */ return { p: [-mx * k, -mz * k, my * k], r: [-Math.PI / 2, 0, 0], s: [k, k, k], rayon: m.rayon! * k }; }
   if (place === 'pommeau') { const t = h.tige ?? { p: [0, 0.3, 0] as Vec3, dir: [0, 1, 0] as Vec3 }; return { p: [t.p[0] - t.dir[0] * my, t.p[1] - t.dir[1] * my, t.p[2] - t.dir[2] * my], r: [Math.atan2(t.dir[2], t.dir[1]), 0, -Math.asin(Math.max(-1, Math.min(1, t.dir[0])))], s: [1, 1, 1] }; }
+  if (place === 'avertisseur') return { p: [0, 0, 0], r: [0, 0, 0], s: [1, 1, 1] };
   const l = SIEGES_DE[place]!, S = l.map((i) => h.lay.seats[i]!), ar = l[0]! > 1, C = CREUX[h.spec.modele ?? 'origine'] ?? CREUX.origine!, [y, z] = (ar ? C.ar : C.av) ?? [S[0]!.y + 0.08, S[0]!.z - 0.28], sol = h.lay.floorY, x = S.length > 1 ? 0 : S[0]!.x, large = (LARGE[def] ??= largeur(def)), place1 = Math.abs(S[0]!.x);
   const w = S.length > 1 ? (2 * place1 + 0.5) / large : Math.min(1, (2 * place1 * 0.98) / large); return { p: [x - mx * w, sol, z + h.dz - mz], r: [0, 0, 0], s: [w, 1, 1], assise: [my, y - sol] };
 }
 const LARGE: Record<string, number> = {}, largeur = (d: string) => itemDef(d as ItemKey).size[0];
+
+/** Places déjà cherchées : même caisse, même klaxon, même endroit. */ const TOITS = new Map<string, { p: Vec3; r: Vec3 } | null>();
+/** Klaxon sur le toit, au-dessus du pare-brise : hauteur et pente lues sur la tôle affichée, galerie comprise. Null si rien ne le porte. */
+export function surLeToit(h: { lay: Layout; corps: TransformNode }, def: string): { p: Vec3; r: Vec3 } | null {
+  const [w, , l] = itemDef(def as ItemKey).size, H = h.lay.hull.reduce((a, b) => (b.c[1] + b.h[1] > a.c[1] + a.h[1] ? b : a)), haut = H.c[1] + H.h[1] + 1.2, W = h.corps.computeWorldMatrix(true), bas = Vector3.TransformNormal(new Vector3(0, -1, 0), W).normalize();
+  const M = h.corps.getChildMeshes().filter((m) => m.visibility > 0 && m.isEnabled() && m.getTotalVertices() > 0 && !m.name.startsWith('habitacle-') && !(m.parent as TransformNode | null)?.name.startsWith('habitacle-')).map((m) => ({ m, i: m.computeWorldMatrix(true).clone().invert() })); 
+  const y = (x: number, z: number) => { const R = new Ray(Vector3.TransformCoordinates(new Vector3(x, haut, z), W), bas, 2.4); let d = Infinity; for (const { m, i } of M) { const t = m.intersects(Ray.Transform(R, i), false); if (t.hit && t.distance < d) d = t.distance; } return haut - d; };
+  // on recule depuis le pare-brise jusqu'à une tôle presque plate
+  for (let z = H.c[2] + H.h[2] - l / 2; z > H.c[2] - H.h[2] + l / 2; z -= 0.06) {
+    // trois points sur trois : la tôle porte partout, ni antenne, ni feu de gabarit, ni bord de toit dessous
+    const c = [-1, 0, 1].map((k) => [-1, 0, 1].map((q) => y(q * w * 0.42, z + k * l * 0.4))), [ar, mi, av] = c.map((q) => Math.max(...q)) as Vec3; if (c.some((q) => !(Math.max(...q) - Math.min(...q) < 0.04)) || Math.min(ar, mi, av) < H.c[1]) continue;
+    const pente = (av - ar) / (l * 0.8); if (Math.abs(pente) > 0.12 || Math.abs(mi - (ar + av) / 2) > 0.03) continue; return { p: [0, Math.max((ar + av) / 2, mi) + 0.002, z], r: [-Math.atan(pente), 0, 0] };
+  }
+  return null;
+}
 
 /** Objet factice d'une pièce montée, pour le catalogue. */
 const objetDe = (q: { id: string; def: string; color: string }): ItemEnt => ({ id: q.id, type: 'item', rev: 0, def: q.def as ItemKey, owner: null, loc: { at: 'installe', site: 'habitacle' }, state: { on: false, open: false, feet: true }, color: q.color, tag: { origin: '', km: 0, restored: 0, signed: [] } });
@@ -48,6 +66,7 @@ export class Poste {
         const n = new TransformNode('habitacle-' + place, this.mats.scene), e = objetDe(q);
         const N: Montee = m = { cle: cleDe(q), n, e, vus: [], pret: false, x: null as unknown as Exemplaire }; m.x = new Exemplaire(this.mats, n, () => this.equiper(N, place, h), h.leger ? 1 : 0, a.assise && { cle: a.assise.map((v) => v.toFixed(3)).join('/'), y: tasser(...a.assise) }); this.l.set(place, m); m.x.set(e);
       }
+      if (place === 'avertisseur' && (refait || !m.pret && !m.vus.length)) { const cle = JSON.stringify([m.e.def, h.leger, { ...h.spec, paint: 0 }]), q = TOITS.has(cle) ? TOITS.get(cle)! : surLeToit(h, m.e.def); if (TOITS.size > 60) TOITS.clear(); TOITS.set(cle, q); m.cache = !q; if (q) { a.p = q.p; a.r = q.r; } m.ici = a; } else if (m.ici) Object.assign(a, m.ici);
       m.n.parent = place === 'volant' ? h.volant : place === 'pommeau' ? h.levier : h.corps; m.n.position.set(...a.p); m.n.rotation.set(...a.r); m.n.scaling.set(...a.s); if (place === 'volant') this.rayon = a.rayon!; if (refait) this.equiper(m, place, h); this.montrer(h, place, !m.pret);
     }
     if (!pieces?.volant) this.rayon = 0;
@@ -57,7 +76,7 @@ export class Poste {
   private equiper(m: Montee, place: PlaceHabitacle, h: Hote) {
     for (const x of m.vus) if (!m.x.meshes.includes(x)) h.ombres?.removeShadowCaster(x, false);
     const i = SIEGES_DE[place]?.[0], pick: Pick | null = i === undefined ? null : { t: 'siege', module: h.id, seat: i };
-    for (const x of m.x.meshes) { const k = metaOf(x); if (pick) k.pick = pick; else x.isPickable = false; k.hab!.amb = h.amb; if (!m.vus.includes(x) && !h.leger && place !== 'pommeau') { PROCHE.set(x, true); /* ombre dans la zone proche seulement */ h.ombres?.addShadowCaster(x, false); } } m.vus = [...m.x.meshes];
+    for (const x of m.x.meshes) { const k = metaOf(x); if (pick) k.pick = pick; else x.isPickable = false; k.hab!.amb = place === 'avertisseur' ? 1 : h.amb; if (!m.vus.includes(x) && !h.leger && place !== 'pommeau') { PROCHE.set(x, true); /* ombre dans la zone proche seulement */ h.ombres?.addShadowCaster(x, false); } } m.vus = [...m.x.meshes];
   }
   /** Montre ou cache la pièce d'origine. */
   private montrer(h: Hote, place: PlaceHabitacle, on: boolean) {
@@ -69,10 +88,12 @@ export class Poste {
     const g = [...t!.g!, ...l.filter((q) => M[q.mat]?.alpha === undefined).map((q) => xf({ ...q, mat: '~' + q.mat }, { r: a.r, p: a.p }))];
     const m = s.mesh = this.mats.mesh('levier', g, { look: (k) => { if (k[0] !== '~') return null; const q = M[k.slice(1)]; return q ? { c: k.slice(1) === (teinte as { teinte?: string }).teinte && s.e.color !== teinte.color ? s.e.color : q.c, r: q.r, m: q.m ?? 0, t: T.uni, e: 0 } : null; } }); m.parent = h.levier; m.isPickable = false; metaOf(m).hab!.amb = h.amb; if (t!.mesh) t!.mesh.isVisible = false;
   }
-  tick(dt: number, h: Hote, dist: number, pres: boolean) {
+  tick(dt: number, h: Hote, dist: number, dedans: boolean) {
+    const pres = dedans;
     if (this.soude) { if (!this.soude.mesh) this.souder(h); const m = this.soude.mesh; if (m) { metaOf(m).hab!.amb = h.amb; if (m.isEnabled(false) !== pres) m.setEnabled(pres); } }
     for (const [place, m] of this.l) {
-      if (m.n.isEnabled(false) !== pres) { m.n.setEnabled(pres); m.x.tick(0, m.e, dist); } if (!pres) continue; m.x.tick(dt, m.e, dist); for (const x of m.vus) metaOf(x).hab!.amb = h.amb;
+      const dehors = place === 'avertisseur', pres = dehors ? !m.cache && dist < 90 : dedans; // dehors, il se voit de loin
+      if (m.n.isEnabled(false) !== pres) { m.n.setEnabled(pres); m.x.tick(0, m.e, dist); } if (!pres) continue; m.x.tick(dt, m.e, dist); for (const x of m.vus) metaOf(x).hab!.amb = dehors ? 1 : h.amb;
       if (!m.pret && m.x.pret && m.x.meshes.length) { m.pret = true; this.montrer(h, place, false); }
     }
   }

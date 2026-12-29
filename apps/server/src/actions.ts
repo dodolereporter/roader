@@ -2,7 +2,7 @@
 import { randomInt } from 'node:crypto';
 import { estSecret } from './secrets.ts';
 import { tirerButin, teinteButin, aPorte, solDe, surPlanche, TENUE_LABEL, tenueCachee, volumeDe, monter, prixPlan } from '@roader/content';
-import { pieceMeca, LIGNE_ECHAPPEMENT, couchagesDe, estFixe, eclaireEnOuvrant, etatNeuf, MOTEURS, planDe, sAllume, craftCost, defaultSpec, isBox, isCar, itemDef, itemSize, KIND_LABEL, layoutOf, MAX_TRAILERS, newParts, nomSpec, openingConflict, prixSpec, RESTORE_STEP, restoreCost, SLOT_LABEL, slotsOf, specModele, validateSpec, type ItemEnt, type ItemKey, type ModuleSpec, type Slot, type Vec3 } from '@roader/content';
+import { estAvertisseur, pieceMeca, LIGNE_ECHAPPEMENT, couchagesDe, estFixe, eclaireEnOuvrant, etatNeuf, MOTEURS, planDe, sAllume, craftCost, defaultSpec, isBox, isCar, itemDef, itemSize, KIND_LABEL, layoutOf, MAX_TRAILERS, newParts, nomSpec, openingConflict, prixSpec, RESTORE_STEP, restoreCost, SLOT_LABEL, slotsOf, specModele, validateSpec, type ItemEnt, type ItemKey, type ModuleSpec, type Slot, type Vec3 } from '@roader/content';
 import { REACH, type Act, type ActResult } from '@roader/protocol';
 import { actif, auGarage, cachettes, carcasses, distCarcasse, FERRY, litsBatis, surfaceY } from '@roader/world';
 import { checkPlace, courseDe, toWorld, wrap, yawOf } from '@roader/physics';
@@ -186,7 +186,7 @@ function faire(p: Partie, s: Session, a: Act): Suite {
     }
     case 'signer': { const i = saisissable(p, s, a.item); if (i.owner !== f.id) refuser('Seul son propriétaire signe l’étiquette'); const t = i.tag, l = (t.signataires ??= t.signed.map(() => '')), k = l.findIndex((q, n) => q === f.id || !q && t.signed[n] === f.name); if (k >= 0) { t.signed.splice(k, 1); l.splice(k, 1); } else { if (l.length >= 12) { t.signed.shift(); l.shift(); } t.signed.push(f.name); l.push(f.id); } p.majObjet(i); return k >= 0 ? 'Votre nom est effacé' : 'Étiquette signée'; }
     case 'fabriquer': {
-      if (a.def === 'demibatterie' || a.def === 'sherlock' || a.def === 'piece' || estSecret(a.def) || estFixe(a.def)) refuser('Ça ne se fabrique pas'); if (!atelier(p, s)) refuser('Il faut un établi : au garage, ou près d’une remorque atelier'); let n = 0; for (const i of e.objets.values()) if (i.owner === f.id && !i.ramasse) n++; if (n >= 200) refuser('Vous avez déjà deux cents objets');
+      if (a.def === 'demibatterie' || a.def === 'sherlock' || a.def === 'piece' || estSecret(a.def) || estAvertisseur(a.def) || estFixe(a.def)) refuser('Ça ne se fabrique pas'); if (!atelier(p, s)) refuser('Il faut un établi : au garage, ou près d’une remorque atelier'); let n = 0; for (const i of e.objets.values()) if (i.owner === f.id && !i.ramasse) n++; if (n >= 200) refuser('Vous avez déjà deux cents objets');
       const c = craftCost(a.def); payer(p, f, c.credits, c.mat, 'fabrication', a.def); const d = itemDef(a.def), piece = etatNeuf(a.def), i = e.creerObjet(a.def, f.id, { at: 'consigne', player: f.id }, d.color, piece ? 'Échange standard' : 'Fait main', piece ? { meca: piece } : {}); return `${d.label} : ${c.credits} crédits, ${c.mat} matériaux${recevoir(p, s, i)}`;
     }
     case 'batterie': { const i = saisissable(p, s, a.item); if (i.owner && i.owner !== f.id) refuser(`C’est à ${nomDe(p, i.owner)}`); return p.bac.installer(s, i); }

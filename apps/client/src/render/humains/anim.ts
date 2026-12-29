@@ -32,7 +32,7 @@ export class Clips {
 export type Geste = 'saluer' | 'guider' | 'pousser' | 'danser' | 'parler' | 'reparer' | 'choc' | 'capot' | 'pont' | 'caresser' | 'dormir' | null;
 /** Gestes joués une fois, voir `Humain.jouer`. */
 export type Coup = 'porte' | 'bouton' | 'pousser_porte' | 'prendre' | 'prendre_gros' | 'poser' | 'poser_gros' | 'boire' | 'relever' | 'berge';
-export interface Volant { /** centre, dans le repère du personnage */ centre: V; /** axe pointant vers le conducteur */ axe: V; rayon: number; /** angle en radians, positif vers la droite */ angle: number }
+export interface Volant { /** centre, dans le repère du personnage */ centre: V; /** axe pointant vers le conducteur */ axe: V; rayon: number; /** angle en radians, positif vers la droite */ angle: number; /** avertisseur tenu */ corne?: boolean }
 /** Jambe presque tendue : au-delà, le bassin descend. */ const TENDUE = 0.9965;
 /** Part du pied remise à plat au milieu de l'appui : la course captée reste sur l'avant du pied. */ const PLAT = 0.85;
 /** À 2,7 m/s, la marche du jeu, les prises tiennent du footing : le pied remonte d'autant moins derrière. */ const CALME = 0.45;
@@ -57,7 +57,7 @@ export class Animateur {
   private appui = 0; private appuiBut = 0; private appuiT = 3; private coupOeil = 0; private coupOeilT = 4;
   private etaitAssis = false; private debut = true; private tr: Transit | null = null; private hipM: V = [0, 0, 0]; private piedsM: [V, V] = [[0, 0, 0], [0, 0, 0]]; private capM = 0; private origM: V = [0, 0, 0]; private piedAssis: [V, V] | null = null; private enAir = false; private res = 0; private resV = 0; private couche = 0;
   private coulants: Coulant[] = []; private saisi = [0, 0]; private pris: [V, V] = [[0, 0, 0], [0, 0, 0]]; private jante = [{ o: 0, t: -1, a: 0, b: 0 }, { o: 0, t: -1, a: 0, b: 0 }]; private flot = 0; /** remise progressive sur les pieds en sortant de l'eau */ private sec = 1; private vn = 0; private phaseN = 0; private vyl = 0; private pn: PoseNage | null = null; private qn: Q = [0, 0, 0, 1]; private plouf = 1; private nageait = false; private gue = 0; private petit = 0; private avantBras = 0; private dernier: Volant | null = null; private raccord: [V, V] | null = null; suspendu = false;
-  private poids = new Map<string, number>(); private phases = new Map<string, number>(); private acc: Float32Array; private t = Math.random() * 20; private pas = Math.random(); private lac = 0; private tan = 0; private bras = [0, 0]; private tenue = 0; private volant = 0; private salut = 0; private guide = 0; private paume: Record<string, V> = {}; private graine = Math.random();
+  private poids = new Map<string, number>(); private phases = new Map<string, number>(); private acc: Float32Array; private t = Math.random() * 20; private pas = Math.random(); private lac = 0; private tan = 0; private bras = [0, 0]; private tenue = 0; private volant = 0; /** main droite sur le moyeu, de 0 à 1 */ private corne = 0; private salut = 0; private guide = 0; private paume: Record<string, V> = {}; private graine = Math.random();
   readonly yeux: { l: number; t: number } = { l: 0, t: 0 }; private cible = { l: 0, t: 0, z: 0 }; private depuis = 0; ecartBras = 0; demarche = 0; private relache = 0; private serre = 0;
   constructor(private sq: Squelette, private clips: Clips) { this.acc = new Float32Array(sq.n * 4); this.av1 = new Float32Array(sq.n * 4); this.av2 = new Float32Array(sq.n * 4); this.ec = new Float32Array(sq.n * 3); this.ecV = new Float32Array(sq.n * 3); }
   /** À rappeler quand la morphologie change. */
@@ -329,6 +329,7 @@ export class Animateur {
     if (e.volant) this.dernier = e.volant; const prend = this.volant < 0.05; this.volant = vers(this.volant, e.volant ? 1 : 0, this.tr ? 5 : 9); this.tenue = vers(this.tenue, e.porte && e.porte !== 'petit' && !e.volant && !this.enGeste ? 1 : 0, 9); this.petit = vers(this.petit, e.porte === 'petit' && !e.volant ? 1 : 0, 9); this.salut = vers(this.salut, e.geste === 'saluer' ? 1 : 0, 5); this.guide = vers(this.guide, e.geste === 'guider' ? 1 : 0, 7);
     if (this.volant > 0.01 && this.dernier) {
       const w = this.dernier, ax = nor(w.axe), haut = nor(sub([0, 1, 0], [ax[0] * ax[1], ax[1] * ax[1], ax[2] * ax[1]])), dr = nor(cross(haut, [-ax[0], -ax[1], -ax[2]])), av: V = [-ax[0], -ax[1], -ax[2]];
+      this.corne = vers(this.corne, e.volant?.corne ? 1 : 0, e.volant?.corne ? 22 : 9);
       for (const c of S) {
         const g = c === '.L' ? -1 : 1, j = this.jante[g < 0 ? 0 : 1]!, au = this.jante[g < 0 ? 1 : 0]!, b0 = g * 60 * D; if (prend) { j.o = b0 - w.angle; j.t = -1; }
         // la main tient la jante et tourne avec elle ; trop loin, elle lâche et reprend plus loin, l'autre tient
@@ -336,7 +337,9 @@ export class Animateur {
         const an = j.o + w.angle, rad: V = add([0, 0, 0], add([dr[0] * Math.sin(an), dr[1] * Math.sin(an), dr[2] * Math.sin(an)], haut, Math.cos(an))), tg: V = nor(cross(av, rad)), mt: V = g < 0 ? [-tg[0], -tg[1], -tg[2]] : tg;
         // paume posée sur la jante, doigts passant par-dessus le bord extérieur ; mt descend le long de la jante côté poignet
         const x = nor(add(add(add([av[0] * 0.6, av[1] * 0.6, av[2] * 0.6], rad, 0.3), mt, -0.4), haut, 0.35)), n0 = nor(add([av[0] * 0.45, av[1] * 0.45, av[2] * 0.45], rad, -0.85)), n = nor(sub(n0, [x[0] * dot(n0, x), x[1] * dot(n0, x), x[2] * dot(n0, x)])), lm = len(sub(s.r(s.idx['finger3-1' + c]!), s.r(s.idx['wrist' + c]!)));
-        const p = add(add(w.centre, rad, w.rayon + leve * 0.02), ax, leve * 0.05), po = add(add(p, x, -lm * 0.93), n, -lm * 0.32); this.epauler(c, po, this.volant); this.membre('arm', c, po, [g * 0.75, -1, -0.15], this.main(c, x, n), this.volant); this.doigts(c, 0.8 - leve * 0.6, 0.62 - leve * 0.5, this.volant);
+        // avertisseur : la paume droite quitte la jante et appuie au centre, doigts vers le haut
+        const cn = g > 0 ? this.corne : 0; let p = add(add(w.centre, rad, w.rayon + leve * 0.02), ax, leve * 0.05), xk = x, nk = n; if (cn > 0.002) { p = add(mixV(p, add(add(w.centre, ax, 0.012), haut, 0.02), cn), ax, Math.sin(cn * Math.PI) * 0.035); xk = nor(mixV(x, nor(add(haut, dr, -0.45)), cn)); const m = mixV(n, av, cn); nk = nor(sub(m, [xk[0] * dot(m, xk), xk[1] * dot(m, xk), xk[2] * dot(m, xk)])); }
+        const po = add(add(p, xk, -lm * (0.93 - cn * 0.35)), nk, -lm * 0.32); this.epauler(c, po, this.volant); this.membre('arm', c, po, [g * 0.75, -1, -0.15], this.main(c, xk, nk), this.volant); this.doigts(c, (0.8 - leve * 0.6) * (1 - cn * 0.85), (0.62 - leve * 0.5) * (1 - cn * 0.8), this.volant);
       }
     }
     if (this.tenue > 0.01) for (const c of S) {

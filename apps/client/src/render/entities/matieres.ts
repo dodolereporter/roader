@@ -9,7 +9,7 @@ import { RawTexture } from '@babylonjs/core/Materials/Textures/rawTexture.js';
 import { ShaderMaterial } from '@babylonjs/core/Materials/shaderMaterial.js';
 import { ShaderLanguage } from '@babylonjs/core/Materials/shaderLanguage.js';
 import '@babylonjs/core/Engines/Extensions/engine.dynamicBuffer.js';
-import type { AbstractEngine, BaseTexture, Scene, SubMesh, UniformBuffer } from '@babylonjs/core';
+import type { AbstractMesh, AbstractEngine, BaseTexture, Scene, SubMesh, UniformBuffer } from '@babylonjs/core';
 import type { Vec3 } from '@roader/content';
 import type { Pick, Quality } from '../api.ts';
 import { bounds, dUnTrait, type Etapes, type Grp } from './geo.ts';
@@ -172,11 +172,13 @@ float ps=uHabC.w*smoothstep(1.35,.25,P.y+n1.r*.35)*(.35+.65*n2.g);if(ty==5||ty==
 #ifndef COURT
 if(h!=0.)normalW=bosse(normalW,h,vPositionW);
 #endif
-if(em==1)gEmi=col*uHabB.x;else if(em==2)gEmi=vec3(1.,.035,.012)*uHabA.w;else if(em==3)gEmi=vec3(1.,.33,.015)*uHabC.x;else if(em==4)gEmi=vec3(1.,.33,.015)*uHabC.y;else if(em==5)gEmi=vec3(1.,.86,.60)*uHabC.z;else if(em==6)gEmi=col*uHabA.z;else if(em==7)gEmi=col*uHabB.y;else if(em==8)gEmi=vec3(1.,.95,.84)*uHabB.w;
+if(em==1)gEmi=col*uHabB.x;else if(em==2)gEmi=vec3(1.,.035,.012)*uHabA.w;else if(em==3)gEmi=vec3(1.,.33,.015)*uHabC.x;else if(em==4)gEmi=vec3(1.,.33,.015)*uHabC.y;else if(em==5)gEmi=vec3(1.,.86,.60)*uHabC.z;else if(em==6)gEmi=col*uHabA.z;else if(em==7)gEmi=col*uHabB.y;else if(em==8)gEmi=vec3(1.,.95,.84)*max(0.,uHabB.w);
 surfaceAlbedo=col;
 }
 `;
 export class Habillage extends MaterialPluginBase {
+  /** Rétroviseur central en cours de dessin : les zones d'ombre du soleil suivent l'œil et ne couvrent pas l'arrière du véhicule. Ses pièces y reçoivent donc peu de soleil, au lieu de le prendre à travers la tôle. */
+  static abri: ReadonlySet<AbstractMesh> | null = null; static ombre = 0;
   constructor(m: PBRMaterial, private noise: BaseTexture, private atlas: BaseTexture, public livree: BaseTexture | null, public sobre: boolean, /** en « Légère » : ni relief ni grain fin */ public court = sobre) { super(m, 'Habillage', 120, { LIVREE: false, SOBRE: false, COURT: false }, true, false); this.registerForExtraEvents = true; this._enable(true); }
   override getClassName() { return 'Habillage'; }
   override isCompatible(l: ShaderLanguage) { return l === ShaderLanguage.GLSL; }
@@ -189,7 +191,7 @@ export class Habillage extends MaterialPluginBase {
   override hasTexture(t: BaseTexture) { return t === this.noise || t === this.atlas || t === this.livree; }
   override hardBindForSubMesh(_u: UniformBuffer, _s: Scene, _e: AbstractEngine, sub: SubMesh) {
     const e = sub.effect; if (!e) return; const h = (sub.getRenderingMesh().metadata as Meta | null)?.hab ?? VOID;
-    e.setFloat4('uHabA', h.amb, h.glow, h.night, h.red); e.setFloat4('uHabB', h.lamp, h.dome, h.fade, h.recul); e.setFloat4('uHabC', h.left, h.right, h.head, h.dust); e.setFloat4('uHabD', h.pivot[0], h.pivot[1], h.pivot[2], 0);
+    e.setFloat4('uHabA', h.amb, h.glow, h.night, h.red); e.setFloat4('uHabB', h.lamp, h.dome, h.fade, Habillage.abri?.has(sub.getRenderingMesh()) ? -Habillage.ombre : h.recul); e.setFloat4('uHabC', h.left, h.right, h.head, h.dust); e.setFloat4('uHabD', h.pivot[0], h.pivot[1], h.pivot[2], 0);
     e.setTexture('uBruit', this.noise); e.setTexture('uAtlas', this.atlas); if (this.livree) e.setTexture('uLivree', this.livree);
   }
   override getCustomCode(type: string): { [k: string]: string } | null {
@@ -198,6 +200,10 @@ export class Habillage extends MaterialPluginBase {
       CUSTOM_FRAGMENT_BEFORE_FINALCOLORCOMPOSITION: `
 #ifdef REFLECTION
 finalIrradiance*=uHabA.x;finalRadianceScaled*=mix(uHabA.x,1.,.15);
+#endif
+finalDiffuse*=1.+min(0.,uHabB.w);
+#ifdef SPECULARTERM
+finalSpecularScaled*=1.+min(0.,uHabB.w);
 #endif
 finalAmbient*=uHabA.x;finalEmissive+=gEmi+vec3(1.,.72,.30)*uHabA.y*(.05+.55*pow(1.-clamp(dot(normalW,viewDirectionW),0.,1.),2.5));`,
     };
@@ -311,13 +317,4 @@ if(reflet>.01){vec3 R=reflect(-V,normalize(vN));vec2 q=vU+R.xz*vec2(.5,.35);floa
 A=max(A,fr*.10);gl_FragColor=vec4(hdr>0.?C*hdr:pow(C,vec3(1./2.2)),A);}` },
     { attributes: ['position', 'normal', 'uv'], uniforms: ['world', 'viewProjection', 'reflet', 'coule', 'buee', 'pluie', 'vit', 'phase', 'actif', 'jour', 'sale', 'pivots', 'bras', 'oeil', 'hdr'], needAlphaBlending: true });
   m.backFaceCulling = false; m.disableDepthWrite = true; return m;
-}
-/** Glace de rétroviseur : recopie la texture rendue, retournée, avec un léger assombrissement de bord. */
-export function mirrorGlass(scene: Scene, tex: BaseTexture): ShaderMaterial {
-  const m = new ShaderMaterial('glace', scene, { vertexSource: 'precision highp float;attribute vec3 position;attribute vec2 uv;uniform mat4 world;uniform mat4 viewProjection;varying vec2 vU;void main(){vU=uv;gl_Position=viewProjection*world*vec4(position,1.);}',
-    fragmentSource: 'precision highp float;varying vec2 vU;uniform sampler2D img;uniform float voile;void main(){vec2 e=min(vU,1.-vU);vec3 c=texture2D(img,vec2(1.-vU.x,vU.y)).rgb;gl_FragColor=vec4(c*mix(.45,1.12,smoothstep(0.,.05,min(e.x,e.y)))+vec3(.012,.016,.02)*voile,1.);}' },
-    { attributes: ['position', 'uv'], uniforms: ['world', 'viewProjection', 'voile'], samplers: ['img'] });
-  m.setTexture('img', tex); m.backFaceCulling = false;
-  // reflet du verre ramené à l'exposition : constant, il blanchissait la glace la nuit
-  const regler = () => m.setFloat('voile', Math.min(1, 1 / Math.max(0.05, scene.imageProcessingConfiguration.exposure))); regler(); const o = scene.onBeforeRenderObservable.add(regler); m.onDisposeObservable.addOnce(() => scene.onBeforeRenderObservable.remove(o)); return m;
 }

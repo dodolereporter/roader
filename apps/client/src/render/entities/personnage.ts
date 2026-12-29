@@ -146,7 +146,7 @@ export class PlayerView {
     const inv = R.computeWorldMatrix(true).invertToRef(new Matrix()), ici = (w: Vec3): Vec3 => { const t = Vector3.TransformCoordinates(new Vector3(...w), inv); return [t.x, t.y, t.z]; };
     if (vol && m) {
       const co = m.volant!.parent as TransformNode; co.computeWorldMatrix(true); const c = co.getAbsolutePosition(), k = Vector3.TransformNormal(Vector3.TransformNormal(m.axe, W!), inv).normalize(); this.angle += (m.motion.steer * 4.3 - this.angle) * (1 - Math.exp(-dt * 13)); if (!yeux) m.volant!.rotation.z = -this.angle;
-      vol.centre = ici([c.x, c.y, c.z]); vol.axe = [-k.x, -k.y, -k.z]; vol.angle = -m.volant!.rotation.z;
+      vol.centre = ici([c.x, c.y, c.z]); vol.axe = [-k.x, -k.y, -k.z]; vol.angle = -m.volant!.rotation.z; vol.corne = !!m.motion.corne;
     } e.volant = yeux && this.venue < 0.25 ? null : vol;
     { const P = vol && m?.ent.spec.modele ? PEDALES[m.ent.spec.modele] : null, au = (i: 0 | 1 | 2): Vec3 => { const w = Vector3.TransformCoordinates(new Vector3(...patin(P!, i, m!.appuis[i])), W!); return ici([w.x, w.y, w.z]); }; e.pedales = P ? { p: [au(0), au(1), au(2)], appui: m!.appuis } : null; }
     this.tenirPortiere(dt, e, ici); e.presse = yeux ? !!a.presse : s.seated ? (m?.motion.speed ?? 0) > 0.8 : Math.hypot(e.vitesse, e.lateral) > 0.9 && !!h.anim.enTransit;

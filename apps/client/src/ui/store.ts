@@ -18,7 +18,7 @@ export interface UiState {
   speed: number; hand: boolean; convoy: string[]; /** angles d'attelage en radians */ angles: number[]; surface: string;
   hour: number; rain: number; ping: number; fps: number;
   pos: [number, number, number]; heading: number; place: string;
-  hints: Hint[]; held: ItemEnt | null; /** façon de poser ce qu'on tient ; null : rien à poser ici */ pose: 'libre' | 'alignee' | null; toast: { id: number; text: string; action?: { nom: string; faire(): void }; fil?: string }[]; receipt: Receipt | null;
+  hints: Hint[]; held: ItemEnt | null; /** façon de poser ce qu'on tient ; null : rien à poser ici */ pose: 'libre' | 'alignee' | null; toast: { id: number; text: string; action?: { nom: string; faire(): void }; fil?: string; /** pièce de personnalisation gagnée : sa carte s'affiche un moment */ piece?: { cle: string; rarete: string } }[]; receipt: Receipt | null;
   /** convoi dont on lit ou laisse les mots */ motSur: string | null;
   me: Player | null; players: (PublicPlayer & { pos: [number, number, number] | null })[]; modules: ModuleEnt[]; items: ItemEnt[];
   /** annonces en poche et papiers proches */ courses: VueTravaux | null; /** étape de chaque travail en poche, par annonce */ consignes: Record<string, Consigne>; /** cases de carte dévoilées, clé « i,j » ; un nouvel ensemble à chaque ajout ; null : pas de voile sur ce serveur */ carteVue: Set<string> | null;
@@ -26,14 +26,14 @@ export interface UiState {
   /** test de fluidité : étape en cours, puis son résultat */ test: { etape: string; texte: string } | null;
   /** niveau de rendu réellement en service */ qualite: Quality | null; /** taille de l'image dessinée, en points */ dessin: [number, number] | null; /** viseur de l'appareil photo sorti */ viseur: boolean; /** photos prises, pour l'éclair de l'obturateur */ photos: number; /** adresse locale de la dernière photo, pour l'aperçu */ photo: string;
 }
-export interface Settings { quality: Quality | 'auto'; nettete: Nettete; fov: number; sens: number; invertY: boolean; volume: number; engine: number; radio: number; ambiance: number; motion: boolean; /** poussière, embruns, fumées ; traces de roues ; pluie, buée et saleté sur le pare-brise */ particules: boolean; traces: boolean; parebrise: boolean; /** ombre douce sous les véhicules ; rafales, neige qui tombe, lune, voie lactée, arc-en-ciel */ contact: boolean; ciel: boolean; /** agrandissement du texte des planches */ texte: number; /** papiers et mots qui s'affichent d'eux-mêmes */ aides: boolean; assist: boolean; /** pose des objets : libre, ou alignée sur ce qui est à côté */ poseLibre: boolean; seat: number; keys: Record<string, string> }
+export interface Settings { quality: Quality | 'auto'; nettete: Nettete; fov: number; sens: number; invertY: boolean; volume: number; engine: number; radio: number; ambiance: number; motion: boolean; /** poussière, embruns, fumées ; traces de roues ; pluie, buée et saleté sur le pare-brise */ particules: boolean; traces: boolean; parebrise: boolean; /** finesse et cadence des glaces */ retros: 'auto' | 'legers' | 'detailles'; /** ombre douce sous les véhicules ; rafales, neige qui tombe, lune, voie lactée, arc-en-ciel */ contact: boolean; ciel: boolean; /** agrandissement du texte des planches */ texte: number; /** papiers et mots qui s'affichent d'eux-mêmes */ aides: boolean; assist: boolean; /** pose des objets : libre, ou alignée sur ce qui est à côté */ poseLibre: boolean; seat: number; keys: Record<string, string> }
 /** Codes physiques : ZQSD sur AZERTY, WASD sur QWERTY. */
 export const DEFAULT_KEYS: Record<string, string> = {
   avant: 'KeyW', arriere: 'KeyS', gauche: 'KeyA', droite: 'KeyD', frein: 'Space', main: 'KeyX', courir: 'ShiftLeft', accroupi: 'KeyC',
   agir: 'KeyE', secondaire: 'KeyF', carte: 'KeyM', carnet: 'KeyJ', garage: 'KeyG', radio: 'KeyR', klaxon: 'KeyH', menu: 'Escape',
   telephone: 'KeyT', parler: 'KeyB', micro: 'KeyN', ecrire: 'Enter', geste: 'KeyV', aligner: 'KeyZ',
 };
-export const DEFAULT_SETTINGS: Settings = { quality: 'auto', nettete: 'auto', fov: 72, sens: 1, invertY: false, volume: 0.7, engine: 0.8, radio: 0.8, ambiance: 0.8, motion: true, particules: true, traces: true, parebrise: true, contact: true, ciel: true, texte: 1, aides: true, assist: true, poseLibre: false, seat: 0, keys: { ...DEFAULT_KEYS } };
+export const DEFAULT_SETTINGS: Settings = { quality: 'auto', nettete: 'auto', fov: 72, sens: 1, invertY: false, volume: 0.7, engine: 0.8, radio: 0.8, ambiance: 0.8, motion: true, particules: true, traces: true, parebrise: true, retros: 'auto', contact: true, ciel: true, texte: 1, aides: true, assist: true, poseLibre: false, seat: 0, keys: { ...DEFAULT_KEYS } };
 
 /** Vrai modèle montré à côté d'un écran, dans la place laissée par `.scene3d`. */
 export type Presente = { genre: 'joueur'; avatar: DonneesHumain; /** lèvres ouvertes, pour voir les dents */ sourire?: boolean; /** sur le tabouret, comme au volant */ assis?: boolean; /** angle voulu, en radians : 0 de face */ angle?: number; plan: 'pied' | 'visage' | 'coiffure' | 'chaussures' | 'jambes' | 'buste' | 'dos' } | { genre: 'objet'; item: ItemEnt } | { genre: 'module'; /** rien du monde autour : fond uni */ seul?: boolean; ent: ModuleEnt; /** reste de trois quarts avant, sans faire le tour */ pose?: boolean };
@@ -60,12 +60,16 @@ let state: UiState = { status: 'chargement', test: null, progress: 'Ouverture de
   hour: 17.4, rain: 0, ping: 0, fps: 0, pos: [0, 0, 0], heading: 0, place: '', hints: [], held: null, pose: null, toast: [], receipt: null, motSur: null, me: null, players: [], modules: [], items: [], courses: null, consignes: {}, carteVue: null, bac: null, ferry: null, trade: null, invite: '', pont: null, roulant: false, travaux: null, target: null, waypoint: null, qualite: null, dessin: null, viseur: false, photos: 0, photo: '' };
 const subs = new Set<() => void>();
 let toastId = 0;
+/** Cartes de trouvaille en attente, et vrai tant qu'une est à l'écran. */ const trouvailles: { text: string; piece: { cle: string; rarete: string } }[] = []; let carte = false;
+function suivante() { const t = trouvailles.shift(); carte = !!t; if (!t) return; const id = ++toastId; ui.set({ toast: [...state.toast.slice(-2), { id, ...t }] }); setTimeout(() => { ui.set({ toast: state.toast.filter((q) => q.id !== id) }); suivante(); }, trouvailles.length ? 3600 : 6000); }
 /** Instant du dernier geste sur la grande carte : le monde caché derrière elle attend qu'il finisse. */
 export const surCarte = { geste: -1e9 };
 export const ui = {
   get: () => state,
   set(p: Partial<UiState>) { state = { ...state, ...p }; for (const f of subs) f(); },
   sub(f: () => void) { subs.add(f); return () => { subs.delete(f); }; },
+  /** Une pièce vient d'être gagnée. Plusieurs d'un coup : leurs cartes passent l'une après l'autre. */
+  gagne(cle: string, text: string, rarete: string) { trouvailles.push({ text, piece: { cle, rarete } }); if (!carte) suivante(); },
   /** `fil` : les messages d'un même fil se remplacent, un seul à l'écran. */
   toast(text: string, action?: { nom: string; faire(): void }, fil?: string) { const id = ++toastId; ui.set({ toast: [...state.toast.filter((t) => t.text !== text && (!fil || t.fil !== fil)).slice(-2), { id, text, action, fil }] }); setTimeout(() => ui.set({ toast: state.toast.filter((t) => t.id !== id) }), action ? 9000 : 5200); },
 };

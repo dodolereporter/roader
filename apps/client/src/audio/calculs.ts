@@ -116,10 +116,11 @@ export const AMBIANCES: Record<string, Ambiance> = {
   volcan:       a(0.34, 0.08, 0,    0,    0,    0,    0,    0,    'corbeau', '', 0.3),
   toundra:      a(0.36, 0.08, 0,    0.05, 0,    0,    0,    0,    'grue corbeau', ''),
 };
-/** À chacun son avertisseur : la note vient du véhicule, la même pour tous ceux qui l'entendent. */
 /** Chaque famille a son avertisseur enregistré ; sans modèle du garage, c'est un fourgon. */
 const AVERTISSEURS = new Set(['mini', 'sport', 'pickup', 'bus', 'camion']);
-export const avertisseurDe = (modele?: string) => modele && AVERTISSEURS.has(modele) ? modele : 'fourgon';
+/** Klaxons trouvés puis montés : ils remplacent celui d'origine, sur n'importe quel véhicule. */
+const MONTES: Record<string, string> = { klaxon_poire: 'poire', klaxon_deux_tons: 'deux-tons', klaxon_ancien: 'ancien', corne_camion: 'camion', klaxon_musique: 'musique', corne_locomotive: 'locomotive' };
+export const avertisseurDe = (modele?: string, monte?: string) => (monte && MONTES[monte]) || (modele && AVERTISSEURS.has(modele) ? modele : 'fourgon');
 /** Deux véhicules du même modèle ne sonnent pas tout à fait pareil : 4 % au plus, la famille reste reconnaissable. */
 export const tonAvertisseur = (id: string) => 1 + (tonDe(id) - 1.01) * 0.23;
 /** Un avertisseur porte bien plus loin qu'un moteur : il perd moins avec la distance au-delà de 20 m. Percer une cabine fermée est son métier. */

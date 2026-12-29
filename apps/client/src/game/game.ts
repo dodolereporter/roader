@@ -53,6 +53,7 @@ const WALL_ZONE = 50, coarse = () => matchMedia('(pointer: coarse)').matches;
 
 /** Lumière propre à chaque pays, dans l'ordre des biomes du générateur : haute, montagne, bocage, plaine, forêt, dunes, canyon, saline, steppe, méditerranée, falaises, plages, delta, volcan, toundra. */
 const TEINTES: readonly (readonly [number, number])[] = [[-0.8, -8], [-0.5, -2], [0.1, 6], [0.35, 4], [-0.25, 3], [1, 4], [1, 12], [-0.3, -16], [0.7, -7], [0.8, 12], [-0.6, -4], [0.5, 10], [0.2, 8], [-0.4, -14], [-1, -12]];
+/** Klaxon monté, sinon celui du modèle. */ const sonAvertisseur = (m?: ModuleEnt) => avertisseurDe(m?.spec.modele, m?.habitacle?.pieces?.avertisseur?.def);
 export class Game {
   /** prépare les matières sans arrêter l'image */ private nuanceurs: Nuanceurs;
   scene: Scene; camera: FreeCamera; net: Net; local!: Local; rig = new Rig(); sound = new Son(); input: Input; /** proximité, CB, téléphone */ com: Communication; auto = new AutoQuality(coarse());
@@ -239,6 +240,7 @@ export class Game {
       case 'emote': this.emotes.set(e.player, { e: e.emote, until: now + (e.emote === 'dormir' ? 90_000 : 3500) }); break;
       case 'fantome': for (const m of this.local.sim.mods.values()) { const o = m.owner === e.a ? e.b : m.owner === e.b ? e.a : null; if (o) { if (e.on) m.ghost.add(o); else m.ghost.delete(o); } } break;
       case 'info': ui.toast(e.text, undefined, e.fil); break;
+      case 'acquis': ui.gagne(e.cle, e.nom, e.rarete); this.sound.play('reussite'); break;
       case 'recolte': { const moi = e.player === this.me, p = this.recoltes?.ou(e.id) ?? null; if (moi) this.recoltes?.commence(e.id, e.ms); if (moi || p) this.sound.recolter(e.player, e.geste, moi ? null : p, e.ms); this.recolter(e.id); break; }
       case 'recolte-fin': { const moi = e.player === this.me, p = this.recoltes?.ou(e.id) ?? null; if (moi || p) this.sound.finRecolte(e.player, e.ok, e.ok ? e.matiere : null, moi ? null : p); if (moi) { this.recoltes?.finit(); if (e.ok && e.matiere) { ui.toast(`${e.n} ${MATIERE[e.matiere].label.toLowerCase()} dans le sac`); } } break; }
       case 'fret': this.annonces?.entendre(e.id, e.text, now + left(e.until) * 1000); ui.toast(e.text); this.sound.play('radio-ondes'); break;
@@ -260,7 +262,7 @@ export class Game {
       case 'vol': this.voler(); break; case 'aligner': this.basculerPose(); break;
       case 'agir': if (this.rig.fall) this.rise(); else if (this.choice.primary) this.choice.primary.run(); else if (this.choice.info) ui.toast(this.choice.info); break;
       case 'secondaire': this.choice.secondary?.run(); break;
-      case 'klaxon': if (this.self?.seat?.seat === 0) { this.sound.klaxon(true, avertisseurDe(this.local.ents.get(this.self.seat.module)?.spec.modele), tonAvertisseur(this.self.seat.module)); this.corne = true; this.act({ k: 'klaxon', on: true }); const t = performance.now(); this.horns = [...this.horns.filter((h) => t - h < 2600), t]; if (this.horns.length >= 3 && Math.abs(this.speed()) < 0.6) { this.horns = []; this.mood('salut'); } } break;
+      case 'klaxon': if (this.self?.seat?.seat === 0) { this.sound.klaxon(true, sonAvertisseur(this.local.ents.get(this.self.seat.module)), tonAvertisseur(this.self.seat.module)); this.corne = true; this.act({ k: 'klaxon', on: true }); const t = performance.now(); this.horns = [...this.horns.filter((h) => t - h < 2600), t]; if (this.horns.length >= 3 && Math.abs(this.speed()) < 0.6) { this.horns = []; this.mood('salut'); } } break;
       case 'klaxon-fin': this.sound.klaxon(false); if (this.corne) this.corne = false, this.act({ k: 'klaxon', on: false }); break;
       case 'main': if (this.self?.seat?.seat === 0) { this.hand = !this.hand; this.sound.play('frein-main'); } break;
       case 'menu': if (ui.get().viseur) ui.set({ viseur: false }); else this.open(p ? null : 'menu'); break;
@@ -399,11 +401,11 @@ export class Game {
     for (const [id, e] of l.ents) {
       if (l.convoy.includes(id)) continue; const s = this.mods.get(id)?.at(t), pose: Pose = s ? { p: [s.pose.p[0] + (f.get(s.deck)?.x ?? 0), s.pose.p[1], s.pose.p[2] + (f.get(s.deck)?.z ?? 0)], q: s.pose.q } : this.shown.get(id) ?? e.pose; this.shown.set(id, pose); l.place(id, pose);
       const v = s ? s.v[0] * Math.sin(yawOf(pose.q)) + s.v[2] * Math.cos(yawOf(pose.q)) : 0, lay = l.sim.mods.get(id)?.lay ?? layoutOf(e.spec), sp = (this.spin.get(id) ?? 0) + (s?.deck ? 0 : v / lay.wheels[0]!.r * dt); this.spin.set(id, sp);
-      this.ents.poseModule(id, pose, { speed: v, steer: s?.steer ?? 0, brake: s?.brake === 1, recul: s?.brake === 2, lights: this.lit(id, pose.p), wheelSpin: lay.wheels.map(() => sp), wheelComp: Math.hypot(pose.p[0] - this.rig.eye.p[0], pose.p[2] - this.rig.eye.p[2]) < 70 ? l.sim.appuis(id, pose) : lay.wheels.map(() => 0.09) });
+      this.ents.poseModule(id, pose, { corne: (this.avertit.get(id) ?? 0) > performance.now(), speed: v, steer: s?.steer ?? 0, brake: s?.brake === 1, recul: s?.brake === 2, lights: this.lit(id, pose.p), wheelSpin: lay.wheels.map(() => sp), wheelComp: Math.hypot(pose.p[0] - this.rig.eye.p[0], pose.p[2] - this.rig.eye.p[2]) < 70 ? l.sim.appuis(id, pose) : lay.wheels.map(() => 0.09) });
     }
   }
   private pose(a: number, _dt: number) {
-    const l = this.local; for (const id of l.convoy) { const p = l.view(id, a), m = l.sim.mods.get(id); if (!p || !m) continue; this.shown.set(id, p); const h = l.sim.mods.get(l.convoy[0]!)!, vm = l.sim.speed(m), k = l.hist.pending().at(-1)?.c, w = m.wheels.filter((q) => !q.jockey); this.ents.poseModule(id, p, { speed: l.sim.speed(m), steer: m.steer, gaz: this.self?.seat?.seat === 0 && id === l.convoy[0] ? this.load : undefined, brake: !!k && (k[3] > 0.05 || (k[1] < 0 && l.sim.speed(h) > 0.8)), recul: !!k && !!this.self?.seat && engage(k, l.sim.speed(h)), lights: this.lit(id, p.p), wheelSpin: w.map((q) => q.spin), wheelComp: l.sim.appuis(id, p), rapport: m === h && isCar(m.spec.kind) ? rapportDe(m.elan, vm, this.load > 0.05 ? this.load : 0) + 1 : undefined }); }
+    const l = this.local; for (const id of l.convoy) { const p = l.view(id, a), m = l.sim.mods.get(id); if (!p || !m) continue; this.shown.set(id, p); const h = l.sim.mods.get(l.convoy[0]!)!, vm = l.sim.speed(m), k = l.hist.pending().at(-1)?.c, w = m.wheels.filter((q) => !q.jockey); this.ents.poseModule(id, p, { corne: this.corne && id === this.self?.seat?.module, speed: l.sim.speed(m), steer: m.steer, gaz: this.self?.seat?.seat === 0 && id === l.convoy[0] ? this.load : undefined, brake: !!k && (k[3] > 0.05 || (k[1] < 0 && l.sim.speed(h) > 0.8)), recul: !!k && !!this.self?.seat && engage(k, l.sim.speed(h)), lights: this.lit(id, p.p), wheelSpin: w.map((q) => q.spin), wheelComp: l.sim.appuis(id, p), rapport: m === h && isCar(m.spec.kind) ? rapportDe(m.elan, vm, this.load > 0.05 ? this.load : 0) + 1 : undefined }); }
   }
   /** Feux automatiques : de nuit, sous la pluie et en tunnel, pour un convoi occupé. */
   private lit(id: string, p: Vec3) {
@@ -453,7 +455,7 @@ export class Game {
   /** Aiguille de température : au milieu à 90 °C, au bout quand le moteur cale. */
   private chaleur(id?: string) { const t = (id && this.local.ents.get(id)?.meca?.t) || 85; return t < 90 ? (t - 20) / 140 : Math.min(1, 0.5 + (t - 90) / 64); }
   /** Régime et rapport réels, les mêmes que ceux de la physique : aiguille et son les suivent. */ private rapport = 1;
-  private cockpit(dt: number) {
+  private cockpit(dt: number) { this.ents.retros(settings.retros, this.auto.scale);
     const s = this.self!.seat, v = Math.abs(this.speed()), E = s ? this.local.sim.mods.get(s.module)?.elan : null, gaz = this.load > 0.05 ? this.load : 0, x = E ? regimeDe(E, v, gaz) : Math.min(1, v / 30); this.rapport = E ? rapportDe(E, v, gaz) + 1 : 1; const non = s ? this.muet(s.module) : false, want = non ? 0 : 780 + Math.max(this.load * 500 * (v < 1 ? 2 : 1), x * 4500); this.rpm = lerp(this.rpm, non ? 0 : clamp(want, 760, 5600), 1 - Math.exp(-dt * 7));
     const m = s ? this.local.sim.mods.get(s.module) : null, k = s ? this.mods.get(s.module)?.last()?.v : null; this.ents.setCockpit(s?.module ?? null, s?.seat ?? 0, { speed: v, rpm: this.rpm, steer: m && !m.kinematic ? m.steer : k?.steer ?? 0, fuel: 0.72, temp: this.chaleur(s?.module) });
   }
@@ -557,7 +559,7 @@ export class Game {
   private pays(p: Vec3): readonly [number, number] { if (!actif || this.images % 30) return this.teinte; const w = this.pesees; actif.gen.atlas.poids(p[0] + actif.ox, p[2] + actif.oz, w); let a = 0, b = 0, n = 0; TEINTES.forEach((t, i) => { a += t[0] * w[i]!; b += t[1] * w[i]!; n += w[i]!; }); return this.teinte = [a / n, b / n]; }
   private hear(dt: number, env: Env, eye: Eye) {
     const s = this.self!.seat, v = this.speed(), l = this.local, m = s?.module ?? l.walk?.aboard ?? null, e = m ? l.ents.get(m) : null, p = eye.p, others = [];
-    for (const [id, q] of l.ents) { if (q.tow || id === s?.module || q.spec.kind !== 'utilitaire') continue; const o = this.shown.get(id); if (!o || Math.hypot(o.p[0] - p[0], o.p[2] - p[2]) > ((this.avertit.get(id) ?? 0) > performance.now() ? 300 : 160)) continue; let on = false; for (const k of this.peds.values()) if (k.last()?.v.module === id && k.last()!.v.seat === 0) on = true; if (on) others.push({ id, p: o.p, speed: Math.hypot(...(this.mods.get(id)?.last()?.v.v ?? [0, 0, 0])), wear: 0.4, typeMoteur: q.meca?.moteur?.cle, klaxon: (this.avertit.get(id) ?? 0) > performance.now(), avertisseur: avertisseurDe(q.spec.modele), d: Math.hypot(o.p[0] - p[0], o.p[2] - p[2]) }); }
+    for (const [id, q] of l.ents) { if (q.tow || id === s?.module || q.spec.kind !== 'utilitaire') continue; const o = this.shown.get(id); if (!o || Math.hypot(o.p[0] - p[0], o.p[2] - p[2]) > ((this.avertit.get(id) ?? 0) > performance.now() ? 300 : 160)) continue; let on = false; for (const k of this.peds.values()) if (k.last()?.v.module === id && k.last()!.v.seat === 0) on = true; if (on) others.push({ id, p: o.p, speed: Math.hypot(...(this.mods.get(id)?.last()?.v.v ?? [0, 0, 0])), wear: 0.4, typeMoteur: q.meca?.moteur?.cle, klaxon: (this.avertit.get(id) ?? 0) > performance.now(), avertisseur: sonAvertisseur(q), d: Math.hypot(o.p[0] - p[0], o.p[2] - p[2]) }); }
     others.sort((a, b) => +!!b.klaxon - +!!a.klaxon || a.d - b.d); others.length = Math.min(4, others.length); const c = l.hist.pending().at(-1)?.c, ici = this.reperes.ici(p, dt, !!this.vol), w = s ? null : l.walk, fond = w && !w.aboard && !this.vol && ici.niveau !== null ? ici.niveau - w.p[1] : 0, nage = fond > 0.95, walking = !s && c && (l.walk?.ground || nage) ? Math.min(1, Math.hypot(c[1], c[2])) * (c[0] & BTN.run ? 5 : 2.7) : 0; let hitch = 0;
     if (l.convoy.length > 1) hitch = Math.abs(wrap(yawOf(this.shown.get(l.convoy[0]!)!.q) - yawOf(this.shown.get(l.convoy[1]!)!.q)));
     const mo = s ? l.sim.mods.get(s.module) : null, cap = s ? this.shown.get(s.module) : null, kg = (id: string) => { const q = l.sim.mods.get(id); return q ? q.mass + q.load : 0; }, now = this.clock.now(performance.now()), lift = pontProche(p, 60), phase = lift && this.ponts.get(lift.id)?.f, haut = phase ? pontA(phase, now) : null, sousEau = this.vol || ici.niveau === null || p[1] > ici.niveau - 0.03 ? 0 : s ? Math.max(0.5, mo?.inonde ?? 0) : 1;

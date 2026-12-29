@@ -19,7 +19,7 @@ import { Baie } from './moteur.ts';
 import { etatGarniture, garniture, Poste, type Hote, revetement } from './poste.ts';
 
 export interface Ctx { scene: Scene; mats: Materials; lib: Library; shadows: ShadowGenerator | null; quality: Quality; /** compteur : les ombres figées doivent être redessinées */ dirty: number; pivot(name: string, parent: TransformNode, p: Vec3): TransformNode }
-export interface Motion { speed: number; steer: number; brake: boolean; /** marche arrière engagée */ recul?: boolean; /** gaz de 0 à 1, connu du seul poste local */ gaz?: number | undefined; lights: boolean; wheelSpin: number[]; wheelComp: number[]; /** rapport engagé par la physique, à partir de 1 */ rapport?: number }
+export interface Motion { /** avertisseur tenu */ corne?: boolean; speed: number; steer: number; brake: boolean; /** marche arrière engagée */ recul?: boolean; /** gaz de 0 à 1, connu du seul poste local */ gaz?: number | undefined; lights: boolean; wheelSpin: number[]; wheelComp: number[]; /** rapport engagé par la physique, à partir de 1 */ rapport?: number }
 export interface Lampe { p: Vec3; color: Vec3; power: number; range: number }
 interface Roue { pivot: TransformNode; spin: TransformNode; fin: Mesh; loin: Mesh; steer: boolean; i: number; y: number; dir: number }
 /** Ordre des pièces fixes et emplacement de restauration correspondant. */
@@ -262,6 +262,7 @@ export class ModuleView {
   /** Rayon de la jante en place : les mains la suivent. */ get rayonVolant() { return this.habit?.rayon || this.lay.seats[0]?.rayonVolant || 0.19; }
   private hote(): Hote { return { spec: this.ent.spec, id: this.ent.id, lay: this.lay, corps: this.corps, volant: this.volant, levier: this.levier, tige: this.tige, dz: this.ent.spec.modele ? 0 : this.forme?.dz ?? 0, rayon: this.lay.seats[0]?.rayonVolant ?? 0.19, seats: this.seats, roue: this.roue, amb: this.amb, ombres: this.c.shadows, leger: this.leger }; }
   private habiller() { const h = this.ent.habitacle; this.habitVu = h; if (!this.built || !isCar(this.ent.spec.kind) || !h?.pieces && !this.habit) return; (this.habit ??= new Poste(this.c.mats)).suivre(this.hote(), h?.pieces, this.version); this.c.dirty++; }
+  /** Vitres par où le dehors se voit de l'intérieur, pare-brise exclu. */ vitrages(): Mesh[] { return this.glass.filter((g) => g !== this.windshield && !g.isDisposed()); }
   volant: TransformNode | null = null; centre: Vec3 = [0, 0, 0]; private needles: TransformNode[] = []; readonly glaces = new Map<'C' | 'G' | 'D', { mesh: Mesh; c: Vec3; n: Vec3; w: number; h: number }>(); /** axe du volant, vers l'avant */ readonly axe = new Vector3(0, -Math.sin(0.5), Math.cos(0.5)); version = 0; /** cotes en place : ce qui est posé dans la cabine n'est refait que si elles changent */ poste = ''; built = false; forme: ReturnType<typeof formeVoiture> | null = null;
   oeil(seat: number): Vec3 { const s = this.lay.seats[seat] ?? this.lay.seats[0]!; return [s.x, s.y + 0.66, s.z + 0.06]; }
   /** km/h, milliers de tours, essence et température de 0 à 1. */

@@ -1,6 +1,9 @@
 /** Livrées, finitions, pièces et roues : ce que chaque image de l'atelier change au plan du véhicule. */
+import type { Skin } from '../../../../packages/content/src/skins.ts';
 import { FRESQUES, MOTIFS_BANDE, ROUES, type Carrosserie, type CleRoue, type ModuleSpec, type MotifBande, type MotifFresque, type Paint, type PlaceCarrosserie } from '@roader/content';
 
+/** Peinture, bandes et jantes d'un ensemble, posées d'un coup. */
+export const avecSkin = (s: ModuleSpec, k: Skin): ModuleSpec => { const n = { ...s, paint: { ...s.paint, ...structuredClone(k.peinture), mural: null } } as ModuleSpec; return k.roues ? { ...n, roues: k.roues as ModuleSpec['roues'] } as ModuleSpec : n; };
 /** Nom de fichier du véhicule sur les images toutes faites. */
 export const corpsDe = (s: ModuleSpec): string => s.modele ?? s.kind;
 export const FINIS: [Paint['finish'], string][] = [['mat', 'Mat'], ['satin', 'Satiné'], ['email', 'Brillant'], ['nacre', 'Nacré'], ['alu', 'Alu brossé']];

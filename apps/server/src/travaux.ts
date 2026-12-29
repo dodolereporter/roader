@@ -4,13 +4,15 @@
  */
 import { ANNONCES, DUREE_TRAVAIL, itemDef, layoutOf, defaultSpec, MEMOIRE_PAIE, PAS_REPARATION, paieDe, casseDe, periodeTravaux, PHYSIQUES, specModele, tiredParts, usureDe, type ItemEnt, type LieuTravail, type Offre, type OffreQuete, type PlaceTravail, type Travail, type Vec3, type VueTravaux } from '@roader/content';
 import { annonceAilleurs, noteAilleurs, placesAilleurs, queteAilleurs } from '@roader/world/annonces';
-import { actif, arrivee, cadre, cantonDe, carcasses, distCarcasse, lieuAutour, offreDe, surfaceY } from '@roader/world';
+import { actif, arrivee, cadre, cantonDe, carcasses, distCarcasse, lieuRadio, lieuTableau, offreDe, surfaceY } from '@roader/world';
 import { comDe } from './communication.ts';
 import { type Fiche, type Module } from './etat.ts';
 import { chevauche, murs, placeDans, placeRoute } from './lieux.ts';
 import type { Partie, Session } from './partie.ts';
 import { refuser } from './valide.ts';
 
+/** Annonce lue loin du lieu qui la donne : elle dit où prendre ou ramener. */
+const dAilleurs = (o: Offre): Offre => ({ ...o, texte: o.fret ? `À prendre : ${o.de.label}. ${o.texte}` : o.texte.replace('à ramener ici', `à ramener : ${o.vers.label}`) });
 const APPARAIT = 90, COMPAGNON = 150, MAX = 2, /** au-delà du lieu, distance où sa place se prépare */ MARQUE = 500, BULLETIN = [5 * 60_000, 9 * 60_000] as const, TENUE_ANNONCE = 90_000;
 const plat = (a: Vec3, b: Vec3) => Math.hypot(a[0] - b[0], a[2] - b[2]), dans = (p: Vec3, l: LieuTravail) => plat(p, l.p) < arrivee(l) && Math.abs(p[1] - l.p[1]) < 40;
 const encore = (p: Vec3, l: LieuTravail) => { const d = plat(p, l.p) - arrivee(l); return d > 0 ? `, encore ${d < 950 ? `${Math.max(10, Math.ceil(d / 10) * 10)} m` : `${(d / 1000).toFixed(1).replace('.', ',')} km`}` : ''; };
@@ -55,7 +57,7 @@ export class Travaux {
     if (o.genre === 'photo' && s.f.photos?.includes(o.vers.id)) refuser(`Vous avez déjà photographié ${o.vers.label}`);
     const t: Travail = { o, par: s.f.id, etat: 1, objets: [], module: null, pret: !PHYSIQUES.includes(o.genre), parcouru: 0, trajet: 0, aides: {}, pas: 0, reste: DUREE_TRAVAIL }; this.t.cours.push(t); if (dite) this.radio.delete(s.f.id); this.vu.set(s.f.id, w);
     p.etat.noter(s.f, 'premier-travail', 'Première annonce décrochée. La route paie, à qui prend son temps.', false); p.moi(s.f); this.charger(t, s); this.sale(); this.publier();
-    return `${o.titre}${o.genre === 'fragile' || o.genre === 'lourde' ? `, pour ${o.vers.label}` : ''}. ${o.genre === 'reparer' ? `Il faudra ${o.mat} matériaux` : o.genre === 'remorque' ? 'Elle vous attend, le GPS sait où' : t.pret && o.fret ? `${o.fret.n > 1 ? `Les ${o.fret.n} colis sont` : 'La charge est'} à vos pieds` : o.vers.label}, ${o.prime} crédits`;
+    return `${o.titre}${o.genre === 'fragile' || o.genre === 'lourde' ? `, pour ${o.vers.label}` : ''}. ${o.genre === 'reparer' ? `Il faudra ${o.mat} matériaux` : o.genre === 'remorque' ? 'Elle vous attend, le GPS sait où' : t.pret && o.fret ? `${o.fret.n > 1 ? `Les ${o.fret.n} colis sont` : 'La charge est'} à vos pieds` : o.fret ? `À prendre à ${o.de.label}` : o.vers.label}, ${o.prime} crédits`;
   }
   get enCours(): readonly Travail[] { return this.t.cours; }
   /** Un équipier présent s'occupe encore de la charge ou de la remorque d'un absent. */
@@ -183,14 +185,14 @@ export class Travaux {
   }
   /** Bulletin de fret : de temps en temps, une annonce du coin passe à la CB de ceux qui roulent les mains libres. */
   // ce que chacun a sous les yeux : une annonce calculée à la fois, tous joueurs confondus, car un canton neuf coûte cher
-  private lu = new Map<string, { lieu: LieuTravail; per: number; k: number; offres: Offre[]; notes: Offre[]; spots: Set<string>; /** papier à plusieurs ; absent : pas encore lu */ quete?: OffreQuete | null }>(); queteLue(j: string, id: string): OffreQuete | null { const q = this.lu.get(j)?.quete; return q?.id === id ? q : null; } private tour = 0;
+  private lu = new Map<string, { lieu: LieuTravail; /** lu au village, à charger là-bas */ loin: boolean; per: number; k: number; offres: Offre[]; notes: Offre[]; spots: Set<string>; /** papier à plusieurs ; absent : pas encore lu */ quete?: OffreQuete | null }>(); queteLue(j: string, id: string): OffreQuete | null { const q = this.lu.get(j)?.quete; return q?.id === id ? q : null; } private tour = 0;
   private occupe = false; private lire() {
     if (this.occupe) return; const p = this.p, l = [...p.sessions.values()].filter((s) => s.liaison), per = periodeTravaux(p.t); for (const j of this.lu.keys()) if (!p.sessions.get(j)?.liaison) this.lu.delete(j);
     for (let n = 0; n < l.length; n++) {
-      const s = l[this.tour++ % l.length]!; if (s.siege && p.vitesse(s.siege.module) > 6) continue; const w = p.posMonde(s), lieu = lieuAutour(w, 60); let e = this.lu.get(s.f.id); if (!lieu) { if (e) { this.lu.delete(s.f.id); this.publier(s.f.id); } continue; }
-      if (!e || e.lieu.id !== lieu.id || e.per !== per) this.lu.set(s.f.id, e = { lieu, per, k: 0, offres: [], notes: [], spots: new Set() });
-      if (e.k < ANNONCES) { const v = e; this.pendant(annonceAilleurs(lieu, per, v.k), (o) => { v.k++; if (o) v.offres.push(o); return v.k === ANNONCES; }, s.f.id, v); return; }
-      if (e.quete === undefined) { const v = e; v.quete = null; this.pendant(queteAilleurs(lieu, per), (o) => { v.quete = o; return !!o; }, s.f.id, v); return; }
+      const s = l[this.tour++ % l.length]!; if (s.siege && p.vitesse(s.siege.module) > 6) continue; const w = p.posMonde(s), T = lieuTableau(w), lieu = T?.l; let e = this.lu.get(s.f.id); if (!lieu) { if (e) { this.lu.delete(s.f.id); this.publier(s.f.id); } continue; }
+      if (!e || e.lieu.id !== lieu.id || e.per !== per || e.loin !== T!.loin) this.lu.set(s.f.id, e = { lieu, loin: T!.loin, per, k: 0, offres: [], notes: [], spots: new Set() });
+      if (e.k < ANNONCES) { const v = e; this.pendant(annonceAilleurs(lieu, per, v.k), (o) => { v.k++; if (o) v.offres.push(v.loin ? dAilleurs(o) : o); return v.k === ANNONCES; }, s.f.id, v); return; }
+      if (e.quete === undefined && e.loin) e.quete = null; /* ses caisses se chargent au pied du tableau */ if (e.quete === undefined) { const v = e; v.quete = null; this.pendant(queteAilleurs(lieu, per), (o) => { v.quete = o; return !!o; }, s.f.id, v); return; }
       const c = carcasses(w[0], w[2]).find((q) => !e.spots.has(q.id) && distCarcasse(q, w) < 25); if (c) { e.spots.add(c.id); const v = e; this.pendant(noteAilleurs(c.id, w, per), (o) => !!o && !!v.notes.push(o), s.f.id, v); return; }
     }
   }
@@ -200,7 +202,7 @@ export class Travaux {
     const p = this.p, com = comDe(p); if (!com) return; for (const s of p.sessions.values()) {
       if (!s.liaison) { this.radio.delete(s.f.id); continue; } let r = this.radio.get(s.f.id); if (!r) this.radio.set(s.f.id, r = { quand: p.t + BULLETIN[0] / 2 + Math.random() * BULLETIN[0], o: null, fin: 0 }); if (p.t < r.quand) continue;
       r.quand = p.t + BULLETIN[0] + Math.random() * (BULLETIN[1] - BULLETIN[0]); const cb = com.posteDe(s); if (s.siege?.seat !== 0 || !cb?.allume || !CANAUX_FRET.includes(cb.canal) || this.de(s.f.id).length) continue;
-      const w = p.posMonde(s), l = lieuAutour(w, 2500); if (!l) continue; if (this.occupe) { r.quand = p.t + 2000; continue; } const R = r, S = s; this.occupe = true; void annonceAilleurs(l, periodeTravaux(p.t), Math.floor(p.t / 1000) % ANNONCES).finally(() => { this.occupe = false; }).then((o) => this.emettre(S, R, o)).catch((x: Error) => console.error('Bulletin perdu :', x.message));
+      const w = p.posMonde(s), l = lieuRadio(w, 2500); if (!l) continue; if (this.occupe) { r.quand = p.t + 2000; continue; } const R = r, S = s; this.occupe = true; void annonceAilleurs(l, periodeTravaux(p.t), Math.floor(p.t / 1000) % ANNONCES).finally(() => { this.occupe = false; }).then((o) => this.emettre(S, R, o)).catch((x: Error) => console.error('Bulletin perdu :', x.message));
     }
   }
   private emettre(s: Session, r: { o: Offre | null; fin: number }, o: Offre | null) {

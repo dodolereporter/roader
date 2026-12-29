@@ -316,7 +316,7 @@ export const prenable = (cle: string): ItemKey | null => (cle in CATALOGUE ? est
 export const estFixe = (k: ItemKey): boolean => !!(itemDef(k) as Partial<CatalogueDef>).fixe;
 export const TOUS_OBJETS = [...Object.keys(ITEMS), ...Object.keys(CATALOGUE).filter((k) => !(CATALOGUE as Record<string, CatalogueDef>)[k]!.decor)] as ItemKey[];
 /** Ce qui s'allume ou se met en marche. Ce qui a une porte s'éclaire en l'ouvrant, sauf une flamme. */
-export const sAllume = (k: ItemKey): boolean => { const d = itemDef(k) as ItemDef & Partial<CatalogueDef>; return !!d.light || k === 'radio' || !!d.flamme || !!d.anim || !!d.son && k !== 'klaxon_poire' || (d.mobiles ?? []).some((m) => Math.abs(m.angle ?? 0) > 6.2); };
+export const sAllume = (k: ItemKey): boolean => { const d = itemDef(k) as ItemDef & Partial<CatalogueDef>; return !!d.light || k === 'radio' || !!d.flamme || !!d.anim || !!d.son && d.son !== 'pouet' || (d.mobiles ?? []).some((m) => Math.abs(m.angle ?? 0) > 6.2); };
 export const eclaireEnOuvrant = (k: ItemKey): boolean => { const d = itemDef(k) as ItemDef & Partial<CatalogueDef>; return !!d.open && !!d.light && !d.flamme; };
 /** Hauteur où l'on pose quelque chose dessus : le plan de travail, pas le haut du dosseret. */
 export const planDe = (i: Pick<ItemEnt, 'def' | 'state'>): number => { const d = (CATALOGUE as Record<string, CatalogueDef>)[i.def]; return d?.plan !== undefined && (!d.deplie || i.state.open) ? d.plan : itemSize(i)[1]; };

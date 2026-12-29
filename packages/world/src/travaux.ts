@@ -3,6 +3,7 @@
  * serveur et client tirent les mêmes annonces du même lieu, rien n'est posé à la main, personne n'attend au bout. Le serveur seul juge et paie.
  */
 import type { MondeGen } from './gen/monde.ts';
+import { A_TABLEAU } from './habillage.monde.ts';
 import { aTableau } from './place-livraison.ts';
 import { ANNONCES, primeQuete, type OffreQuete, periodeTravaux, primeDe, rondPrime, type CleModele, type GenreTravail, type ItemKey, type LieuTravail, type ModuleKind, type Offre, type Vec3 } from '@roader/content';
 import { actif } from './actif.ts';
@@ -29,9 +30,16 @@ export function lieuTravail(id: string, p: ArrayLike<number>, marge = 60): LieuT
   if (!actif) return null; const x = p[0]! + actif.ox, z = p[2]! + actif.oz, R = 160; for (const l of actif.gen.lieuxDans(x - R, z - R, x + R, z + R)) if (l.id === id && Math.hypot(l.x - x, l.z - z) < l.r + marge) return local(l); return null;
 }
 /** Lieu dont un point fait partie, au plus près. */
-export function lieuAutour(p: ArrayLike<number>, marge = 60): LieuTravail | null {
-  if (!actif) return null; const x = p[0]! + actif.ox, z = p[2]! + actif.oz, R = Math.max(160, marge + 60); let b: Lieu | null = null, bd = marge; for (const l of actif.gen.lieuxDans(x - R, z - R, x + R, z + R)) { const d = Math.hypot(l.x - x, l.z - z) - l.r; if (d < bd) { bd = d; b = l; } } return b && local(b);
+export function lieuAutour(p: ArrayLike<number>, marge = 60, garde: (g: GenreLieu) => boolean = () => true): LieuTravail | null {
+  if (!actif) return null; const x = p[0]! + actif.ox, z = p[2]! + actif.oz, R = Math.max(160, marge + 60); let b: Lieu | null = null, bd = marge; for (const l of actif.gen.lieuxDans(x - R, z - R, x + R, z + R)) { const d = Math.hypot(l.x - x, l.z - z) - l.r; if (d < bd && garde(l.genre)) { bd = d; b = l; } } return b && local(b);
 }
+/** Lieu dont on lit les annonces ici. Le tableau d'un village donne celles du lieu habité le plus proche : `loin`, la charge s'y prend. */
+export function lieuTableau(p: ArrayLike<number>): { l: LieuTravail; loin: boolean } | null {
+  if (!actif) return null; const a = lieuAutour(p, 60, aTableauDOffice); if (a) return { l: a, loin: false }; const x = p[0]! + actif.ox, z = p[2]! + actif.oz, P = actif.gen.cantonEn(x, z).pole, v = (P.rang === 'bourg' || P.rang === 'hameau') && Math.hypot(P.x - x, P.z - z) < 80 ? lieuAutour(p, 3000, aTableauDOffice) : null; if (v) return { l: v, loin: true };
+  const s = lieuAutour(p, 60); return s && { l: s, loin: false };
+}
+const aTableauDOffice = (g: GenreLieu) => A_TABLEAU.has(g);
+/** Lieu qui parle à la radio : d'abord ceux qui ont un tableau. */ export const lieuRadio = (p: ArrayLike<number>, marge: number) => lieuAutour(p, marge, aTableauDOffice) ?? lieuAutour(p, marge);
 /** Mètres par minute d'une personne qui conduit un convoi : le moteur physique roule ces routes à 60 km/h de moyenne (tests/trajets.test.ts), une personne regarde, hésite, se trompe. */
 export const ALLURE_CONVOI = 1000 * 0.78;
 /** Tracé réel d'un lieu à l'autre, en coordonnées du monde. `null` : aucune route n'y mène. */
@@ -99,7 +107,7 @@ export function noteDe(spot: string, p: ArrayLike<number>, periode: number): Off
 /** Retrouve une annonce d'après son numéro, là où se tient le joueur. `null` : périmée, inventée ou lue de trop loin. */
 export function offreDe(id: string, p: ArrayLike<number>, t: number): Offre | null {
   const m = /^(\d{1,9})\|([0-9]|note)\|(.{3,90})$/.exec(id), n = periodeTravaux(t); if (!m || !actif) return null; const per = Number(m[1]); if (per !== n && per !== n - 1) return null;
-  if (m[2] === 'note') return noteDe(m[3]!, p, per); if (Number(m[2]) >= ANNONCES) return null; const l = lieuTravail(m[3]!, p); return l && annonce(l, per, Number(m[2]));
+  if (m[2] === 'note') return noteDe(m[3]!, p, per); if (Number(m[2]) >= ANNONCES) return null; const v = lieuTravail(m[3]!, p) ? null : lieuTableau(p), l = v?.l.id === m[3] ? v!.l : lieuTravail(m[3]!, p); return l && annonce(l, per, Number(m[2]));
 }
 /** Vrai si l'œil cadre le lieu : assez loin pour le voir, tourné vers lui. `cap` : lacet dans le monde. */
 export function cadre(l: LieuTravail, p: ArrayLike<number>, cap: number): string | null {

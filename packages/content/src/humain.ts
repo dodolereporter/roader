@@ -10,7 +10,7 @@ export const PIECES_HUMAIN = {
   tshirt: { nom: "T-shirt", cat: 'haut' },
   tshirt_salopette: { nom: "T-shirt ample", cat: 'haut' },
   tshirt_cintre: { nom: "T-shirt cintré", cat: 'haut' },
-  manches_longues: { nom: "T-shirt à manches longues", cat: 'haut' },
+  manches_longues: { nom: "T-shirt manches longues", cat: 'haut' },
   chemise_rayee: { nom: "Chemise rayée", cat: 'haut' },
   chemise_cintree: { nom: "Chemise cintrée", cat: 'haut' },
   polo: { nom: "Polo", cat: 'haut' },

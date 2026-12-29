@@ -30,6 +30,8 @@ def fabriquer(r):
     if o.get('vitesse'): n = int(len(x) / o['vitesse']); x = np.interp(np.arange(n) * o['vitesse'], np.arange(len(x)), x); faits.append(f"vitesse ×{o['vitesse']}"); tr = round(tr * o['vitesse']) if tr else tr
     if o.get('raies'): x = adoucir_raies(x, o['raies']); faits.append('raies tonales adoucies')
     if o.get('comme'): x = assortir(x, [passe_haut(lire(os.path.join(CLIPS, i + '.wav'), a, b), 25) for i, a, b in o['comme']], o.get('comme_force', 0.6)); faits.append('timbre rapproché des boucles voisines')
+    if o.get('air'):  # petite phrase : (demi-tons, durée) ; None = silence
+        x = np.concatenate([np.zeros(int(d * SR)) if t is None else bords(np.interp(np.arange(int(d * SR)) * 2 ** (t / 12), np.arange(len(x)), x), 0.003, 0.03) for t, d in o['air']]); faits.append('note transposée : ' + ', '.join('silence' if t is None else f'{t:+d}' for t, _ in o['air']) + ' demi-tons')
     if o.get('exact'): return regler(x, r.get('n', -20)), True, faits + ['boucle bord à bord sur deux silences'], tr, None
     if 'attaque' in o:
         k = int(o['attaque'] * SR); y, note = boucle(x[k:], o['duree'], o['fond'], marge=0); q = np.correlate(np.concatenate([y, y])[:SR // 10 + len(y)], x[k:k + SR // 50], 'valid')[:len(y)]; d = int(q.argmax()); y = np.roll(y, -d); F = int(0.03 * SR); u = np.sin(np.linspace(0, np.pi / 2, F)) ** 2

@@ -44,7 +44,7 @@ export type CreateWorldView = (scene: Scene, quality: Quality) => Promise<WorldV
 /** Rendu des entités : reconstruit un module seulement si sa révision change. */
 export interface EntityView {
   setModule(e: ModuleEnt): void; removeModule(id: string): void;
-  poseModule(id: string, pose: Pose, motion: { speed: number; steer: number; brake: boolean; /** marche arrière engagée */ recul?: boolean; /** gaz de 0 à 1, connu du seul poste local */ gaz?: number | undefined; lights: boolean; wheelSpin: number[]; wheelComp: number[]; /** rapport engagé, à partir de 1 */ rapport?: number }): void;
+  poseModule(id: string, pose: Pose, motion: { speed: number; steer: number; brake: boolean; /** marche arrière engagée */ recul?: boolean; /** gaz de 0 à 1, connu du seul poste local */ gaz?: number | undefined; lights: boolean; wheelSpin: number[]; wheelComp: number[]; /** rapport engagé, à partir de 1 */ rapport?: number; /** avertisseur tenu : la main vient au centre du volant */ corne?: boolean }): void;
   setItem(e: ItemEnt): void; removeItem(id: string): void;
   setPlayer(id: string, avatar: DonneesHumain, name: string): void; removePlayer(id: string): void; /** bâti mais hors de vue, jusqu'à la prochaine pose */ masquerJoueur(id: string): void; /** se bâtit caché, avant d'être posé */ batirJoueur(id: string): void;
   /** corps complet et affiché */ corpsParu(id: string): boolean;

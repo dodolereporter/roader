@@ -1,4 +1,7 @@
 /** Affichage de route : au volant tout vit sur le GPS et les compteurs ; ici, seulement ce que le monde ne peut pas dire. */
+import { TEINTES_ACQUIS } from '../../../../packages/content/src/acquis.ts';
+import { RARETES, type RareteJeu } from '../../../../packages/content/src/raretes.ts';
+import { IMAGES_FIXES } from './images-fixes.ts';
 import { memo, useEffect, useRef, useState } from 'react';
 import { isCar, itemDef, layoutOf } from '@roader/content';
 import { FLATS, SAFE } from '@roader/world';
@@ -49,9 +52,14 @@ function Viseur() {
   return <div className="boitier" aria-label="Viseur de l’appareil photo"><i className="mire" /><i className="coins" />{n !== avant.current && <i className="eclair" key={n} />}{photo && <figure className="tirage" key={photo}><img src={photo} alt="Dernière photo prise" /><figcaption>Dernier tirage</figcaption></figure>}
     {touch ? <div className="declencheur"><Btn kind="vif" icon="photo" onClick={() => api.photo()}>Prendre</Btn><Btn onClick={() => ui.set({ viseur: false })}>Ranger</Btn></div> : <p><kbd>P</kbd><span>Déclencher</span><kbd>Échap</kbd><span>Ranger l’appareil</span></p>}</div>;
 }
+/** Une pièce trouvée : son image, son nom, sa rareté, et où elle sert. Rien ne bloque le jeu. */
+function Gagne({ nom, cle, rarete }: { nom: string; cle: string; rarete: string }) {
+  const [f, k = ''] = [cle.slice(0, cle.indexOf(':')), cle.slice(cle.indexOf(':') + 1)], n = IMAGES_FIXES.split(' ').find((q) => (f === 'habit' ? /^h-(?!motif)/.test(q) && q.endsWith('-' + k) : f === 'tissu' ? q === 'h-motif-haut-' + k : f === 'skin' ? q === 'h-skin-' + k : f === 'garniture' || f === 'revetement' ? q.startsWith('mat-') && q.endsWith('-' + k) : false)), rang = RARETES.indexOf(rarete as RareteJeu);
+  return <div className="gagne" data-rarete={rarete}>{n ? <img src={`/vignettes/${n}.webp`} alt="" /> : TEINTES_ACQUIS[k] && f === 'teinte' && <i style={{ background: TEINTES_ACQUIS[k][1] }} />}<div><small>{f === 'teinte' ? 'Teinte, pour véhicules et habits' : f === 'habit' || f === 'tissu' ? 'Pour votre garde-robe' : f === 'skin' ? 'Ensemble complet' : 'Pour votre véhicule'}</small><b>{nom}</b>{rang > 0 && <em>{'•'.repeat(rang)} {rarete[0]!.toUpperCase() + rarete.slice(1)}</em>}</div></div>;
+}
 export function Toasts() {
   const toast = useUi((s) => s.toast), panel = useUi((s) => s.panel);
-  return <div className={'toasts' + (panel ? ' sur-planche' : '')} role="status" aria-live="polite">{toast.map((t) => <p key={t.id}><span>{t.text}</span>{t.action && <button type="button" onClick={() => { t.action!.faire(); ui.set({ toast: ui.get().toast.filter((q) => q.id !== t.id) }); }}>{t.action.nom}</button>}</p>)}</div>;
+  return <div className={'toasts' + (panel ? ' sur-planche' : '')} role="status" aria-live="polite">{toast.map((t) => t.piece ? <Gagne key={t.id} nom={t.text} cle={t.piece.cle} rarete={t.piece.rarete} /> : <p key={t.id}><span>{t.text}</span>{t.action && <button type="button" onClick={() => { t.action!.faire(); ui.set({ toast: ui.get().toast.filter((q) => q.id !== t.id) }); }}>{t.action.nom}</button>}</p>)}</div>;
 }
 /** Dernière aire sûre traversée : c'est là que le dépannage ramène. */
 const AIRE = 'roader.aire'; let aire = (() => { try { return localStorage.getItem(AIRE) ?? 'depart'; } catch { return 'depart'; } })();
