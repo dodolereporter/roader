@@ -41,6 +41,7 @@ export class Recoltes {
     if (!this.reste(g)) refuser('Il n’y a plus rien ici pour le moment'); if (poidsLot(f.recolte?.sac) + MATIERE[d.matiere].kg > SAC_KG) refuser('Votre sac est plein : videz-le dans un véhicule');
     if (this.cours.has(f.id)) this.arreter(f.id); const ms = dureeGeste(g.genre, outil); this.cours.set(f.id, { g, fin: p.t + ms, ou: [...w] }); p.diffuser('ev', { k: 'recolte', player: f.id, id, geste: d.geste, ms });
   }
+  /** Ce joueur a les mains à une récolte. */ occupe(j: string) { return this.cours.has(j); }
   private arreter(j: string) { const c = this.cours.get(j); if (!c) return; this.cours.delete(j); this.p.diffuser('ev', { k: 'recolte-fin', player: j, id: c.g.id, ok: false, matiere: null, n: 0 }); }
   /** Vingt fois par seconde, seulement si quelqu'un travaille. */
   veiller() {

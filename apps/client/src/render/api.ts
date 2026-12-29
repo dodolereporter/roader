@@ -1,6 +1,6 @@
 /** Interfaces entre le cœur du jeu et le rendu. Unités : mètres ; x à droite, y en haut, z devant (repère main gauche de Babylon). */
 import type { AbstractMesh, Camera, Scene, ShadowGenerator } from '@babylonjs/core';
-import type { DonneesHumain, GenrePiece, ItemEnt, ModuleEnt, Pose, Vec3 } from '@roader/content';
+import type { CleDuo, DonneesHumain, GenrePiece, ItemEnt, ModuleEnt, Pose, Vec3 } from '@roader/content';
 
 import type { Poussieres } from './world/poussieres.ts';
 import type { Traces } from './world/traces.ts';
@@ -48,7 +48,7 @@ export interface EntityView {
   setItem(e: ItemEnt): void; removeItem(id: string): void;
   setPlayer(id: string, avatar: DonneesHumain, name: string): void; removePlayer(id: string): void; /** bâti mais hors de vue, jusqu'à la prochaine pose */ masquerJoueur(id: string): void; /** se bâtit caché, avant d'être posé */ batirJoueur(id: string): void;
   /** corps complet et affiché */ corpsParu(id: string): boolean;
-  posePlayer(id: string, s: { p: Vec3; yaw: number; /** lacet de la tête par rapport au buste */ tete?: number; /** portrait : regarde droit devant */ droit?: boolean; /** montre ses dents */ sourire?: boolean; pitch: number; /** allongé dans un hamac */ creux?: boolean; speed: number; crouch: boolean; seated: boolean; driver: boolean; emote: string | null; ragdoll: null | { t: number; flat: boolean; v: Vec3 }; holding: boolean; visible: boolean; /** allongé : `p` sur le matelas, `yaw` vers les pieds */ couche?: boolean; /** en l'air */ saut?: boolean; /** profondeur des pieds sous la surface */ eau?: number; nage?: boolean; vy?: number }): void;
+  posePlayer(id: string, s: { p: Vec3; yaw: number; /** lacet de la tête par rapport au buste */ tete?: number; /** portrait : regarde droit devant */ droit?: boolean; /** montre ses dents */ sourire?: boolean; pitch: number; /** allongé dans un hamac */ creux?: boolean; speed: number; crouch: boolean; seated: boolean; driver: boolean; emote: string | null; /** geste à deux : lequel, avec qui, quel rôle, secondes écoulées */ duo?: { geste: CleDuo; avec: string; role: 'a' | 'b'; t: number } | null; ragdoll: null | { t: number; flat: boolean; v: Vec3 }; holding: boolean; visible: boolean; /** allongé : `p` sur le matelas, `yaw` vers les pieds */ couche?: boolean; /** en l'air */ saut?: boolean; /** profondeur des pieds sous la surface */ eau?: number; nage?: boolean; vy?: number }): void;
   /** Fait jouer un geste au joueur le plus proche de ce point, s'il y en a un à portée. */
   gesteProche?(p: Vec3, rayon: number, geste: 'capot' | 'pont' | 'reparer' | 'porte' | 'pousser_porte' | 'bouton'): void;
   /** Bras et mains du conducteur local, aiguilles, rétroviseurs. `module` null = à pied. */

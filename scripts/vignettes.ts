@@ -3,6 +3,7 @@
  * `fabriquer(page, dossier, ms)` : depuis un jeu ouvert et piloté (window.__roader), prend les images qui manquent pendant ms, rend ce qu'il en reste.
  * `node --import tsx scripts/vignettes.ts` : réécrit la liste des noms lue par le jeu. Pour refaire une image, effacer son fichier et recommencer.
  */
+import { CLES_DUO } from '@roader/content';
 import { existsSync, mkdirSync, readdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -20,7 +21,7 @@ export async function fabriquer(page: Page, dossier = DOSSIER, ms = 70_000, moti
   return { faites, reste: l.length + ratees.length, ratees };
 }
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
-  const l = fabrique().map((q) => q.nom), la = new Set(existsSync(DOSSIER) ? readdirSync(DOSSIER).map((f) => f.replace(/\.webp$/, '')) : []), ok = l.filter((n) => la.has(n));
+  const l = [...fabrique().map((q) => q.nom), ...CLES_DUO.map((e) => `h-geste-${e}`) /* deux personnages : faites à part */], la = new Set(existsSync(DOSSIER) ? readdirSync(DOSSIER).map((f) => f.replace(/\.webp$/, '')) : []), ok = l.filter((n) => la.has(n));
   writeFileSync(join(ICI, 'apps/client/src/ui/images-fixes.ts'), `/** Noms des images de public/vignettes. Écrit par scripts/vignettes.ts : ne pas retoucher à la main. */\nexport const IMAGES_FIXES = '${ok.join(' ')}';\n`);
   console.log(`${ok.length} images sur ${l.length}`, l.filter((n) => !la.has(n)).slice(0, 20).join(' '), 'en trop :', [...la].filter((n) => !l.includes(n)).join(' ') || 'aucune');
 }

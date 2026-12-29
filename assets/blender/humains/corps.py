@@ -138,5 +138,5 @@ X = np.array([-1, 1, 1]); inv = lambda t: t[:, [0, 1, 2]].astype(np.uint16)
 paquet.ecrire(os.path.join(OUT, 'corps.bin'), {'n': N, 'corps': mh.NCORPS, 'pas': PAS, 'cibles': tab, 'nmorph': nmorph, 'os': os_},
               {'base': (base * X).astype(np.float32), 'ci': np.concatenate(idx), 'cv': np.concatenate(val) * X.astype(np.int16), 'carte': carte.astype(np.uint16), 'uv': uv, 'tri0': inv(tri), 'tri1': inv(lods[0]), 'tri2': inv(lods[1]),
                'jo': jo.astype(np.uint8), 'jw': jq.astype(np.uint8)})
-np.savez('/home/dorian/.cache/roader-travail/humains/corps_ref.npz', ref=lisser(ref), W=W, carte=carte, uv=uv, tri=tri, Z=Z, os=np.array(garde))
+np.savez(os.environ.get('CORPS_REF', 'corps_ref.npz'), ref=lisser(ref), W=W, carte=carte, uv=uv, tri=tri, Z=Z, os=np.array(garde))
 print(os.path.getsize(os.path.join(OUT, 'corps.bin')) / 1e6, 'Mo')

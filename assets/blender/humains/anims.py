@@ -5,7 +5,7 @@ import numpy as np
 import mh, paquet
 
 OUT = sys.argv[1]; FPS = 20
-R = np.load('/home/dorian/.cache/roader-travail/humains/corps_ref.npz'); REF = R['ref'] * .1; NOMS = [str(x) for x in R['os']]
+R = np.load(os.environ.get('CORPS_REF', 'corps_ref.npz')); REF = R['ref'] * .1; NOMS = [str(x) for x in R['os']]
 M, _ = paquet.lire(OUT + '/corps.bin'); OS = M['os']; PAR = [o['p'] for o in OS]
 TETE = np.array([REF[o['t']].mean(0) for o in OS]); QUEUE = np.array([REF[o['q']].mean(0) for o in OS]); I = {n: i for i, n in enumerate(NOMS)}
 f = glob.glob(mh.SOURCES + '/anims/x/*/glTF/*.gltf')[0]; g = json.load(open(f)); B = open(f[:-5] + '.bin', 'rb').read()

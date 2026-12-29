@@ -41,6 +41,7 @@ export class Recoltes {
   choisir(c: Choice, x: Contexte): Choice {
     if (!this.ouverte || !x.pied) return c; const g = this.vise(x);
     if (g) {
+      if (x.held && (c.primary || c.secondary)) return { ...c, info: c.info ?? 'Il faut les mains libres' };
       const d = GISEMENT[g.genre], outil = x.recolte?.outil ?? 0, plein = poidsLot(x.recolte?.sac) + MATIERE[d.matiere].kg > SAC_KG, o: Choice = { primary: null, secondary: null, pick: x.pick, info: undefined };
       if (this.geste?.id === g.id && performance.now() < this.geste.fin + 600) return { ...o, info: `${d.verbe}…` }; if (Math.hypot(g.x - x.at[0], g.z - x.at[2]) > 3) return { ...o, info: d.label };
       if (!this.reste(g)) o.info = 'Plus rien ici pour le moment'; else if (x.held) o.info = 'Il faut les mains libres'; else if (outil < d.outil) o.info = d.outil === 1 ? 'Ça ne cède pas à mains nues : une épave cache peut-être de quoi faire' : 'Trop solide pour cette trousse : l’établi peut en faire une meilleure'; else if (plein) o.info = 'Sac plein : videz-le dans un véhicule';

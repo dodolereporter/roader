@@ -31,7 +31,7 @@ const placeDe = (x: number, z: number) => `${Math.round(x * 10)},${Math.round(z 
 interface Chute { p: Pose; c: Cellule; m0: Float32Array; a: [number, number, number]; b: [number, number, number]; vx: number; vz: number; d: number; tour: number; saut: number; ecrase: boolean; t0: number; T: number }
 const MOUS = /^(tas_neige|filet_tas|sac_poubelle|piquenique)$/;
 interface Cellule { x: number; z: number; r: number; y: number; poses: Pose[]; loin: Mesh | null; fait: boolean; /** mobilier d'une pièce ou menus objets d'un abri : une seule cellule, invisible de loin */ dedans?: boolean; /** vraie pièce, où l'on regarde de près */ piece?: boolean }
-interface LieuVu { /** panneaux d'affichage où épingler des papiers */ panneaux?: Objet[]; cellules: Cellule[]; plantes: Pose[]; traces: Mesh | null; /** sol dessiné d'une aire, sa description et la hauteur du relief quand on l'a posé */ cour?: Mesh | null; solDe?: HabillageLieu; assise?: number; x: number; z: number; r: number }
+interface LieuVu { /** ses murs sont à l'écran : son décor peut paraître */ mur?: boolean; /** ouvert à, en ms */ de?: number; /** panneaux d'affichage où épingler des papiers */ panneaux?: Objet[]; cellules: Cellule[]; plantes: Pose[]; traces: Mesh | null; /** sol dessiné d'une aire, sa description et la hauteur du relief quand on l'a posé */ cour?: Mesh | null; solDe?: HabillageLieu; assise?: number; x: number; z: number; r: number }
 const lin = (h: string, i: number) => { const v = parseInt(h.slice(1 + i * 2, 3 + i * 2), 16) / 255; return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; };
 /** Capacité par paliers : on ne réalloue pas un tampon à chaque pas. */
 class Lot { m = new Float32Array(0); t = new Float32Array(0); n = 0; ajoute(p: Pose) { if (this.n * 16 >= this.m.length) { const c = Math.max(4, this.n * 2), a = new Float32Array(c * 16), b = new Float32Array(c * 4); a.set(this.m); b.set(this.t); this.m = a; this.t = b; } this.m.set(p.m, this.n * 16); this.t.set(p.t, this.n * 4); this.n++; } }
@@ -41,6 +41,7 @@ const souffle = () => new Promise<void>((r) => setTimeout(r, 14));
 export class Habillage {
   /** Maillages qui portent ombre ; `surOmbre` est appelé à chaque ajout ou retrait. */
   surOmbre: ((m: Mesh, on: boolean) => void) | null = null; /** Emprises foulées des lieux ouverts, à chaque changement : la pelouse les évite. */ surPieds: ((l: Rect[]) => void) | null = null; private pieds = new Map<string, Rect[]>(); visible = true;
+  /** Vrai quand les murs autour d'un point sont à l'écran : sans eux, jardinières et enseignes flotteraient. */ murs: ((x: number, z: number, r: number) => boolean) | null = null; private guet = false;
   private lieux = new Map<string, LieuVu>(); private attente = new Set<string>(); private modeles = new Map<string, { mesh: Mesh; lot: Lot; boite: { a: Vector3; b: Vector3 }; pret: Lot | null; ombre: boolean }>(); private dispo = new Map<string, Geo | null>(); private plantes = new Map<string, Lot>(); private plan: Mesh; private oeil = [1e9, 0, 1e9]; private sale = true; private morte = false; private epoque = 0; private octets = 0; private tic = 0;
   private constructor(private scene: Scene, private bib: Bibliotheque, private mats: ReturnType<typeof matieres>, private verdure: Feuillage, private source: SourceHabillage, private q: Quality, tex: number) { this.octets = tex; this.plan = this.quad(); }
   /** Rend null si la bibliothèque manque : le monde reste jouable, seulement plus nu. */
@@ -198,11 +199,17 @@ export class Habillage {
   update(x: number, y: number, z: number) {
     const R = this.R; if (++this.tic % 15 === 1) { const l = this.source.autour(x, z, R.portee); for (const e of l) if (!this.lieux.has(e.id) && !this.attente.has(e.id) && this.attente.size < 2) void this.ouvrir(e.id, e.x, e.z, e.r); for (const [id, v] of this.lieux) if (Math.hypot(v.x - x, v.z - z) - v.r > R.portee * 1.25) this.fermer(id); /* l'annonce peut devancer la vue de qui arrive de loin : rien n'est oublié avant une dizaine de secondes */ for (const [k, q] of this.couches) if (this.tic - q[4] > 600 && Math.hypot(q[0] - x, q[1] - z) > 400) this.couches.delete(k); }
     if (this.tic % 10 === 5) this.reposer(x, z); if (this.temoins.length) this.veiller(x, y, z); if (this.chutes.length) this.tomber();
+    if (this.guet && this.tic % 6 === 0) this.guetter();
     if (!this.sale && Math.hypot(x - this.oeil[0]!, y - this.oeil[1]!, z - this.oeil[2]!) < 1.5) return; this.oeil = [x, y, z]; this.sale = false; this.ranger(x, y, z);
   }
+  /** Ses murs sont là. Jamais plus de douze secondes d'attente : un mur manquant ne doit pas cacher un lieu pour de bon. */
+  private dresse(v: LieuVu) { v.de ??= performance.now(); return this.murs!(v.x, v.z, v.r) || performance.now() - v.de > 12000; }
+  /** Seul un lieu dont les murs viennent de paraître vaut un nouveau tri. */
+  private guetter() { for (const v of this.lieux.values()) if (!v.mur && v.cellules.length && this.dresse(v)) { this.sale = true; return; } }
   private ranger(x: number, y: number, z: number) {
-    const R = this.R; this.envoye = 0; this.faits = 0; this.debut = performance.now(); for (const e of this.modeles.values()) e.lot.n = 0; for (const l of this.plantes.values()) l.n = 0; let fondues = 0;
+    const R = this.R; this.envoye = 0; this.faits = 0; this.debut = performance.now(); for (const e of this.modeles.values()) e.lot.n = 0; for (const l of this.plantes.values()) l.n = 0; let fondues = 0; this.guet = false;
     for (const [id, v] of this.lieux) { const vueDe = id.startsWith('panneau:') ? 190 : R.vue; // un panneau de route se lit de loin, dans toutes les qualités
+      if (!v.mur && v.cellules.length) { if (this.murs && !this.dresse(v)) { this.guet = true; v.traces?.setEnabled(false); v.cour?.setEnabled(this.visible); continue; } v.mur = true; }
       const dl = Math.max(0, Math.hypot(v.x - x, v.z - z) - v.r); v.traces?.setEnabled(this.visible && dl < 70); v.cour?.setEnabled(this.visible && dl < R.vue);
       for (const c of v.cellules) { const d = Math.hypot(c.x - x, c.y - y, c.z - z); if (c.dedans && d - c.r > R.dedans) { if (c.loin) { c.loin.setEnabled(false); this.ombre(c.loin, false); } continue; }
         const pres = d - c.r < R.pres && this.visible && !(c.dedans && this.q === 'bas'); // en « bas », une pièce entière se dessine d'un seul appel
@@ -223,7 +230,7 @@ export class Habillage {
   /** Réutilise le tampon du modèle tant que sa capacité suffit. */
   private tampon(m: Mesh, l: Lot, pret: Lot | null, garde: (l: Lot) => void) { if (pret === l && (m.metadata as { cap?: number })?.cap === l.m.length) { m.thinInstanceBufferUpdated('matrix'); m.thinInstanceBufferUpdated('hinst'); } else { m.thinInstanceSetBuffer('matrix', l.m, 16, false); m.thinInstanceSetBuffer('hinst', l.t, 4, false); (m.metadata ??= {} as Record<string, unknown>).cap = l.m.length; garde(l); } m.thinInstanceCount = l.n; }
   /** Vrai quand tout ce qui est à portée est affiché. */
-  get pret() { return !this.attente.size && !this.sale && this.source.autour(this.oeil[0]!, this.oeil[2]!, this.R.portee).every((e) => this.lieux.has(e.id)); }
+  get pret() { return !this.attente.size && !this.sale && !this.guet && this.source.autour(this.oeil[0]!, this.oeil[2]!, this.R.portee).every((e) => this.lieux.has(e.id)); }
   /** Force une reconstruction : après un changement de `visible`. */
   rafraichir() { this.sale = true; }
   /** Autre monde, ou même monde vu d'une autre origine : les lieux se rouvrent, la bibliothèque reste chargée. */

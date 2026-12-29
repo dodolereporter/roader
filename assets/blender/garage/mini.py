@@ -6,6 +6,7 @@ import os
 import sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from pieces import *
+from coque import pare_soleils, joint_porte, joint_hayon
 
 Y_AV, Y_AR, VOIE, R_ROUE = 1.04, -1.04, 0.628, 0.28
 R_ARCHE, Z_ARCHE = 0.322, 0.285
@@ -107,6 +108,8 @@ def carrosserie():
     # --- caisse
     p = Piece('caisse')
     b = p.surface(S, M, 'peinture', 0.022, cible=9000, dos='habitacle', ep=0.020)
+    joint_porte(p, S, C_PORTE)
+    joint_hayon(p, S, C_HAYON)
     p.surface(S, auvent, 'peinture', 0.016, cible=900, dos='noir', ep=0.014)
     for q, n in b:
         c = q.mean(0)
@@ -719,9 +722,7 @@ def habitacle(S):
     p.tube([(x, y - 0.12, z + 0.081), (x, y - 0.22, z + 0.118)], [0.0135, 0.0145], 'noir', 12)
     p.cyl((x, y - 0.22, z + 0.118), (x, y - 0.232, z + 0.1225), 0.007, 'chrome', 12)
     zt = lambda y: float(PAVILLON(y)) - 0.030
-    for s in (-1, 1):
-        A = T(s * 0.285, 0.275, 1.268) @ R(0.42, 'X')
-        solide(p, lambda P: boite_r(P, (0, 0, 0), (0.36, 0.125, 0.016), 0.0075), (-0.2, -0.08, -0.02), (0.2, 0.08, 0.02), 0.0062, 'habitacle_clair', 700, A)
+    pare_soleils(p, 0.285, 0.275, 1.268, 0.36, champ=champ)
     p.boite((0, -0.10, 1.352), (0.11, 0.06, 0.018), 'creme', 0.006, 3)
     p.boite((0, -0.10, 1.342), (0.08, 0.042, 0.010), 'optique', 0.004, 2)
     # levier de ceinture : enrouleur et sangle le long du montant
@@ -827,7 +828,8 @@ if __name__ == '__main__' and 'forme' in sys.argv:
     import studio
     studio.habiller(1.0, {'peinture': '#2c6b78'})
     studio.decor()
-    d = '/home/dorian/.cache/roader-travail/garage/'
+    d = os.path.join(os.path.abspath(os.environ.get('ROADER_TRAVAIL', 'travail')), 'garage', '')
+    os.makedirs(d, exist_ok=True)
     studio.camera((-3.4, 4.0, 1.5), (0, 0.05, 0.62), 26, d + 'forme_av.png', 900, 560, 24)
     studio.camera((3.4, -4.0, 1.5), (0, -0.05, 0.62), 26, d + 'forme_ar.png', 900, 560, 24)
     studio.camera((-9, 0, 0.9), (0, 0, 0.68), 11.5, d + 'forme_profil.png', 1000, 460, 24)

@@ -1,5 +1,5 @@
 /** Contrat réseau client/serveur. Le client envoie des intentions, le serveur décide. */
-import type { MotifFresque, CollectionSherlock, GesteRecolte, Matiere, Recette, Recolte, VueTravaux, Access, CleModele, DonneesHumain, GenrePiece, ItemEnt, ItemKey, ModuleEnt, ModuleKind, ModuleSpec, CleGarniture, CleRevetement, PlaceHabitacle, PosteGarniture, Slot, Vec3, ZoneRevetement } from '@roader/content';
+import type { CleDuo, MotifFresque, CollectionSherlock, GesteRecolte, Matiere, Recette, Recolte, VueTravaux, Access, CleModele, DonneesHumain, GenrePiece, ItemEnt, ItemKey, ModuleEnt, ModuleKind, ModuleSpec, CleGarniture, CleRevetement, PlaceHabitacle, PosteGarniture, Slot, Vec3, ZoneRevetement } from '@roader/content';
 import type { ComAnnonce, ComReponse } from './communication.ts';
 export * from './communication.ts';
 
@@ -81,6 +81,10 @@ export type Ev =
   | { k: 'choc'; module: string; other: string | null; force: number; p: Vec3; kept: boolean }
   | { k: 'radio'; from: string; text: RadioLine; p: Vec3; /** qualité de réception 0..1 */ force: number; voie: 'cb' | 'voix'; /** appel général : canal où répondre */ canal?: number }
   | { k: 'emote'; player: string; emote: Emote }
+  | { /** à l'invité seul */ k: 'invitation'; id: string; de: string; geste: CleDuo; /** heure du serveur */ fin: number }
+  | { k: 'invitation-close'; id: string; /** refusee : dit à celui qui propose, seulement si l'autre a choisi « non merci » ; un blocage ou une sourdine finit en expiree */ raison: 'expiree' | 'annulee' | 'fermee' | 'refusee' }
+  | { k: 'duo'; id: string; geste: CleDuo; a: string; b: string; /** instant commun de départ, heure du serveur */ debut: number; pa: DuoPlace; pb: DuoPlace }
+  | { k: 'duo-fin'; id: string }
   | { k: 'klaxon'; module: string; on: boolean }
   | { k: 'fantome'; a: string; b: string; on: boolean }
   | { k: 'recolte'; /** geste commencé : à jouer pendant `ms` */ player: string; id: string; geste: GesteRecolte; ms: number }
@@ -97,6 +101,8 @@ export const APPEL = 'Quelqu’un dans le coin ?', APPEL_MS = 20_000;
 export type RadioLine = (typeof RADIO)[number] | typeof APPEL;
 export const EMOTES = ['salut', 'recule', 'panne', 'danse', 'boire', 'dormir'] as const;
 export type Emote = (typeof EMOTES)[number];
+/** Place de départ d'un geste à deux : x, z du monde et cap. */
+export interface DuoPlace { p: [number, number]; cap: number }
 
 // ---- messages serveur -> client
 export interface ToClient {
@@ -155,7 +161,7 @@ export type Act =
   | { k: 'degager' } // « Me dégager » : replace le convoi sur la dernière aire sûre
   | { k: 'voler'; p: Vec3 } // vol libre : se poser sous la caméra, seulement sur un serveur d'essai (VOL=1)
   | { k: 'rejoindre'; player: string } | { k: 'revenir' }
-  | { k: 'radio'; text: RadioLine } | { k: 'emote'; emote: Emote } | { k: 'klaxon'; on: boolean } // avertisseur, au volant
+  | { k: 'radio'; text: RadioLine } | { k: 'emote'; emote: Emote } | { k: 'inviter'; joueur: string; geste: CleDuo } | { k: 'repondre'; invitation: string; oui: boolean } | { k: 'invitations'; recevoir: boolean } | { k: 'klaxon'; on: boolean } // avertisseur, au volant
   | { k: 'troc'; with: string } | { k: 'offre'; trade: string; offer: TradeOffer } | { k: 'verrou'; trade: string; on: boolean } | { k: 'confirmer'; trade: string } | { k: 'annuler'; trade: string }
   | { k: 'coucher'; /** meuble */ item?: string; /** lit de chambre */ lit?: string } | { k: 'lever' } // on se relève aussi en marchant
   | { k: 'fabriquer'; def: ItemKey }
@@ -168,6 +174,6 @@ export type Act =
   | { k: 'revetir'; module: string; zone: ZoneRevetement; /** null : comme à l'origine */ cle: CleRevetement | null }
   | { k: 'eau'; module: string } // moteur trop chaud
   | { k: 'travail'; ordre: 'prendre' | 'finir' | 'rendre' | 'refaire'; id: string } // annonce d'un tableau, d'une note ou de la CB ; `finir` : livrer, réparer, signer, selon le travail ; `refaire` : des colis neufs, là où on les a pris
-  | { k: 'quete'; ordre: 'prendre' | 'rejoindre' | 'refuser' | 'quitter' | 'refaire'; id: string } | { k: 'quete'; ordre: 'inviter'; id: string; joueur: string } | { k: 'quete'; ordre: 'geste'; id: string; /** caisse touchée */ item: string }; // quête à plusieurs
+  | { k: 'quete'; ordre: 'prendre' | 'rejoindre' | 'refuser' | 'quitter' | 'refaire'; id: string } | { k: 'quete'; ordre: 'inviter'; id: string; joueur: string } | { k: 'quete'; ordre: 'geste'; id: string; /** caisse touchée */ item: string } | { k: 'quete'; /** `feuille` : son dessin ; `comparer` : est-ce bien ici ? */ ordre: 'feuille' | 'comparer'; id: string; /** feuille de croquis */ item: string }; // quête à plusieurs
 export interface ActMsg { n: number; a: Act }
 export const REACH = 3.2;

@@ -243,7 +243,7 @@ export class Departs {
   /** Refuse de se servir d'un bien qui voyage encore. */
   arrive(id: string) { const r = this.route.size ? this.enRoute(id) : null; if (r) refuser(`Il est en chemin, encore ${Math.max(1, Math.ceil((r.arrive - this.h) / 60_000))} min`); }
   private refusModule(m: Module): string | null {
-    const p = this.p; if (m.e.travail) return 'Confiée pour un travail : elle se ramène par la route'; const T = this.e.toutDe(m.e.id); if (T.some((i) => i.fret)) return 'Une charge confiée est à bord : elle se livre par la route'; if (T.some((i) => i.def === 'demibatterie')) return 'Le fret du bac est à bord : il voyage par la route'; if (!m.actif) return null; const c = this.e.convoi(m.e.id);
+    const p = this.p; if (m.e.travail) return 'Confiée pour un travail : elle se ramène par la route'; const T = this.e.toutDe(m.e.id); if (T.some((i) => i.fret && !i.fret.feuille /* un papier suit le véhicule */)) return 'Une charge confiée est à bord : elle se livre par la route'; if (T.some((i) => i.def === 'demibatterie')) return 'Le fret du bac est à bord : il voyage par la route'; if (!m.actif) return null; const c = this.e.convoi(m.e.id);
     if (p.bac.enTraversee(m.e.id)) return 'En pleine traversée du bac'; if (p.ponts.tient(m.e.id)) return 'Sur un pont élévateur levé'; if (c.some((q) => p.aBord(q.e.id).length)) return 'Quelqu’un est à bord'; if (p.vitesse(m.e.id) > 0.6) return 'Il roule encore'; return null;
   }
   private refusObjet(i: ItemEnt): string | null {

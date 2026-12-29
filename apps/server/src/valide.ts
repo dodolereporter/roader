@@ -1,5 +1,5 @@
 /** Validation de tout ce qui vient du réseau : types, bornes, tailles. Rien n'entre dans le jeu sans passer ici. */
-import { PANNEAUX, AUTOCOLLANTS, MAX_AUTOCOLLANTS, TAILLE_AUTOCOLLANT, type Autocollant, CARROSSERIE, type Carrosserie, type PlaceCarrosserie, ROUES, type Roues, FRESQUES, MOTIFS_BANDE, estGarniture, estRevetement, ZONE_LABEL, MODELES, MOTS, PLACE_LABEL, POSTE_LABEL, ORGANES, TOUS_OBJETS, KIND_LABEL, SLOT_LABEL, type Access, type DonneesHumain, type ItemKey, type ModuleKind, type ModuleSpec, type Opening, type Paint, type Slot, type Stripe, type Vec3, validerHumain , RECETTES } from '@roader/content';
+import { CLES_DUO, PANNEAUX, AUTOCOLLANTS, MAX_AUTOCOLLANTS, TAILLE_AUTOCOLLANT, type Autocollant, CARROSSERIE, type Carrosserie, type PlaceCarrosserie, ROUES, type Roues, FRESQUES, MOTIFS_BANDE, estGarniture, estRevetement, ZONE_LABEL, MODELES, MOTS, PLACE_LABEL, POSTE_LABEL, ORGANES, TOUS_OBJETS, KIND_LABEL, SLOT_LABEL, type Access, type DonneesHumain, type ItemKey, type ModuleKind, type ModuleSpec, type Opening, type Paint, type Slot, type Stripe, type Vec3, validerHumain , RECETTES } from '@roader/content';
 import { APPEL, EMOTES, RADIO, type Act, type ActMsg, type Cmd, type InputMsg, type JoinOptions, type TradeOffer } from '@roader/protocol';
 
 export class Refus extends Error { /** de quoi aider à corriger */ data?: unknown }
@@ -102,6 +102,9 @@ export function acte(v: unknown): Act {
     case 'radio': return { k, text: parmi(o.text, [...RADIO, APPEL] as const, 'Message radio inconnu') };
     case 'mot': return { k, module: id(o.module), t: o.t === null ? null : Number.isInteger(o.t) && (o.t as number) >= 0 && (o.t as number) < MOTS.length ? o.t as number : refuser('Mot inconnu') };
     case 'klaxon': return { k, on: bool(o.on) };
+    case 'inviter': return { k, joueur: id(o.joueur), geste: parmi(o.geste, CLES_DUO, 'Geste inconnu') };
+    case 'repondre': return { k, invitation: id(o.invitation), oui: bool(o.oui) };
+    case 'invitations': return { k, recevoir: bool(o.recevoir) };
     case 'emote': return { k, emote: parmi(o.emote, EMOTES, 'Geste inconnu') };
     case 'coucher': return o.item != null ? { k, item: id(o.item) } : { k, lit: typeof o.lit === 'string' && /^[\w:,./-]{1,120}$/.test(o.lit) ? o.lit : refuser('Identifiant invalide') };
     case 'lever': return { k };
@@ -122,7 +125,7 @@ export function acte(v: unknown): Act {
     case 'revetir': return { k, module: id(o.module), zone: parmi(o.zone, cles(ZONE_LABEL), 'Revêtement inconnu'), cle: o.cle == null ? null : estRevetement(o.cle) ? o.cle : refuser('Revêtement inconnu') };
     case 'eau': return { k, module: id(o.module) };
     case 'travail': return { k, ordre: parmi(o.ordre, ['prendre', 'finir', 'rendre', 'refaire']), id: typeof o.id === 'string' && /^\d{1,9}\|[0-9a-z]{1,4}\|[\w:,.|-]{3,90}$/.test(o.id) ? o.id : refuser('Annonce inconnue') };
-    case 'quete': { const q = typeof o.id === 'string' && /^\d{1,9}\|q\|[\w:,.|-]{3,90}$/.test(o.id) ? o.id : refuser('Annonce inconnue'), ordre = parmi(o.ordre, ['prendre', 'inviter', 'rejoindre', 'refuser', 'quitter', 'refaire', 'geste'] as const); return ordre === 'inviter' ? { k, ordre, id: q, joueur: id(o.joueur) } : ordre === 'geste' ? { k, ordre, id: q, item: id(o.item) } : { k, ordre, id: q }; }
+    case 'quete': { const q = typeof o.id === 'string' && /^\d{1,9}\|q\|[\w:,.|-]{3,90}$/.test(o.id) ? o.id : refuser('Annonce inconnue'), ordre = parmi(o.ordre, ['prendre', 'inviter', 'rejoindre', 'refuser', 'quitter', 'refaire', 'geste', 'feuille', 'comparer'] as const); return ordre === 'inviter' ? { k, ordre, id: q, joueur: id(o.joueur) } : ordre === 'geste' || ordre === 'feuille' || ordre === 'comparer' ? { k, ordre, id: q, item: id(o.item) } : { k, ordre, id: q }; }
     default: { const jamais: never = k; void jamais; return refuser('Action inconnue'); }
   }
 }

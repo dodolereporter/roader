@@ -303,15 +303,33 @@ def baie_moteur(p, y0, y1, xj, zj0, zj1, demi_tablier, z_tab, moteur, xl, mat='p
         p.aplat(rect(-0.036, z2 - 0.003, 0.036, z2 + 0.003), 'noir', A, 0.0043)
 
 
-def pare_soleils(p, X, y, z, l=0.36, a=0.42, champ=None):
-    """Deux pare-soleil rembourrés ; reculés puis baissés tant qu'un coin touche la tôle."""
-    while champ is not None:
-        c = [T(X, y, z) @ R(a, 'X') @ V((u * (l / 2 + 0.01), v * 0.072, 0.010)) for u in (-1, 1) for v in (-1, 1)]
-        if champ(np.array([list(q) for q in c])).max() < -0.024:
-            break
-        y, z = y - 0.010, z - 0.0025
+def pare_soleils(p, X, y, z, l=0.36, a=0.42, champ=None, bas=12):
+    """Deux pare-soleil rembourrés, relevés contre le pavillon : tige coudée et platine côté montant, agrafe côté rétroviseur."""
+    ciel = lambda x, y_: next((k for k in np.arange(z + 0.25, z - 0.25, -0.002) if float(champ(np.array([[x, y_, k]]))[0]) < -0.026), z)
+    for _ in range(40):
+        # couché le long du pavillon, puis baissé tant qu'un coin touche ; trop bas, on recule
+        a = math.atan2(ciel(X, y + 0.06) - ciel(X, y - 0.06), 0.12)
+        z = ciel(X, y) - 0.012
+        for _ in range(bas):
+            c = [T(X, y, z) @ R(a, 'X') @ V((u * (l / 2 + 0.01), v * 0.066, 0.008)) for u in (-1, 1) for v in (-1, 1)]
+            if champ(np.array([list(q) for q in c])).max() < -0.026:
+                break
+            z -= 0.003
+        else:
+            y -= 0.010
+            continue
+        break
     for s in (-1, 1):
-        solide(p, lambda P: boite_r(P, (0, 0, 0), (l, 0.13, 0.016), 0.0075), (-l / 2 - 0.02, -0.08, -0.02), (l / 2 + 0.02, 0.08, 0.02), 0.0066, 'habitacle_clair', 600, T(s * X, y, z) @ R(a, 'X'))
+        A = T(s * X, y, z) @ R(a, 'X')
+        solide(p, lambda P: boite_r(P, (0, 0, 0), (l, 0.13, 0.013), 0.0062), (-l / 2 - 0.02, -0.08, -0.02), (l / 2 + 0.02, 0.08, 0.02), 0.0066, 'habitacle_clair', 600, A)
+        for u, bout in ((s, True), (-s, False)):   # dehors : la tige et son coude ; dedans : l'agrafe
+            c = lambda x, yy, h: tuple(A @ V((x, yy, h)))
+            xe = u * (l / 2 + (0.022 if bout else 0.012))
+            haut = 0.006
+            while haut < 0.09 and float(champ(np.array([list(A @ V((xe, 0.052, haut)))]))[0]) < -0.020:
+                haut += 0.002
+            p.tube([c(u * (l / 2 - 0.03), 0.052, 0), c(xe, 0.052, 0), c(xe, 0.052, haut)], 0.0038 if bout else 0.0032, 'chrome' if bout else 'noir', 8)
+            p.cyl(c(xe, 0.052, haut - 0.005), c(xe, 0.052, haut), 0.013 if bout else 0.009, 'chrome' if bout else 'noir', 14)
 
 
 def plafonnier(p, x, y, z):
@@ -400,6 +418,13 @@ def joint_porte(p, S, contour, dec=0.030, l=0.017):
         q, n = ligne(S, pts + pts[:1], (-1, 0, 0), 60)
         ruban(p, q[:-1] - n[:-1] * dec, n[:-1], l, 0.006, 'caoutchouc', 6, True)
     p.M = Matrix.Identity(4)
+
+
+def joint_hayon(p, S, contour, dec=0.030, l=0.017):
+    """Même joint pour un hayon : contour (x, z) relevé sur la face arrière."""
+    pts = [(float(q[0]), 0, float(q[1])) for q in contour]
+    q, n = ligne(S, pts + pts[:1], (0, 1, 0), 80, 4.0)
+    ruban(p, q[:-1] - n[:-1] * dec, n[:-1], l, 0.006, 'caoutchouc', 6, True)
 
 
 def gouttiere_capot(p, S, pts, l=0.024, dec=0.021, mat='peinture'):

@@ -319,7 +319,7 @@ def habitacle(S):
     x, y, z = 0.03, -0.36, 0.475
     p.tube([(x, y + 0.06, z), (x, y - 0.03, z + 0.035), (x, y - 0.11, z + 0.050)], [0.009, 0.0085, 0.0085], 'chrome', 10)
     p.tube([(x, y - 0.10, z + 0.048), (x, y - 0.20, z + 0.066)], [0.0135, 0.0145], 'noir', 12)
-    pare_soleils(p, 0.235, 0.03, 1.135, 0.34, 0.36, champ)
+    pare_soleils(p, 0.235, 0.03, 1.135, 0.34, 0.36, champ, 4)
     plafonnier(p, 0, -0.30, 1.190)
     for t, s in COTES:
         p.M = cote(s)

@@ -2,29 +2,39 @@
  * Quêtes à plusieurs. Une seule avancée pour toute l'équipe, tenue ici : le client demande, le serveur regarde où sont les caisses, qui les porte et qui conduit.
  * On entre sur invitation acceptée, on part quand on veut ; ce qu'on a fait reste acquis et se paie à la fin, même hors ligne.
  */
-import { CAISSES_PAR_LOT, convoiGroupe, droitDeVol, EQUIPE_MAX, GESTES_QUETE, INVITATION_MS, itemDef, MEMOIRE_PAIE, partsQuete, SIMULTANE_MS, toutesLa, usureDe, type CaisseQuete, type InvitationQuete, type ItemEnt, type LieuTravail, type Quete, type Vec3, type VueQuete } from '@roader/content';
+import { CAISSES_PAR_LOT, convoiGroupe, droitDeVol, EQUIPE_MAX, estRoute, GESTES_QUETE, INVITATION_MS, itemDef, MEMOIRE_PAIE, partsQuete, SIMULTANE_MS, toutesLa, usureDe, type CaisseQuete, type InvitationQuete, type ItemEnt, type LieuTravail, type Quete, type QueteRoute, type Vec3, type VueQuete } from '@roader/content';
 import { arrivee, cantonDe } from '@roader/world';
 import { comDe } from './communication.ts';
 import { aPortee } from './objets.ts';
 import type { Partie, Session } from './partie.ts';
+import { Routes } from './route.ts';
 import { refuser } from './valide.ts';
 
 const ABANDON = 3 * 24 * 3600_000, PRES = 30, RAPPEL = 60_000, ENTRE_GESTES = 1200, DEF = 'caisse_bois' as const;
 const plat = (a: Vec3, b: Vec3) => Math.hypot(a[0] - b[0], a[2] - b[2]), dans = (p: Vec3, l: LieuTravail) => plat(p, l.p) < arrivee(l) && Math.abs(p[1] - l.p[1]) < 40;
 
+type Groupe = Quete | QueteRoute; const effacee = (q: Groupe): q is QueteRoute => estRoute(q.o);
+
 export class Quetes {
   private ou = new Map<string, Vec3>(); private mains = new Map<string, string>(); private invites = new Map<string, InvitationQuete[]>(); private attente = new Map<string, { par: string; lot: 0 | 1; t: number }>(); private dernier = new Map<string, number>(); private dit = new Map<string, number>(); private buts = new Map<string, string>();
-  constructor(private p: Partie) {}
+  readonly routes: Routes;
+  constructor(private p: Partie) { this.routes = new Routes(p, { presents: (q) => this.presents(q), dire: (q, t, sauf) => this.dire(q, t, sauf), publier: (q) => this.publier(q), nom: (j) => this.nom(j), clore: (q) => this.clore(q), sale: () => this.sale() }); }
   private get e() { return this.p.etat.quetes; }
   private sale() { this.p.etat.sale('monde', 'quetes'); }
-  get prises(): string[] { return [...Object.keys(this.e.faits), ...this.e.cours.map((q) => q.o.id)]; }
+  get prises(): string[] { return [...Object.keys(this.e.faits), ...this.toutes.map((q) => q.o.id)]; }
+  private get toutes(): Groupe[] { return [...this.e.cours, ...this.e.routes]; }
+  /** Quête de cette personne, quelle qu'elle soit : une seule à la fois. */ private groupe(j: string): Groupe | null { return this.toutes.find((q) => q.equipe.includes(j)) ?? null; }
   de(j: string) { return this.e.cours.find((q) => q.equipe.includes(j)) ?? null; }
-  private par(id: string) { return this.e.cours.find((q) => q.o.id === id) ?? null; }
-  private mienne(s: Session, id: string) { const q = this.de(s.f.id); return q?.o.id === id ? q : refuser('Vous n’êtes pas de cette équipe'); }
+  private par(id: string) { return this.toutes.find((q) => q.o.id === id) ?? null; }
+  private notre(s: Session, id: string): Groupe { const q = this.groupe(s.f.id); return q?.o.id === id ? q : refuser('Vous n’êtes pas de cette équipe'); }
+  private mienne(s: Session, id: string): Quete { const q = this.notre(s, id); return effacee(q) ? refuser('Rien de tel dans cette quête') : q; }
+  private route(s: Session, id: string): QueteRoute { const q = this.notre(s, id); return effacee(q) ? q : refuser('Rien de tel dans cette quête'); }
+  regarder(s: Session, id: string, item: string) { return this.routes.regarder(s, this.route(s, id), item); }
+  comparer(s: Session, id: string, item: string) { return this.routes.comparer(s, this.route(s, id), item); }
   private nom(j: string) { return this.p.etat.joueurs.get(j)?.name ?? 'quelqu’un'; }
-  private presents(q: Quete) { return q.equipe.flatMap((j) => { const s = this.p.sessions.get(j); return s?.liaison ? [s] : []; }); }
-  private dire(q: Quete, texte: string, sauf?: string) { for (const s of this.presents(q)) if (s.f.id !== sauf) this.p.info(s.f.id, texte, 'quete'); }
-  private publier(q: Quete) { for (const s of this.presents(q)) this.p.travaux.publier(s.f.id); }
+  private presents(q: Groupe) { return q.equipe.flatMap((j) => { const s = this.p.sessions.get(j); return s?.liaison ? [s] : []; }); }
+  private dire(q: Groupe, texte: string, sauf?: string) { for (const s of this.presents(q)) if (s.f.id !== sauf) this.p.info(s.f.id, texte, 'quete'); }
+  private publier(q: Groupe) { for (const s of this.presents(q)) this.p.travaux.publier(s.f.id); }
   vue(j: string): VueQuete | null { const q = this.de(j); if (!q) return null; const a = this.attente.get(q.o.id); return { q, but: this.but(q, j), noms: Object.fromEntries(q.equipe.map((k) => [k, this.nom(k)])), attente: a && this.p.t - a.t < SIMULTANE_MS ? { par: a.par, lot: a.lot } : null }; }
   invitations(j: string) { return (this.invites.get(j) ?? []).filter((i) => i.fin > this.p.t && this.par(i.id)); }
   /** Qui est de l'équipe porte les caisses ; personne d'autre. */
@@ -35,7 +45,7 @@ export class Quetes {
   // -------------------------------------------------------------- l'équipe
   prendre(s: Session, id: string): string {
     const p = this.p, o = p.travaux.queteLue(s.f.id, id) ?? refuser('Cette annonce n’est plus là. Les tableaux changent deux fois par jour'), w = p.posMonde(s); if (s.siege || s.walk.aboard) refuser('Descendez lire l’annonce'); if (!dans(w, o.de)) refuser('Approchez-vous du tableau');
-    if (this.de(s.f.id)) refuser('Une quête à plusieurs à la fois. Finissez l’autre, ou quittez-la depuis le carnet'); if (this.prises.includes(id)) refuser('Une autre équipe s’en est déjà chargée');
+    if (this.groupe(s.f.id)) refuser('Une quête à plusieurs à la fois. Finissez l’autre, ou quittez-la depuis le carnet'); if (this.prises.includes(id)) refuser('Une autre équipe s’en est déjà chargée'); if (estRoute(o)) return this.routes.prendre(s, o);
     const D = droitDeVol(o), q: Quete = { o, equipe: [s.f.id], caisses: ([0, 1] as const).flatMap((lot) => Array.from({ length: CAISSES_PAR_LOT }, () => ({ id: '', lot, m: 0, charge: null, livre: null, la: false }))), lots: [{ proche: D, volants: {}, arrive: null }, { proche: D, volants: {}, arrive: null }], pas: 0, gestes: {}, vu: p.rangement.maintenant() };
     this.garnir(q, q.caisses, s); this.e.cours.push(q); this.sale(); p.travaux.publier(); return `${o.titre}. Les caisses sont à vos pieds. Il faudra être au moins deux à l’arrivée`;
   }
@@ -46,26 +56,26 @@ export class Quetes {
   }
   private oublier(id: string) { this.ou.delete(id); this.mains.delete(id); }
   inviter(s: Session, id: string, j: string): string {
-    const p = this.p, q = this.mienne(s, id), a = p.sessions.get(j); if (!a?.liaison || j === s.f.id) return refuser('Cette personne n’est pas en jeu'); if (!s.f.friends.includes(j) && plat(p.posMonde(a), p.posMonde(s)) > PRES) refuser('Invitez vos contacts, ou quelqu’un tout près');
-    if (comDe(p)?.bloque(s.f.id, j)) refuser('Invitation impossible'); if (q.equipe.includes(j)) refuser(`${a.f.name} est déjà de l’équipe`); if (q.equipe.length >= EQUIPE_MAX) refuser('L’équipe est au complet'); if (this.de(j)) refuser(`${a.f.name} a déjà une quête en cours`);
+    const p = this.p, q = this.notre(s, id), a = p.sessions.get(j); if (!a?.liaison || j === s.f.id) return refuser('Cette personne n’est pas en jeu'); if (!s.f.friends.includes(j) && plat(p.posMonde(a), p.posMonde(s)) > PRES) refuser('Invitez vos contacts, ou quelqu’un tout près');
+    if (comDe(p)?.bloque(s.f.id, j)) refuser('Invitation impossible'); if (q.equipe.includes(j)) refuser(`${a.f.name} est déjà de l’équipe`); if (q.equipe.length >= EQUIPE_MAX) refuser('L’équipe est au complet'); if (this.groupe(j)) refuser(`${a.f.name} a déjà une quête en cours`);
     const l = this.invitations(j); if (l.some((i) => i.id === id)) refuser('L’invitation est déjà partie'); if (l.length >= 3) refuser(`${a.f.name} a déjà plusieurs invitations`);
     this.invites.set(j, [...l, { id, titre: q.o.titre, de: s.f.id, nom: s.f.name, fin: p.t + INVITATION_MS }]); p.travaux.publier(j); p.info(j, `${s.f.name} vous propose « ${q.o.titre} »`, 'quete'); return `Invitation envoyée à ${a.f.name}`;
   }
   repondre(s: Session, id: string, oui: boolean): string {
-    const j = s.f.id, i = this.invitations(j).find((k) => k.id === id) ?? refuser('Cette invitation n’est plus valable'), q = this.par(id)!; if (oui) { if (this.de(j)) refuser('Vous avez déjà une quête en cours'); if (q.equipe.length >= EQUIPE_MAX) refuser('L’équipe est au complet'); }
+    const j = s.f.id, i = this.invitations(j).find((k) => k.id === id) ?? refuser('Cette invitation n’est plus valable'), q = this.par(id)!; if (oui) { if (this.groupe(j)) refuser('Vous avez déjà une quête en cours'); if (q.equipe.length >= EQUIPE_MAX) refuser('L’équipe est au complet'); }
     this.invites.set(j, this.invitations(j).filter((k) => k.id !== id)); if (!oui) { this.p.travaux.publier(j); this.p.info(i.de, `${s.f.name} préfère ne pas venir`); return 'Invitation déclinée'; }
     q.equipe.push(j); this.sale(); this.p.portee.voir(s, true); this.publier(q); this.dire(q, `${s.f.name} rejoint l’équipe`, j); return `Vous êtes de l’équipe : ${q.o.titre}`;
   }
   quitter(s: Session, id: string): string {
-    const q = this.mienne(s, id), j = s.f.id, i = this.p.etat.tenu(j); if (i?.fret?.travail === id) { this.p.poserCharge(i, this.p.posMonde(s)); s.origine = null; } q.equipe.splice(q.equipe.indexOf(j), 1); this.buts.delete(j); const a = this.attente.get(id); if (a?.par === j) this.attente.delete(id);
-    if (!q.equipe.length) { this.clore(q); this.p.travaux.publier(); return 'L’équipe est dissoute, l’annonce repart au tableau'; } this.sale(); this.publier(q); this.p.travaux.publier(j); this.dire(q, `${s.f.name} quitte l’équipe`); return 'Vous quittez l’équipe. Votre part vous sera versée à la fin';
+    const q = this.notre(s, id), j = s.f.id, i = this.p.etat.tenu(j); if (i?.fret?.travail === id) { this.p.poserCharge(i, this.p.posMonde(s)); s.origine = null; } q.equipe.splice(q.equipe.indexOf(j), 1); this.buts.delete(j); const a = this.attente.get(id); if (a?.par === j) this.attente.delete(id);
+    if (!q.equipe.length) { this.clore(q); this.p.travaux.publier(); return 'L’équipe est dissoute, l’annonce repart au tableau'; } this.sale(); this.publier(q); this.p.travaux.publier(j); this.dire(q, `${s.f.name} quitte l’équipe`); return 'Vous quittez l’équipe. Votre part sera versée si les autres vont au bout';
   }
-  private clore(q: Quete) { for (const c of q.caisses) this.oublier(c.id); this.p.travaux.oterCharge(q.caisses.map((c) => c.id)); this.attente.delete(q.o.id); this.dernier.delete(q.o.id); this.dit.delete(q.o.id); for (const j of q.equipe) this.buts.delete(j); this.e.cours.splice(this.e.cours.indexOf(q), 1); this.sale(); }
+  private clore(q: Groupe) { if (effacee(q)) { this.routes.vider(q); this.routes.oublier(q.o.id); for (const j of q.equipe) this.buts.delete(j); this.e.routes.splice(this.e.routes.indexOf(q), 1); this.sale(); return; } for (const c of q.caisses) this.oublier(c.id); this.p.travaux.oterCharge(q.caisses.map((c) => c.id)); this.attente.delete(q.o.id); this.dernier.delete(q.o.id); this.dit.delete(q.o.id); for (const j of q.equipe) this.buts.delete(j); this.e.cours.splice(this.e.cours.indexOf(q), 1); this.sale(); }
   /** Compte effacé : la personne sort de toutes les équipes. */
-  effacer(j: string) { this.invites.delete(j); const q = this.de(j); if (!q) return; q.equipe.splice(q.equipe.indexOf(j), 1); this.buts.delete(j); if (!q.equipe.length) this.clore(q); this.sale(); }
+  effacer(j: string) { this.invites.delete(j); const q = this.groupe(j); if (!q) return; q.equipe.splice(q.equipe.indexOf(j), 1); this.buts.delete(j); if (!q.equipe.length) this.clore(q); this.sale(); }
   /** Caisse perdue, partie avec un véhicule rangé, ou arrivée sans avoir fait la route : une neuve au départ. */
   refaire(s: Session, id: string): string {
-    const p = this.p, q = this.mienne(s, id); if (s.siege || s.walk.aboard) refuser('Descendez d’abord'); if (!dans(p.posMonde(s), q.o.de)) refuser(`Les neuves sont à ${q.o.de.label}`);
+    const p = this.p, g = this.notre(s, id); if (effacee(g)) return this.routes.refaire(s, g); const q = g; if (s.siege || s.walk.aboard) refuser('Descendez d’abord'); if (!dans(p.posMonde(s), q.o.de)) refuser(`Les neuves sont à ${q.o.de.label}`);
     const l = q.caisses.filter((c) => !c.la && this.perdue(q, c)); if (!l.length) refuser('Aucune caisse ne manque'); this.garnir(q, l, s); this.sale(); this.publier(q); return l.length > 1 ? `${l.length} caisses neuves. Leur route est à refaire` : 'Une caisse neuve. Sa route est à refaire';
   }
   private perdue(q: Quete, c: CaisseQuete) { const w = this.place(c); return !w || dans(w, q.o.vers) && c.m < this.requis(q); }
@@ -114,9 +124,9 @@ export class Quetes {
 
   // -------------------------------------------------------------- trois fois par seconde
   suivre() {
-    const p = this.p, h = p.rangement.maintenant(); for (const q of [...this.e.cours]) {
+    const p = this.p, h = p.rangement.maintenant(), dt = this.routes.pas(); for (const q of this.toutes) {
       const l = this.presents(q); if (!l.length) { if (h - q.vu > ABANDON) { this.clore(q); p.travaux.publier(); } continue; } if (h - q.vu > 600_000) { q.vu = h; this.sale(); }
-      this.avancer(q); const a = this.attente.get(q.o.id); if (a && p.t - a.t >= SIMULTANE_MS) { this.attente.delete(q.o.id); this.publier(q); } for (const s of l) { const b = this.but(q, s.f.id); if (this.buts.get(s.f.id) !== b) { this.buts.set(s.f.id, b); p.travaux.publier(s.f.id); } }
+      if (effacee(q)) { this.routes.suivre(q, l, dt); continue; } this.avancer(q); const a = this.attente.get(q.o.id); if (a && p.t - a.t >= SIMULTANE_MS) { this.attente.delete(q.o.id); this.publier(q); } for (const s of l) { const b = this.but(q, s.f.id); if (this.buts.get(s.f.id) !== b) { this.buts.set(s.f.id, b); p.travaux.publier(s.f.id); } }
     }
     for (const [j, l] of this.invites) { const n = this.invitations(j); if (n.length === l.length) continue; if (n.length) this.invites.set(j, n); else this.invites.delete(j); p.travaux.publier(j); }
     if (p.tick % 1200 < 20) for (const [k, t] of Object.entries(this.e.faits)) if (p.t - t > 3600_000) { delete this.e.faits[k]; this.sale(); }

@@ -9,7 +9,7 @@ import { CreateBox } from '@babylonjs/core/Meshes/Builders/boxBuilder';
 import { CreatePlane } from '@babylonjs/core/Meshes/Builders/planeBuilder';
 import type { Mesh } from '@babylonjs/core/Meshes/mesh';
 import type { Scene } from '@babylonjs/core/scene';
-import { GESTES_QUETE, toutesLa, PAS_REPARATION, rondPrime, usureDe, type ItemEnt, type Offre, type Travail, type Vec3, type VueTravaux } from '@roader/content';
+import { estRoute, GESTES_QUETE, toutesLa, PAS_REPARATION, rondPrime, usureDe, type ItemEnt, type Offre, type Travail, type Vec3, type VueRoute, type VueTravaux } from '@roader/content';
 import { arrivee, cadre, cantonDe, halle, MURS_HALLE, PONTS, actif, surMur } from '@roader/world';
 import type { Act } from '@roader/protocol';
 import type { Pick } from '../render/api.ts';
@@ -61,7 +61,7 @@ export class Annonces {
     for (const k of this.dites.keys()) if (!n.has(k)) this.dites.delete(k); this.consignes = n; if (this.aDire && performance.now() - this.aDire.t > 900 && !document.querySelector('.roader-ui .lieu')) { const c = n.get(this.aDire.id); this.aDire = null; if (c && c.phase !== 'route' && (c.phase !== 'chercher' || c.gps === 'Vous y êtes')) ui.toast(c.court ?? c.phrase, undefined, v.quete ? 'quete' : undefined); }
     const cle = JSON.stringify([...n]); if (cle !== this.publie) { this.publie = cle; ui.set({ consignes: Object.fromEntries(n) }); }
   }
-  recevoir(v: VueTravaux) { this.vue = v; this.montre = ''; for (const o of v.tableau?.offres ?? []) if (o.fret) prechargerObjet(o.fret.def); if (v.tableau?.quete || v.quete) prechargerObjet('caisse_bois'); }
+  recevoir(v: VueTravaux) { this.vue = v; this.montre = ''; for (const o of v.tableau?.offres ?? []) if (o.fret) prechargerObjet(o.fret.def); if (v.tableau?.quete && !estRoute(v.tableau.quete) || v.quete) prechargerObjet('caisse_bois'); }
   entendre(id: string, text: string, until: number) { this.cb = { id, text, until }; }
   /** Halles proches : une planche de liège et une carte sur le mur qui regarde la route. */
   private halles() {
@@ -124,11 +124,17 @@ export class Annonces {
   private invites = new Map<string, number>();
   /** Quête à plusieurs : répondre à une invitation, décrocher le papier, tenir un contact, inviter qui l'on regarde. */
   private quete(c: Choice, x: Regard): Choice | null {
-    const v = this.vue!, w = x.pick, Q = v.quete, t = performance.now(), inv = v.invitations?.[0]; if (inv && !Q && Math.abs(x.speed) < 8) { const rep = (ordre: 'rejoindre' | 'refuser') => () => this.agir({ k: 'quete', ordre, id: inv.id }, 'page'); return { primary: { label: `Rejoindre l’équipe de ${inv.nom}`, run: rep('rejoindre') }, secondary: { label: 'Non merci', run: rep('refuser') }, pick: null, info: inv.titre }; }
-    if (w?.t === 'lieu' && w.what === 'annonce:' + QUETE) { const o = v.tableau?.quete, seul = { primary: null, secondary: null, pick: null }; if (!o) return seul; if (v.pris.includes(o.id)) return { ...seul, info: Q?.q.o.id === o.id ? 'Celle-ci est à votre équipe' : 'Une autre équipe s’en charge' }; return Q ? { ...seul, info: 'Votre équipe a déjà une quête' } : { ...seul, primary: { label: 'Décrocher pour une équipe', run: () => this.agir({ k: 'quete', ordre: 'prendre', id: o.id }, 'page') } }; }
+    const v = this.vue!, w = x.pick, Q = v.quete, R = v.route, t = performance.now(), inv = v.invitations?.[0]; if (inv && !Q && !R && Math.abs(x.speed) < 8) { const rep = (ordre: 'rejoindre' | 'refuser') => () => this.agir({ k: 'quete', ordre, id: inv.id }, 'page'); return { primary: { label: `Rejoindre l’équipe de ${inv.nom}`, run: rep('rejoindre') }, secondary: { label: 'Non merci', run: rep('refuser') }, pick: null, info: inv.titre }; }
+    if (w?.t === 'lieu' && w.what === 'annonce:' + QUETE) { const o = v.tableau?.quete, seul = { primary: null, secondary: null, pick: null }; if (!o) return seul; if (v.pris.includes(o.id)) return { ...seul, info: (Q?.q.o.id ?? R?.id) === o.id ? 'Celle-ci est à votre équipe' : 'Une autre équipe s’en charge' }; return Q || R ? { ...seul, info: 'Votre équipe a déjà une quête' } : { ...seul, primary: { label: estRoute(o) ? 'Décrocher, seul ou à plusieurs' : 'Décrocher pour une équipe', run: () => this.agir({ k: 'quete', ordre: 'prendre', id: o.id }, 'page') } }; }
+    if (R) return this.feuilleTenue(c, x, R);
     if (!Q || x.seat !== null || x.aboard) return null; const i = w?.t === 'item' ? x.items.get(w.id) : null;
     if (i?.fret?.travail === Q.q.o.id && !x.held && toutesLa(Q.q)) { const a = Q.attente, lot = Q.q.caisses.find((k) => k.id === i.id)?.lot, qui = a && a.par !== ui.get().me?.id ? Q.noms[a.par] ?? 'Quelqu’un' : null, info = qui && a!.lot !== lot ? `${qui} tient l’autre lot` : qui ? `${qui} tient déjà ce lot. Prenez l’autre : ${Q.q.o.lots[lot ? 0 : 1]}` : `Contact ${Q.q.pas + 1} sur ${GESTES_QUETE}. Une personne à chaque lot, en même temps`; return { ...c, primary: { label: `Tenir le contact : ${Q.q.o.lots[lot ?? 0]}`, run: () => this.agir({ k: 'quete', ordre: 'geste', id: Q.q.o.id, item: i.id }, 'outil') }, /* rien d'autre sous la main : ouvrir la caisse par erreur ferait manquer le contact */ secondary: null, info }; }
-    if (w || x.held) return null; const f = this.face(); if (!f || Q.q.equipe.includes(f.id) || t < (this.invites.get(f.id) ?? 0)) return null; return { ...c, primary: { label: `Proposer la quête à ${f.nom}`, run: () => { this.invites.set(f.id, t + 120_000); this.agir({ k: 'quete', ordre: 'inviter', id: Q.q.o.id, joueur: f.id }, 'page'); } } };
+    if (w || x.held) return null; return this.proposer(c, Q.q.o.id, Q.q.equipe);
+  }
+  private proposer(c: Choice, id: string, equipe: readonly string[]): Choice | null { const f = this.face(), t = performance.now(); if (!f || equipe.includes(f.id) || t < (this.invites.get(f.id) ?? 0)) return null; return { ...c, primary: { label: `Proposer la quête à ${f.nom}`, run: () => { this.invites.set(f.id, t + 120_000); this.agir({ k: 'quete', ordre: 'inviter', id, joueur: f.id }, 'page'); } } }; }
+  /** Route effacée : la feuille en main, on demande si c'est bien ici ; rien ne dit d'avance qu'on approche. */
+  private feuilleTenue(c: Choice, x: Regard, R: VueRoute): Choice | null {
+    if (x.seat !== null || x.aboard) return null; if (x.held?.fret?.travail === R.id) return x.held.fret.feuille === 'c' || Math.abs(x.speed) > 0.6 ? null : { ...c, secondary: { label: 'C’est ici', garde: true, run: () => this.agir({ k: 'quete', ordre: 'comparer', id: R.id, item: x.held!.id }, 'page') } }; return x.pick || x.held ? null : this.proposer(c, R.id, R.equipe);
   }
   private depart = (p: Vec3) => { const g = PONTS.find((q) => q.id === 'garage'); return !!g && plat([g.x, 0, g.z], p) < 40; };
   /** Le geste qui termine ce travail, s'il est possible d'ici. */

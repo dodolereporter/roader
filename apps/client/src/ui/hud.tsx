@@ -33,9 +33,9 @@ const Convoy = memo(function Convoy() {
 
 const Hints = memo(function Hints() {
   const hints = useUi((s) => s.hints), roule = useUi((s) => (s.mode === 'volant' || s.mode === 'passager') && Math.abs(s.speed) > 8), held = useUi((s) => s.held), touch = useUi((s) => s.touch), api = useApi();
-  const press = (h: Hint, i: number) => api.press(h.key === 'secondaire' || h.key === settings.keys.secondaire || h.key.toUpperCase() === keyName(settings.keys.secondaire!) || (i > 0 && h.key !== 'agir') ? 'secondaire' : 'agir');
+  const press = (h: Hint, i: number) => api.press(h.key === 'geste' ? 'geste' : h.key === 'secondaire' || h.key === settings.keys.secondaire || h.key.toUpperCase() === keyName(settings.keys.secondaire!) || (i > 0 && h.key !== 'agir') ? 'secondaire' : 'agir');
   return <div className="hints" aria-live="polite">
-    {held && <p className="tenu">En main : {itemDef(held.def).label}{held.part ? `, ${Math.round(held.part.cond * 100)} %` : ''}</p>}
+    {held && !held.fret?.feuille /* on la voit, et le mot couvrirait le dessin */ && <p className="tenu">En main : {itemDef(held.def).label}{held.part ? `, ${Math.round(held.part.cond * 100)} %` : ''}</p>}
     {hints.length > 0 && !roule && <div>{hints.filter((h) => !touch || !/la radio$/.test(h.label)).slice(0, 4).map((h, i) => touch && h.key !== '×'
       ? <button type="button" key={h.key + h.label} onClick={() => press(h, i)}>{h.label}</button>
       : <p key={h.key + h.label} className={h.key === '×' ? 'refuse' : ''}>{h.key !== '×' && <kbd>{hintKey(h.key)}</kbd>}<span>{h.label}</span></p>)}</div>}

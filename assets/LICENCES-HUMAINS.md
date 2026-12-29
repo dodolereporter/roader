@@ -133,6 +133,21 @@ Ces pièces ont été modifiées : textures réduites, relief calculé, triangle
 
 Combinaisons de mécanicien et de pilote, chemise saharienne, chapeau de brousse : œuvres d’Elvaerwyn. L’en-tête de chaque fichier et la page de son paquet (`suits03`, `shirts02`, `hats03` sous https://static.makehumancommunity.org/assets/assetpacks/) portent toutes deux « CC-BY » sans numéro de version, lues le 28 décembre 2026. Les fiches individuelles `node/…` répondaient 404 ce jour-là. Modèles modifiés par ROADER : écussons effacés, couleurs refaites, bords et ceinture recousus.
 
+## Mouvements à deux
+
+| Ressource | Auteur | Licence | Source |
+| --- | --- | --- | --- |
+| Danser à deux, version composée (`danse.py`) | ROADER, mouvement composé par nous, sans capture | création du projet | - |
+| Danser à deux, version captée, convertie et mise en boucle pour nos personnages (`danse_capt_a.bin`, `danse_capt_b.bin`), prises 60_05 et 61_05 | The data used in this project was obtained from mocap.cs.cmu.edu. The database was created with funding from NSF EIA-0196217. | propre à Carnegie Mellon (usage libre dans un jeu, revente des données interdite) | http://mocap.cs.cmu.edu/ |
+
+Notice de Carnegie Mellon, lue le 28 décembre 2026 dans l'archive du web (http://web.archive.org/web/20260103161944/http://mocap.cs.cmu.edu/, capture du 3 janvier 2026) : le site d'origine ne répondait pas ce jour-là, ni le 29 décembre 2026 (délai dépassé, avec et sans https).
+
+> This data is free for use in research projects. You may include this data in commercially-sold products, but you may not resell this data directly, even in converted form. If you publish results obtained using this data, we would appreciate it if you would send the citation to your published paper to jkh+mocap@cs.cmu.edu, and also would add this text to your acknowledgments section: The data used in this project was obtained from mocap.cs.cmu.edu. The database was created with funding from NSF EIA-0196217.
+
+Foire aux questions du même site (capture du 5 février 2026) : « The motion capture data may be copied, modified, or redistributed without permission. »
+
+Revente de ces données interdite, même converties. Le dépôt est public : les deux fichiers y figurent seulement comme éléments du jeu, déjà reportés sur nos personnages. Les captures brutes n'y sont pas et ne doivent pas y être ajoutées.
+
 ## Écarté
 
 - Melon et chapeau de paille d'origine, ballerines, chapeau de mage, mitaines, trois paires de lunettes, casquette gavroche, vieux pull, bottes de pluie : la page du paquet et l'en-tête du fichier ou de la géométrie ne disent pas la même licence, ou la page d'origine n'a pas pu être lue.

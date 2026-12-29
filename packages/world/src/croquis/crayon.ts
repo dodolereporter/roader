@@ -1,0 +1,18 @@
+import type { regarder } from './regarder.ts';
+type Regard = ReturnType<typeof regarder>;
+/** Le crayon : deux passes de trait un peu tremblées, hachures pour l'ombre, et le dessin qui s'éteint loin du sujet. Rend l'encre seule, un octet par point ; le papier est peint par le client. */
+export function crayonner(R: Regard, graine: number): Uint8Array {
+  const { W, H, prof, id, nx, ny, nz, ton, reperes, routes } = R, E = new Float32Array(W * H), T = new Float32Array(W * H), lui = (k: number) => id[k]! < 2e6 && reperes.has(id[k]! % 1e6);
+  let cx = 0, cy = 0, m = 0; for (let k = 0; k < W * H; k++) if (lui(k)) { cx += k % W; cy += Math.floor(k / W); m++; } cx = m ? cx / m : W / 2; cy = m ? cy / m : H / 2;
+  for (let y = 0; y < H - 1; y++) for (let x = 0; x < W - 1; x++) { const k = y * W + x; let e = routes[k]! * (prof[k]! < 150 ? 0.95 : 0.7); for (const q of [k + 1, k + W]) { const a = prof[k]!, b = prof[q]!, p = Math.min(a, b), sol = id[k]! <= 2 && id[q]! <= 2; let w = 0; if (id[k] !== id[q]) w = sol && Math.abs(a - b) < p * 0.08 + 3 ? 0.55 : 1; else if (a < 1e8 && b < 1e8 && Math.abs(a - b) > p * (id[k] === 1 ? 0.12 : id[k] === 3 ? 0.2 : 0.03) + (id[k] === 1 ? 5 : 0.8)) w = id[k] === 3 ? 0.45 : 0.85; else if (id[k]! > 3 && id[k]! < 2e6 && nx[k]! * nx[q]! + ny[k]! * ny[q]! + nz[k]! * nz[q]! < 0.8) w = 0.65;
+        if (w) { const loin = id[k]! >= 4e6 || id[q]! >= 4e6 ? 0.5 : lui(k) || lui(q) ? 1.25 : p < 120 ? 0.9 : p < 500 ? 0.72 : p < 1500 ? 0.5 : 0.36; e = Math.max(e, w * loin); } } E[k] = e; T[k] = ton[k]! * (lui(k) ? 1.15 : prof[k]! > 900 ? 0 : 0.8); }
+  const H2 = (a: number, b: number) => { let h = Math.imul(a, 374761393) + Math.imul(b, 668265263) + graine * 69069 | 0; h = Math.imul(h ^ h >>> 13, 1274126177); return ((h ^ h >>> 16) >>> 0) / 4294967296; }, bruit = (x: number, y: number) => { const a = Math.floor(x), b = Math.floor(y), u = x - a, v = y - b, s = u * u * (3 - 2 * u), t = v * v * (3 - 2 * v); return (H2(a, b) * (1 - s) + H2(a + 1, b) * s) * (1 - t) + (H2(a, b + 1) * (1 - s) + H2(a + 1, b + 1) * s) * t; };
+  const lire = (A: Float32Array, x: number, y: number) => { const a = Math.floor(x), b = Math.floor(y); if (a < 0 || b < 0 || a >= W - 1 || b >= H - 1) return 0; const u = x - a, v = y - b, k = b * W + a; return (A[k]! * (1 - u) + A[k + 1]! * u) * (1 - v) + (A[k + W]! * (1 - u) + A[k + W + 1]! * u) * v; };
+  const out = new Uint8Array(W * H), L = W / 900; for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+    const X = x / L, Y = y / L, w1 = (bruit(X / 34, Y / 34) - 0.5) * 5 * L, w2 = (bruit(X / 34 + 50, Y / 34) - 0.5) * 5 * L, v1 = (bruit(X / 47 + 9, Y / 47 + 70) - 0.5) * 7 * L, v2 = (bruit(X / 47 + 90, Y / 47) - 0.5) * 7 * L, grain = bruit(X / 1.3, Y / 1.3) * 0.6 + bruit(X / 2.7, Y / 2.7) * 0.4, pr = 0.7 + 0.5 * bruit(X / 60 + 3, Y / 60);
+    const rx = (x - cx) / (W * 0.52), ry = (y - cy) / (H * 0.62), r = Math.hypot(rx, ry) + (bruit(X / 70, Y / 70 + 33) - 0.5) * 0.35, f = Math.max(0, Math.min(1, (1.06 - r) * 3.2));
+    let d = Math.max(lire(E, x + w1, y + w2) * 0.95, lire(E, x + v1 + 0.8, y + v2 + 0.6) * 0.6) * pr * f; const t = lire(T, x + w1, y + w2) * f * Math.max(0.35, Math.min(1, 1.25 - r));
+    if (t > 0.1) { const h1 = (X * 0.72 + Y * 0.7 + bruit(X / 40, Y / 40) * 6) % 6.2 / 6.2, h2 = (X * 0.9 - Y * 0.45 + bruit(X / 40 + 7, Y / 40) * 6) % 6.8 / 6.8, tr = (h: number) => Math.max(0, 1 - Math.abs((h + 1) % 1 - 0.5) * 5); d = Math.max(d, tr(h1) * Math.min(0.5, t * 0.75)); if (t > 0.5) d = Math.max(d, tr(h2) * (t - 0.3) * 0.7); }
+    out[y * W + x] = Math.round(Math.min(0.92, d * (0.62 + grain * 1.05)) * 255); }
+  return out;
+}

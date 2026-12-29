@@ -18,6 +18,7 @@ import { Comptes } from './comptes.ts';
 import { adresseDe, Debit } from './debit.ts';
 import { Etat } from './etat.ts';
 import { secretCorbeille } from './corbeille.ts';
+import { filCroquis } from '@roader/world/annonces';
 import { adressePublique, type Fournisseur } from './fournisseurs.ts';
 import { Partie } from './partie.ts';
 import { routesPhotos } from './photos.ts';
@@ -35,8 +36,8 @@ async function mettreEnPaquet() { const p = actif?.depart?.(); if (!p) return nu
 const sansPrefixe = (req: http.IncomingMessage) => { if (req.url && /^\/salle(?=[/?]|$)/.test(req.url)) req.url = req.url.slice(6) || '/'; };
 
 export async function demarrer(o: Reglages = {}): Promise<Serveur> {
-  await initPhysics(); const bd = await ouvrirBd({ url: o.url, dossier: o.dossier }), etat = new Etat(bd); let partie: Partie, com: Communication, comptes: Comptes;
-  try { await etat.charger(); partie = new Partie(etat); partie.semer(); if (process.env.EXPO) partie.exposer(); partie.ouvrir(); await etat.sauver(); com = new Communication(partie); await com.charger(); comptes = new Comptes(etat, partie, com, secretCorbeille(o.dossier ?? join(RACINE, 'data'), o.secret)); await comptes.charger(); } catch (e) { await bd.fermer().catch(() => {}); throw e; }
+  await initPhysics(); const garde = secretCorbeille(o.dossier ?? join(RACINE, 'data'), o.secret); filCroquis.secret = createHash('sha256').update('croquis|' + garde).digest('hex'); const bd = await ouvrirBd({ url: o.url, dossier: o.dossier }), etat = new Etat(bd); let partie: Partie, com: Communication, comptes: Comptes;
+  try { await etat.charger(); partie = new Partie(etat); partie.semer(); if (process.env.EXPO) partie.exposer(); partie.ouvrir(); await etat.sauver(); com = new Communication(partie); await com.charger(); comptes = new Comptes(etat, partie, com, garde); await comptes.charger(); } catch (e) { await bd.fermer().catch(() => {}); throw e; }
 
   void (depart ??= mettreEnPaquet()).catch(() => {}); // prêt avant le premier client
   const web = http.createServer(); web.on('upgrade', sansPrefixe);

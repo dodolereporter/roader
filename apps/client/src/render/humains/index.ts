@@ -30,6 +30,8 @@ import { Poupee } from './poupee.ts';
 import { Squelette } from './squelette.ts';
 
 export type { EtatHumain, Geste, Volant } from './anim.ts';
+/** Visage d'un geste à deux : on se sourit, les sourcils vivent. */
+const visageDuo = (n: string, t: number): Record<string, number> => { const s = 0.5 + 0.1 * Math.sin(t * 1.7 + (n.endsWith('_b') ? 2 : 0)); return { mouthSmileLeft: s, mouthSmileRight: s * 0.94, cheekSquintLeft: s * 0.75, cheekSquintRight: s * 0.7, eyeSquintLeft: s * 0.35, eyeSquintRight: s * 0.35, browInnerUp: 0.15 }; };
 export * from './donnees.ts';
 export type QualiteHumain = 'mobile' | 'bas' | 'moyen' | 'haut';
 export interface OptionsHumains { url?: string; qualite?: QualiteHumain }
@@ -256,7 +258,7 @@ export class Humain {
   /** Expression ponctuelle, noms usuels (jawOpen, mouthSmileLeft...) de 0 à 1 ; null rend la main à l'humeur. */
   exprimer(e: Record<string, number> | null) { this.forcees = e ?? {}; }
   private visage(dt: number) {
-    const b = { ...this.humeurs, ...this.forcees } as Record<string, number>, t = this.anim; if (this.etat.geste === 'parler') { const a = performance.now() / 1000, o = Math.max(0, Math.sin(a * 13) * 0.5 + Math.sin(a * 7.3) * 0.5) * 0.35; b.jawOpen = (b.jawOpen ?? 0) + o; b.mouthFunnel = Math.max(0, Math.sin(a * 5.1)) * 0.3; }
+    const t = this.anim, du = t.enDuo, b = { ...this.humeurs, ...(du && visageDuo(du.n, du.t)), ...this.forcees } as Record<string, number>; if (this.etat.geste === 'parler') { const a = performance.now() / 1000, o = Math.max(0, Math.sin(a * 13) * 0.5 + Math.sin(a * 7.3) * 0.5) * 0.35; b.jawOpen = (b.jawOpen ?? 0) + o; b.mouthFunnel = Math.max(0, Math.sin(a * 5.1)) * 0.3; }
     this.cligne -= dt; let cl = 0; if (this.cligne < 0.16) cl = Math.sin(borne(1 - this.cligne / 0.16) * Math.PI); if (this.etat.geste === 'dormir') cl = 1; if (this.cligne < 0) this.cligne = Math.random() < 0.15 ? 0.3 : 1.6 + Math.random() * 4.5; const bas = Math.max(0, t.yeux.t) * 0.9; b.eyeBlinkLeft = Math.max(b.eyeBlinkLeft ?? 0, cl, bas); b.eyeBlinkRight = Math.max(b.eyeBlinkRight ?? 0, cl, bas);
     let cle = ''; const k = 1 - Math.exp(-dt * 12); for (const n of new Set([...this.expr.keys(), ...Object.keys(b)])) { const v0 = this.expr.get(n) ?? 0, but = b[n] ?? 0, v = n.startsWith('eyeBlink') ? but : v0 + (but - v0) * k; if (v < 0.004 && !but) this.expr.delete(n); else this.expr.set(n, v); if (v >= 0.004) cle += n + Math.round(v * 60); }
     if (cle === this.exprDite) return; this.exprDite = cle; this.bouche = (this.expr.get('jawOpen') ?? 0) > 0.015 || (this.expr.get('mouthSmileLeft') ?? 0) > 0.45; const c = this.usine.corps, B = this.Bv; B.set(this.B); const e = this.echelle; for (const [n, v] of this.expr) c.ajouter(B, 'e:' + n, v * e); const so = this.donnees.sourcils; for (const p of this.parties) {

@@ -4,6 +4,7 @@ import type { Habitacle } from './habitacle.ts';
 import { verifierRoues, type JeuxRoues, type Roues } from './roues.ts';
 import { verifierAutocollants, type Autocollant } from './autocollants.ts';
 export * from './autocollants.ts';
+export * from './gestes-duo.ts';
 import { verifierCarrosserie, type Carrosserie } from './carrosserie.ts';
 export * from './carrosserie.ts';
 import type { Revetements } from './revetements.ts';
@@ -12,6 +13,7 @@ import { modeleDe, MODELES, type CleModele } from './modeles.ts';
 import { INTERIEURS, type Interieur } from './interieurs.ts';
 import type { Tenue } from './sherlock.ts';
 import type { Lot } from './recolte.ts';
+import type { Feuille } from './route.ts';
 export { hautA, INTERIEURS, type Fixe, type Interieur } from './interieurs.ts';
 export { modeleDe, MODELES, type CleModele, type Modele } from './modeles.ts';
 export { CHARNIERE, COURSE, patin, PEDALES, type Pedales } from './pedales.ts';
@@ -349,7 +351,7 @@ export interface ItemEnt {
   /** Meuble de rangement partagé. */ partage?: PartageMeuble;
   /** Prêté : à qui, quand ; `m` le meuble partagé où il se rend, sinon `de` la place d'où il vient. */ emprunt?: { q: string; t: number; m?: string; de?: ItemLoc }; /** objet rare que son propriétaire a ouvert au groupe */ prete?: true;
   /** Pris dans le décor : la place qu'il occupait. Sans valeur, hors des styles et des primes. */ ramasse?: string;
-  /** Charge confiée pour un travail : elle n'est à personne, son poids est celui de ce qu'elle contient. */ fret?: { travail: string; kg: number; nom: string };
+  /** Charge confiée pour un travail : elle n'est à personne, son poids est celui de ce qu'elle contient. */ fret?: { travail: string; kg: number; nom: string; /** feuille de croquis d'une route effacée */ feuille?: Feuille };
 }
 /** Poids réel d'un objet, contenu confié compris. */
 export const masseDe = (i: Pick<ItemEnt, 'def' | 'fret'>) => i.fret?.kg ?? itemDef(i.def).mass;
@@ -438,6 +440,7 @@ export * from './rangement.ts';
 export * from './couchages.ts';
 export * from './travaux.ts';
 export * from './quetes.ts';
+export * from './route.ts';
 export * from './sherlock.ts';
 export * from './recolte.ts';
 export * from './garnitures.ts';

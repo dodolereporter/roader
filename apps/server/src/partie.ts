@@ -25,6 +25,7 @@ import { Portee } from './portee.ts';
 import { Travaux } from './travaux.ts';
 import { Quetes } from './quetes.ts';
 import { Recoltes } from './recolte.ts';
+import { Duos } from './duos.ts';
 import { Trocs } from './troc.ts';
 
 export interface Liaison { envoyer<K extends keyof ToClient>(k: K, m: ToClient[K]): void; fermer(raison: string): void }
@@ -49,10 +50,10 @@ const lieuProche = (p: Vec3) => lieuxAutour(p[0], p[2], 0).find((f) => Math.abs(
 export class PasPret extends Error { constructor(readonly ou: Vec3[]) { super('Sol en route'); } }
 export class Partie {
   sim = new Sim(); sessions = new Map<string, Session>(); tick = 0; /** horloge du monde, en millisecondes depuis sa première ouverture */ t: number;
-  absents = new Map<string, number>(); /** heure d'ouverture du serveur */ ouvert = 0; chocs: Chocs; bac: TraverseeBac; ponts: Ponts; trocs: Trocs; travaux: Travaux; quetes: Quetes; recolte: Recoltes; degagement: Degagement; renverses = new Renverses(this); remontee = new Dessous(this); butin = new Butin(this); secrets = new Secrets(this); rangement = new Rangement(this); decor = new Decor(this); departs: Departs; revenirs = new Revenirs(this); readonly portee: Portee; durees = new Float32Array(1200); private kn = 0;
+  absents = new Map<string, number>(); /** heure d'ouverture du serveur */ ouvert = 0; chocs: Chocs; bac: TraverseeBac; ponts: Ponts; trocs: Trocs; duos: Duos; travaux: Travaux; quetes: Quetes; recolte: Recoltes; degagement: Degagement; renverses = new Renverses(this); remontee = new Dessous(this); butin = new Butin(this); secrets = new Secrets(this); rangement = new Rangement(this); decor = new Decor(this); departs: Departs; revenirs = new Revenirs(this); readonly portee: Portee; durees = new Float32Array(1200); private kn = 0;
   private fige = new Map<string, boolean>(); private vuA = new Map<string, Vec3>(); dernierPilote = new Map<string, string>(); private bouge = new Set<string>(); private eau = new Map<string, number>();
   constructor(public etat: Etat) {
-    this.t = this.ouvert = this.reel(); this.departs = new Departs(this); this.portee = new Portee(this); this.sim.recolter(etat.recolteOuverte); this.chocs = new Chocs(this); this.trocs = new Trocs(this); this.travaux = new Travaux(this); this.quetes = new Quetes(this); this.recolte = new Recoltes(this); this.degagement = new Degagement(this); this.bac = new TraverseeBac(this); this.ponts = new Ponts(this);
+    this.t = this.ouvert = this.reel(); this.departs = new Departs(this); this.portee = new Portee(this); this.sim.recolter(etat.recolteOuverte); this.chocs = new Chocs(this); this.trocs = new Trocs(this); this.duos = new Duos(this); this.travaux = new Travaux(this); this.quetes = new Quetes(this); this.recolte = new Recoltes(this); this.degagement = new Degagement(this); this.bac = new TraverseeBac(this); this.ponts = new Ponts(this);
   }
   reel() { return Date.now() - this.etat.epoque; }
 
@@ -158,7 +159,7 @@ export class Partie {
     const y = surfaceY(p[0], p[2]); return y < p[1] + haut && y > p[1] - bas ? y : null; // tuile chargée à l'instant, pas encore visible des rayons
   }
   /** Sol sous les deux pieds : le plus haut sous l'emprise du corps, pour ne pas naître à cheval dans une marche ou un chemin du pont élévateur. */
-  private solPieds(p: Vec3): number | null {
+  solPieds(p: Vec3): number | null {
     let y = this.sol(p); if (y === null) return null; const c = y;
     for (let a = 0; a < 8; a++) { const v = this.sol([p[0] + Math.sin(a * 0.7854) * 0.29, p[1], p[2] + Math.cos(a * 0.7854) * 0.29]); if (v !== null && v > y && v - c < 0.34) y = v; }
     return y;
@@ -330,7 +331,7 @@ export class Partie {
     for (const m of this.etat.modules.values()) if (m.actif) m.e.pose = this.sim.pose(this.corps(m.e.id)!);
     const hello: Hello = { ciel: cielImpose(), you: f.id, now: this.t, me: this.etat.prive(f), players: [...joueurs].flatMap((k) => { const q = this.etat.joueurs.get(k); return q ? [this.etat.public(q, this.present(k))] : []; }), modules: [...this.etat.modules.values()].filter((m) => m.actif).map((m) => m.e),
       items: this.portee.ouvrir(s), bac: this.etat.bac, ferry: this.bac.phase, traversees: this.bac.phases(), ponts: this.ponts.phases(), invite: f.code, spawn: this.selfDe(s), travaux: this.travaux.vue(f.id), ...(this.etat.volOuvert && { vol: true as const }), recolte: this.recolte.ouverte, gisements: this.recolte.etats(), carte: this.recolte.carte(f) };
-    liaison.envoyer('hello', hello); this.decor.annoncer(s); this.trocs.rappeler(f.id); if (arrive) this.info(f.id, arrive); if (bilan) this.info(f.id, bilan); if (this.revenirs.attendu(f.id)) this.info(f.id, (this.revenirs.gene(f.id) ? 'Quelqu’un se tient sur votre place' : 'Votre place est prise') + '. On gare votre convoi tout près, un instant'); { const n = this.etat.possede(f.id).reduce((k, m) => k + (m.e.mots?.length ?? 0), 0); if (n) this.info(f.id, n > 1 ? `${n} mots vous attendent sous l’essuie-glace` : 'Un mot vous attend sous l’essuie-glace'); }
+    liaison.envoyer('hello', hello); this.decor.annoncer(s); this.trocs.rappeler(f.id); this.duos.oublier(f.id); if (arrive) this.info(f.id, arrive); if (bilan) this.info(f.id, bilan); if (this.revenirs.attendu(f.id)) this.info(f.id, (this.revenirs.gene(f.id) ? 'Quelqu’un se tient sur votre place' : 'Votre place est prise') + '. On gare votre convoi tout près, un instant'); { const n = this.etat.possede(f.id).reduce((k, m) => k + (m.e.mots?.length ?? 0), 0); if (n) this.info(f.id, n > 1 ? `${n} mots vous attendent sous l’essuie-glace` : 'Un mot vous attend sous l’essuie-glace'); }
     this.diffuser('player', this.etat.public(f, true), (q) => q !== s); const main = this.etat.tenu(f.id); if (main) this.portee.dire(main, s);
     return s;
   }
@@ -417,6 +418,7 @@ export class Partie {
     if (this.tick % 20 === 0) this.lent();
     if (this.tick % 15 === 7) this.renverses.annoncer();
     if (this.tick % 20 === 10) this.degagement.veiller(); this.degagement.chercher();
+    if (this.tick % 6 === 1) this.duos.veiller();
     if (this.tick % 60 === 35) this.butin.veiller();
     if (this.tick % 60 === 50) this.secrets.veiller();
     if (this.tick % 60 === 5) this.decor.veiller();

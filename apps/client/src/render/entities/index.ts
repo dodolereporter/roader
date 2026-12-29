@@ -18,6 +18,7 @@ import { materialsOf, metaOf } from './matieres.ts';
 import { Lignes } from './reperes.ts';
 import { Library } from './models.ts';
 import { batir, ItemView } from './objets.ts';
+import { basLibre, estFeuille } from './croquis.ts';
 import { coucher } from './ranges.ts';
 import { deuxMains } from './prises.ts';
 import { Joueurs } from './joueurs.ts';
@@ -103,10 +104,18 @@ class Entities implements EntityViewPlus {
     for (const v of this.items.values()) {
       const l = v.ent.loc, deux = deuxMains(v.ent.def); if (l.at !== 'main' || !deux || !v.root.parent || pieceMeca(v.ent.def)?.genre === 'moteur') continue;
       const r = v.root, k = r.scaling.x, { g, d } = v.prises, x = d[0] - g[0], z = d[2] - g[2], m = PORT.set((g[0] + d[0]) / 2 * k, (g[1] + d[1]) / 2 * k, (g[2] + d[2]) / 2 * k), a = Math.atan2(z, x);
+      if (estFeuille(v.ent)) { this.lire(r, l.player === this.localId ? camera : null, m, dt); continue; }
       if (l.player !== this.localId) { r.rotation.set(0, a, 0); m.applyRotationQuaternionInPlace(Quaternion.RotationAxis(Vector3.UpReadOnly, a)); r.position.set(-m.x, -m.y, -m.z); continue; }
       const vue = camera.getDirection(Vector3.LeftHandedForwardReadOnly), site = -Math.asin(Math.max(-1, Math.min(1, vue.y))), q = Quaternion.RotationAxis(Vector3.RightReadOnly, Math.max(0, Math.min(0.75, site)) - site), tout = q.multiply(Quaternion.RotationAxis(Vector3.UpReadOnly, a));
       m.applyRotationQuaternionInPlace(tout); const but = (this.seat ? new Vector3(0, -0.36, 0.36) : new Vector3(0, -0.25 - 0.19 * this.efface, 0.47 - 0.05 * this.efface)).applyRotationQuaternionInPlace(q); r.rotationQuaternion = tout; r.position.copyFrom(but).subtractInPlace(m);
     }
+  }
+  /** Feuille tenue à deux mains, face à soi, sous la ligne d'horizon : on compare dessin et paysage d'un même regard. Baisser les yeux la rapproche. */
+  private pres = 0; private marge = 0.12; private lire(r: TransformNode, camera: Camera | null, m: Vector3, dt: number) {
+    const pli = Quaternion.RotationAxis(Vector3.RightReadOnly, camera ? -1.32 : -1.05); if (!camera) { r.rotationQuaternion = pli; m.applyRotationQuaternionInPlace(pli); r.position.set(-m.x, -m.y + 0.12, -m.z); return; }
+    const vue = camera.getDirection(Vector3.LeftHandedForwardReadOnly), site = -Math.asin(Math.max(-1, Math.min(1, vue.y))); this.pres += (Math.max(0, Math.min(1, (site - 0.1) / 0.2)) * (1 - this.efface) - this.pres) * (1 - Math.exp(-dt * 8)); const k = this.pres * this.pres * (3 - 2 * this.pres), q = Quaternion.RotationAxis(Vector3.RightReadOnly, Math.max(0, (-site - 0.3) * 2.2)); /* un clocher se compare yeux un peu levés ; plus haut, elle descend hors de la vue */
+    const t = Math.tan(camera.fov / 2), z = 0.38 - 0.07 * k /* à bout de bras, les doigts n'en feraient pas le tour */, e = Math.min(0.88 + 0.12 * k, z * t * camera.getEngine().getAspectRatio(camera) * 0.94 / 0.158) /* écran étroit : plus petite, pour la voir entière */; m.scaleInPlace(e / r.scaling.x); r.scaling.setAll(e); this.marge += (basLibre() - this.marge) * (1 - Math.exp(-dt * 6)); const y = Math.max(-0.16 + 0.105 * k, (2 * this.marge - 1) * t * (z - 0.014 * e) + 0.053 * e); /* bord bas au-dessus des actions */
+    r.rotationQuaternion = q.multiply(pli); m.applyRotationQuaternionInPlace(r.rotationQuaternion); r.position.set(0, y - 0.2 * this.efface, z).applyRotationQuaternionInPlace(q).subtractInPlace(m);
   }
   /** Vu par soi : la tasse ou la gourde tenue monte aux lèvres, se penche, redescend ; la main la suit. */
   private gorgee = 0; private aussitot = false;

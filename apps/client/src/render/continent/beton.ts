@@ -13,7 +13,7 @@ const ROUILLE: V3 = [1.0, 0.62, 0.36];
 export class Beton extends Trace {
   /** portions bordées, à droite puis à gauche */ readonly bords: Record<1 | -1, [number, number][]>; readonly C: CotesBeton; readonly mur: Skin; readonly coffre: Skin; readonly fer: Skin; readonly plein: boolean;
   constructor(...a: ConstructorParameters<typeof Trace>) {
-    super(...a); this.bords = { 1: portionsDe(this.o, this.A.long, 1), [-1]: portionsDe(this.o, this.A.long, -1) }; this.C = cotesBeton(this.o); const c = TON[Math.floor(this.r(1) * TON.length)]!; /* grain minéral : la couche de gravier, ramenée au gris, a le granulat fin, sans fissure, d'un béton lavé par la pluie */ this.mur = { l: 3, c, r: 0.95, s: 2.2 }; this.coffre = { l: 3, c: [c[0] * 0.95, c[1] * 0.95, c[2] * 0.96], r: 0.95, s: 2.7 };
+    super(...a); this.bords = { 1: portionsDe(this.o, this.A.long, 1), [-1]: portionsDe(this.o, this.A.long, -1) }; this.C = cotesBeton(this.o); const c = TON[Math.floor(this.r(1) * TON.length)]!; /* grain minéral : la couche de gravier, ramenée au gris, a le granulat fin, sans fissure, d'un béton lavé par la pluie */ this.mur = { l: 3, c, r: 0.95, s: 0.85 }; this.coffre = { l: 3, c: [c[0] * 0.95, c[1] * 0.95, c[2] * 0.96], r: 0.95, s: 1.05 };
     this.fer = RAMBARDE[Math.floor(this.r(2) * RAMBARDE.length)]!; this.plein = this.r(5) < 0.34;
   }
   dessiner(mode: Mode, leger: boolean) {

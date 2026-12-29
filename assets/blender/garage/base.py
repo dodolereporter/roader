@@ -16,6 +16,7 @@ import bmesh
 from mathutils import Matrix, Vector
 from mathutils.bvhtree import BVHTree
 import commun
+import greffe
 import lanieres
 from commun import (V, PI, MATERIAUX, materiau, lerp, borne, pas, chemin, rect, cercle, arc, aire, repere, dans_axe,
                     face_conducteur, face_avant_, face_droite, motif, triangles)
@@ -421,24 +422,72 @@ def bords(T):
             suite.setdefault(a, []).append(b)
     out = []
     while suite:
-        a = next(iter(suite))
-        l = [a]
-        while True:
+        l = [next(iter(suite))]
+        rang = {l[0]: 0}
+        while l:
             q = suite.get(l[-1])
-            if not q:
+            if not q:                 # contour ouvert : il revient sur ses pas, jamais tout droit à travers l'ouverture
+                if len(l) > 2:
+                    out.append(l + l[-2:0:-1])
                 break
             b = q.pop()
             if not q:
                 del suite[l[-1]]
-            if b == a:
-                break
-            l.append(b)
-        if len(l) > 2:
-            out.append(l)
+            if b in rang:             # deux contours se touchent en ce point : celui-ci est bouclé
+                k = rang[b]
+                if len(l) - k > 2:
+                    out.append(l[k:])
+                for v in l[k + 1:]:
+                    del rang[v]
+                l = l[:k + 1]
+                if not k and b not in suite:
+                    break
+            else:
+                rang[b] = len(l)
+                l.append(b)
     return out
 
 
 # ------------------------------------------------------------------ pièces
+def sans_crochet(P, T):
+    """Contours découpés sans les minuscules retours en arrière laissés par la coupe : le joint et le bord roulé y faisaient une pointe."""
+    P = P.copy()
+    for l in bords(T):
+        l = np.array(l)
+        for _ in range(12):
+            q = P[l]
+            a, b = q - np.roll(q, 1, 0), np.roll(q, -1, 0) - q
+            la, lb = np.linalg.norm(a, axis=1), np.linalg.norm(b, axis=1)
+            m = ((a * b).sum(1) < 0.25 * la * lb) & (np.minimum(la, lb) < 0.012)
+            m &= ~np.roll(m, 1)               # jamais deux voisins à la fois
+            if not m.any():
+                break
+            P[l[m]] = ((np.roll(q, 1, 0) + np.roll(q, -1, 0)) / 2)[m]
+    return P
+
+
+def sans_repli(q, d):
+    """Contour décalé d : là où il se retourne dans un coin serré du contour q, les points se rejoignent au lieu de former une pointe."""
+    e = np.roll(q, -1, 0) - q
+    replis = lambda: (e * (np.roll(d, -1, 0) - d)).sum(1) < 0.02 * (e * e).sum(1)
+    d = d.copy()
+    L = len(d)
+    for tour in range(200):
+        m = replis()
+        if not m.any():
+            break
+        # chaque suite de segments retournés se referme sur son milieu ; elle s'élargit d'un point tant qu'elle ne s'ouvre pas
+        for a in np.where(m & ~np.roll(m, 1))[0] if not m.all() else [0]:
+            k = 1
+            while k < L and m[(a + k) % L]:
+                k += 1
+            g = tour // 4
+            i = (np.arange(a - g, a + k + 1 + g)) % L
+            u = np.linspace(0, 1, len(i))[:, None]
+            d[i] = d[i[0]] * (1 - u) + d[i[-1]] * u if np.dot(d[i[-1]] - d[i[0]], q[i[-1]] - q[i[0]]) > 0 else d[i].mean(0) + (q[i] - q[i].mean(0)) * 0.03
+    return d
+
+
 class Piece(commun.Piece):
     """Pièce de base, avec normales imposées et masques d'usure par sommet."""
     # hauteur (m) sous laquelle la boue s'accroche ; None : pièce montée ailleurs, salissure par orientation
@@ -482,6 +531,7 @@ class Piece(commun.Piece):
         P, T = M
         if not len(T):
             raise ValueError('panneau vide : ' + self.nom)
+        P = sans_crochet(P, T)
         N = S.normales(P)
         boucles = bords(T)
         B = {i for l in boucles for i in l}
@@ -520,14 +570,18 @@ class Piece(commun.Piece):
                     prec = ici
                 if dos:       # retour de tôle sous la doublure : aucun jour entre bord et dos
                     k0 = self.levres = getattr(self, 'levres', [])
-                    k0.append((q + c * r - n * bord, q - c * 0.022 - n * ((ep or bord) - 0.0008), -n))
+                    k0.append((q + c * r - n * bord, sans_repli(q, q - c * 0.022) - n * ((ep or bord) - 0.0008), -n))
         P2, N2, T2, U2 = np.concatenate(pts), np.concatenate(nor), np.concatenate(tri), np.concatenate(us)
         self.maille(P2, T2, N2, mat, U2, M4, retourne)
         if dos:
             for a, d_, nn in self.levres:
                 L = len(a)
                 i, j = np.arange(L), np.roll(np.arange(L), -1)
-                self.maille(np.concatenate([a, d_]), np.concatenate([np.stack([i, i + L, j], 1), np.stack([j, i + L, j + L], 1)]), np.concatenate([nn, nn]), dos, None, M4)
+                pl, tl, nl = np.concatenate([a, d_]), np.concatenate([np.stack([i, i + L, j], 1), np.stack([j, i + L, j + L], 1)]), np.concatenate([nn, nn])
+                g = pl[tl]                # un triangle retourné par un crochet du contour se verrait en noir
+                inv = (np.cross(g[:, 1] - g[:, 0], g[:, 2] - g[:, 0]) * nl[tl].sum(1)).sum(1) < 0
+                tl[inv] = tl[inv][:, ::-1]
+                self.maille(pl, tl, nl, dos, None, M4)
             self.levres = []
             Mi = alleger((P, T), max(60, len(T) // 5))
             Ni = S.normales(Mi[0])
@@ -843,13 +897,6 @@ def lire_glb(f):
     return json.loads(b[20:20 + n])
 
 
-def poids_video(j):
-    """Mémoire vidéo de la géométrie, en octets : attributs et indices tels qu'envoyés."""
-    t = {5126: 4, 5125: 4, 5123: 2, 5121: 1, 5122: 2, 5120: 1}
-    k = {'SCALAR': 1, 'VEC2': 2, 'VEC3': 3, 'VEC4': 4}
-    return sum(a['count'] * t[a['componentType']] * k[a['type']] for a in j['accessors'])
-
-
 def exporter(famille, titre, infos=None, niveaux=((0.30, 90), (0.07, 24)), absents_loin=(), libres=(), ao=True, sol=0.0, seuls=None, pres=1.0):
     """Écrit <famille>.glb, .n1.glb, .n2.glb, et sa fiche dans manifeste.json. absents_loin : pièces ôtées du niveau 2 ; pres : part des triangles gardée de près."""
     os.makedirs(GARAGE, exist_ok=True)
@@ -897,13 +944,17 @@ def exporter(famille, titre, infos=None, niveaux=((0.30, 90), (0.07, 24)), absen
                 fiche['pieces'][n]['triangles'].append(triangles(q))
         f = os.path.join(GARAGE, nom)
         _ecrire(f, liste + vides)
+        if i == 1:
+            greffe.rendre_net(os.path.join(GARAGE, f'{famille}.glb'), f, f)
+            for n, k in greffe.compter(f).items():
+                fiche['pieces'][n]['triangles'][1] = k
         if i:
             for q in liste:
                 bpy.data.objects.remove(q)
             for o, n in noms.items():
                 o.name = n
         tri = sum(x['triangles'][i] for x in fiche['pieces'].values() if len(x['triangles']) > i)
-        fiche['fichiers'].append({'nom': nom, 'triangles': tri, 'octets': os.path.getsize(f), 'octets_video': poids_video(lire_glb(f))})
+        fiche['fichiers'].append({'nom': nom, 'triangles': tri, 'octets': os.path.getsize(f), 'octets_video': greffe.poids_video(lire_glb(f))})
         print(f'{nom} : {len(liste)} pièces, {tri} triangles, {os.path.getsize(f) / 1e6:.2f} Mo')
     for n, x in sorted(fiche['pieces'].items(), key=lambda t: -t[1]['triangles'][0]):
         print(f'  {n:28s} {x["triangles"]}')

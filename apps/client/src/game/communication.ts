@@ -18,15 +18,17 @@ import type { Choice } from './interact.ts';
 
 export interface Bulle { id: number; de: string; texte: string }
 export interface Cliche { n: number; url: string; blob: Blob }
+export interface Invite { cle: string; de: string; nom: string; propose: string; fin: number; /** on joue à la manette : montrer ses boutons */ manette: boolean }
+/** repère de la bulle d'invitation parmi les bulles */ export const BULLE_INVITE = -1;
 export interface EtatCom {
-  /** liaison établie et téléphone reçu */ pret: boolean; barres: number; tel: EtatTelephone; postes: Record<string, PosteCb>; bulles: Bulle[]; demandes: { de: string; nom: string; fin: number }[];
+  /** liaison établie et téléphone reçu */ pret: boolean; barres: number; tel: EtatTelephone; postes: Record<string, PosteCb>; bulles: Bulle[]; /** geste à deux proposé par quelqu'un, montré près de sa tête ; `fin` : horloge de l'écran */ invite: Invite | null; demandes: { de: string; nom: string; fin: number }[];
   /** ce que le micro local envoie */ parle: CanalVoix | null; micro: Micro; micOuvert: boolean; volume: number; /** voix entendues en ce moment */ voix: { id: string; canal: CanalVoix; force: number }[]; /** personnes entendues ou lues récemment, la dernière d'abord */ entendus: { id: string; moyen: 'voix' | 'cb'; quand: number }[]; refus: string;
   notif: { id: string; conv: string; de: string; texte: string } | null; /** saisie d'un mot à voix haute */ ecrire: boolean; album: Cliche[]; /** photo jointe au message en cours */ joint: Cliche | null; /** le viseur est sorti pour une conversation */ pourConv: string | null; /** écran du téléphone */ vue: Vue;
 }
 export type Vue = { e: 'messages' } | { e: 'contacts' } | { e: 'conv'; id: string } | { e: 'infos'; id: string } | { e: 'personne'; id: string; retour: Vue } | { e: 'photo'; id: string; retour: Vue };
 const VIDE: EtatTelephone = { numero: '', contacts: [], conversations: [], messages: [], coupes: [], bloques: [] };
 const REGLAGES = 'roader.voix', lus = (() => { try { return JSON.parse(localStorage.getItem(REGLAGES) ?? '{}') as { volume?: number }; } catch { return {}; } })();
-let etat: EtatCom = { pret: false, barres: 0, tel: VIDE, postes: {}, bulles: [], demandes: [], parle: null, micro: 'repos', micOuvert: false, volume: lus.volume ?? 1, voix: [], entendus: [], refus: '', notif: null, ecrire: false, album: [], joint: null, pourConv: null, vue: { e: 'messages' } };
+let etat: EtatCom = { pret: false, barres: 0, tel: VIDE, postes: {}, bulles: [], invite: null, demandes: [], parle: null, micro: 'repos', micOuvert: false, volume: lus.volume ?? 1, voix: [], entendus: [], refus: '', notif: null, ecrire: false, album: [], joint: null, pourConv: null, vue: { e: 'messages' } };
 const abonnes = new Set<() => void>();
 export const com = { get: () => etat, set(p: Partial<EtatCom>) { etat = { ...etat, ...p }; for (const f of abonnes) f(); }, sub(f: () => void) { abonnes.add(f); return () => { abonnes.delete(f); }; } };
 export const posteDe = (module: string | null | undefined, postes = etat.postes): PosteCb | null => module ? postes[module] ?? { module, allume: true, canal: CANAL_DEPART, volume: 0.7, antenne: false } : null;
@@ -115,6 +117,7 @@ export class Communication implements CommandesCom {
   ecrire(on: boolean) { if (on === etat.ecrire) return; com.set({ ecrire: on }); this.h.bloque(on); if (!on) this.h.resume(); }
   async dire(texte: string) { const r = await this.demander({ k: 'dire', texte }); if (!r.ok) ui.toast(r.why!); else this.dit(this.h.me(), texte); return r.ok; }
   private dit(de: string, texte: string) { const id = ++this.bulleN; com.set({ bulles: [...etat.bulles.filter((b) => b.de !== de), { id, de, texte }].slice(-6) }); setTimeout(() => com.set({ bulles: etat.bulles.filter((b) => b.id !== id) }), 4500 + texte.length * 45); }
+  /** Geste à deux proposé, ou null dès qu'il ne l'est plus. */ inviter(i: Invite | null) { if (i?.cle !== etat.invite?.cle || i?.manette !== etat.invite?.manette) com.set({ invite: i }); }
   bulle(id: number, e: HTMLElement | null) { if (e) this.els.set(id, e); else this.els.delete(id); }
 
   // -------------------------------------------------------------- téléphone
@@ -174,9 +177,10 @@ export class Communication implements CommandesCom {
   }
   private bulles(cam: FreeCamera) {
     const e = this.h.eye(), W = innerWidth, H = innerHeight, t = Math.tan(cam.fov / 2), v = cam.getViewMatrix().m;
-    for (const b of etat.bulles) {
+    const inv = etat.invite; for (const b of inv ? [...etat.bulles, { id: BULLE_INVITE, de: inv.de }] : etat.bulles) {
       const el = this.els.get(b.id); if (!el) continue; if (b.de === moiId) { el.style.transform = `translate(-50%,-100%) translate(${W / 2}px,${H * 0.66}px)`; el.dataset.bord = 'moi'; continue; } const p = this.tete(b.de); if (!p) { el.style.opacity = '0'; continue; } el.style.opacity = '';
       const y0 = p[1] + 0.22, x = p[0] * v[0]! + y0 * v[4]! + p[2] * v[8]! + v[12]!, y = p[0] * v[1]! + y0 * v[5]! + p[2] * v[9]! + v[13]!, z = p[0] * v[2]! + y0 * v[6]! + p[2] * v[10]! + v[14]!; let sx = z > 0.1 ? W / 2 + x / z / t * H / 2 : x > 0 ? W * 2 : -W, sy = z > 0.1 ? H / 2 - y / z / t * H / 2 : H * 0.42; const m = Math.min(130, W * 0.3), hors = sx < m || sx > W - m; el.dataset.bord = hors ? sx < m ? 'gauche' : 'droite' : ''; sx = Math.max(m, Math.min(W - m, sx)); sy = Math.max(84, Math.min(H - 150, sy));
+      if (b.id === BULLE_INVITE && H <= 520 && sy < 170) sx = Math.max(Math.min(sx, W - 460), Math.min(370, W / 2)); // téléphone couché : entre la consigne et les boutons du haut, jamais dessous
       el.style.transform = `translate(-50%,-100%) translate(${sx.toFixed(1)}px,${sy.toFixed(1)}px) scale(${Math.max(0.78, Math.min(1, 1.12 - Math.hypot(p[0] - e[0], p[2] - e[2]) / 60)).toFixed(3)})`;
     }
   }

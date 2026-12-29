@@ -139,7 +139,7 @@ if __name__ == '__main__':
         o = {'capot_ouvert': 1.0} if vue == 'moteur' else {'portes': 0.9, 'hayon': 0.9, 'capot_ouvert': 1.0} if vue == 'ouvert' else {}
         P, anc = monter(veh, etat, teinte, E.get('ROUE'), E.get('MOTEUR') if force or any(x in vue for x in ('moteur', 'ouvert', 'montage')) else None, galerie='GALERIE' in E, niveau=E.get('NIVEAU', ''), **o)
         studio.habiller(etat, {'peinture': teinte, 'peinture_toit': E.get('TOIT', '#e9e0c9'), 'habitacle': E.get('DEDANS', '#c9bfa2'), 'velours': E.get('SIEGES', '#7c3b26')})
-        inter = vue in ('conduite', 'dedans')
+        inter = vue in ('pli', 'ciel', 'fond', 'conduite', 'dedans')
         studio.decor(soleil=3.0, azimut=-130 if not inter else 160, force=0.9 if not inter else 1.6)
         n = os.path.join(dest, f'{veh}-{vue}{E.get("SUITE", "")}.png')
         d = L * 1.62
@@ -163,6 +163,15 @@ if __name__ == '__main__':
         elif vue == 'conduite':
             q = anc['ancre_oeil']
             camera(q, q + V((0.10, 1.0, {'bus': -0.40, 'camion': -0.36, 'pickup': -0.34}.get(veh, -0.22))), 62, n, 1440, 810, ech=ech, expo=0.4)
+        elif vue == 'pli':
+            q = anc['ancre_oeil']
+            camera(q, q + V((-0.38, 0.80, -0.28)), 50, n, 1440, 810, ech=ech, expo=0.6)
+        elif vue == 'ciel':
+            q = anc['ancre_oeil']
+            camera(q + V((0.18, -0.25, -0.04)), q + V((0.55, 1.0, 0.16)), 80, n, 1440, 810, ech=ech, expo=0.4)
+        elif vue == 'fond':
+            q = anc['ancre_oeil']
+            camera((0, q.y - 0.1, q.z), (0.25, q.y - 2.0, q.z - 0.25), 80, n, 1440, 810, ech=ech, expo=0.4)
         elif vue == 'dedans':
             q = anc['ancre_oeil']
             camera((-q.x * 0.9, q.y + 0.42, q.z + 0.02), (q.x * 0.6, q.y - 0.5, q.z - 0.55), 72, n, ech=ech, expo=0.4)

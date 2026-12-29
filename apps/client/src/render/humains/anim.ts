@@ -7,15 +7,26 @@ import { inclinaison, poseNage, type PoseNage, style } from './nage.ts';
 import { angle, type Appui, Pieds, Repere, type Sol } from './pieds.ts';
 void _l;
 
-interface ClipDef { n: string; d: number; k: number; o: number; boucle: boolean; v: number; /** direction du pas, 0 devant, positif vers la droite */ s?: number; /** appui de chaque pied : début et durée, en part de cycle */ a?: [[number, number], [number, number]] }
+interface ClipDef { n: string; d: number; k: number; o: number; boucle: boolean; v: number; /** direction du pas, 0 devant, positif vers la droite */ s?: number; /** appui de chaque pied : début et durée, en part de cycle */ a?: [[number, number], [number, number]]; /** geste à deux : ses propres tableaux */ q?: Int16Array; h?: Float32Array; /** à deux : hauteur de bassin de ce danseur à la capture, puis moyenne des deux ; distance au départ */ bassin?: [number, number]; ecart?: number; /** bras relâché après une prise : [main, début, fin, part de détente] */ lache?: [string, number, number, number][]; /** [ma main, sa main ou son épaule, début, fin, 1 si elle passe au-dessus des têtes] */ contacts?: [Bout, Bout, number, number, number?][]; /** à deux : distance des bustes une fois serrés, au lieu d'une longueur de bras */ serre?: number; /** paume ouverte, doigts tendus, au contact */ plat?: boolean }
+/** Main ou épaule, droite ou gauche ; dos, haut ou bas. */ type Bout = 'md' | 'mg' | 'ed' | 'eg' | 'dh' | 'db';
 export class Clips {
   readonly def = new Map<string, ClipDef>(); private q: Int16Array; private h: Float32Array; readonly nos: number; /** pose debout : toutes les rotations sont prises du même côté, sinon un bras change de chemin en plein mélange */ private ref: Int16Array;
-  private constructor(p: Paquet<{ os: string[]; clips: ClipDef[] }>) { this.q = p.i16('q'); this.h = p.f32('h'); this.nos = p.meta.os.length; this.ref = this.q.slice(0, this.nos * 4); for (const c of p.meta.clips) { if (c.n === 'debout') this.ref = this.q.slice(c.o * this.nos * 4, (c.o + 1) * this.nos * 4); this.def.set(c.n, c.n === 'sprint' ? { ...c, v: 8.2 /* vitesse du pied au sol ; celle du fichier compte aussi le vol */ } : c); } }
-  static async charger(url: string) { return new Clips(await lirePaquet(url)); }
+  private readonly os: string[];
+  private constructor(p: Paquet<{ os: string[]; clips: ClipDef[] }>, private dossier: string) { this.os = p.meta.os; this.q = p.i16('q'); this.h = p.f32('h'); this.nos = p.meta.os.length; this.ref = this.q.slice(0, this.nos * 4); for (const c of p.meta.clips) { if (c.n === 'debout') this.ref = this.q.slice(c.o * this.nos * 4, (c.o + 1) * this.nos * 4); this.def.set(c.n, c.n === 'sprint' ? { ...c, v: 8.2 /* vitesse du pied au sol ; celle du fichier compte aussi le vol */ } : c); } }
+  static async charger(url: string) { return new Clips(await lirePaquet(url), url.replace(/[^/]*$/, 'emotes/')); }
+  private venus = new Map<string, Promise<boolean>>();
+  /** Emote : son fichier n'arrive que si on la joue ou si quelqu'un la joue devant nous. Faux si elle manque. */
+  emote(n: string): Promise<boolean> {
+    let v = this.venus.get(n); if (!v) this.venus.set(n, v = lirePaquet<ClipDef & { os: string[] }>(this.dossier + n + '.bin').then((p) => {
+      const m = p.meta, K = m.k, N = this.nos, q = new Int16Array(K * N * 4), s = p.i16('q'), ou = m.os.map((o) => this.os.indexOf(o)); if (ou.includes(-1)) throw new Error('Emote ' + n + ' : squelette inconnu');
+      for (let k = 0; k < K; k++) { q.set(this.ref, k * N * 4); ou.forEach((o, j) => { for (let c = 0; c < 4; c++) q[(k * N + o) * 4 + c] = s[(k * ou.length + j) * 4 + c]!; }); }
+      this.def.set('e:' + n, { ...m, n: 'e:' + n, o: 0, v: 0, q, h: p.f32('h') }); return true;
+    }).catch((x) => { console.warn(String(x)); setTimeout(() => this.venus.delete(n), 20_000); return false; })); return v;
+  }
   /** Ajoute la pose du clip à l'instant t, pondérée, dans l'accumulateur. */
   /** Rotation d'un os dans la pose debout. */ repos(i: number): Q { const r = this.ref, o = i * 4; return [r[o]! / 32767, r[o + 1]! / 32767, r[o + 2]! / 32767, r[o + 3]! / 32767]; }
   cumuler(n: string, t: number, w: number, acc: Float32Array, hip: V) {
-    const c = this.def.get(n)!, N = c.k - 1, u = ((c.boucle ? ((t % c.d) + c.d) % c.d : borne(t, 0, c.d - 1e-3)) / c.d) * N, i = Math.min(N - 1, Math.floor(u)), f = u - i, { q, ref: r } = this;
+    const c = this.def.get(n)!, N = c.k - 1, u = ((c.boucle ? ((t % c.d) + c.d) % c.d : borne(t, 0, c.d - 1e-3)) / c.d) * N, i = Math.min(N - 1, Math.floor(u)), f = u - i, r = this.ref, q = c.q ?? this.q;
     // courbe passant par les clés : reliées en ligne droite, chacune donnait un à-coup
     const k0 = i > 0 ? i - 1 : c.boucle ? N - 1 : 0, k3 = i + 2 <= N ? i + 2 : c.boucle ? 1 : N, f2 = f * f, f3 = f2 * f, w0 = (-f3 + 2 * f2 - f) / 2, w1 = (3 * f3 - 5 * f2 + 2) / 2, w2 = (-3 * f3 + 4 * f2 + f) / 2, w3 = (f3 - f2) / 2, m = this.nos * 4, z = (c.o + k0) * m, a = (c.o + i) * m, b = (c.o + i + 1) * m, y = (c.o + k3) * m;
     for (let k = 0; k < m; k += 4) {
@@ -24,7 +35,7 @@ export class Clips {
       const X = z0 * W0 + a0 * w1 + b0 * W2 + y0 * W3, Y = z1 * W0 + a1 * w1 + b1 * W2 + y1 * W3, Z = z2 * W0 + a2 * w1 + b2 * W2 + y2 * W3, R = z3 * W0 + a3 * w1 + b3 * W2 + y3 * W3, e = (r[k]! * X + r[k + 1]! * Y + r[k + 2]! * Z + r[k + 3]! * R < 0 ? -w : w) / 32767;
       acc[k] = acc[k]! + X * e; acc[k + 1] = acc[k + 1]! + Y * e; acc[k + 2] = acc[k + 2]! + Z * e; acc[k + 3] = acc[k + 3]! + R * e;
     }
-    const h = this.h, o = c.o * 3; for (let k = 0; k < 3; k++) hip[k] = hip[k]! + (h[o + k0 * 3 + k]! * w0 + h[o + i * 3 + k]! * w1 + h[o + i * 3 + 3 + k]! * w2 + h[o + k3 * 3 + k]! * w3) * w * (k === 1 && n === 'sprint' ? 0.75 : 1);
+    const h = c.h ?? this.h, o = c.o * 3; for (let k = 0; k < 3; k++) hip[k] = hip[k]! + (h[o + k0 * 3 + k]! * w0 + h[o + i * 3 + k]! * w1 + h[o + i * 3 + 3 + k]! * w2 + h[o + k3 * 3 + k]! * w3) * w * (k === 1 && n === 'sprint' ? 0.75 : 1);
   }
 }
 
@@ -37,7 +48,7 @@ export interface Volant { /** centre, dans le repère du personnage */ centre: V
 /** Part du pied remise à plat au milieu de l'appui : la course captée reste sur l'avant du pied. */ const PLAT = 0.85;
 /** À 2,7 m/s, la marche du jeu, les prises tiennent du footing : le pied remonte d'autant moins derrière. */ const CALME = 0.45;
 export interface EtatHumain {
-  /** vers l'avant, m/s, négatif pour reculer */ vitesse: number; /** vers la droite, m/s */ lateral: number; accroupi: boolean; assis: boolean; /** hauteur du siège au-dessus de l'origine */ siege: number; /** pavillon au-dessus de l'origine, 0 si le ciel est libre */ plafond: number; volant: Volant | null; geste: Geste; /** point visé par le geste (moteur, animal), repère du personnage */ cible: V | null; /** mains amenées de part et d'autre d'un objet, repère du personnage (vue à la première personne) */ saisie: { g: V | null; d: V | null; /** petit objet : direction des doigts et normale de la paume */ x?: V; n?: V } | null; /** objet tenu : 'petit' d'une main, 'gros' ou vrai à deux mains */ porte: boolean | 'petit' | 'gros'; /** largeur de l'objet tenu */ largeur: number;
+  /** vers l'avant, m/s, négatif pour reculer */ vitesse: number; /** vers la droite, m/s */ lateral: number; accroupi: boolean; assis: boolean; /** hauteur du siège au-dessus de l'origine */ siege: number; /** pavillon au-dessus de l'origine, 0 si le ciel est libre */ plafond: number; volant: Volant | null; geste: Geste; /** point visé par le geste (moteur, animal), repère du personnage */ cible: V | null; /** mains amenées de part et d'autre d'un objet, repère du personnage (vue à la première personne) */ saisie: { g: V | null; d: V | null; /** petit objet : direction des doigts et normale de la paume */ x?: V; n?: V; /** feuille de papier : sa droite, son haut et sa face lue */ feuille?: [V, V, V] } | null; /** objet tenu : 'petit' d'une main, 'gros' ou vrai à deux mains */ porte: boolean | 'petit' | 'gros'; /** largeur de l'objet tenu */ largeur: number;
   /** regard : lacet et tangage relatifs au corps, radians */ lacet: number; tangage: number; premierePersonne: boolean; /** en l'air */ saut: boolean; /** nage, d'après la physique */ nage: boolean; /** allongé dans une toile suspendue */ creux: boolean; /** pédales, dans le repère du corps : centres des patins déjà enfoncés, dans l'ordre débrayage, frein, accélérateur ; appuis de 0 à 1 */ pedales?: { p: [V, V, V]; appui: [number, number, number] } | null; /** profondeur des pieds sous la surface, mètres ; 0 au sec */ eau: number; /** vitesse verticale dans l'eau, m/s */ vy: number; /** sur un socle tournant (vestiaire) : les pieds suivent la rotation au lieu de refaire des pas */ socle: boolean; /** hauteur de la couchette pour dormir allongé */ lit: number; /** portière tenue : poignée dans le repère du corps, côté de la main, force de 0 à 1 */ poignee?: { p: V; cote: -1 | 1; w: number; dedans: boolean } | null; /** le joueur veut déjà bouger : monter ou descendre s'achève au plus vite */ presse?: boolean; /** hauteur du terrain et des marches dans le monde ; sans elle, sol plat */ sol: Sol | null;
 }
 export const etatNeutre = (): EtatHumain => ({ vitesse: 0, lateral: 0, accroupi: false, assis: false, siege: 0.45, plafond: 0, volant: null, geste: null, cible: null, saisie: null, porte: false, largeur: 0.4, lacet: 0, tangage: 0, premierePersonne: false, saut: false, nage: false, eau: 0, vy: 0, socle: false, lit: 0, creux: false, sol: null });
@@ -59,9 +70,17 @@ export class Animateur {
   private coulants: Coulant[] = []; private saisi = [0, 0]; private pris: [V, V] = [[0, 0, 0], [0, 0, 0]]; private jante = [{ o: 0, t: -1, a: 0, b: 0 }, { o: 0, t: -1, a: 0, b: 0 }]; private flot = 0; /** remise progressive sur les pieds en sortant de l'eau */ private sec = 1; private vn = 0; private phaseN = 0; private vyl = 0; private pn: PoseNage | null = null; private qn: Q = [0, 0, 0, 1]; private plouf = 1; private nageait = false; private gue = 0; private petit = 0; private avantBras = 0; private dernier: Volant | null = null; private raccord: [V, V] | null = null; suspendu = false;
   private poids = new Map<string, number>(); private phases = new Map<string, number>(); private acc: Float32Array; private t = Math.random() * 20; private pas = Math.random(); private lac = 0; private tan = 0; private bras = [0, 0]; private tenue = 0; private volant = 0; /** main droite sur le moyeu, de 0 à 1 */ private corne = 0; private salut = 0; private guide = 0; private paume: Record<string, V> = {}; private graine = Math.random();
   readonly yeux: { l: number; t: number } = { l: 0, t: 0 }; private cible = { l: 0, t: 0, z: 0 }; private depuis = 0; ecartBras = 0; demarche = 0; private relache = 0; private serre = 0;
-  constructor(private sq: Squelette, private clips: Clips) { this.acc = new Float32Array(sq.n * 4); this.av1 = new Float32Array(sq.n * 4); this.av2 = new Float32Array(sq.n * 4); this.ec = new Float32Array(sq.n * 3); this.ecV = new Float32Array(sq.n * 3); }
+  constructor(private sq: Squelette, readonly clips: Clips) { this.acc = new Float32Array(sq.n * 4); this.av1 = new Float32Array(sq.n * 4); this.av2 = new Float32Array(sq.n * 4); this.ec = new Float32Array(sq.n * 3); this.ecV = new Float32Array(sq.n * 3); }
   /** À rappeler quand la morphologie change. */
   forme() { const s = this.sq; for (const c of S) { const w = s.r(s.idx['wrist' + c]!), a = s.r(s.idx['finger2-1' + c]!), b = s.r(s.idx['finger5-1' + c]!); this.paume[c] = nor(c === '.L' ? cross(sub(a, w), sub(b, w)) : cross(sub(b, w), sub(a, w))); } }
+
+  /** Geste à deux en cours. Son instant vient de l'heure du serveur, à chaque image : les deux et ceux qui regardent voient la même chose. */
+  private em: { n: string; t: number; buste: boolean } | null = null;
+  duo(n: string | null, t = 0, buste = false) { if (!n) { this.em = null; return; } const c = 'e:' + n; if (this.em?.n === c) this.em.t = t; else { this.em = { n: c, t, buste }; void this.clips.emote(n); } }
+  /** Celui avec qui il se joue : les mains se rejoignent à mi-chemin, quelles que soient les tailles. */ ami: Animateur | null = null;
+  /** paumes et épaules dans le monde, avant de les rapprocher de l'autre */ private bouts: Partial<Record<Bout, V>> = {}; private elans: Partial<Record<Bout, V>> = {}; private boutsT = -1; /** sommet du crâne, dans le monde */ private sommet = 0; /** de l'épaule à la paume, bras presque tendu */ private allonge = 0.6; /** paumes une fois tout réglé : le second à passer dans l'image rejoint exactement la main du premier */ private fins: Partial<Record<Bout, V>> = {}; private finT = -1;
+  /** Geste à deux visible, et son instant. */
+  get enDuo(): { n: string; t: number } | null { return this.em && this.clips.def.has(this.em.n) ? { n: this.em.n.slice(2), t: this.em.t } : null; }
 
   /** Joue un geste une fois. `cible` : point visé, repère du personnage. Renvoie sa durée en secondes. */
   jouer(n: Coup, o: { cible?: V; largeur?: number } = {}): number { for (const c of this.coulants) if (c.coup) c.fin = true; this.coulants.push({ n, t: 0, w: 0, coup: true, cible: o.cible ?? null, largeur: o.largeur ?? 0.4, fin: false }); return GESTES[n]!.d; }
@@ -78,14 +97,15 @@ export class Animateur {
     const vs = Math.hypot(this.sz[0], this.sx[0]), va = vs + 0.04, cz = this.sz[0] / va, cx = this.sx[0] / va, /* */ m = borne(this.part[0]) * doux(0.02, 0.35, vs);
     /** Allure continue, réglée par la vitesse et la direction réelles : marche, trot, sprint, recul, pas de côté. */
     const allure = (w: number) => { const f = borne(this.demarche), n = cz * cz + cx * cx || 1, av = (cz > 0 ? (cz * cz) / n : 0) * w, ar = (cz < 0 ? (cz * cz) / n : 0) * w, co = ((cx * cx) / n) * w, c = doux(0.9, 2.2, vs), /* trot capté à 1,5 m/s, footing à 3,7, course à 4,9 : chaque allure reste près de sa vitesse */ j = borne((vs - 1.7) / 1.5), q = doux(3.4, 4.9, vs), b = doux(0.8, 1.4, vs), d = cx > 0 ? 'd' : 'g'; met('pas_av', av * (1 - c) * (1 - f)); met('marche_fiere', av * (1 - c) * f); met('trot_av', av * c * (1 - j)); met('jog_av', av * c * j * (1 - q)); met('course_av', av * c * j * q); met('pas_ar', ar * (1 - b)); met('trot_ar', ar * b); met('pas_' + d, co * (1 - b)); met('trot_' + d, co * b); };
-    if (tr) { met(e.volant || this.volant > 0.02 ? 'conduite' : 'assis', as); met('debout', 1 - as); }
+    const E = this.em, emo = E && E.t >= 0 && C.def.has(E.n) && !(e.assis || tr || e.nage || e.saut || e.accroupi || e.porte || this.suspendu || v > 0.35 || (!C.def.get(E.n)!.boucle && E.t >= C.def.get(E.n)!.d - 0.12)) ? E : null; if (!emo) { this.ami = null; this.bouts = {}; this.recul = [0, 0]; }
+    if (emo) met(emo.n, 1); else if (tr) { met(e.volant || this.volant > 0.02 ? 'conduite' : 'assis', as); met('debout', 1 - as); }
     else if (e.assis) met(e.volant ? 'conduite' : e.geste === 'parler' ? 'assis_parle' : 'assis', 1);
     else if (e.nage) met('debout', 1); else if (e.saut) { const g = doux(0.8, 2.4, v) * 0.7, /* en retombant, les jambes se tendent vers le sol ; une longue chute garde la pose de vol */ r = doux(-3, 4.4, -this.vyAir) * (1 - doux(6.5, 9, -this.vyAir)) * 0.88; met('saut', (1 - g) * (1 - r)); met('debout', (1 - g) * r); allure(g); }
     else if (e.geste === 'danser' && v < 0.3) met('danse', 1); else if (e.geste === 'pousser') met('pousse', 1); else if (e.geste === 'reparer' && v < 0.3) met('repare', 1); else if (e.geste === 'choc') met('choc', 1);
     else if (e.accroupi) { met('accroupi', 1 - m); met('accroupi_marche', m); }
     else { met(e.geste === 'parler' ? 'attente_parle' : 'debout', 1 - m); allure(m); }
     // les allures glissent d'elles-mêmes avec la vitesse ; un changement d'état se raccorde par inertie
-    const posee = !tr && !e.assis, cle = !posee ? 'assis' : e.nage ? 'nage' : e.saut ? 'saut' : ['danse', 'pousse', 'repare', 'choc'].find((n) => but.has(n)) ?? (e.accroupi ? 'bas' : e.geste === 'parler' ? 'parle' : 'debout'), change = (cle !== this.cle || volte) && posee && this.cle !== 'assis'; this.cle = cle;
+    const posee = !tr && !e.assis, cle = !posee ? 'assis' : emo ? emo.n : e.nage ? 'nage' : e.saut ? 'saut' : ['danse', 'pousse', 'repare', 'choc'].find((n) => but.has(n)) ?? (e.accroupi ? 'bas' : e.geste === 'parler' ? 'parle' : 'debout'), change = (cle !== this.cle || volte) && posee && this.cle !== 'assis'; this.cle = cle;
     this.poids = but; let som = 0; for (const w of but.values()) som += w; som ||= 1; for (const n of [...this.phases.keys()]) if (!but.has(n)) this.phases.delete(n);
     // la foulée couvre exactement la distance parcourue : cadence et longueur se partagent l'écart avec le clip
     let lz = 0, Dm = 0, pc = 0, echelle = 1; for (const [n, w] of this.poids) { const c = C.def.get(n)!; if (c.v > 0.5) { const l = w * c.v * hanche * c.d; lz += l; Dm += w * c.d; pc += w; } }
@@ -96,9 +116,15 @@ export class Animateur {
       this.pas = (this.pas + (taux / Dm) * dt * doux(0.01, 0.2, v) * (e.saut ? 0.4 : 1)) % 1;
     } else if (this.part[0] < 0.1) this.marchait = false;
     this.acc.fill(0); const hip: V = [0, 0, 0];
-    for (const [n, w] of this.poids) { const c = C.def.get(n)!, p = c.v > 0.5 ? this.pas * c.d : (this.phases.get(n) ?? (c.boucle ? this.graine * c.d : 0)) + dt * (0.92 + this.graine * 0.16); if (c.v <= 0.5) this.phases.set(n, p); C.cumuler(n, p, w / som, this.acc, hip); }
+    for (const [n, w] of this.poids) { const c = C.def.get(n)!, p = c.v > 0.5 ? this.pas * c.d : (this.phases.get(n) ?? (c.boucle ? this.graine * c.d : 0)) + dt * (0.92 + this.graine * 0.16); if (c.v <= 0.5) this.phases.set(n, p); C.cumuler(n, emo && n === emo.n ? emo.t : p, w / som, this.acc, hip); }
+    // geste du buste : les jambes restent celles de l'attente, pieds plantés, cuisses d'aplomb sous le bassin
+    if (emo?.buste) { if (!this.jambier.length) this.jambier = s.noms.map((n) => /^(upperleg|lowerleg|foot|toe)/.test(n)); const o = this.acc, l = Math.hypot(o[0]!, o[1]!, o[2]!, o[3]!) || 1, b = mulQ(conjQ([o[0]! / l, o[1]! / l, o[2]! / l, o[3]! / l]), C.repos(0)); for (let i = 0; i < s.n; i++) if (this.jambier[i]) { const q = /^upperleg01/.test(s.noms[i]!) ? mulQ(b, C.repos(i)) : C.repos(i); for (let j = 0; j < 4; j++) o[i * 4 + j] = q[j]!; } hip[0] = hip[2] = 0; hip[1] = Math.min(0, hip[1]) * 0.6; }
     s.local.set(this.acc); for (let i = 0; i < s.n; i++) { const o = i * 4, l = Math.hypot(this.acc[o]!, this.acc[o + 1]!, this.acc[o + 2]!, this.acc[o + 3]!) || 1; for (let j = 0; j < 4; j++) s.local[o + j] = this.acc[o + j]! / l; }
-    s.racine[0] = hip[0] * hanche; s.racine[1] = hip[1] * hanche; s.racine[2] = hip[2] * hanche;
+    s.racine[0] = hip[0] * hanche; s.racine[1] = hip[1] * hanche; s.racine[2] = hip[2] * hanche; this.taille = hanche;
+    // à deux, les déplacements se font à l'échelle du couple, sinon le grand et le petit se croisent trop près ou trop loin
+    { const D = emo && !emo.buste && this.ami ? C.def.get(emo.n) : undefined; if (D?.bassin) { const w = (this.poids.get(emo!.n) ?? 0) / som, k = (hanche + this.ami!.taille) / 2 / D.bassin[1], f = (k * D.bassin[0]) / hanche - 1; s.racine[0] += s.racine[0] * f * w; s.racine[2] += (s.racine[2] * f - ((D.ecart ?? 0) / 2) * (k - 1)) * w; } }
+    // prise lâchée : le bras retombe au lieu de rester tendu vers une main qui n'est plus là
+    { const D = emo && !emo.buste ? C.def.get(emo.n) : undefined; if (D?.lache) for (const [m, a, b, f] of D.lache) { const t = D.boucle ? ((emo!.t % D.d) + D.d) % D.d : emo!.t, x = doux(a, a + 0.5, t) * (1 - doux(b - 0.5, b, t)) * f; if (x > 0.005) this.brasSouple(m === 'md' ? '.R' : '.L', x); } }
     // au petit trot les coudes restent souples ; ils ne se ferment qu'en courant vraiment
     const co = ((this.poids.get('trot_av') ?? 0) + (this.poids.get('trot_ar') ?? 0)) / som; if (co > 0.01) for (const c of S) { const i = s.idx['lowerarm01' + c]!; s.poserLocal(i, slerpQ(s.local, C.repos(i), co * 0.5, i * 4)); }
     // attente détendue : la garde du clip d'origine est resserrée, jambes presque droites, bras le long du corps, doigts souples
@@ -119,7 +145,7 @@ export class Animateur {
     this.vivre(dt, e); s.directe();
     // la réception d'un saut fléchit les genoux
     if (e.saut) this.vyAir += ((e.vy || (this.enAir ? -3.4 : 2)) - this.vyAir) * (1 - Math.exp(-dt * 25)); if (this.enAir && !e.saut && !e.nage) { this.choc = borne(this.vyAir * 0.62, -3.2, -0.3); this.pieds_.atterrir(this.pointesM); } this.enAir = e.saut; for (let r = dt; r > 1e-6; r -= 0.004) { const d = Math.min(r, 0.004), i = this.choc * (1 - Math.exp(-d * 28)); this.choc -= i; this.resV += i; this.resV += (-130 * this.res - 19 * this.resV) * d; this.res = borne(this.res + this.resV * d, -0.26, 0.04); }
-    const mouv = borne(pc / som), appuis = this.appuis(som), pg = this.corps(dt, e, mouv), libre = !!(this.poids.get('danse') || this.poids.get('repare') || this.poids.get('pousse') || this.poids.get('choc')) || e.saut || this.flot > 0.4 || e.socle || this.suspendu, haut = s.idx.root! * 3;
+    const mouv = borne(pc / som), appuis = this.appuis(som), pg = this.corps(dt, e, mouv), libre = !!(this.poids.get('danse') || this.poids.get('repare') || this.poids.get('pousse') || this.poids.get('choc')) || (!!emo && !emo.buste) || e.saut || this.flot > 0.4 || e.socle || this.suspendu, haut = s.idx.root! * 3;
     if (this.flot > 0.4) this.sec = 0; else this.sec += (1 - this.sec) * (1 - Math.exp(-dt * 7)); if (this.sec < 0.995) for (const k of Object.keys(pg) as (keyof PoseGeste)[]) if (typeof pg[k] === 'number') (pg as unknown as Record<string, number>)[k] = (pg[k] as number) * this.sec;
     if (tr) this.transiter(tr, e, hanche);
     else if (e.assis) { const d = e.siege + 0.095 * hanche - s.pos[1]!; s.racine[1] += d; s.racine[2] -= s.pos[2]!; this.pencher(pg, 0.75, false); s.directe(); this.tasser(dt, e); this.pieds(dt); this.pedaler(dt, e); this.piedAssis = S.map((c) => s.p(s.idx['foot' + c]!)) as [V, V]; this.pieds_.oublier(); }
@@ -130,10 +156,27 @@ export class Animateur {
         const retard = borne(ap.reduce((x, y) => x + y.lacet, 0) / 2, -0.6, 0.6) * 0.55 * (1 - mouv); this.tourner(retard); this.pencher(pg, 1, true);
         { const b = wd * (1 - doux(0.02, 0.35, mouv)) * (1 - doux(0.02, 0.12, Math.abs(this.res))); this.droit += (b - this.droit) * (1 - Math.exp(-dt * (b < this.droit ? 14 : 5))); } s.racine[1] += P.hauteur + this.res - pg.bas * hanche; s.racine[2] += (pg.av - 0.025 * this.droit) * hanche; if (this.droit > 0.002) this.tour('spine05', axe(1, 0, 0, -0.028 * this.droit)); s.directe(); this.poserPieds(ap, pg.bas); this.orteils(P.aplati); this.talonNeuf = false;
       }
-      this.jambes(sansSol, dt);
+      this.jambes(sansSol, dt); if (emo && !emo.buste) { this.ecarter(dt); this.semelles(); if (e.sol) this.epouser(e.sol); }
     }
     void haut; if (this.couche > 0.01) this.allonger(e); this.nager(dt, e, v, hanche); this.memoriser();
-    this.repos(); this.omoplates(); this.brasNage(e); this.gestes(dt, e); this.mainsGeste(e); this.regard();
+    this.repos(); this.omoplates(); this.brasNage(e); this.gestes(dt, e); this.mainsGeste(e); if (emo) { this.toucher(); this.seRegarder(e.premierePersonne); this.finT = emo.t; for (const [i, k] of S.entries()) this.fins[i ? 'md' : 'mg'] = this.repere.vers(this.creux(k).p); } else if (len(this.vers2) > 2e-3) this.seRegarder(true); this.regard();
+  }
+  private jambier: boolean[] = [];
+  /** Emote de tout le corps : un pied près du sol s'y pose à plat, talon et pointe ; l'inclinaison laissée par la capture disparaît. */
+  private semelles() {
+    const s = this.sq, but: [V, Q][] = [], W: number[] = []; let trop = 0; for (const c of S) {
+      const f = s.idx['foot' + c]!, t = s.idx['toe2-1' + c]!, rf = s.r(f), rt = s.r(t), T0 = sub(rt, rf), H0: V = [0, -rf[1], -Math.abs(T0[2]) * 0.38], B0: V = [T0[0], -rf[1], T0[2]], q = s.q(f), P = s.p(f), bas = (k: Q) => Math.min(rotQ(k, H0)[1], rotQ(k, B0)[1]), y = P[1] + bas(q), up = rotQ(q, [0, 1, 0])[1], w = (1 - doux(0.02, 0.14, y)) * (1 - doux(0.1, 1.05, Math.acos(borne(up, -1, 1))));
+      const av = rotQ(q, [0, 0, 1]), q1 = slerpQ(q, axe(0, 1, 0, Math.atan2(av[0], av[2])), w); /* autour de la pointe : le pied ne glisse pas */ const pt = add(P, rotQ(q, B0)), b1 = rotQ(q1, B0), ch: V = [pt[0] - b1[0], 0, pt[2] - b1[2]]; ch[1] = Math.max(0, y * (1 - w)) - bas(q1); but.push([ch, q1]); W.push(w);
+      const h = s.p(s.idx['upperleg01' + c]!), k = s.idx['lowerleg01' + c]!, lg = (len(sub(s.r(k), s.r(s.idx['upperleg01' + c]!))) + len(sub(rf, s.r(k)))) * TENDUE, r2 = (h[0] - ch[0]) ** 2 + (h[2] - ch[2]) ** 2; if (w > 0.5) trop = Math.max(trop, h[1] - ch[1] - Math.sqrt(Math.max(0.01, lg * lg - r2)));
+    }
+    trop = 0.006 * Math.log(1 + Math.exp(Math.min(trop, 0.2) / 0.006)); if (trop > 1e-4) { s.racine[1] -= trop; s.directe(); }
+    S.forEach((c, i) => { this.membre('leg', c, but[i]![0], this.pli('leg', c, but[i]![0], rotQ(but[i]![1], [0, 0, 0.04])), but[i]![1], 1); s.directe(s.idx['foot' + c]!); }); this.orteils(W);
+  }
+  /** Emote de tout le corps sur un terrain en pente : chaque pied trouve son sol. */
+  private epouser(sol: NonNullable<EtatHumain['sol']>) {
+    const s = this.sq, y0 = this.repere.vers([0, 0, 0])[1], h = (x: number, z: number) => { const w = this.repere.vers([x, 0, z]); return borne(sol(w[0], w[2]) - y0, -0.5, 0.5); };
+    const d = S.map((c) => { const f = s.p(s.idx['foot' + c]!); return h(f[0], f[2]); }), b = Math.min(d[0]!, d[1]!); if (Math.abs(d[0]!) + Math.abs(d[1]!) < 0.006) return;
+    const but = S.map((c) => { const i = s.idx['foot' + c]!; return { p: s.p(i), q: s.q(i) }; }); s.racine[1] += b; s.directe(); S.forEach((c, i) => { const f = but[i]!, v: V = [f.p[0], f.p[1] + d[i]!, f.p[2]]; this.membre('leg', c, v, this.pli('leg', c, v, rotQ(f.q, [0, 0, 0.04])), f.q, 1); });
   }
   /** Passage debout / assis : on part de la position réelle de l'image précédente, d'où monter et descendre d'un véhicule. */
   private basculer(e: EtatHumain) {
@@ -249,6 +292,34 @@ export class Animateur {
   }
   private mainsGeste(e: EtatHumain) {
     if (this.couche > 0.02) { const s = this.sq, w = this.couche, v = s.p(s.idx.spine04!), a = s.p(s.idx['upperarm01.L']!), lb = len(sub(s.r(s.idx['wrist.L']!), s.r(s.idx['upperarm01.L']!))), r = Math.sin(this.t * 1.1) * 0.006; this.membre('arm', '.R', [v[0] + 0.1, v[1] + 0.155 + r + this.ecartBras * 0.3, v[2] - 0.03], [1, -0.35, 0.1], this.main('.R', nor([-1, 0.05, 0.45]), [0, -1, 0]), w); this.doigts('.R', 0.18, 0.1, w); if (e.creux) this.membre('arm', '.L', [v[0] - 0.08, v[1] + 0.13 + r + this.ecartBras * 0.3, v[2] + 0.06], [-1, -0.35, 0.1], this.main('.L', nor([1, 0.05, 0.45]), [0, -1, 0]), w); else this.membre('arm', '.L', [a[0] - lb * 0.3, e.lit + 0.05, a[2] + lb * 0.92], [-1, -0.2, 0], this.main('.L', nor([-0.1, -0.02, 1]), nor([0.5, -1, 0])), w); this.doigts('.L', 0.3, 0.15, w); } for (const c of this.coulants) { const g = evaluer(c.n, c.coup ? c.t : c.t % 1, this.contexte(c)); g.mains.forEach((m, i) => { if (!m) return; const w = c.w * m.w; if (w < 0.01) return; const k = S[i]!, sg = i ? 1 : -1; this.membre('arm', k, m.p, [sg * 0.8, -1, -0.45], this.main(k, m.x, orthon(m.x, m.n)), w); this.doigts(k, m.f, m.f * 0.75, w, 0, c.n === 'bouton'); }); } }
+  /** À deux, on se regarde : nuque et tête se tournent vers le visage de l'autre, sans se dévisser quand le corps lui tourne le dos. */ private vers2: V = [0, 0, 0]; private vers2V: V = [0, 0, 0]; private tete: V | null = null;
+  private seRegarder(vu: boolean) {
+    const s = this.sq, h = s.idx.head!, o = this.em ? this.ami?.tete : null, f = rotQ(s.q(h), [0, 0, 1]), p = s.p(h); this.tete = this.repere.vers(add(p, f, 0.08)); let but: V = [0, 0, 0];
+    if (o && !vu) { const d = nor(sub(this.repere.depuis(o), p)), a = Math.acos(borne(dot(f, d), -1, 1)), x = cross(f, d), l = len(x), w = Math.min(a * 0.75, 0.44) * (1 - doux(1.4, 2.1, a)); if (l > 1e-4) but = [(x[0] / l) * w, (x[1] / l) * w, (x[2] / l) * w]; }
+    for (const i of [0, 1, 2] as const) [this.vers2[i], this.vers2V[i]] = ressort(this.vers2[i], this.vers2V[i], but[i], 8, this.pasT); const n = len(this.vers2); if (n < 2e-3) return; const v = this.vers2;
+    for (const c of ['neck01', 'neck02', 'head']) { const i = s.idx[c]!; s.poserMonde(i, mulQ(axe(v[0] / n, v[1] / n, v[2] / n, n / 3), s.monde, 0, i * 4)); s.directe(i); }
+  }
+  /** À deux, de près : carrures et vestes demandent de la place, chacun recule de la moitié de ce qui manque. */ private recul: [number, number] = [0, 0]; /** ce qui manque aux bras pour se joindre, en mètres */ private manque = 0; /** hauteur du bassin debout */ private taille = 0.91; private hanche: V | null = null;
+  private ecarter(dt: number) {
+    const s = this.sq, h = this.repere.vers(s.p(s.idx.spine03!)), o = this.ami?.hanche; this.hanche = h; let but = 0; if (o) but = borne(Math.max((this.em && this.clips.def.get(this.em.n)?.serre || 0.4) + (this.ecartBras + this.ami!.ecartBras) * 0.3 - Math.hypot(h[0] - o[0], h[2] - o[2]), 0) / 2 - Math.max(this.manque, this.ami!.manque) / 2, -0.12, 0.16); this.recul = ressort(...this.recul, but, 14, dt); if (!o || Math.abs(this.recul[0]) < 1e-3) return;
+    const a = this.repere.depuis(h), b = this.repere.depuis(o), x = a[0] - b[0], z = a[2] - b[2], l = Math.hypot(x, z) || 1; s.racine[0] += (x / l) * this.recul[0]; s.racine[2] += (z / l) * this.recul[0]; s.directe();
+  }
+  /** À deux : pendant le contact, ma paume et la sienne vont au même point. Chacun part de sa pose captée, donc les deux s'accordent sans se parler. */
+  /** vers l'intérieur du corps, depuis chaque point du dos */ private fonds: { dh?: V; db?: V } = {};
+  private toucher() {
+    const c = this.em && this.clips.def.get(this.em.n)?.contacts; if (!c) { this.ami = null; this.bouts = {}; return; } const s = this.sq, t = this.em!.t, A = this.ami;
+    const noter = (n: Bout, p: V) => { const o = this.bouts[n], d = t - this.boutsT; this.elans[n] = o && d > 1e-3 && d < 0.1 ? [(p[0] - o[0]) / d, (p[1] - o[1]) / d, (p[2] - o[2]) / d] : [0, 0, 0]; this.bouts[n] = p; };
+    for (const [i, k] of S.entries()) { noter(i ? 'md' : 'mg', this.repere.vers(this.creux(k).p)); noter(i ? 'ed' : 'eg', this.repere.vers(s.p(s.idx['upperarm01' + k]!))); } /* le dos, sous le vêtement : là où se pose la main d'une accolade */ for (const [n, os, e] of [['dh', 'spine01', 0.1], ['db', 'spine03', 0.105]] as const) { const j = s.idx[os]!, d = rotQ(s.q(j), [0, 0, -1]); const p = add(s.p(j), d, e + this.ecartBras * 0.3), o = this.repere.vers(p); noter(n, o); this.fonds[n] = sub(this.repere.vers(add(p, d, -1)), o); } this.boutsT = t; { const y = this.repere.vers(s.p(s.idx['eye.L']!)); this.sommet = y[1] + this.crane; const r = (n: string) => s.r(s.idx[n]!), e = this.repere.vers([0, 0, 0]), u = this.repere.vers([0, 1, 0]); this.allonge = (len(sub(r('lowerarm01.L'), r('upperarm01.L'))) + len(sub(r('wrist.L'), r('lowerarm01.L'))) + len(sub(r('finger3-1.L'), r('wrist.L'))) * 0.8) * 0.97 * len(sub(u, e)); } if (!A?.em || A.em.n === this.em!.n) return;
+    // l'autre n'est peut-être pas encore passé dans cette image : sa main est prolongée jusqu'à maintenant
+    const la = (n: Bout): V | undefined => { const p = A.bouts[n], v = A.elans[n]; return p && v ? add(p, v, borne(t - A.boutsT, 0, 0.05)) : p; };
+    // en boucle, une prise peut enjamber la fin du tour ; la toute première se fait en douceur
+    const def = this.clips.def.get(this.em!.n)!, u = def.boucle ? ((t % def.d) + def.d) % def.d : t, prise = (a: number, b: number) => { let x = 0; for (const s of def.boucle ? [u, u - def.d, u + def.d] : [u]) x = Math.max(x, doux(a - 0.28, a, s) * (1 - doux(b, b + 0.3, s))); return x * doux(0, 0.4, t); };
+    { let q = 0; for (const [m, lui, a, b] of c) if (lui[0] === 'm') { const e = this.bouts[m === 'md' ? 'ed' : 'eg']!, f = la(lui === 'md' ? 'ed' : 'eg'); if (f) q = Math.max(q, (len(sub(e, f)) - (this.allonge + A.allonge) * 0.95) * prise(a - 0.25, b)); } this.manque = borne(q - 2 * Math.min(0, this.recul[0]), 0, 0.3); }
+    for (const [i, k] of S.entries()) {
+      const moi: Bout = i ? 'md' : 'mg'; let w = 0, but: V = [0, 0, 0]; for (const [m, lui, a, b, dessus] of c) { if (m !== moi) continue; const q = la(lui); if (!q) continue; const x = prise(a, b); if (x < 0.01) continue; const o = this.bouts[moi]!, deja = Math.abs(t - A.finT) < this.pasT * 0.5 ? A.fins[lui] : undefined, p: V = lui[0] === 'd' ? [...q] : lui[0] === 'e' ? [q[0], q[1] + 0.05, q[2]] : deja ?? mixV(o, q, 0.5); if (dessus && !deja) { /* la main levée passe au-dessus de la tête de celui qui tourne */ const h = (this.em!.n.endsWith('_b') ? this : A).sommet + 0.045, k = doux(h - 0.55, h - 0.1, p[1]); p[1] += Math.max(0, h - p[1]) * k; } if (!deja) for (let r = 0; r < 4; r++) for (const [e, L] of [[this.bouts[i ? 'ed' : 'eg']!, this.allonge], [la(lui[1] === 'd' ? 'ed' : 'eg')!, A.allonge]] as [V, number][]) { /* jamais plus loin que le plus court des deux bras */ const d = sub(p, e), l = len(d); if (l > L) for (const j of [0, 1, 2] as const) p[j] = e[j] + (d[j] / l) * L; } if (!deja && lui[0] === 'm') /* poitrines qui se croisent de près : les mains jointes passent à côté, pas au travers */ { const v = [p[0], p[2]] as const; for (let r = 0; r < 4; r++) for (const [T, B] of [[this.hanche, this], [A.hanche, A]] as [V | null, Animateur][]) { if (!T) continue; const R = 0.165 + B.ecartBras * 0.12, x = p[0] - T[0], z = p[2] - T[2], l = Math.hypot(x, z), f = (1 - doux(0.2, 0.34, Math.abs(p[1] - T[1]))) * Math.max(0, R - l) / Math.max(l, 0.02); p[0] += x * f; p[2] += z * f; } const e = (this.ecartes[moi] ??= [0, 0]), k = 1 - Math.exp(-this.pasT * 11); e[0] += (p[0] - v[0] - e[0]) * k; e[1] += (p[2] - v[1] - e[1]) * k; p[0] = v[0] + e[0]; p[2] = v[1] + e[1]; } but = add(but, p, x); w += x; }
+      if (w < 0.01) { this.coudes[k] = undefined; continue; } const P: V = [but[0] / w, but[1] / w, but[2] / w], p = this.repere.depuis(P), cr = this.creux(k), j = s.idx['wrist' + k]!; let main = s.q(j), f = sub(cr.p, s.p(j)); w = borne(w); /* accolade : la paume se pose à plat sur le dos, doigts dans le sens de l'avant-bras */ const F = A.fonds[c.find(([m, l]) => m === moi && l[0] === 'd')?.[1] as 'dh' | 'db']; if (F) { const n = nor(sub(this.repere.depuis(add(P, F)), p)), b = nor(sub(p, s.p(s.idx['lowerarm01' + k]!))), d = nor(sub(b, [n[0] * dot(b, n), n[1] * dot(b, n), n[2] * dot(b, n)])), q = slerpQ(main, mulQ(repere([0, 0, 1], [i ? -1 : 1, 0, 0], d, n), conjQ(mulQ(conjQ(main), cr.q))), w); f = rotQ(mulQ(q, conjQ(main)), f); main = q; } const po = sub(p, f); this.epauler(k, po, w); const coude = this.coudeDoux(k, this.pli('arm', k, po, [i ? 0.03 : -0.03, -0.04, -0.02])); this.membre('arm', k, po, coude, main, w); /* la torsion captée de l'avant-bras déplace un peu le poignet : on vise de nouveau en corrigeant l'erreur */ if (w > 0.5) { const but2 = mixV(s.p(j), po, doux(0.5, 1, w)); let vis = but2; for (let r = 0; r < 3; r++) { this.membre('arm', k, vis, coude, main, 1); const m = sub(but2, s.p(j)); if (len(m) < 2e-3) break; vis = add(vis, m); } } this.doigts(k, def.plat ? 0.08 : 0.45, def.plat ? 0.04 : 0.35, w * 0.7);
+    }
+  }
   /** Respiration, transfert de poids, regard qui balaie. */
   private vivre(dt: number, e: EtatHumain) {
     const s = this.sq, r = Math.sin(this.t * 1.55 + this.graine * 6), tourne = (n: string, q: Q) => { const i = s.idx[n]!; s.poserLocal(i, mulQ(s.local, q, i * 4)); };
@@ -281,6 +352,19 @@ export class Animateur {
 
   /** Membre à deux segments : amène l'extrémité sur `but`, coude ou genou vers `pole`, avec orientation finale facultative. */
   /** Sens du coude : part du sens actuel et tourne autour du membre selon la force, sans saut quand un geste commence. */
+  /** de combien les mains jointes s'écartent des poitrines, suivi en douceur */ private ecartes: Partial<Record<Bout, [number, number]>> = {};
+  private brasOs: Record<string, number[]> = {};
+  private brasSouple(c: '.L' | '.R', x: number) {
+    const s = this.sq; for (const i of (this.brasOs[c] ??= s.noms.flatMap((n, i) => (/^(clavicle|upperarm|lowerarm|wrist|finger|metacarpal)/.test(n) && n.endsWith(c) ? [i] : [])))) s.poserLocal(i, slerpQ(s.local, this.clips.repos(i), x, i * 4));
+  }
+  /** Côté du coude pendant une prise, gardé d'une image à l'autre : il tourne vite mais ne saute pas. */ private coudes: Record<string, V | undefined> = {};
+  private coudeDoux(c: '.L' | '.R', d: V): V {
+    const o = this.repere.vers([0, 0, 0]), l = nor(sub(this.repere.vers(d), o)), a = this.coudes[c], n = a ? nor(mixV(a, l, 1 - Math.exp(-this.pasT * 16))) : l; this.coudes[c] = n; return sub(this.repere.depuis(add(n, o)), this.repere.depuis(o));
+  }
+  /** Côté où plier le coude ou le genou pour aller à `but` : celui de la pose en cours, qui ne bascule jamais ; membre presque tendu, un peu de `repli`. */
+  private pli(quoi: 'arm' | 'leg', c: '.L' | '.R', but: V, repli: V): V {
+    const s = this.sq, a = s.p(s.idx[`upper${quoi}01${c}`]!), b = sub(s.p(s.idx[`lower${quoi}01${c}`]!), a), h = sub(s.p(s.idx[(quoi === 'arm' ? 'wrist' : 'foot') + c]!), a), u = nor(h), k = dot(b, u), x: V = [b[0] - u[0] * k, b[1] - u[1] * k, b[2] - u[2] * k], w = 1 - doux(0.03, 0.09, len(x)); return nor(add(rotQ(arc(h, sub(but, a)), x), repli, w));
+  }
   private plier(u: V, P: V, coude: V, force: number): V {
     if (force >= 1) return P; const k = dot(coude, u), c: V = [coude[0] - u[0] * k, coude[1] - u[1] * k, coude[2] - u[2] * k]; if (len(c) < 1e-4) return P; const n = nor(c); return rotQ(axe(u[0], u[1], u[2], Math.atan2(dot(cross(n, P), u), dot(n, P)) * force), n);
   }
@@ -352,6 +436,8 @@ export class Animateur {
       const b = i ? e.saisie?.d : e.saisie?.g; if (b) this.pris[i] = this.saisi[i]! < 0.02 ? b : mixV(this.pris[i]!, b, 1 - Math.exp(-dt * 40)); this.saisi[i] = vers(this.saisi[i]!, b ? 1 : 0, 9); const w = this.saisi[i]!; if (w < 0.01) continue; const g = i ? 1 : -1, f = i ? e.saisie?.x : undefined;
       // petit objet : la main l'entoure, quatre doigts devant, le pouce derrière
       if (f) { const x = nor(f), n = nor(e.saisie!.n!); this.membre('arm', c, add(add(this.pris[i]!, x, -lb * 0.2), nor(cross(n, x)), (dot(cross(n, x), [0, 1, 0]) > 0 ? -1 : 1) * 0.012), [g * 0.7, -1, -0.4], this.main(c, x, orthon(x, n)), w); this.doigts(c, 0.25, 0.3, w, 0, false, 62); continue; }
+      // feuille : pincée par le bord, doigts derrière, pouce devant, quelle que soit son inclinaison
+      const F = e.saisie?.feuille; if (F) { const d = (a: number, b: number, k: number): V => [0, 1, 2].map((q) => F[0][q]! * g * a + F[1][q]! * b + F[2][q]! * k) as V, x = nor(d(-0.04, 0.79, -0.61)), po = add(add(this.pris[i]!, x, -lb * 0.16), d(0.022, -0.008, -0.005)); this.epauler(c, po, w); this.membre('arm', c, po, [g * 0.7, -1, -0.4], this.main(c, x, orthon(x, nor(d(-1, 0.3, 0.08)))), w); this.doigts(c, 0.1, 0.12, w, 0.3); continue; }
       const x = nor([-g * 0.04, 0.35, 1]); // paume à plat sur le flanc, doigts à peine pliés : le bout ne traverse pas
       this.membre('arm', c, add(add(this.pris[i]!, x, -lb * 0.16), [g * 0.022, -0.01, 0]), [g * 0.7, -1, -0.4], this.main(c, x, orthon(x, nor([-g, 0.3, 0.1]))), w); this.doigts(c, 0.1, 0.12, w, 0.3);
     }

@@ -3,7 +3,7 @@ Uniquement de la lecture de texte et du calcul numpy ; aucun code venant des arc
 import gzip, json, os, re, functools
 import numpy as np
 
-SOURCES = os.environ.get('HUMAINS_SOURCES', '/home/dorian/.cache/roader-travail/humains/dl')
+SOURCES = os.environ.get('HUMAINS_SOURCES', 'dl')
 DATA = os.path.join(SOURCES, 'mpfb/x/mpfb2-master/src/mpfb/data')
 SYS = os.path.join(SOURCES, 'makehuman_system_assets/x')
 NCORPS = 13380            # sommets du corps ; au-delà, géométrie d'aide

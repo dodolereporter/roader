@@ -19,6 +19,7 @@ export class Input {
   detour: { glisse(dx: number, dy: number): void; tourner(d: number): void; manche(x: number, y: number): void } | null = null;
   constructor(private canvas: HTMLCanvasElement, private press: (k: Key) => void, private first: () => void) {
     const go = () => { if (!this.used) { this.used = true; this.first(); } };
+    for (const t of ['keydown', 'pointerdown', 'wheel'] as const) window.addEventListener(t, () => { this.manette = false; }, { passive: true });
     window.addEventListener('keydown', (e) => {
       const el = e.target as HTMLElement; if (el?.closest?.('input,textarea,select,[contenteditable]')) return;
       go(); if (e.ctrlKey || e.metaKey || e.altKey) return;
@@ -61,12 +62,13 @@ export class Input {
   takeWheel() { const w = this.wheel; this.wheel = 0; return w; }
   private is(name: string) { const c = settings.keys[name]; return !!c && this.down.has(c); }
 
-  private croix = false;
+  private croix = false; /** la manette est ce qui sert en ce moment : les aides montrent alors ses boutons */ manette = false;
   /** Lit la manette une fois par image. */
   poll(dt: number) {
     if (this.libre && !this.blocked && !this.detour) { const [x, y] = this.souris, b = (v: number) => v < 0.04 ? -1 : v > 0.96 ? 1 : 0; this.look(b(x) * 900 * dt, b(y) * 500 * dt); }
     const g = navigator.getGamepads?.().find((p) => p && p.connected && p.mapping === 'standard'); if (!g) { this.padAx = { sx: 0, sy: 0, gas: 0, rev: 0, run: false }; this.pad = []; return; }
     const b = g.buttons.map((q) => q.pressed), hit = (i: number) => b[i] && !this.pad[i], up = (i: number) => !b[i] && this.pad[i];
+    { const sert = b.some(Boolean) || g.axes.some((v) => Math.abs(v) > 0.5); if (sert) this.manette = true; }
     this.padAx = { sx: dead(g.axes[0] ?? 0), sy: dead(g.axes[1] ?? 0), gas: g.buttons[7]?.value ?? 0, rev: g.buttons[6]?.value ?? 0, run: !!b[10] };
     if (!this.blocked) {
       const k = 1150 * dt; if (hit(14)) { this.press('geste'); this.croix = true; } if (up(14)) { this.press('geste-fin'); this.croix = false; }

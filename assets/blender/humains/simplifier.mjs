@@ -1,8 +1,10 @@
 // Appelé par outils.py : simplifie un maillage avec meshoptimizer (MIT) en gardant ses sommets.
 import { readFileSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
+import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
-const req = createRequire((process.env.MESHOPT_DIR ?? '/home/dorian/.cache/roader-travail/humains/outils') + '/x.js');
+// MESHOPT_DIR : dossier où meshoptimizer est installé
+const req = createRequire(resolve(process.env.MESHOPT_DIR ?? 'travail/humains/outils', 'x.js'));
 const { MeshoptSimplifier: S } = await import(pathToFileURL(req.resolve('meshoptimizer')).href);
 await S.ready;
 const [d, ratios, err] = process.argv.slice(2);

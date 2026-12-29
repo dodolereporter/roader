@@ -2,7 +2,7 @@
  * Travaux en cours : prise, charge confiée, trajet suivi, paie. Le client ne fait que demander ; ici, on relit l'annonce dans le monde, on regarde
  * où sont vraiment les choses et qui a roulé. Payer retire le travail, sa charge et ajoute les crédits d'un seul tenant : rien ne se paie deux fois.
  */
-import { ANNONCES, DUREE_TRAVAIL, itemDef, layoutOf, defaultSpec, MEMOIRE_PAIE, PAS_REPARATION, paieDe, casseDe, periodeTravaux, PHYSIQUES, specModele, tiredParts, usureDe, type ItemEnt, type LieuTravail, type Offre, type OffreQuete, type PlaceTravail, type Travail, type Vec3, type VueTravaux } from '@roader/content';
+import { ANNONCES, estRoute, DUREE_TRAVAIL, itemDef, layoutOf, defaultSpec, MEMOIRE_PAIE, PAS_REPARATION, paieDe, casseDe, periodeTravaux, PHYSIQUES, specModele, tiredParts, usureDe, type ItemEnt, type LieuTravail, type Offre, type OffreGroupe, type PapierRoute, type PlaceTravail, type Travail, type Vec3, type VueTravaux } from '@roader/content';
 import { annonceAilleurs, noteAilleurs, placesAilleurs, queteAilleurs } from '@roader/world/annonces';
 import { actif, arrivee, cadre, cantonDe, carcasses, distCarcasse, lieuRadio, lieuTableau, offreDe, surfaceY } from '@roader/world';
 import { comDe } from './communication.ts';
@@ -16,6 +16,8 @@ const dAilleurs = (o: Offre): Offre => ({ ...o, texte: o.fret ? `À prendre : ${
 const APPARAIT = 90, COMPAGNON = 150, MAX = 2, /** au-delà du lieu, distance où sa place se prépare */ MARQUE = 500, BULLETIN = [5 * 60_000, 9 * 60_000] as const, TENUE_ANNONCE = 90_000;
 const plat = (a: Vec3, b: Vec3) => Math.hypot(a[0] - b[0], a[2] - b[2]), dans = (p: Vec3, l: LieuTravail) => plat(p, l.p) < arrivee(l) && Math.abs(p[1] - l.p[1]) < 40;
 const encore = (p: Vec3, l: LieuTravail) => { const d = plat(p, l.p) - arrivee(l); return d > 0 ? `, encore ${d < 950 ? `${Math.max(10, Math.ceil(d / 10) * 10)} m` : `${(d / 1000).toFixed(1).replace('.', ',')} km`}` : ''; };
+/** Ce qu'on lit d'une route effacée au tableau : ni étapes ni distance, elles diraient où chercher. */
+const papier = (o: OffreGroupe) => (estRoute(o) ? { id: o.id, genre: o.genre, prime: o.prime, titre: o.titre, texte: o.texte } satisfies PapierRoute : o);
 /** Canaux où passe le bulletin de fret. */
 const CANAUX_FRET = [17, 19];
 
@@ -32,7 +34,7 @@ export class Travaux {
   private reprises(j: string) { return this.t.cours.filter((t) => t.par !== j && !this.p.present(t.par) && (t.o.genre === 'fragile' || t.o.genre === 'lourde' || t.o.genre === 'remorque') && !!t.aides[j]); }
   vue(j: string): VueTravaux {
     const f = this.p.etat.joueurs.get(j), usure: Record<string, number> = {}; for (const q of f?.paies ?? []) if (this.p.t - q.t < MEMOIRE_PAIE) usure[q.c] = (usure[q.c] ?? 0) + 1;
-    const l = this.lu.get(j); return { miens: [...this.de(j), ...this.reprises(j)], pris: [...Object.keys(this.t.faits), ...this.t.cours.map((t) => t.o.id), ...this.p.quetes.prises], usure, tableau: l && l.k >= ANNONCES ? { lieu: l.lieu.id, offres: l.offres.filter((o) => !(o.genre === 'photo' && f?.photos?.includes(o.vers.id))), ...(l.quete && { quete: l.quete }) } : null, notes: l?.notes ?? [], places: [...this.marques.values()].flatMap((m) => { const t = m.place && this.t.cours.find((q) => q.o.id === m.place!.id); return t?.pret && (t.par === j || !!t.aides[j]) ? [m.place!] : []; }), quete: this.p.quetes.vue(j), invitations: this.p.quetes.invitations(j) };
+    const l = this.lu.get(j); return { miens: [...this.de(j), ...this.reprises(j)], pris: [...Object.keys(this.t.faits), ...this.t.cours.map((t) => t.o.id), ...this.p.quetes.prises], usure, tableau: l && l.k >= ANNONCES ? { lieu: l.lieu.id, offres: l.offres.filter((o) => !(o.genre === 'photo' && f?.photos?.includes(o.vers.id))), ...(l.quete && { quete: papier(l.quete) }) } : null, notes: l?.notes ?? [], places: [...this.marques.values()].flatMap((m) => { const t = m.place && this.t.cours.find((q) => q.o.id === m.place!.id); return t?.pret && (t.par === j || !!t.aides[j]) ? [m.place!] : []; }), quete: this.p.quetes.vue(j), route: this.p.quetes.routes.vue(j), invitations: this.p.quetes.invitations(j) };
   }
   /** Place marquée à l'arrivée, cherchée quand quelqu'un de l'équipe approche ; `place` null : aucune ne convient. */
   private marques = new Map<string, { place: PlaceTravail | null; vus: string }>();
@@ -185,14 +187,15 @@ export class Travaux {
   }
   /** Bulletin de fret : de temps en temps, une annonce du coin passe à la CB de ceux qui roulent les mains libres. */
   // ce que chacun a sous les yeux : une annonce calculée à la fois, tous joueurs confondus, car un canton neuf coûte cher
-  private lu = new Map<string, { lieu: LieuTravail; /** lu au village, à charger là-bas */ loin: boolean; per: number; k: number; offres: Offre[]; notes: Offre[]; spots: Set<string>; /** papier à plusieurs ; absent : pas encore lu */ quete?: OffreQuete | null }>(); queteLue(j: string, id: string): OffreQuete | null { const q = this.lu.get(j)?.quete; return q?.id === id ? q : null; } private tour = 0;
+  private lu = new Map<string, { lieu: LieuTravail; /** lu au village, à charger là-bas */ loin: boolean; per: number; k: number; offres: Offre[]; notes: Offre[]; spots: Set<string>; /** papier à plusieurs ; absent : pas encore lu */ quete?: OffreGroupe | null }>(); queteLue(j: string, id: string): OffreGroupe | null { const q = this.lu.get(j)?.quete; return q?.id === id ? q : null; } private tour = 0;
+  /** Un papier à plusieurs peut prendre plusieurs secondes : il n'arrête pas la lecture des autres annonces. */ private occupeGroupe = false; /** essais : quel papier paraît */ lireGroupe = queteAilleurs;
   private occupe = false; private lire() {
     if (this.occupe) return; const p = this.p, l = [...p.sessions.values()].filter((s) => s.liaison), per = periodeTravaux(p.t); for (const j of this.lu.keys()) if (!p.sessions.get(j)?.liaison) this.lu.delete(j);
     for (let n = 0; n < l.length; n++) {
       const s = l[this.tour++ % l.length]!; if (s.siege && p.vitesse(s.siege.module) > 6) continue; const w = p.posMonde(s), T = lieuTableau(w), lieu = T?.l; let e = this.lu.get(s.f.id); if (!lieu) { if (e) { this.lu.delete(s.f.id); this.publier(s.f.id); } continue; }
       if (!e || e.lieu.id !== lieu.id || e.per !== per || e.loin !== T!.loin) this.lu.set(s.f.id, e = { lieu, loin: T!.loin, per, k: 0, offres: [], notes: [], spots: new Set() });
       if (e.k < ANNONCES) { const v = e; this.pendant(annonceAilleurs(lieu, per, v.k), (o) => { v.k++; if (o) v.offres.push(v.loin ? dAilleurs(o) : o); return v.k === ANNONCES; }, s.f.id, v); return; }
-      if (e.quete === undefined && e.loin) e.quete = null; /* ses caisses se chargent au pied du tableau */ if (e.quete === undefined) { const v = e; v.quete = null; this.pendant(queteAilleurs(lieu, per), (o) => { v.quete = o; return !!o; }, s.f.id, v); return; }
+      if (e.quete === undefined && e.loin) e.quete = null; /* ses caisses se chargent au pied du tableau */ if (e.quete === undefined && !this.occupeGroupe) { const v = e, j = s.f.id; v.quete = null; this.occupeGroupe = true; void this.lireGroupe(lieu, per).then((o) => { if (this.lu.get(j) !== v || !o) return; v.quete = o; this.publier(j); }).catch((x: Error) => console.error('Annonce perdue :', x.message)).finally(() => { this.occupeGroupe = false; }); }
       const c = carcasses(w[0], w[2]).find((q) => !e.spots.has(q.id) && distCarcasse(q, w) < 25); if (c) { e.spots.add(c.id); const v = e; this.pendant(noteAilleurs(c.id, w, per), (o) => !!o && !!v.notes.push(o), s.f.id, v); return; }
     }
   }

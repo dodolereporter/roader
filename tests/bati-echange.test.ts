@@ -34,5 +34,11 @@ describe('échange du bâti lointain', () => {
     image(-330); repondre(); image(-330, 9); expect([grandes(), petites()]).toEqual([0, 16]); // demi-tour juste au-delà du seuil d'entrée : rien ne change
     image(-450); image(-450, 9); expect([grandes(), petites()]).toEqual([0, 16]); repondre(); image(-450, 9); expect([grandes(), petites()]).toEqual([1, 0]);
   });
+  it('le décor attend ses murs : rien avant la première case, puis les volumes lointains ou les maisons dessinées', () => {
+    const vide = new Cases(S, {} as never, new PBRMaterial('m', S) as never, { allure: 0, ask: () => {} } as never, bat as never, () => 0, () => {}, 'bas'); let murs = true; Object.assign(bat, { murs: () => murs });
+    expect(vide.murs(100, 100, 20)).toBe(false); vide.suivre(-700, 512); expect(vide.murs(100, 100, 20)).toBe(false); // demandée, pas encore là
+    expect(C.murs(100, 100, 20)).toBe(true); image(-250); repondre(); image(-250, 9); expect(grandes()).toBe(1); expect(C.murs(100, 100, 20)).toBe(true); // les maisons se préparent, le volume lointain tient lieu de murs
+    murs = false; expect(C.murs(100, 100, 20)).toBe(false);
+  });
   it('un demi-tour pendant la préparation ne laisse ni trou ni reste', () => { image(-250); repondre(); image(-250, 3); image(-450); repondre(); image(-450, 9); expect([grandes(), petites()]).toEqual([1, 0]); expect([...posees].filter((p) => /f [0-3] [0-3]$/.test(p)).length).toBe(0); });
 });

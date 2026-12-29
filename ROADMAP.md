@@ -429,6 +429,14 @@ Demandes ajoutées le 27 décembre au soir :
 - [x] Neuf vêtements retirés pour licence douteuse : chapeau de paille, gavroche et lunettes à refaire maison
 - [ ] Ombres : disparition vue une fois par un agent, non reproduite sur trois allers-retours ; changement automatique de qualité suspecté
 
+## Version de 10 h 52 le 29/12
+
+- [x] Danse à deux depuis la roue : deux danses tirées au hasard, en boucle, à la souris, au doigt et à la manette
+- [x] Quête « La route effacée » : retrouver l'endroit d'un croquis tenu en main
+- [x] Cabines : plafonds éclairés la nuit, joints de portes, rideaux en tissu, cadrans nets en « Légère »
+- [x] Béton des ponts lissé ; murs et vitrines montrés plus tôt ; tuile de sol qui alternait à 15 h 30
+- [ ] Compteurs du minibus cachés par un disque de chrome ; vitesses masquées par le moyeu du volant
+
 ## Inventaire, version de 10 h 06 le 29/12
 
 - [x] Quatre poches, sac à dos à trouver ou à fabriquer, boîte à gants, coffre
@@ -531,7 +539,8 @@ Un seul passage joué par un script, environ 9 minutes : crédits à 0:46, épav
 - [x] Glaces de côté visibles du siège sur les six véhicules ; objets posés solides, à pied et à bord
 - [x] Meuble plein remis à sa place : il garde son contenu ; cheveux et menus de téléphone corrigés
 - [x] Vol libre : seulement avec VOL=1, et la page demande au serveur
-- [ ] Cabine de nuit : environ 7 % plus lente que la version d'avant, cause cherchée
+- [x] Cabine de nuit : la lenteur annoncée venait de la mesure ; à conditions égales, 43,5 contre 43,4 ms
+- [ ] Cabine de nuit en « Légère » : environ 60 dessins de moins par image (panneaux, eau, sol lointain, habillage)
 
 ### Version de 9 h 06, le 29/12
 - [x] Rochers solides : on bute et on glisse à pied, 50 cm se franchissent au pas ; reste à filmer un véhicule contre un très gros rocher

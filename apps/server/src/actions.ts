@@ -22,7 +22,7 @@ import { acte, Refus, refuser } from './valide.ts';
 const PORTEE = REACH + 0.8, DELAI_FOUILLE = 5 * 60_000;
 type Suite = { why?: string; data?: unknown } | string | void;
 /** Actions sans effet durable : on répond sans attendre la base. */
-const LEGERES = new Set<Act['k']>(['dehors', 'recolter', 'capot', 'assoir', 'descendre', 'porte', 'module', 'pont', 'radio', 'emote', 'klaxon', 'troc', 'offre', 'verrou', 'annuler']);
+const LEGERES = new Set<Act['k']>(['dehors', 'recolter', 'capot', 'assoir', 'descendre', 'porte', 'module', 'pont', 'radio', 'emote', 'inviter', 'repondre', 'invitations', 'klaxon', 'troc', 'offre', 'verrou', 'annuler']);
 
 /** m/s au-delà desquels un convoi roule pour de bon */ const LANCE = 5;
 /** Celles qui peuvent emmener loin. */
@@ -43,6 +43,7 @@ async function executer(p: Partie, s: Session, n: number, brut: unknown): Promis
 
 /** Une action qui emmène loin attend que le sol y soit prêt, puis se refait en entier : elle est rejugée au moment où elle a lieu. */
 async function auSec(p: Partie, s: Session, a: Act): Promise<Suite> {
+  if (a.k === 'quete' && a.ordre === 'feuille') return p.quetes.regarder(s, a.id, a.item);
   if (!LOINTAINES.has(a.k)) return faire(p, s, a);
   const fin = Date.now() + 4500;
   // pris dans une paroi, un convoi est rejeté à toute vitesse un court instant : on le laisse se calmer avant de juger s'il roule
@@ -63,7 +64,7 @@ const surMoi = (p: Partie, i: ItemEnt, j: string) => surSoi(p.etat.porteur(i), j
 const enMain = (i: ItemEnt, s: Session) => i.loc.at === 'main' && i.loc.player === s.f.id;
 /** Objet tenu, ou posé à portée et qu'on a le droit de manier. */
 function saisissable(p: Partie, s: Session, id: string) {
-  const i = objet(p, id); if (enMain(i, s)) return i; if (i.loc.at === 'main') refuser(`${itemDef(i.def).label} est dans les mains de ${nomDe(p, i.loc.player)}`); const l = p.etat.porteur(i).loc; if (l.at === 'poche' || l.at === 'dos') return l.player === s.f.id ? i : refuser(`C’est dans les affaires de ${nomDe(p, l.player)}`); if (l.at === 'main') refuser('Posez d’abord le meuble'); if (l.at === 'consigne' || l.at === 'installe') refuser('Cet objet n’est pas à portée');
+  const i = objet(p, id); if (enMain(i, s)) return i; if (i.loc.at === 'main') refuser(`${i.fret?.feuille ? 'La feuille' : itemDef(i.def).label} est dans les mains de ${nomDe(p, i.loc.player)}`); const l = p.etat.porteur(i).loc; if (l.at === 'poche' || l.at === 'dos') return l.player === s.f.id ? i : refuser(`C’est dans les affaires de ${nomDe(p, l.player)}`); if (l.at === 'main') refuser('Posez d’abord le meuble'); if (l.at === 'consigne' || l.at === 'installe') refuser('Cet objet n’est pas à portée');
   if (l.at === 'module') { const m = module(p, l.module); if (!p.droit(s.f.id, m)) refuser(`${m.e.name} appartient à ${nomDe(p, m.e.owner)}`); }
   if (l.at === 'casier') ouvrable(p, s, module(p, l.module), l.casier); else if (!aPortee(p, s, i, PORTEE)) refuser('Trop loin'); if (!maniable(p, s.f.id, i)) refuser(i.owner && reserve(i) && meublePartage(p, i)?.partage!.groupe ? `${nomDe(p, i.owner)} garde cet objet rare pour soi` : `C’est à ${nomDe(p, i.owner)}`); return i;
 }
@@ -250,6 +251,9 @@ function faire(p: Partie, s: Session, a: Act): Suite {
       if (s.walk.aboard) refuser('Descendez d’abord'); const w = p.posMonde(s), l = litsBatis(w[0], w[2]).find((q) => q.id === a.lit) ?? refuser('Ce lit n’est plus là'); if (Math.hypot(l.p[0] - w[0], l.p[2] - w[2]) > PORTEE || Math.abs(l.p[1] - w[1]) > 1.6) refuser('Trop loin'); const o = pris(l.id); if (o) refuser(`${o.f.name} y est déjà`); prendre(l.id, null, l.p, l.yaw); return;
     }
     case 'emote': s.emote = p.t + 3000; p.evenement({ k: 'emote', player: f.id, emote: a.emote }, p.posMonde(s), 250); return;
+    case 'inviter': return { data: p.duos.inviter(s, a.joueur, a.geste) };
+    case 'repondre': p.duos.repondre(s, a.invitation, a.oui); return;
+    case 'invitations': p.duos.recevoir(s, a.recevoir); return;
     case 'troc': return { data: p.trocs.proposer(s, a.with) };
     case 'offre': p.trocs.offrir(a.trade, f.id, a.offer); return;
     case 'verrou': p.trocs.verrouiller(a.trade, f.id, a.on); return;
@@ -270,7 +274,7 @@ function faire(p: Partie, s: Session, a: Act): Suite {
     case 'revetir': { const m = mien(p, s, a.module); pres(p, s, m, 6); arrete(p, m); travail(p, s, m); return revetir(p, m, a.zone, a.cle, (credits, mat) => payer(p, f, credits, mat, 'garniture', `${m.e.id} ${a.cle}`)); }
     case 'eau': return eau(p, s, usage(p, s, a.module));
     case 'travail': return a.ordre === 'prendre' ? p.travaux.prendre(s, a.id) : a.ordre === 'finir' ? p.travaux.finir(s, a.id) : a.ordre === 'refaire' ? p.travaux.refaire(s, a.id) : p.travaux.rendre(s, a.id);
-    case 'quete': return a.ordre === 'prendre' ? p.quetes.prendre(s, a.id) : a.ordre === 'inviter' ? p.quetes.inviter(s, a.id, a.joueur) : a.ordre === 'geste' ? p.quetes.geste(s, a.id, a.item) : a.ordre === 'quitter' ? p.quetes.quitter(s, a.id) : a.ordre === 'refaire' ? p.quetes.refaire(s, a.id) : p.quetes.repondre(s, a.id, a.ordre === 'rejoindre');
+    case 'quete': return a.ordre === 'prendre' ? p.quetes.prendre(s, a.id) : a.ordre === 'inviter' ? p.quetes.inviter(s, a.id, a.joueur) : a.ordre === 'geste' ? p.quetes.geste(s, a.id, a.item) : a.ordre === 'comparer' ? p.quetes.comparer(s, a.id, a.item) : a.ordre === 'feuille' ? refuser('Action inconnue') : a.ordre === 'quitter' ? p.quetes.quitter(s, a.id) : a.ordre === 'refaire' ? p.quetes.refaire(s, a.id) : p.quetes.repondre(s, a.id, a.ordre === 'rejoindre');
     default: { const oubli: never = a; void oubli; refuser('Action inconnue'); } // une action ajoutée au contrat sans traitement ne compile pas
   }
 }

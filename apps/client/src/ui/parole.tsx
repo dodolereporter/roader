@@ -1,15 +1,21 @@
 /** Ce qui se dit autour de soi : bulles près des têtes, mot à écrire, témoins du micro, message arrivé, boutons au doigt. */
-import { memo, useEffect, useRef, useState, type PointerEvent as PE } from 'react';
+import { memo, useEffect, useMemo, useRef, useState, type PointerEvent as PE } from 'react';
 import { DIRE_MAX, VOIX, type CanalVoix } from '@roader/protocol';
-import { agirCom, com, nonLus, posteDe } from '../game/communication.ts';
+import { agirCom, BULLE_INVITE, com, nonLus, posteDe } from '../game/communication.ts';
 import { brouillons } from '../game/relance.ts';
 import { settings } from './store.ts';
-import { Icon, useUi } from './commun.tsx';
+import { Icon, useApi, useUi } from './commun.tsx';
 import { keyName } from './hud.tsx';
 import { useCom } from './com.ts';
 import './communication.css';
 
 const Bulles = memo(function Bulles() { const l = useCom((s) => s.bulles); return <div className="bulles" aria-live="polite">{l.map((b) => <p key={b.id} className="bulle" ref={(e) => agirCom()?.bulle(b.id, e)}><span>{b.texte}</span></p>)}</div>; });
+/** Quelqu'un propose un geste : une bulle près de lui, une touche pour dire oui, une pour laisser passer. Sans réponse elle s'en va seule. */
+const Invitation = memo(function Invitation() {
+  const i = useCom((s) => s.invite), touch = useUi((s) => s.touch), api = useApi(), reste = useMemo(() => Math.max(0, (i?.fin ?? 0) - performance.now()), [i?.cle]), k = settings.keys; if (!i) return null;
+  return <div key={i.cle} className="bulle invitation" role="alert" ref={(e) => agirCom()?.bulle(BULLE_INVITE, e)}><div><b>{i.propose} avec {i.nom} ?</b>
+    <p>{touch && !i.manette ? <><button type="button" className="oui" onClick={() => api.press('geste')}>Oui</button><button type="button" onClick={() => api.press('secondaire')}>Non</button></> : <><span className="oui"><kbd>{i.manette ? 'Croix ←' : keyName(k.geste!)}</kbd>Oui</span><span><kbd>{i.manette ? 'X' : keyName(k.secondaire!)}</kbd>Non</span></>}</p><i style={{ animationDuration: `${reste}ms` }} /></div></div>;
+});
 function Dire() {
   const [t, setT] = useState(brouillons.get('dire') ?? ''), ref = useRef<HTMLInputElement>(null), fermer = () => agirCom().ecrire(false), oublier = () => { brouillons.delete('dire'); fermer(); }; useEffect(() => { brouillons.set('dire', t); }, [t]); useEffect(() => { ref.current?.focus(); }, []);
   const envoyer = async () => { const v = t.trim(); if (!v) { oublier(); return; } if (await agirCom().dire(v)) oublier(); };
@@ -36,5 +42,5 @@ function Boutons() {
 }
 export function Parole() {
   const panel = useUi((s) => s.panel), viseur = useUi((s) => s.viseur), touch = useUi((s) => s.touch), status = useUi((s) => s.status), ecrire = useCom((s) => s.ecrire); if (status !== 'jeu' || viseur) return null;
-  return <div className={'parole' + (touch ? ' tactile' : '')}>{(!panel || panel === 'radio') && <><Bulles /><Temoin /></>}{!panel && !ecrire && <Avis />}{touch && !panel && !ecrire && <Boutons />}{ecrire && <Dire />}</div>;
+  return <div className={'parole' + (touch ? ' tactile' : '')}>{(!panel || panel === 'radio') && <><Bulles />{!panel && !ecrire && <Invitation />}<Temoin /></>}{!panel && !ecrire && <Avis />}{touch && !panel && !ecrire && <Boutons />}{ecrire && <Dire />}</div>;
 }

@@ -6,7 +6,8 @@ import type { Act } from '@roader/protocol';
 import { actif, FLATS, lieuAutour, queteDe, surfaceY } from '@roader/world';
 import { banc, jusqua, pause, Voyageur, type Banc } from './serveur.outils.ts';
 
-let b: Banc; beforeAll(async () => { b = await banc(2647); }, 180_000); afterAll(() => b.fermer());
+/** L'autre papier à plusieurs n'a pas de caisses, il a ses propres essais ; à refaire après un redémarrage. */ const ligne = () => { b.serveur.partie.travaux.lireGroupe = async (l, per) => queteDe(l, per); };
+let b: Banc; beforeAll(async () => { b = await banc(2647); ligne(); }, 180_000); afterAll(() => b.fermer());
 const P = () => b.serveur.partie, E = () => b.serveur.etat, G = () => FLATS.find((f) => f.id === 'garage')!, S = (v: Voyageur) => P().sessions.get(v.id)!;
 function trouver(): OffreQuete { const g = actif!.gen, x = G().x + actif!.ox, z = G().z + actif!.oz, per = periodeTravaux(P().t); for (const l of g.lieuxDans(x - 9000, z - 9000, x + 9000, z + 9000)) { const q = lieuAutour([l.x - actif!.ox, l.y, l.z - actif!.oz], 5), o = q && queteDe(q, per); if (o && !P().quetes.prises.includes(o.id)) return o; } throw new Error('aucune quête'); }
 const aller = (v: Voyageur, p: Vec3) => b.placer(v, [p[0], surfaceY(p[0], p[2]) + 0.1, p[2]]);
@@ -46,7 +47,7 @@ test('coupure en la portant : elle reste ou se pose là, et l’équipe la repre
   await v.entrer(); aller(v, l); aller(w, l); await pause(150); const r = await Promise.all([v.envoyer({ k: 'prendre', item: i.id }), w.envoyer({ k: 'prendre', item: i.id })]); expect(r.filter((k) => k.ok), 'une seule prise').toHaveLength(1); expect(i.loc.at).toBe('main'); entier(); expect(q.caisses.some((c) => c.id === i.id)).toBe(true); await fin();
 }, 60_000);
 test('redémarrage pendant le port : toutes les caisses sont là, une fois chacune', async () => {
-  const { v, w, q, i } = await scene(), id = q.o.id, ids = q.caisses.map((c) => c.id).sort(); await v.partir(); await w.partir(); await b.redemarrer(); const l = [...E().objets.values()].filter((k) => k.fret?.travail === id); expect(l.map((k) => k.id).sort()).toEqual(ids); 
+  const { v, w, q, i } = await scene(), id = q.o.id, ids = q.caisses.map((c) => c.id).sort(); await v.partir(); await w.partir(); await b.redemarrer(); ligne(); const l = [...E().objets.values()].filter((k) => k.fret?.travail === id); expect(l.map((k) => k.id).sort()).toEqual(ids); 
   // il la garde le temps de revenir ; passé ce délai, elle se pose où il était
   const k = E().objets.get(i.id)!; expect(k.loc).toEqual({ at: 'main', player: v.id }); (P().departs as unknown as { charges: number }).charges = P().t - 1; await jusqua(() => k.loc.at === 'monde', 'posée au sol', 20_000); expect([...E().objets.values()].filter((o) => o.fret?.travail === id)).toHaveLength(ids.length); await v.entrer(); await w.entrer(); expect(P().quetes.de(v.id)?.o.id).toBe(id); await v.partir(); await w.partir();
 }, 90_000);

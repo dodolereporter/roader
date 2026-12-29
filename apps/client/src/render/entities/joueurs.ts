@@ -1,4 +1,5 @@
 /** Vie des joueurs : gestes liés aux vraies actions (porte, capot, réparation, prendre, poser), endroit où chacun se trouve, animation d'une image. */
+import { estFeuille } from './croquis.ts';
 import { Vector3 } from '@babylonjs/core/Maths/math.vector.js';
 import type { Camera } from '@babylonjs/core';
 import { itemDef, pieceMeca, type ItemEnt, type ModuleEnt, type Vec3 } from '@roader/content';
@@ -33,7 +34,7 @@ export class Joueurs {
     const mains = new Map<string, { taille: Vec3; moteur: boolean; largeur: number; deux: boolean; v: ItemView }>(); for (const v of this.items.values()) if (v.ent.loc.at === 'main') mains.set(v.ent.loc.player, { taille: itemDef(v.ent.def).size, moteur: pieceMeca(v.ent.def)?.genre === 'moteur', largeur: deuxMains(v.ent.def) ? Math.hypot(v.prises.d[0] - v.prises.g[0], v.prises.d[2] - v.prises.g[2]) * v.root.scaling.x : 0, deux: deuxMains(v.ent.def), v });
     for (const [id, p] of this.peds) {
       const soi = id === moi, pose = p.v.position; let m: ModuleView | null = null, ambiance = 1; if (soi && siege) m = this.mods.get(siege.module) ?? null; else if (id !== 'presentoir') { const q: Vec3 = soi && !p.v.dehors ? [oeil[0], oeil[1] - 0.6, oeil[2]] : [pose[0], pose[1] + 0.3, pose[2]]; for (const x of this.mods.values()) { const r = x.root.position; if ((r.x - q[0]) ** 2 + (r.z - q[2]) ** 2 < 40 && dans(x, q)) { m = x; break; } } }
-      if (m) ambiance = dedans.get(m.ent.id) ?? 1; const o = mains.get(id) ?? null; p.v.tick(dt, { oeil, camera, soi, ambiance, exposition, module: m, siege: soi && siege ? siege.seat : -1, sol: this.sol, presse: this.presse, objet: o, tenu: soi && o && !o.moteur ? this.coin(o.v, o.taille) : null, flancs: soi && o && !o.moteur ? this.flancs(o.v) : null, haut: soi && o && !o.moteur ? o.v.root.getDirection(Vector3.UpReadOnly) : null });
+      if (m) ambiance = dedans.get(m.ent.id) ?? 1; const o = mains.get(id) ?? null; p.v.tick(dt, { ami: this.peds.get(p.v.partenaire ?? '')?.v.h?.anim ?? null, oeil, camera, soi, ambiance, exposition, module: m, siege: soi && siege ? siege.seat : -1, sol: this.sol, presse: this.presse, objet: o, tenu: soi && o && !o.moteur ? this.coin(o.v, o.taille) : null, flancs: soi && o && !o.moteur ? this.flancs(o.v) : null, haut: soi && o && !o.moteur ? o.v.root.getDirection(Vector3.UpReadOnly) : null, feuille: soi && o && estFeuille(o.v.ent) ? o.v.root.getDirection(Vector3.LeftHandedForwardReadOnly) : null });
     }
     animerJoueurs(this.c.scene, dt, camera); for (const p of this.peds.values()) p.v.apres();
   }

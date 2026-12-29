@@ -81,6 +81,7 @@ def carrosserie():
 
     p = Piece('caisse')
     b = p.surface(S, C.M, 'peinture', 0.022, cible=8000, dos='habitacle', ep=0.022)
+    joint_porte(p, S, C_PORTE)
     p.surface(S, auvent, 'peinture', 0.016, cible=800, dos='noir', ep=0.014)
     joints_vitre(p, b, lambda q: q[:, 2].min() > 1.70 and np.abs(q[:, 0]).max() < 0.80, 0.0135)
     for s in (-1, 1):
@@ -112,7 +113,7 @@ def carrosserie():
     bourrelet(p, (q + np.array([0, 0, -0.005]), n), 0.0115, 'peinture_toit', 0.004, 8, 0.8)
     for x in (-0.62, -0.18, 0.18, 0.62, 0):
         A = sur(S, (x, 0.850, 3), (0, 0, -1), (0, 1, 0))
-        solide(p, lambda P: inter((np.hypot(P[:, 0] / 0.036, P[:, 1] / 0.062) * 0.036 - 0.036, P[:, 2] - 0.040 + 0.25 * np.abs(P[:, 1]), -P[:, 2] - 0.02), 0.010), (-0.05, -0.08, -0.03), (0.05, 0.08, 0.06), 0.0085, 'feu_orange', 500, A)
+        solide(p, lambda P: inter((np.hypot(P[:, 0] / 0.036, P[:, 1] / 0.062) * 0.036 - 0.036, P[:, 2] - 0.040 + 0.25 * np.abs(P[:, 1]), -P[:, 2] - 0.006), 0.010), (-0.05, -0.08, -0.03), (0.05, 0.08, 0.06), 0.0085, 'feu_orange', 500, A)
     # avertisseurs
     for x in (0.36,):
         A = sur(S, (x, 0.80, 3), (0, 0, -1), (0, 1, 0))
@@ -275,7 +276,10 @@ def accastillage(S):
         b = V((s * 0.915, 0.985, 1.62))
         c = V((s * 1.165, 0.985, 1.92))
         p = Piece('retro_' + t, b)
-        p.tube(chemin([b, (s * 1.12, 1.0, 1.62), (s * 1.165, 1.0, 1.70), (s * 1.165, 1.0, 2.14), (s * 0.87, 0.94, 2.16)], 0.05, 6), 0.0095, 'noir', 10)
+        h = V(S.rayon((s * 2, 0.812, 2.16), (-s, 0, 0))[0][0])         # la potence tient aussi en haut, au cadre de la porte
+        p.tube(chemin([b, (s * 1.12, 1.0, 1.62), (s * 1.165, 1.0, 1.70), (s * 1.165, 1.0, 2.14), (h.x + s * 0.03, 0.83, 2.16), h], 0.05, 6), 0.0095, 'noir', 10)
+        for q in (h, b):
+            p.cyl(q - V((s * 0.004, 0, 0)), q + V((s * 0.006, 0, 0)), 0.021, 'noir', 16)
         n = ((V(OEIL) - c).normalized() + V((0, -1, 0))).normalized()
         M = repere(c + V((0, -0.022, 0)), V((0, 0, 1)).cross(n), (0, 0, 1))
         solide(p, lambda P: boite_r(P, (0, 0, -0.018), (0.175, 0.33, 0.036), 0.017), (-0.1, -0.18, -0.045), (0.1, 0.18, 0.01), 0.0095, 'noir', 700, M)

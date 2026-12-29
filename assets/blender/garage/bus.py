@@ -95,6 +95,8 @@ def carrosserie():
     p.surface(S, auvent, 'peinture', 0.014, cible=700, dos='noir', ep=0.012)
     joints_vitre(p, b, lambda q: q[:, 2].min() > 1.09 and q[:, 2].max() < 1.72, 0.0125)
     joint_porte(p, S, C_PORTE)
+    joint_porte(p, S, C_LAT)
+    joint_hayon(p, S, C_HAYON)
     for s in (-1, 1):
         for k in range(10):
             A = sur(S, (s * (0.12 + k * 0.024), 1.030, 1.6), (0, 0, -1), (0, 1, 0))
@@ -343,7 +345,7 @@ def habitacle(S):
     pedales(p, (-0.52, -0.42, -0.32), 0.74, SOL + 0.05)
     p.tube([(-0.20, 0.34, SOL + 0.01), (-0.20, 0.36, SOL + 0.20), (-0.20, 0.31, SOL + 0.36)], [0.010, 0.009, 0.009], 'acier', 10)
     p.tube([(-0.20, 0.315, SOL + 0.34), (-0.20, 0.29, SOL + 0.44)], 0.0145, 'noir', 12)
-    pare_soleils(p, 0.34, 0.625, 1.745, 0.46, 0.40, champ)
+    pare_soleils(p, 0.34, 0.625, 1.745, 0.46, 0.40, champ, 30)
     plafonnier(p, 0, 0.10, 1.965)
     # tringles et rideaux ouverts des baies arrière
     for t, s in COTES:
@@ -351,7 +353,24 @@ def habitacle(S):
         X = lambda y, z: float(S.rayon((2, y, z), (-1, 0, 0))[0][0][0]) - 0.055
         p.tube([(X(y, 1.68), y, 1.68) for y in np.linspace(-0.86, -1.80, 6)], 0.005, 'laiton', 8)
         for y0 in (-0.93, -1.73):
-            solide(p, lambda P: np.maximum(np.abs(P[:, 0] - 0.012 * np.sin(P[:, 1] * 2 * PI / 0.036) + (P[:, 2] - 1.38) * 0.16) - 0.004, np.maximum(np.abs(P[:, 1]) - 0.062, np.abs(P[:, 2] - 1.385) - 0.285)) * 0.6, (-0.09, -0.075, 1.09), (0.09, 0.075, 1.69), 0.0105, 'ocre', 900, T(X(y0, 1.38), y0, 0))
+            # nappe plissée qui suit la paroi : un maillage direct, le tissu est trop fin pour une surface échantillonnée
+            u, w = np.linspace(-0.062, 0.062, 33), np.linspace(1.10, 1.672, 9)
+            xs = np.array([X(y0, float(q)) for q in w]) - 0.012
+            nu, nw = len(u), len(w)
+            uu, ww = np.meshgrid(u, w)
+            pli = 0.0095 * np.sin(uu * 2 * PI / 0.031 + 0.5 * np.sin(ww * 5 + y0 * 9)) * (0.75 + 0.25 * (1.672 - ww) / 0.572)
+            Pf = np.stack([xs[:, None] + pli, y0 + uu * (1 + 0.10 * (1.672 - ww) / 0.572), ww], -1)
+            du, dw = np.gradient(Pf, axis=1), np.gradient(Pf, axis=0)
+            Nf = np.cross(du, dw)
+            Nf /= np.linalg.norm(Nf, axis=2, keepdims=True)
+            Nf *= np.sign(Nf[:, :, :1].sum() or 1)
+            k = (np.arange(nw - 1)[:, None] * nu + np.arange(nu - 1)[None]).reshape(-1)
+            tf = np.concatenate([np.stack([k, k + 1, k + nu + 1], 1), np.stack([k, k + nu + 1, k + nu], 1)])
+            q = Pf.reshape(-1, 3)[tf[0]]
+            if np.dot(np.cross(q[1] - q[0], q[2] - q[0]), Nf.reshape(-1, 3)[tf[0, 0]]) < 0:
+                tf = tf[:, ::-1]
+            for e in (1, -1):                  # deux faces, à trois millimètres l'une de l'autre
+                p.maille((Pf + Nf * 0.0015 * e).reshape(-1, 3), tf[:, ::e], (Nf * e).reshape(-1, 3), 'ocre')
     p.finir()
 
 

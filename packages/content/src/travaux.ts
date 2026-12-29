@@ -2,6 +2,7 @@
 import type { ItemKey, ModuleKind, Vec3 } from './index.ts';
 import type { CleModele } from './modeles.ts';
 import type { InvitationQuete, OffreQuete, VueQuete } from './quetes.ts';
+import type { PapierRoute, VueRoute } from './route.ts';
 
 export type GenreTravail = 'fragile' | 'lourde' | 'remorque' | 'reparer' | 'photo' | 'convoi';
 export interface LieuTravail { id: string; genre: string; label: string; p: Vec3; r: number }
@@ -16,7 +17,7 @@ export interface Travail {
 /** Place marquée au sol pour ce que l'on livre : milieu, lacet, demi-largeur et demi-longueur. S'y ranger aide, sans être obligatoire. */
 export interface PlaceTravail { id: string; p: Vec3; yaw: number; hx: number; hz: number }
 /** Ce qu'un joueur sait des travaux. */
-export interface VueTravaux { miens: Travail[]; /** annonces déjà prises ou faites */ pris: string[]; /** courses payées récemment, par canton */ usure: Record<string, number>; /** papiers du lieu où l'on est */ tableau: { lieu: string; offres: Offre[]; /** papier à plusieurs */ quete?: OffreQuete } | null; /** notes trouvées dans les carcasses proches */ notes: Offre[]; /** quête à plusieurs en cours */ quete?: VueQuete | null; invitations?: InvitationQuete[]; /** arrivées proches des travaux auxquels on prend part */ places?: PlaceTravail[] }
+export interface VueTravaux { miens: Travail[]; /** annonces déjà prises ou faites */ pris: string[]; /** courses payées récemment, par canton */ usure: Record<string, number>; /** papiers du lieu où l'on est */ tableau: { lieu: string; offres: Offre[]; /** papier à plusieurs */ quete?: OffreQuete | PapierRoute } | null; /** notes trouvées dans les carcasses proches */ notes: Offre[]; /** quête à plusieurs en cours */ quete?: VueQuete | null; /** route effacée en cours */ route?: VueRoute | null; invitations?: InvitationQuete[]; /** arrivées proches des travaux auxquels on prend part */ places?: PlaceTravail[] }
 
 /** Les tableaux changent deux fois par jour du monde. */
 export const PERIODE_TRAVAUX = 24 * 60_000, PAS_REPARATION = 3, ANNONCES = 5;

@@ -10,7 +10,8 @@ import { boiteDe, mord } from '@roader/physics';
 import { placeOnGround } from '../apps/client/src/game/placement.ts';
 import { banc, jusqua, pause, Voyageur, type Banc } from './serveur.outils.ts';
 
-let b: Banc; beforeAll(async () => { b = await banc(2596); }, 180_000); afterAll(() => b.fermer());
+/** L'autre papier à plusieurs a ses propres essais ; à refaire après un redémarrage. */ const ligne = () => { b.serveur.partie.travaux.lireGroupe = async (l, per) => queteDe(l, per); };
+let b: Banc; beforeAll(async () => { b = await banc(2596); ligne(); }, 180_000); afterAll(() => b.fermer());
 const G = () => FLATS.find((f) => f.id === 'garage')!, P = () => b.serveur.partie, E = () => b.serveur.etat;
 function trouver(): OffreQuete { const g = actif!.gen, x = G().x + actif!.ox, z = G().z + actif!.oz, per = periodeTravaux(P().t); for (const l of g.lieuxDans(x - 9000, z - 9000, x + 9000, z + 9000)) { const q = lieuAutour([l.x - actif!.ox, l.y, l.z - actif!.oz], 5), o = q && queteDe(q, per); if (o && !P().quetes.prises.includes(o.id)) return o; } throw new Error('aucune quête'); }
 const aller = (v: Voyageur, p: Vec3) => b.placer(v, [p[0], surfaceY(p[0], p[2]) + 0.1, p[2]]);
@@ -68,7 +69,7 @@ test('à trois : arriver en route, partir, être coupé, redémarrer ; chacun to
   let a = await pieton(), c = await pieton(); const d = await pieton(), o = await prendre(a); let q = cours(a); aller(c, o.de.p); aller(d, o.de.p); await inviter(a, c, o.id); await charger(a, q, 0); await charger(c, q, 1); rouler(q, [0], a, a.caravane().id); rouler(q, [1], c, c.caravane().id);
   aller(d, [o.de.p[0] + 900, 0, o.de.p[2]]); await pause(100); expect((await a.envoyer({ k: 'quete', ordre: 'inviter', id: o.id, joueur: d.id })).why, 'ni contact ni voisin').toMatch(/tout près/); aller(a, o.de.p); aller(d, o.de.p); await pause(100); await a.faire({ k: 'quete', ordre: 'inviter', id: o.id, joueur: d.id }); await jusqua(() => d.travaux?.invitations?.length, 'invitation'); await d.faire({ k: 'quete', ordre: 'refuser', id: o.id }); expect(q.equipe).not.toContain(d.id); await inviter(a, d, o.id);
   await decharger(a, q, 0); await decharger(c, q, 1); await jusqua(() => q.caisses.every((k) => k.la), 'arrivées'); const sc = c.session, sa = a.session, avantC = credits(c), points = pointsQuete(q); expect(points[d.id]).toBeUndefined();
-  await c.partir(); await b.redemarrer(); a = await Voyageur.arriver(b.port, undefined, sa); const e = await Voyageur.arriver(b.port, undefined, d.session); q = cours(a); expect(pointsQuete(q), 'avancée gardée').toEqual(points); expect(a.hello.travaux.quete!.q.equipe).toEqual([a.id, sc.player, e.id]); expect(q.caisses.every((k) => E().objets.has(k.id))).toBe(true);
+  await c.partir(); await b.redemarrer(); ligne(); a = await Voyageur.arriver(b.port, undefined, sa); const e = await Voyageur.arriver(b.port, undefined, d.session); q = cours(a); expect(pointsQuete(q), 'avancée gardée').toEqual(points); expect(a.hello.travaux.quete!.q.equipe).toEqual([a.id, sc.player, e.id]); expect(q.caisses.every((k) => E().objets.has(k.id))).toBe(true);
   for (const v of [a, e]) if (P().sessions.get(v.id)!.siege) await v.faire({ k: 'descendre' }); await devant(a, q, 0); await devant(e, q, 1); await pause(700); /* prime de découverte du lieu */ const avantE = credits(e);
   for (let k = 0; k < GESTES_QUETE; k++) { await e.faire({ k: 'quete', ordre: 'geste', id: o.id, item: caisse(q, 1) }); await a.faire({ k: 'quete', ordre: 'geste', id: o.id, item: caisse(q, 0) }); await pause(1400); }
   expect(credits(e) - avantE, 'arrivé tard : trois gestes, une demi-part').toBe(partsQuete(q)[e.id]); const fc = E().joueurs.get(sc.player)!; expect(fc.credits - avantC, 'payé hors ligne').toBe(partsQuete(q)[sc.player]);

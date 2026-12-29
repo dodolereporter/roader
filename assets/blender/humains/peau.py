@@ -6,10 +6,9 @@ from PIL import Image, ImageDraw, ImageFilter
 import mh, outils, zones
 
 OUT = sys.argv[1] + '/peau'; os.makedirs(OUT, exist_ok=True); T = 2048
-TMP = '/home/dorian/.cache/roader-travail/humains'
-R = np.load(TMP + '/corps_ref.npz'); P, UV, CA, TRI = R['ref'], R['uv'], R['carte'], R['tri']; I = {str(n): i for i, n in enumerate(R['os'])}
+R = np.load(os.environ.get('CORPS_REF', 'corps_ref.npz')); P, UV, CA, TRI = R['ref'], R['uv'], R['carte'], R['tri']; I = {str(n): i for i, n in enumerate(R['os'])}
 N = outils.normales(P, CA[TRI])
-fp = TMP + '/uvpos.npz'
+fp = os.environ.get('UVPOS', 'uvpos.npz')
 if not os.path.exists(fp): im, m = outils.raster(UV, TRI, np.concatenate([P[CA], N[CA]], 1).astype(np.float32), T); im = outils.dilater(im, m, 10); np.savez(fp, im=im, m=m)
 D = np.load(fp); POS, NOR, M = D['im'][..., :3], D['im'][..., 3:], D['m']
 def flou(a, r):
