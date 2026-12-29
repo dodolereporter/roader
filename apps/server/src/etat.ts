@@ -74,6 +74,7 @@ export class Etat {
   /** Ponts élévateurs levés : module porté et sa pose exacte au sol. */ ponts: Record<string, { module: string; sol: Pose }> = {};
   travaux: Travaux = { cours: [], faits: {} }; quetes: QuetesEnCours = { cours: [], faits: {} };
   /** Tout ce qui se personnalise s'achète ou se trouve : ACQUIS=1 l'allume, coupé par défaut. */ readonly acquisOuverts = process.env.ACQUIS === '1';
+  /** Vol libre des parties d'essai : VOL=1 l'allume, toute autre valeur le coupe. */ get volOuvert() { return process.env.VOL?.trim() === '1'; }
   /** Interrupteur unique de la récolte et du voile de la carte : coupé par défaut, RECOLTE=1 l'allume. Coupé, rien n'est montré, accepté ni écrit. */ readonly recolteOuverte = process.env.RECOLTE === '1';
   /** Gisements entamés : charges restantes, heure du dernier geste, délai de repousse en heures, place ; retour prévu, dernier à s'être servi. */ gisements: Record<string, { r: number; t: number; h: number; x: number; z: number; p?: number; j?: string }> = {};
   departs: SuiviDeparts = { dehors: {}, usage: {}, missions: {} };

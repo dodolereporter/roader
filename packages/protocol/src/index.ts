@@ -64,7 +64,7 @@ export interface Receipt { id: string; at: number; a: string; b: string; offers:
 
 export interface Hello {
   you: string; now: number; me: Player; players: PublicPlayer[]; modules: ModuleEnt[]; items: ItemEnt[]; bac: Bac; ferry: FerryPhase; /** bacs des autres bourgs en service */ traversees: FerryPhase[]; ponts: PontPhase[]; invite: string; spawn: SelfState; ciel: Ciel | null; travaux: VueTravaux;
-  /** récolte et voile de la carte allumés sur ce serveur */ recolte: boolean; /** gisements entamés : gestes restants, 0 pour vidé ; les autres sont entiers */ gisements: Record<string, number>; /** cases de carte dévoilées par ce joueur */ carte: string[];
+  /** vol libre permis (VOL=1) ; absent : la touche L ne fait rien */ vol?: true; /** récolte et voile de la carte allumés sur ce serveur */ recolte: boolean; /** gisements entamés : gestes restants, 0 pour vidé ; les autres sont entiers */ gisements: Record<string, number>; /** cases de carte dévoilées par ce joueur */ carte: string[];
 }
 /** État autoritaire du joueur : pieds, ou siège occupé. */
 export interface SelfState { p: Vec3; vy: number; ground: boolean; aboard: string | null; seat: { module: string; seat: number } | null; yaw: number; /** allongé : sous les hanches, repère du monde ou du module ; `yaw` va vers les pieds */ lit?: { p: Vec3; yaw: number; /** dans un hamac */ creux?: true } }

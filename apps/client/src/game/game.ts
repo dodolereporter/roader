@@ -137,7 +137,9 @@ export class Game {
   /** Vol libre (touche L) : la molette règle la vitesse ; en sortant à pied, on se pose sous la caméra. */
   private vol: { p: Vec3; v: number } | null = null; private axes: Axes | null = null;
   private ouVol: [number, number] = [0, 0];
+  /** permis par le serveur ; sinon la touche ne fait rien */ private volPermis = false;
   private voler() {
+    if (!this.volPermis) return;
     if (this.vol) { const p = this.vol.p.map((q) => Math.round(q * 100) / 100) as Vec3; this.vol = null; if (this.self?.seat) { this.rig.yaw = 0; this.rig.pitch = 0; ui.toast('Retour au siège. Pour atterrir ailleurs, descendez avant de voler'); } else this.act({ k: 'voler', p }); return; }
     if (this.rig.fall || this.vue) return; const e = this.rig.eye, d = this.rig.forward; this.vol = { p: [...e.p], v: 14 }; this.rig.yaw = Math.atan2(d[0], d[2]); ui.toast('Vol libre : molette pour la vitesse, saut et accroupi pour monter et descendre, L pour se poser');
   }
@@ -170,7 +172,7 @@ export class Game {
   private late(f: () => void) { if (this.ready) f(); else this.waiting.push(f); }
   /** État complet : à l'arrivée et après chaque reconnexion. Tout ce qui n'y figure pas disparaît. */
   private apply(h: Hello, /** véhicules assemblés ensuite, par tranches */ doux = false) {
-    fixerCiel(h.ciel); const l = this.local; this.me = h.you; this.meP = h.me; this.bac = h.bac; this.ferry = h.ferry; this.traversees = new Map(h.traversees.map((f) => [f.id!, f])); this.ponts = new Map(h.ponts.map((f) => [f.id, { avant: null, f }])); this.clock.reset(); this.clock.sample(h.now, performance.now()); this.self = h.spawn; this.seatKey = '?'; this.pending = []; this.hand = true;
+    fixerCiel(h.ciel); this.volPermis = h.vol === true; if (!this.volPermis) this.vol = null; const l = this.local; this.me = h.you; this.meP = h.me; this.bac = h.bac; this.ferry = h.ferry; this.traversees = new Map(h.traversees.map((f) => [f.id!, f])); this.ponts = new Map(h.ponts.map((f) => [f.id, { avant: null, f }])); this.clock.reset(); this.clock.sample(h.now, performance.now()); this.self = h.spawn; this.seatKey = '?'; this.pending = []; this.hand = true;
     l.predict([], () => null); for (const t of [...l.ents.keys()]) if (!h.modules.some((m) => m.id === t)) this.dropModule(t); for (const t of [...l.items.keys()]) if (!h.items.some((m) => m.id === t)) this.dropItem(t);
     for (const t of [...this.players.keys()]) if (!h.players.some((p) => p.id === t)) { this.players.delete(t); this.ents.removePlayer(t); this.peds.delete(t); }
     this.venir.clear(); this.mods.clear(); this.peds.clear(); l.hist.resume(0); for (const m of h.modules) { l.ents.delete(m.id); l.sim.remove(m.id); } for (const i of h.items) this.item(i, false); for (const m of h.modules) this.module(m, false); if (!doux) this.ents.finir(); for (const p of h.players) this.player(p, false); this.ents.setPlayer(this.me, h.me.avatar, h.me.name);

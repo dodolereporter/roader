@@ -247,7 +247,7 @@ function faire(p: Partie, s: Session, a: Act): Suite {
 const lacherAutrui = (p: Partie, s: Session) => { const i = p.etat.tenu(s.f.id); if (i) refuser('Posez d’abord ce que vous tenez'); };
 
 function seposer(p: Partie, s: Session, v: Vec3): Suite {
-  if (!process.env.VOL) refuser('Le vol libre est réservé aux parties d’essai'); if (s.siege) refuser('Descendez d’abord'); const y = surfaceY(v[0], v[2]), n = p.sim.niveau(v[0], v[2]); s.chute = null; p.chargerSol([v[0], y, v[2]]); if (n !== null && n > y) { p.mettreAPied(s, [v[0], Math.max(y + 0.04, n - 1.3), v[2]]); s.walk.ground = false; } else p.mettreAPied(s, p.placeSure([v[0], y + 0.1, v[2]]));
+  if (!p.etat.volOuvert) refuser('Le vol libre est réservé aux parties d’essai'); if (s.siege) refuser('Descendez d’abord'); const y = surfaceY(v[0], v[2]), n = p.sim.niveau(v[0], v[2]); s.chute = null; p.chargerSol([v[0], y, v[2]]); if (n !== null && n > y) { p.mettreAPied(s, [v[0], Math.max(y + 0.04, n - 1.3), v[2]]); s.walk.ground = false; } else p.mettreAPied(s, p.placeSure([v[0], y + 0.1, v[2]]));
 }
 /** Au-delà, un convoi laissé seul reste où il est : le rappeler de loin serait un raccourci, chargement compris. */
 const PRES_DU_CONVOI = 150;
