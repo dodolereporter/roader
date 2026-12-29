@@ -49,7 +49,7 @@ const SURFACE = `
     vec3 c=dep<1.5?vec3(.80,.85,.92):dep<2.5?vec3(.48,.345,.20):vec3(.080,.098,.030)*(.6+.9*b2.r); if(dep>2.5) k*=smoothstep(.45,.75,b1.b);
     alb=mix(alb,c*(.88+.2*b2.r),k); gRough=mix(gRough,dep<1.5?.7:1.,k); gMetal*=1.-k; normalW=normalize(mix(normalW,vec3(0.,1.,0.),k*.35)); if(dep<1.5&&vT.w<.5) gAO=mix(gAO,1.,k*.6);
   }
-  if(vHab.z<-.5) alb*=mix(1.,.18,clamp(uState.w,0.,1.)); // panneau de route : de face dans les phares, sa peinture claire brûlerait et le mot s'effacerait
+  if(vHab.z<-.5){ float n=clamp(uState.w,0.,1.); alb*=mix(1.,mix(.035,.10,smoothstep(.12,.45,dot(alb,vec3(.3,.6,.1)))),n); gRough=mix(gRough,1.,n); } // panneau de route : de face dans les phares, sa peinture claire brûlerait ; le fond baisse plus que les lettres, sinon le mot s'efface
   gAO*=ao; surfaceAlbedo=alb;
 }
 `;

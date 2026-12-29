@@ -65,9 +65,9 @@ export const libre = (poses: Pose[], g: Gabarit[], autres: Emprise[], marge: num
 });
 
 /** Place libre pour tout un convoi dans une aire, au plus près de `vers`. */
-export function placeDans(f: Flat, g: Gabarit[], autres: Emprise[], vers: [number, number] = [f.x, f.z]): Pose[] | null {
+export function placeDans(f: Flat, g: Gabarit[], autres: Emprise[], vers: [number, number] = [f.x, f.z], /** voir `libre` */ murs = true): Pose[] | null {
   if (f.id === 'depart') for (const k of [...PARKING].sort((a, b) => d2(a.x, a.z, ...vers) - d2(b.x, b.z, ...vers))) {
-    const poses = enLigne({ p: [k.x, k.y + 0.04, k.z], q: yawQuat(k.yaw) }, g); if (poses.every((p) => d2(p.p[0], p.p[2], f.x, f.z) < f.r ** 2) && libre(poses, g, autres, 0.25)) return poses;
+    const poses = enLigne({ p: [k.x, k.y + 0.04, k.z], q: yawQuat(k.yaw) }, g); if (poses.every((p) => d2(p.p[0], p.p[2], f.x, f.z) < f.r ** 2) && libre(poses, g, autres, 0.25, murs)) return poses;
   }
   const pts: [number, number][] = [], r = f.r - 4;
   for (let x = -r; x <= r; x += 4) for (let z = -r; z <= r; z += 4) if (x * x + z * z < r * r) pts.push([f.x + x, f.z + z]);
@@ -75,7 +75,7 @@ export function placeDans(f: Flat, g: Gabarit[], autres: Emprise[], vers: [numbe
   const plat = new Map<string, boolean>(), bon = (x: number, z: number) => { const k = Math.round(x) + ',' + Math.round(z); let v = plat.get(k); if (v === undefined) { const n = nearestRoad(x, z, 10); v = Math.abs(ground(x, z).y - f.y) < 0.35 && (!n || n.dist > n.road.half + 1.6); plat.set(k, v); } return v; };
   for (const [x, z] of pts) for (let a = 0; a < 8; a++) {
     const poses = enLigne({ p: [x, f.y + 0.04, z], q: yawQuat(a * Math.PI / 4) }, g);
-    if (!poses.every((p) => d2(p.p[0], p.p[2], f.x, f.z) < r * r) || !libre(poses, g, autres, 0.5)) continue;
+    if (!poses.every((p) => d2(p.p[0], p.p[2], f.x, f.z) < r * r) || !libre(poses, g, autres, 0.5, murs)) continue;
     if (poses.every((p, i) => { const e = emprise(p, g[i]!.spec), s = Math.sin(e.yaw) * e.hz, c = Math.cos(e.yaw) * e.hz; return bon(e.x, e.z) && bon(e.x + s, e.z + c) && bon(e.x - s, e.z - c); })) return poses;
   }
   return null;

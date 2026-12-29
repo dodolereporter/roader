@@ -26,6 +26,7 @@ export class Chocs {
     const { sim, t } = this.p, dt = t - this.avant; this.avant = t;
     for (const [id, reste] of this.tassement) { const m = sim.mods.get(id); if (m && !m.g && !m.frozen) continue; /* personne à portée : rien ne bouge encore */ if (!m || m.frozen || reste <= dt || this.enRoute(m)) this.tassement.delete(id); else this.tassement.set(id, reste - dt); }
   }
+  /** Vient d'être posé et descend sur ses roues : ce n'est pas du chemin. */ tasse(id: string) { return this.tassement.has(id); }
   private enRoute(m: Mod) { const h = this.p.sim.head(m.id) ?? m, c = this.p.conducteur(h.id); return Math.hypot(m.pv[0], m.pv[2]) > 1.5 || !!c && Math.abs(c.cmd[1]) > 0.05; }
   protege(id: string) { return (this.proteges.get(id) ?? 0) > this.p.t; }
   private proteger(m: Mod) { for (const q of this.p.sim.chain(m.id)) { this.proteges.set(q.id, this.p.t + PROTECTION); const a = this.accidents.get(q.id); if (a) a.inter = true; } }

@@ -159,7 +159,7 @@ export class Departs {
     this.eteindre(id); delete this.d.emprunts?.[id]; this.sale(); this.descendreCharges(c); p.ranger(c);
   }
   /** Place tenue par chaque personne à pied : aucun véhicule ne se pose dessus. */
-  private gens() { return [...this.p.sessions.values()].filter((s) => !s.siege && !s.walk.aboard).map((s) => { const w = this.p.posMonde(s); return { x: w[0], z: w[2], hx: 0.9, hz: 0.9, yaw: 0 }; }); }
+  gens(sauf?: Set<Session>) { return [...this.p.sessions.values()].filter((s) => !s.siege && !s.walk.aboard && !sauf?.has(s)).map((s) => { const w = this.p.posMonde(s); return { x: w[0], z: w[2], hx: 0.9, hz: 0.9, yaw: 0 }; }); }
   /** La charge d'un travail que quelqu'un d'autre poursuit ne part pas avec le véhicule d'un absent : elle reste au bord, à portée. */
   descendreCharges(c: Module[]) {
     const p = this.p; let n = 0; for (const m of c) for (const i of this.e.toutDe(m.e.id)) { if (!i.fret) continue; const w = p.travaux.enCours.find((t) => t.o.id === i.fret!.travail); if (!p.quetes.poursuivie(i.fret.travail, c[0]!.e.owner) && (!w || w.par === c[0]!.e.owner && !p.travaux.poursuivie(w, EQUIPIER))) continue; const q = this.pose(m), y = yawOf(q.q), d = m.e.spec.wid / 2 + 1.2, l = (n++ % 4) * 0.9 - 1.3; p.poserCharge(i, [q.p[0] - Math.cos(y) * d + Math.sin(y) * l, q.p[1], q.p[2] + Math.sin(y) * d + Math.cos(y) * l]); }

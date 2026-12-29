@@ -143,7 +143,7 @@ export class Vegetation {
     this.ombreM = MODELES.map((m) => (m.o === m.nom ? { feuilles: coque(`arbre ombre ${m.nom}`, this.ombres[m.f], true), ecorce: null, lu: false, f: m.f, noeud: m.n + '_moyen', code: 8 } : null));
     this.ombreL = MODELES.map((m) => (m.o === m.nom ? { feuilles: coque(`arbre ombre loin ${m.nom}`, this.ombres.lointains, true), ecorce: null, lu: false, f: 'lointains', noeud: m.n + '_loin', code: 8 } : null));
     this.herbeP = HERBES.map(([n]) => forme('herbe', n, 'sol', 'proche', 12)); this.herbeM = HERBES.map(([n]) => forme('herbe', n, 'sol', 'moyen', 14));
-    // de près, assez de sommets pour que ni la silhouette ni les ombres ne montrent de facettes ; au loin, le modèle léger. Même forme pour les deux
+    // de près, assez de sommets pour que ni la silhouette ni les ombres ne montrent de facettes ; au loin, le modèle léger. Même forme : la collision suit l'image
     const rock = worldMaterial('rocher', scene, air, 'ROCK'), N = [q === 'haut' ? 13 : q === 'moyen' ? 11 : 8, 5]; for (const [l, n] of N.entries()) for (let k = 0; k < 3; k++) { const v = CreateIcoSphereVertexData({ radius: 1, subdivisions: n, flat: false }), brut = v.positions as Float32Array | number[], p: number[] = [], nor: number[] = [], vus = new Map<string, number>(), rang: number[] = [];
       // Babylon répète chaque sommet par triangle : une fois suffit, le calcul et la carte graphique y gagnent
       for (let i = 0; i < brut.length; i += 3) { const c = `${Math.round(brut[i]! * 1e4)},${Math.round(brut[i + 1]! * 1e4)},${Math.round(brut[i + 2]! * 1e4)}`; let e = vus.get(c); if (e === undefined) { vus.set(c, e = p.length / 3); p.push(brut[i]!, brut[i + 1]!, brut[i + 2]!); } rang.push(e); }

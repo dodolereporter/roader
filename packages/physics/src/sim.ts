@@ -1,7 +1,7 @@
 import RAPIER from '@dimforge/rapier3d-compat';
 import { gripOf, itemDef, itemSize, layoutOf, type ItemEnt, elanDe, coupleDe, retenueDe, isCar, type Elan, type Meca, type Layout, type ModuleSpec, type Parts, type Pose, type Quat, type Vec3 } from '@roader/content';
 import { actif, BACS, BOXES, ground, niveauEau, obstaclesGisements, PONT, PONTS, pontMonde, RAILS, ROADS, suiviBacs, suiviPonts, treesIn, TREE_CELL, type FicheBac, type Pont, type Road } from '@roader/world';
-import type { Collisions } from '@roader/world/gen';
+import { enveloppeRocher, type Collisions } from '@roader/world/gen';
 
 export { RAPIER };
 export const DT = 1 / 60;
@@ -115,7 +115,7 @@ const croise = (a: Boite, da: Vec3, m: number, b: Boite, g: Groupe) => a[0] - da
 const unir = (a: Boite | null, b: Boite): Boite => a ? [Math.min(a[0], b[0]), Math.min(a[1], b[1]), Math.min(a[2], b[2]), Math.max(a[3], b[3]), Math.max(a[4], b[4]), Math.max(a[5], b[5])] : b;
 /** Rotation `b` dans le repère de `a`. */
 const composer = (a: RAPIER.Rotation, b: RAPIER.Rotation) => ({ x: a.w * b.x + a.x * b.w + a.y * b.z - a.z * b.y, y: a.w * b.y - a.x * b.z + a.y * b.w + a.z * b.x, z: a.w * b.z + a.x * b.y - a.y * b.x + a.z * b.w, w: a.w * b.w - a.x * b.x - a.y * b.y - a.z * b.z });
-/** Triangles, puis volumes simples, posés d'un même élan : à peu près une milliseconde chacun. */ const TRIANGLES = 2048, BOITES = 200, TRONCS = 300, LEGERS = 100;
+/** Triangles, puis volumes simples, posés d'un même élan : à peu près une milliseconde chacun. */ const TRIANGLES = 2048, BOITES = 200, TRONCS = 300, LEGERS = 100, ROCHERS = 10;
 /** Coupe un maillage en bandes de TRIANGLES. Les sommets se suivent rangée par rangée : chaque bande n'emporte que les siens. */
 export function* bandes(m: { pos: Float32Array; idx: Uint32Array }): Generator<{ pos: Float32Array; idx: Uint32Array }> {
   for (let a = 0; a < m.idx.length; a += TRIANGLES * 3) { const idx = m.idx.slice(a, a + TRIANGLES * 3); let p = Infinity, g = 0; for (const v of idx) { if (v < p) p = v; if (v > g) g = v; } for (let e = 0; e < idx.length; e++) idx[e]! -= p; yield { pos: m.pos.slice(p * 3, (g + 1) * 3), idx }; }
@@ -330,16 +330,21 @@ export class Sim {
     return ([[l, w], [l, -w], [-l, w], [-l, -w]] as const).map(([a, b]) => Math.floor((p[0] + a * s + b * c) / TILE) + ',' + Math.floor((p[2] + a * c - b * s) / TILE));
   }
   /** Vrai si le sol est en service sous tout ce module, coins compris : sans lui, il tomberait dans le vide ou piquerait du nez au bord. `vu` : et déjà passé par un pas, donc visible des roues. */
-  solPret(m: Mod, vu = false): boolean { const g = m.g; return !g || this.tuilesSous(m).every((k) => this.solLa(g, k, vu)); }
+  solPret(m: Mod, vu = false): boolean { const g = m.g; if (!g) return true;
+    /* loin d'un bord de tuile, une seule à regarder */ const { p } = this.pose(m), r = Math.hypot(m.spec.len / 2 + 0.5, m.spec.wid / 2 + 0.3), i = Math.floor((p[0] - r) / TILE), j = Math.floor((p[2] - r) / TILE); if (i === Math.floor((p[0] + r) / TILE) && j === Math.floor((p[2] + r) / TILE)) return this.solLa(g, i + ',' + j, vu);
+    return this.tuilesSous(m).every((k) => this.solLa(g, k, vu));
+  }
   private solLa(g: Groupe, k: string, vu: boolean) { const t = g.tuiles.get(k); return !!t && !(vu && this.neuves.some((e) => e.t === t)); }
   /** Le sol manque-t-il sous les pieds de quelqu'un ? Seulement là où l'on retient. */
   sansSol(p: Vec3): boolean { const g = this.tenir ? this.groupeA(p) : null; return !!g && !this.solLa(g, Math.floor(p[0] / TILE) + ',' + Math.floor(p[2] / TILE), true); }
   /** Au serveur : un convoi réveillé dont le sol manque reste où il est, et reprend son élan quand il arrive. Le client a sa propre règle (`local.ts`). */ tenir = false;
   private garder() {
-    if (!this.tenir) return;
-    for (const m of this.mods.values()) {
-      if (m.tow && this.mods.has(m.tow) || m.kinematic) continue; const c = this.chain(m.id), L = c.filter((q) => q.g && !q.kinematic && !q.frozen && !q.carried); if (!L.length) continue;
-      if (c.every((q) => q.carried || this.solPret(q, true))) { for (const q of L) this.relacher(q); continue; }
+    if (this.tenir) for (const m of this.mods.values()) if (!(m.tow && this.mods.has(m.tow) || m.kinematic)) this.garderUn(this.chain(m.id));
+  }
+  private garderUn(c: Mod[]) {
+    if (!this.tenir) return; let L: Mod[] | null = null; for (const q of c) if (q.g && !q.kinematic && !q.frozen && !q.carried) (L ??= []).push(q); if (!L) return;
+    {
+      if (c.every((q) => q.carried || this.solPret(q, true))) { for (const q of L) this.relacher(q); return; }
       for (const q of L) if (!q.tenu) { const v = q.body.linvel(), w = q.body.angvel(); q.tenu = { v: { x: v.x, y: v.y, z: v.z }, w: { x: w.x, y: w.y, z: w.z } }; q.body.setBodyType(RAPIER.RigidBodyType.Fixed, false); }
     }
   }
@@ -400,6 +405,7 @@ export class Sim {
     const R = this.retires.size ? [...this.retires.values()].filter((r) => tuilesDe(r).includes(k)) : null;
     const S = t.solides; for (let e = 0; e < S.length; e += 7) { if (e && e % (BOITES * 7) === 0) { yield; neuf(); } if (R?.length && this.manque(R, { x: X + S[e]!, y: S[e + 1]!, z: Z + S[e + 2]!, yaw: S[e + 3]!, hx: S[e + 4]!, hy: S[e + 5]!, hz: S[e + 6]!, leger: null })) continue; const w = S[e + 3]! / 2; this.surf.set(this.world.createCollider(RAPIER.ColliderDesc.cuboid(S[e + 4]!, S[e + 5]!, S[e + 6]!).setTranslation(S[e]!, S[e + 1]!, S[e + 2]!).setRotation({ x: 0, y: Math.sin(w), z: 0, w: Math.cos(w) }).setCollisionGroups(g).setFriction(0.3), b).handle, 'dur'); }
     const T = t.troncs; for (let e = 0; e < T.length; e += 4) { if (e % (TRONCS * 4) === 0) { yield; neuf(); } this.world.createCollider(RAPIER.ColliderDesc.cylinder(1.6, T[e + 3]!).setTranslation(T[e]!, T[e + 1]! + 1.4, T[e + 2]!).setCollisionGroups(g).setFriction(0.2), b); }
+    const C = t.rochers; for (let e = 0; e < C.length; e += 6) { if (e % (ROCHERS * 6) === 0) { yield; neuf(); } const f = RAPIER.ColliderDesc.convexHull(enveloppeRocher(C[e + 3]!, C[e + 4]!, C[e + 5]!)); if (f) this.world.createCollider(f.setTranslation(C[e]!, C[e + 1]!, C[e + 2]!).setCollisionGroups(g).setFriction(0.4), b); }
     const L = t.legers; for (let e = 0; e < L.length; e += 10) { if (e % (LEGERS * 10) === 0) { yield; neuf(); } const [x, cy, z, yaw, hx, hy, hz, kg, ox, oz] = L.subarray(e, e + 10) as unknown as [number, number, number, number, number, number, number, number, number, number]; if (R?.length && this.manque(R, { x: X + x, y: cy, z: Z + z, yaw, hx, hy, hz, leger: { kg, ox: X + ox, oz: Z + oz } })) continue; if (this.couches.has(placeDe(X + ox, Z + oz))) continue; const c = `${Math.floor((X + x) / 16)},${Math.floor((Z + z) / 16)}`;
       const col = this.world.createCollider(RAPIER.ColliderDesc.cuboid(hx, hy, hz).setTranslation(x, cy, z).setRotation({ x: 0, y: Math.sin(yaw / 2), z: 0, w: Math.cos(yaw / 2) }).setCollisionGroups(groups(OBJ, WALK)).setFriction(0.4), b), o: Leger = { cols: [col], cle: '', x: X + x, y: cy - hy, z: Z + z, hx, hy, hz, yaw, lourd: false, kg, ox: X + ox, oz: Z + oz }; this.parCol.set(col.handle, o); const l = T0.legers.get(c); if (l) l.push(o); else T0.legers.set(c, [o]); }
     if (this.chantier?.t === T0) { G = this.chantier.g; this.chantier = null; } G.tuiles.set(k, T0); for (const o of this.poses.get(k) ?? []) this.volumeSur(o, T0); if (this.pleins) this.garnir(T0);
@@ -598,18 +604,17 @@ export class Sim {
 
   /** Un pas de 1/60 s. `drive(m)` fournit les commandes de la tête de chaque convoi. */
   step(drive: (head: Mod) => Drive | null) {
-    this.garder();
     for (const m of this.mods.values()) {
       if (m.tow || m.kinematic) continue;
       const d = drive(m), c = this.chain(m.id);
       if (d && (d.throttle || !d.hand)) for (const q of c) this.freeze(q, false);
       const inp = d && m.elan.force <= 0 && isCar(m.spec.kind) ? { ...d, throttle: 0 } : d ?? IDLE; // moteur muet : on roule en roue libre, on freine encore
-      if (c.some((q) => q.tenu)) { m.still = 0; continue; } let moving = false;
+      this.garderUn(c); if (c.some((q) => q.tenu)) { m.still = 0; continue; } let moving = false;
       c.forEach((q, i) => { if (q.g && !q.frozen && !q.carried) { this.wheels(q, q.noye && i === 0 ? { ...inp, throttle: 0 } : inp, i === 0, c); this.flotter(q, inp, i === 0); const v = q.body.linvel(), w = q.body.angvel(); if (v.x * v.x + v.y * v.y + v.z * v.z > 0.013 || w.x * w.x + w.y * w.y + w.z * w.z > 0.006) moving = true; } });
       if (!d || d.hand) { m.still = moving ? 0 : m.still + 1; if (m.still === 50) for (const q of c) if (!q.carried) this.freeze(q, true); } else m.still = 0;
     }
     for (const m of this.mods.values()) { const v = m.body.linvel(); m.pv = [v.x, v.y, v.z]; }
-    this.deplacer(); this.garder(); this.world.step(this.events, this.hooks); for (const k of this.ponts.values()) k.vu = k.g; for (const k of this.bacs.values()) k.vu = k.g; if (this.neuves.length) { this.neuves = []; this.neufs = null; } this.renverser();
+    /* un groupe ou un corps a changé depuis : on revérifie */ if (this.sale) { this.deplacer(); this.garder(); } this.world.step(this.events, this.hooks); for (const k of this.ponts.values()) k.vu = k.g; for (const k of this.bacs.values()) k.vu = k.g; if (this.neuves.length) { this.neuves = []; this.neufs = null; } this.renverser();
   }
 
   private wheels(m: Mod, inp: Drive, head: boolean, chain: Mod[]) {

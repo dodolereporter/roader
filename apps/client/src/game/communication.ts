@@ -2,6 +2,7 @@
  * Se parler, côté joueur : liaison avec le serveur, touches maintenues, voix, bulles près des têtes, poste de CB et téléphone dans le monde.
  * L'interface lit `com` et ne se redessine qu'à chaque changement ; ce qui bouge à chaque image est placé ici, sans passer par React.
  */
+import { enRoute } from './relance.ts';
 import type { FreeCamera } from '@babylonjs/core/Cameras/freeCamera';
 import type { Room } from '@colyseus/sdk';
 import { isCar, type ItemEnt, type ModuleEnt, type Pose, type Vec3 } from '@roader/content';
@@ -135,7 +136,7 @@ export class Communication implements CommandesCom {
   }
   async envoyer(conv: string, texte: string, lieu = false) {
     const j = etat.joint; let photo: string | undefined;
-    if (j && !lieu) { const r = await fetch('/api/photo', { method: 'POST', headers: { 'content-type': 'image/jpeg', authorization: `Bearer ${this.h.token()}` }, body: j.blob }).then(async (q) => ({ ok: q.ok, c: await q.json() as { id?: string; erreur?: string } }), () => ({ ok: false, c: { erreur: 'La photo n’est pas partie. Réessayez' } as { id?: string; erreur?: string } })); if (!r.ok || !r.c.id) { ui.toast(r.c.erreur ?? 'La photo n’est pas partie'); return false; } photo = r.c.id; this.images.set(photo, Promise.resolve(j.url)); }
+    if (j && !lieu) { const r = await enRoute(fetch('/api/photo', { method: 'POST', headers: { 'content-type': 'image/jpeg', authorization: `Bearer ${this.h.token()}` }, body: j.blob }).then(async (q) => ({ ok: q.ok, c: await q.json() as { id?: string; erreur?: string } }), () => ({ ok: false, c: { erreur: 'La photo n’est pas partie. Réessayez' } as { id?: string; erreur?: string } }))); if (!r.ok || !r.c.id) { ui.toast(r.c.erreur ?? 'La photo n’est pas partie'); return false; } photo = r.c.id; this.images.set(photo, Promise.resolve(j.url)); }
     const r = await this.demander({ k: 'ecrire', conv, texte, ...(photo ? { photo } : {}), ...(lieu ? { lieu } : {}) }); if (!r.ok) ui.toast(r.why!); else if (photo) com.set({ joint: null }); return r.ok;
   }
   image(id: string) { let p = this.images.get(id); if (!p) { p = fetch(`/api/photo/${id}`, { headers: { authorization: `Bearer ${this.h.token()}` } }).then(async (r) => r.ok ? URL.createObjectURL(await r.blob()) : null, () => { this.images.delete(id); return null; }); this.images.set(id, p); if (this.images.size > 80) { const [k, v] = this.images.entries().next().value!; this.images.delete(k); void v.then((u) => { if (u && !etat.album.some((a) => a.url === u)) URL.revokeObjectURL(u); }); } } return p; }

@@ -31,7 +31,7 @@ export class Semeur {
     A.sort((p, q) => p[0] - q[0]); const L = [...A.map((e) => e[1]), ...B], d = new Float32Array(L.length * 6); L.forEach((t, i) => { const [nom, ref] = MODELE[t.espece], h = t.s * REF[t.kind]!; d.set([t.x - this.ox, t.y, t.z - this.oz, h / ref, t.yaw, 10 + (this.rang.get(nom) ?? 0)], i * 6); }); return { d, troncs: Math.round(A.length / part) };
   }
 
-  /** Rochers d'une cellule de 128 m : semis de gen/rochers.ts. */
+  /** Rochers d'une cellule de 128 m : même semis que les collisions (gen/rochers.ts). */
   rochers(cx: number, cz: number): number[] { const k = cx + ',' + cz, vu = this.cailloux.get(k); if (vu) return vu; if (this.cailloux.size > 60) this.cailloux.clear(); const o = G.rochersDe(this.m, cx, cz); this.cailloux.set(k, o); return o; }
 
   /** Touffes d'un carré : x, y, z, échelle, lacet, tirage (0,92 à 0,96 : herbe sèche). */

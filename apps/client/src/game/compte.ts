@@ -2,6 +2,7 @@
  * Compte facultatif, côté navigateur. La session tient dans un cookie que cette page ne peut pas lire ; ici, seulement ce que le serveur en dit.
  * Sans compte, la partie tient au jeton gardé par ce navigateur. Une fois rattachée, ce jeton ne vaut plus rien et on l'oublie.
  */
+import { enRoute } from './relance.ts';
 import type { ClefGardee, EtatCompte, ResumePartie, Session } from '@roader/protocol';
 
 const CLE = 'roader.invite', LAISSEES = 'roader.laissees', ETAPE = 'roader.etape', ETAPE_MS = 15 * 60_000;
@@ -33,7 +34,7 @@ export function retenterLocale(): string | null { const s = laissees().reverse()
 class Refuse extends Error { code: number; constructor(m: string, code: number) { super(m); this.code = code; } }
 
 async function demander<T>(chemin: string, corps: unknown = {}, jeton?: string, encore = true): Promise<T> {
-  const r = await fetch(chemin[0] === '/' ? chemin : `/api/compte/${chemin}`, { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json', ...(etat.compte?.qui && { 'x-compte': etat.compte.qui }), ...(jeton && { authorization: `Bearer ${jeton}` }) }, body: JSON.stringify(corps) });
+  const r = await enRoute(fetch(chemin[0] === '/' ? chemin : `/api/compte/${chemin}`, { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json', ...(etat.compte?.qui && { 'x-compte': etat.compte.qui }), ...(jeton && { authorization: `Bearer ${jeton}` }) }, body: JSON.stringify(corps) }));
   const v = await r.json().catch(() => null) as (T & { erreur?: string }) | null; if (r.status === 401 && encore && etat.compte?.qui) { const q = etat.compte.qui, e = await compte.lire().catch(() => null); if (e?.compte?.qui === q) return demander(chemin, corps, jeton, false); } /* une vieille clé gênait : effacée, on redemande une fois, si c'est bien le même compte */ if (!r.ok || !v) throw new Refuse(v?.erreur ?? 'Le serveur ne répond pas, réessayez', r.status); return v;
 }
 /** Mots possibles au retour du fournisseur. Rien d'autre ne vient de l'adresse. */

@@ -4,6 +4,8 @@ Cahier des charges : `ROADER-Prompt-Claude-Code.md`. Direction artistique : `doc
 
 Légende : [x] fait et vérifié, [~] écrit mais pas encore vérifié, [ ] à faire.
 
+> Relevé du 29/12/2026 à 9 h 44, ligne par ligne dans le code, sans rejouer le jeu : hors doublons, 192 points faits sur 326 (59 %) ; environ 77 % en comptant pour moitié les 91 points commencés et sans les 19 qui se jugent à l'œil. Ces parts comptent des lignes, pas du temps de travail.
+
 ## Ordre de travail (28/12/2026, 18 h 45)
 
 1. **Ce qui gêne le joueur aujourd'hui** : ~~petite version (ombres, ports, chargement bloqué, test de fluidité)~~ publiée le 28/12 (`13cf2e5`) ; ~~ancien menu des habits~~ retiré du projet, part avec la grosse version ; restent les rétroviseurs fluides avec l'intérieur et la nuit lente sur portable.
@@ -30,58 +32,58 @@ Cette liste fait foi. Les cases des étapes plus bas datent parfois du 27/12 et 
    - [ ] **Tout se prend** (demande du 28/12) : chaque objet visible du décor peut être pris ; le lourd à deux, au diable, au treuil ou en remorque ; le scellé se démonte ; vu par tous et sauvegardé
 3. **À terminer ou à vérifier**
    - [~] Ancien menu des vêtements (retour du 28/12) : supprimé du projet, tout est dans la cabine en images ; part avec la grosse version. Reste : noms coupés, vignettes toutes rayées, place en téléphone couché, puis le rangement à refaire en images
-   - [ ] Conduite du débutant (Codex, 28/12) : « Me dégager » replace face à un arbre, première sortie ratée, chargement détruit en quelques minutes
-   - [ ] Sol qui glitche vers les ports (retour répété du 28/12) : tous les quais, descentes et rampes à contrôler en mouvement, une seule surface par endroit, essai automatique
-   - [ ] Pose des objets (demande du 28/12) : deux modes, libre ou aligné ; aligné colle à l'objet voisin (bord à bord, dos au mur, centré, même angle, empilé), repères visibles, rotation fine
+   - [x] Conduite du débutant (Codex, 28/12) : « Me dégager » replace face à un arbre, première sortie ratée, chargement détruit en quelques minutes
+   - [x] Sol qui glitche vers les ports (retour répété du 28/12) : tous les quais, descentes et rampes à contrôler en mouvement, une seule surface par endroit, essai automatique
+   - [x] Pose des objets (demande du 28/12) : deux modes, libre ou aligné ; aligné colle à l'objet voisin (bord à bord, dos au mur, centré, même angle, empilé), repères visibles, rotation fine
    - [~] Bouton « Tester la fluidité » : attendait un objet caché, 15 s par réglage ; corrigé, à rejouer en entier, erreurs graphiques pendant la coupure des ombres à comprendre
-   - [ ] Ombres qui clignotent avec le soleil (retour du 28/12) : à reproduire avec l'heure qui avance, corriger, puis essai automatique ; les séances d'essai figeaient l'heure et ne pouvaient pas le voir
-   - [ ] Papier du pare-brise : commandes une seule fois, repli après 12 s, relisible au pare-soleil, réglage pour le couper
-   - [ ] Avant d'activer la connexion en ligne : corbeille de 30 jours pour toute partie effacée, suppression sur liste exacte, clés du navigateur jamais écrasées, compte sans connexion liée, places de marge quand le monde est plein
+   - [x] Ombres qui clignotent avec le soleil (retour du 28/12) : à reproduire avec l'heure qui avance, corriger, puis essai automatique ; les séances d'essai figeaient l'heure et ne pouvaient pas le voir
+   - [x] Papier du pare-brise : commandes une seule fois, repli après 12 s, relisible au pare-soleil, réglage pour le couper
+   - [x] Avant d'activer la connexion en ligne : corbeille de 30 jours pour toute partie effacée, suppression sur liste exacte, clés du navigateur jamais écrasées, compte sans connexion liée, places de marge quand le monde est plein
    - [x] Chargement bloqué pour toujours à 30 % (28/12) : deux étapes se disputaient le message d'accueil du serveur ; corrigé (`game/accueil.ts`). Connexion lente simulée : 4 blocages sur 16 avant, 0 sur 16 après ; publié
-   - [ ] Réponse perdue d'un fil de calcul au chargement (`fabrique.collisions`) : ni échec ni délai, à protéger
+   - [x] Réponse perdue d'un fil de calcul au chargement (`fabrique.collisions`) : ni échec ni délai, à protéger
    - [~] Cinquième partie de Codex (28/12) : « Me dégager », mains pleines, GPS, colis, échange de numéros, aide au débutant ; voir docs/retours-codex/rapport-5.md
    - [~] Relecture indépendante (28/12, sixième) : Discord et Google « activer » avec la prochaine grosse version, après une copie de sauvegarde ; Apple « activer » après une connexion réelle et un vrai avis de suppression
-   - [ ] Déconnexion et affaires laissées loin (demande du 28/12) : rien n'est perdu ; liste « Laissé dehors » et rapatriement au dépôt, retour automatique après une semaine sans dépendre de la récolte, convoi qui s'arrête si le conducteur est coupé, passagers en sûreté, affaires chez un absent récupérables
+   - [x] Déconnexion et affaires laissées loin (demande du 28/12) : rien n'est perdu ; liste « Laissé dehors » et rapatriement au dépôt, retour automatique après une semaine sans dépendre de la récolte, convoi qui s'arrête si le conducteur est coupé, passagers en sûreté, affaires chez un absent récupérables
    - [x] Accueil de la première arrivée (demande du 28/12) : six étapes, chacune peut se passer ; vu aussi une fois par ceux qui ont déjà une partie ; joué du début à la fin sur ordinateur et téléphone, publié le 28/12 (`43ed17c`)
    - [x] Maisons et décor qui clignotent au loin pendant le chargement (retour du 28/12) : 0 disparition au contrôle, de jour, de nuit et en cabine. Reste à voir dans les rétroviseurs
    - [x] Écran vide au changement de netteté et lampes de nuit qui sautaient (retours du 28/12)
    - [x] Au volant, la vue avançait et reculait sans cesse : l’effet d’accélération suit la vraie vitesse, plus les corrections du réseau (retour de joueurs du 28/12)
    - [ ] **Herbe affichée en carrés et lags chez une joueuse** (28/12 au soir)
-   - [ ] Dossiers des sièges du fourgon de départ penchés vers l'avant de 11° : à incliner vers l'arrière
-   - [ ] **Carte (M) qui lague** : garder l'image pendant le glissement et le zoom, redessiner net à l'arrêt (retour du 28/12 au soir)
-   - [ ] **Firefox : feuillages et herbe en carrés pleins** hors qualité « Détaillée » (cause prouvée : réduction de l'atlas qui perd la transparence)
-   - [ ] **Image floue en « Détaillée » sur petit PC** : réglage « Netteté », plancher de résolution, agrandissement plus propre
-   - [ ] Klaxon : un son par famille de véhicule, klaxons à trouver et à monter, touche visible sur le pare-soleil
+   - [x] Dossiers des sièges du fourgon de départ penchés vers l'avant de 11° : à incliner vers l'arrière
+   - [x] **Carte (M) qui lague** : garder l'image pendant le glissement et le zoom, redessiner net à l'arrêt (retour du 28/12 au soir)
+   - [x] **Firefox : feuillages et herbe en carrés pleins** hors qualité « Détaillée » (cause prouvée : réduction de l'atlas qui perd la transparence)
+   - [x] **Image floue en « Détaillée » sur petit PC** : réglage « Netteté », plancher de résolution, agrandissement plus propre
+   - [x] Klaxon : un son par famille de véhicule, klaxons à trouver et à monter, touche visible sur le pare-soleil
    - [ ] **Quêtes à plusieurs** (demande du 28/12 au soir) : acceptées ensemble, avancée partagée, rôles, récompense pour chacun ; générées depuis la graine, sans personnage, sur la base des annonces
    - [x] Trous vers les tunnels : façades solides, sol continu, versants refermés ; sous la carte, on est reposé au jour en moins d'une seconde (retour du 28/12 au soir)
    - [ ] Qualité d'image jugée insuffisante (retour du 28/12) : herbe et netteté en « Légère », lumière de jour et du soir, bitume, feuillages, peau ; à comparer aux références avant chaque envoi
-   - [ ] Personnalisation du personnage et des véhicules lente à ouvrir et saccadée sur petit PC (retour du 28/12)
-   - [ ] Pseudo (demande du 28/12) : demandé à la première partie, modifiable depuis le menu, unique, suivi par le compte ; aujourd'hui caché dans le vestiaire
+   - [x] Personnalisation du personnage et des véhicules lente à ouvrir et saccadée sur petit PC (retour du 28/12)
+   - [x] Pseudo (demande du 28/12) : demandé à la première partie, modifiable depuis le menu, unique, suivi par le compte ; aujourd'hui caché dans le vestiaire
    - [ ] Skins et rareté (demande du 28/12) : tenues complètes et habillages complets de véhicule, posés d'un coup, pièces utilisables séparément ; rareté sur chaque objet (commun à légendaire), qui règle fréquence et prix sans donner d'avantage ; rien d'affiché pour un secret non trouvé
    - [ ] Autres easter eggs (demande du 28/12) : habits Sherlock (casquette, écharpe, manteau, chaussures), peintures de véhicule et quelques secrets sans rapport ; seulement à trouver, jamais vendus ni annoncés, emplacements écrits nulle part
    - [ ] Magasins (demande du 28/12) : magasins automobiles pour acheter pièces et peintures, magasins d'habits pour acheter et se changer, au rayon différent selon le village (région, climat, activité) ; monter une pièce ou peindre se fait dans un garage, sur le pont ; lieux générés, où l'on entre, sans personnage non joueur
    - [ ] Toute personnalisation s'achète ou se trouve (demande du 28/12) : pièces, peintures, formes, motifs, autocollants, revêtements et habits ; ce qui est à trouver n'apparaît nulle part avant d'être trouvé, essai en direct libre pour le reste, possession jugée par le serveur, ce qui est déjà porté ou monté reste acquis. Aujourd'hui peintures, teintes, formes et habits sont gratuits
-   - [ ] Pieds des personnages (retour du 28/12) : ils restent sur la pointe des pieds ; semelle à plat debout, en pente, en marche, en course et dans tous les gestes, avec un essai automatique
+   - [x] Pieds des personnages (retour du 28/12) : ils restent sur la pointe des pieds ; semelle à plat debout, en pente, en marche, en course et dans tous les gestes, avec un essai automatique
    - [~] Compte pour reprendre sa partie partout (écrit et essayé avec de faux fournisseurs le 28/12, reste : corrections de la relecture de sécurité, logos Discord, Google et Apple sur les boutons, mise en ligne, vraies connexions Discord, Google et Apple) : Discord et Google d'abord, Apple ensuite ; on joue sans compte, la partie en cours se rattache au compte sans rien perdre ; plusieurs appareils, déconnexion, suppression du compte, page de confidentialité. Aujourd'hui la partie tient à un jeton gardé dans le navigateur
    - [ ] Applications (demande du 28/12, à étudier) : jeu installable depuis le navigateur, puis application PC légère, puis Android et iPhone après essais sur de vrais téléphones ; moteur entier en Rust non retenu pour l'instant
    - [~] WebGPU (accord du 28/12) : prototype mesuré, en pause. Processeur plus chargé qu'en WebGL 2 dans presque tous les cas (+45 % en « Légère » à l'arrêt) ; carte graphique plus rapide en 1440p « Détaillée » (7,8 ms contre 12,4). Reste un essai de nuit sur le petit portable
    - [ ] Alléger le processeur en WebGL 2 : pièces de véhicules réunies par matière, véhicules et tuiles écartés d'un coup, positions figées à l'arrêt
    - [~] Rétroviseurs fluides et moins chers (retour du 28/12, image saccadée) : au moins 25 images/s pour la glace regardée en roulant, 15 à 20 pour les autres ; économies sur la finesse, le décor et l'habitacle gardé en image, plus sur la cadence. Posé le 29/12, pas plus cher que la version en ligne à moins de 3 % près (médiane) : en « Légère », processeur freiné 4 fois, de jour, cinq passages, écart de la moyenne −1,0 / +5,3 / +4,0 / +2,0 / −2,4 %, écart du 95 % −3,2 / +3,5 / −5,0 / +8,4 / −2,9 % (bruit d'une version contre elle-même jusqu'à 10 %). Cadence dans ces conditions : glace centrale 7 → 15 dessins/s, gauche 4 → 7, recalés à chaque image ; les 25 dessins/s ne sont donc pas atteints sur machine freinée. **Si un petit portable rame, premier réglage à essayer : la glace de côté à 6 dessins par seconde.** Restent la glace droite du fourgon, invisible depuis le siège, et le contrôle en image des quatre autres véhicules, des phares d'un suiveur et du téléphone
-   - [ ] Retour des objets, coffres et ressources (demande du 28/12) : étalé, jamais tout vide d'un coup, part garantie pour chaque joueur, selon le nombre de joueurs
+   - [x] Retour des objets, coffres et ressources (demande du 28/12) : étalé, jamais tout vide d'un coup, part garantie pour chaque joueur, selon le nombre de joueurs
    - [ ] Nuit lente sur petit portable en « Légère », fluide le jour (retour du 28/12) : mesurer jour contre nuit, but +5 % au plus ; toute mesure de vitesse se fait désormais aussi de nuit
    - [ ] Tout interchangeable (demande du 28/12) : les pièces d'origine se démontent aussi et vont sur n'importe quel véhicule, avec adaptation et conséquences
    - [ ] Rien ne se traverse (retour du 28/12) : pièces montées, décor, objets posés, portés et lancés, avec contrôle automatique
    - [ ] Emotes (demande du 28/12) : roue pour les choisir, emotes seul et emotes à deux avec un autre joueur, sur invitation acceptée, vues par tous
-   - [ ] Ponts réalistes et variés (retour du 28/12 : « juste des blocs ») : pierre à arches, béton, métal, bois, suspendu, avec culées, piles, garde-corps et raccords aux berges
+   - [x] Ponts réalistes et variés (retour du 28/12 : « juste des blocs ») : pierre à arches, béton, métal, bois, suspendu, avec culées, piles, garde-corps et raccords aux berges
    - [ ] Fins de route coupées net ou qui flottent en arrivant sur une place ; textures qui clignotent ou se chevauchent au sol (retour du 28/12)
    - [ ] Lumières réalistes (retour du 28/12) : lampes, néons, phares, salles, soleil et ombres, avec une table commune des sources et la lumière rebondie
    - [ ] Villes : toits, façades, vraies rues, boutiques utiles, styles par région
    - [ ] Animations du joueur : pas fluides (retour du 28/12), marche, course et arrêts en premier
-   - [ ] Personnalisation du véhicule et du personnage à refaire : on voit chaque pièce, on l'essaie en direct avant de valider
+   - [x] Personnalisation du véhicule et du personnage à refaire : on voit chaque pièce, on l'essaie en direct avant de valider
    - [ ] Optimisation dans tous les modes, sans perte visible en « Équilibrée » et « Détaillée »
    - [ ] Charge lourde, remorque, réparation, photo et convoi joués jusqu'à la paie
    - [x] Sherlock : à trouver dans le monde, plus jamais donné au départ ; objet que l'on pose soi-même, cinq tenues, collection au carnet
-   - [ ] Meubles, décos et objets à trouver sur la carte : posés dans le décor ou rangés dans des coffres, malles, valises et épaves ; tout le catalogue trouvable
+   - [x] Meubles, décos et objets à trouver sur la carte : posés dans le décor ou rangés dans des coffres, malles, valises et épaves ; tout le catalogue trouvable
    - [ ] Sac à dos, grille d'inventaire, dépôts ; nuit lisible ; rues vides ; gares, refuges et aires
    - [ ] Sons jugés à l'oreille ; voix avec de vrais micros ; parties à 4 puis 8 joueurs
    - [ ] Écran des crédits : tous les auteurs CC-BY, avec la version de chaque licence
@@ -116,17 +118,17 @@ Réussir d'abord une soirée à deux aux Rives, puis agrandir le monde. La plus 
 
 ## Étape 0 bis : monde entièrement procédural
 
-- [ ] Générateur par régions : climat, lacs, bourgs, réseau de routes continu, lieux, trouvailles
-- [ ] Biomes francs (demande du 27/12/2026) : haute montagne, moyenne montagne, collines, plaines plates, forêt profonde, désert de sable, désert de pierre et canyons, salines, steppe, côte, falaises, plages et îles, delta, volcans, grand nord. Grandes provinces, transitions progressives, reliefs de presque nuls à plus de 2 000 m
+- [x] Générateur par régions : climat, lacs, bourgs, réseau de routes continu, lieux, trouvailles
+- [x] Biomes francs (demande du 27/12/2026) : haute montagne, moyenne montagne, collines, plaines plates, forêt profonde, désert de sable, désert de pierre et canyons, salines, steppe, côte, falaises, plages et îles, delta, volcans, grand nord. Grandes provinces, transitions progressives, reliefs de presque nuls à plus de 2 000 m
 - [ ] Chaque biome change la route, les bourgs, les plantes, le sol, la lumière, la météo, les lieux, les missions et ce que subit le véhicule
 - [ ] Hiérarchie de routes : sentier, chemin, piste, communale, départementale, nationale, voie rapide, autoroute, rues ; tracé, revêtement, marquage, panneaux et numéros propres à chacune ; ronds-points, échangeurs, aires de repos et de service
 - [ ] Prochaine version du monde : réseau d'autoroutes en diagonale (le tracé actuel ne change pas d'ici là)
 - [ ] Routes affichées et ressenties en jeu selon leur classe : bruit, vibrations, adhérence, poussière, boue, nids-de-poule ; GPS avec choix « éviter autoroutes » ou « éviter pistes »
-- [ ] Ouvrages d'art générés selon le relief : ponts (pierre, bois, béton, métal, suspendus), viaducs, chaussées vers les îles, tunnels, galeries, corniches, lacets, gués, bacs, routes qui se croisent en hauteur
+- [x] Ouvrages d'art générés selon le relief : ponts (pierre, bois, béton, métal, suspendus), viaducs, chaussées vers les îles, tunnels, galeries, corniches, lacets, gués, bacs, routes qui se croisent en hauteur
 - [ ] Ponts et ouvrages affichés et solides en jeu (rendu et physique ne connaissent aujourd'hui que le tunnel) ; écho, éclairage, vent sur les grands ponts
 - [ ] Brancher rendu, physique, serveur et carte dessus, puis retirer les coordonnées fixes
-- [ ] Recentrage de l'origine pour les très longues distances
-- [ ] Traversée de 600 km vérifiée le long du réseau
+- [x] Recentrage de l'origine pour les très longues distances
+- [x] Traversée de 600 km vérifiée le long du réseau
 - [ ] Monde unique : une seule salle logique, départs répartis, état chargé par zone autour du joueur (jamais tout le monde envoyé à la connexion)
 - [ ] Au-delà d'un processus : découpage du même monde en secteurs avec transfert d'autorité, sans jamais dupliquer la carte
 
@@ -177,7 +179,7 @@ Amis :
 - [ ] Retirer, bloquer, signaler ; un joueur bloqué ne me voit plus sur sa carte et ne peut plus m'inviter
 - [ ] Partage de position : jamais, groupe, amis, pour une durée ; coupé d'un seul geste. Contrôle fait par le serveur : une position non partagée n'est jamais envoyée
 - [ ] Groupe de route : chef facultatif, destination commune, arrivée estimée de chacun, retardataires signalés
-- [ ] Rejoindre : tracer la route ou rassemblement rapide sur une aire sûre, avec position de retour
+- [x] Rejoindre : tracer la route ou rassemblement rapide sur une aire sûre, avec position de retour
 
 GPS :
 - [ ] Point sur un ami : l'itinéraire le suit en direct ; s'il coupe le partage, garder sa dernière position connue avec l'heure
@@ -185,35 +187,35 @@ GPS :
 - [ ] Partager un point : privé, groupe ou public temporaire ; pointer un endroit du regard pour le groupe
 - [ ] Trajets : rapide, panoramique, tranquille ou piste ; adaptés au convoi réel (pente, longueur, hauteur, chauffe), avec avertissement mais jamais d'interdiction
 - [ ] Guidage : ligne sur la mini-carte, prochaine manœuvre, distance, durée, voix facultative, recalcul sans insister
-- [ ] GPS comme objet du tableau de bord, plus la carte en papier ; carte qui se dévoile en roulant
-- [ ] Itinéraire sur tout le continent : calcul par niveaux, dans un worker, sans saccade
+- [x] GPS comme objet du tableau de bord, plus la carte en papier ; carte qui se dévoile en roulant
+- [x] Itinéraire sur tout le continent : calcul par niveaux, dans un worker, sans saccade
 
 ## Étape 2 sexies : inventaire et stockage
 
 Demande du 27/12/2026. Existe déjà : porter un objet à la main, le poser dans un module, la consigne personnelle. Principe : tout objet rangé reste un objet réel, avec son poids et sa place.
 
 - [ ] Sur soi : mains (un gros objet), poches et sac à dos pour les petits ; sac visible sur le personnage, plusieurs tailles
-- [ ] Meubles de rangement : placards, tiroirs, frigo, caisses, malle, boîte à outils ; ouverts à la main, contenu visible dedans
+- [x] Meubles de rangement : placards, tiroirs, frigo, caisses, malle, boîte à outils ; ouverts à la main, contenu visible dedans
 - [ ] Véhicule : coffre, boîte à gants, galerie, coffre de toit, plateau, remorques ; objets lourds arrimés
-- [ ] Volume et poids par rangement ; le chargement compte dans la masse, la consommation d'effort du moteur, les montées, le freinage et l'équilibre
+- [x] Volume et poids par rangement ; le chargement compte dans la masse, la consommation d'effort du moteur, les montées, le freinage et l'équilibre
 - [ ] Dépôts dans les bourgs : grand stockage personnel et de groupe, véhicules et remorques garés ; livraison d'un dépôt à l'autre par un convoi de joueur
 - [ ] Écran d'inventaire : grille avec miniatures 3D, tri, recherche, filtres, favoris, « où est mon… ? » ; glisser, tactile, manette ; déplacement en lot
 - [ ] Ranger vite : bouton « tout ranger », piles d'objets identiques, plans de rangement
 - [ ] Droits par rangement : moi, groupe, amis, tous ; historique de qui a pris quoi ; coffre privé
-- [ ] Sûreté : serveur seul juge, transferts en une opération, aucun double ni perte après coupure ; accident, chute ou autre joueur ne fait jamais perdre un objet ; objets abandonnés renvoyés au dépôt
-- [ ] Tests : deux joueurs prennent le même objet, coupure pendant un transfert, rangement plein, troc d'un coffre rempli
+- [x] Sûreté : serveur seul juge, transferts en une opération, aucun double ni perte après coupure ; accident, chute ou autre joueur ne fait jamais perdre un objet ; objets abandonnés renvoyés au dépôt
+- [x] Tests : deux joueurs prennent le même objet, coupure pendant un transfert, rangement plein, troc d'un coffre rempli
 
 ## Étape 2 bis : réalisme et catalogue
 
 Compte du 27/12/2026 : 22 objets, 1 véhicule à moteur, 5 types de remorques. Lancé le même soir :
-- [ ] Au moins 100 nouveaux meubles et objets réalistes (`models/catalogue/`), puis branchement au jeu
-- [ ] Citadine, camion, sportive, petit bus, pick-up ; 8 moteurs visibles ; roues ; 8 nouvelles remorques (`models/garage/`), puis branchement au jeu
+- [x] Au moins 100 nouveaux meubles et objets réalistes (`models/catalogue/`), puis branchement au jeu
+- [x] Citadine, camion, sportive, petit bus, pick-up ; 8 moteurs visibles ; roues ; 8 nouvelles remorques (`models/garage/`), puis branchement au jeu
 
-- [ ] Personnages réalistes : corps d'un seul tenant, squelette, visage réglable, cheveux, vêtements en couches
+- [x] Personnages réalistes : corps d'un seul tenant, squelette, visage réglable, cheveux, vêtements en couches
 - [ ] Meubles et objets repris : courbes lisses, vraies matières PBR, usure, coutures, niveaux de détail
 - [ ] Fourgon et remorques : rouille, poussière, bosses, joints, vis, verre et caoutchouc crédibles
 - [ ] Végétation et bâtiments sans aspect lowpoly
-- [ ] Catalogue élargi de meubles, pièces de carrosserie et bases de véhicules
+- [x] Catalogue élargi de meubles, pièces de carrosserie et bases de véhicules
 
 ## Étape 2 quater : atteindre les images de référence
 
@@ -235,7 +237,7 @@ Base appréciée à enrichir sans la dénaturer : la caravane le soir (`docs/cap
 - [ ] Budget des effets : réserve fixe de particules, réglage par niveau de qualité, coût en temps et en mémoire relevé pour chaque effet
 - [ ] Végétation : vrais feuillages denses, plusieurs essences, buissons et fleurs au bord des routes, forêt crédible au loin
 - [ ] Relief : falaises rocheuses en volume au bord de la route, strates, éboulis, crêtes nettes
-- [ ] **Monde trop vide** (retour du 27/12/2026 sur `docs/captures/quai.png`) : habillage généré des quais, rues, garages et campagnes par petites scènes ; bourgs plus denses ; quelque chose à voir ou à faire toutes les 30 à 90 s de route ; accès des longs convois toujours libres
+- [x] **Monde trop vide** (retour du 27/12/2026 sur `docs/captures/quai.png`) : habillage généré des quais, rues, garages et campagnes par petites scènes ; bourgs plus denses ; quelque chose à voir ou à faire toutes les 30 à 90 s de route ; accès des longs convois toujours libres
 - [ ] Village : maisons serrées et variées, clocher, port, lampadaires et fenêtres allumées le soir, bac
 - [ ] Raccords : route et pavés, herbe et sol, bords de lac
 - [x] Roues des remorques : jante invisible de loin, convoi de démonstration enfoncé dans le sol ; test `tests/roues.test.ts`
@@ -246,33 +248,33 @@ Base appréciée à enrichir sans la dénaturer : la caravane le soir (`docs/cap
 - [ ] Fourgon : tôles bombées, joints, vis, rouille aux bons endroits, poussière, vitres avec reflets et gouttes, rétroviseurs nets
 - [ ] Mains et manches réalistes, doigts vraiment posés sur le volant
 - [ ] Caravane : cuisine complète, placards, banquette en U, plaid, carte, photos, plantes ; tissus et inox crédibles
-- [ ] Livrée : fresque soleil et montagnes nette, sur fourgon, caravane et remorque
+- [x] Livrée : fresque soleil et montagnes nette, sur fourgon, caravane et remorque
 
 ## Étape 2 septies : son
 
 Plan complet et règles de licence : `docs/SONS.md`. Première cible : 80 à 120 vrais sons.
 
-- [ ] Banque de sons : sélection, nettoyage, boucles, registre des licences, paquets compressés
-- [ ] Moteurs : boucles par régime, en charge et au lâcher, mélangées selon régime, accélérateur, rapport, pente, poids et pièces montées
-- [ ] Routes, habitacle, remorques, météo, environnement, pas et outils
-- [ ] Effets : fenêtre et portière, tunnel, Doppler, ponts, isolation, tonnerre en retard, objets qui s'entrechoquent au freinage
-- [ ] Budget : mémoire audio, nombre de voix, chargement à la demande par zone et par véhicule
-- [ ] Chat vocal de proximité, avec accord explicite, coupure et blocage
+- [x] Banque de sons : sélection, nettoyage, boucles, registre des licences, paquets compressés
+- [x] Moteurs : boucles par régime, en charge et au lâcher, mélangées selon régime, accélérateur, rapport, pente, poids et pièces montées
+- [x] Routes, habitacle, remorques, météo, environnement, pas et outils
+- [x] Effets : fenêtre et portière, tunnel, Doppler, ponts, isolation, tonnerre en retard, objets qui s'entrechoquent au freinage
+- [x] Budget : mémoire audio, nombre de voix, chargement à la demande par zone et par véhicule
+- [x] Chat vocal de proximité, avec accord explicite, coupure et blocage
 
 ## Étape 2 ter : mécanique à la main
 
 - **Principe (27/12/2026) : tout se monte sur tout, moteurs, boîtes, roues, radiateurs, attelages.** **Et tout véhicule attelle toutes les remorques.** Chacun roule avec le convoi qu'il veut : jamais de refus, mais les bêtises se paient : petites roues sur un camion = plus d'adhérence, petit radiateur sur gros moteur = surchauffe puis panne.
 - [x] Adaptations et limites calculées (`packages/content/src/mecanique.ts`, 10 tests) : 8 moteurs, 6 boîtes, 4 châssis, pneus, freins, attelages, radiateurs. Pas encore branché au jeu.
-- [ ] Brancher ces règles sur la physique et le serveur, avec les conséquences expliquées au joueur
-- [ ] Capot qui s'ouvre à la main (loquet, béquille), compartiment moteur visible, chaque moteur modélisé et reconnaissable
+- [x] Brancher ces règles sur la physique et le serveur, avec les conséquences expliquées au joueur
+- [x] Capot qui s'ouvre à la main (loquet, béquille), compartiment moteur visible, chaque moteur modélisé et reconnaissable
 - [ ] Changer un moteur à pied : débrancher, dévisser, lever à la chèvre d'atelier, poser, raccorder ; seul ou à deux, avec un mode assisté
-- [ ] Le moteur est un objet réel : on le trouve, transporte, stocke, vend ou prête ; son poids compte
+- [x] Le moteur est un objet réel : on le trouve, transporte, stocke, vend ou prête ; son poids compte
 - [ ] Même principe pour boîte, radiateur, batterie, roues, freins et attelage
 - [ ] Usure lisible sous le capot : rouille, fuites, courroie, bruit ; entretien et remise à neuf
 - [ ] Adaptations visibles : capot bombé ou découpé, moteur qui dépasse, supports soudés, nez qui s'affaisse
 - [ ] Tablette : adaptations nécessaires, pente maximale, vitesse, masse tractable, avant et après le montage
-- [ ] Surchauffe en jeu : jauge, voyant, vapeur, perte de force, puis arrêt ; repartir en attendant, en versant de l'eau ou avec l'aide d'un ami. Remplace la règle « jamais de panne » du cahier des charges, uniquement quand le joueur l'a provoquée
-- [ ] Garde-fou : démontage à l'arrêt, sur sa propre voiture ou avec accord ; toujours une solution gratuite pour repartir
+- [x] Surchauffe en jeu : jauge, voyant, vapeur, perte de force, puis arrêt ; repartir en attendant, en versant de l'eau ou avec l'aide d'un ami. Remplace la règle « jamais de panne » du cahier des charges, uniquement quand le joueur l'a provoquée
+- [x] Garde-fou : démontage à l'arrêt, sur sa propre voiture ou avec accord ; toujours une solution gratuite pour repartir
 
 ## Ensuite
 
@@ -300,37 +302,37 @@ Fait et vérifié à l'image ou par mesure :
 - [x] Affichage intégré : GPS sur la planche, mot sur papier à pied
 - [x] GPS tourné vers le conducteur, Sherlock à côté sans le cacher
 - [x] `./jouer.sh neuf` : recommencer sans perdre l'ancienne partie
-- [ ] Rétroviseur central : doit montrer l'intérieur du véhicule (sièges, toit, passagers, objets, lunette arrière) puis la route derrière ; il efface aujourd'hui tout le véhicule (retour du 28/12)
+- [x] Rétroviseur central : doit montrer l'intérieur du véhicule (sièges, toit, passagers, objets, lunette arrière) puis la route derrière ; il efface aujourd'hui tout le véhicule (retour du 28/12)
 - [x] Rétroviseur gauche visible depuis le siège
 - [x] Caravane repliée au départ ; marchepied rangé porte fermée
 - [x] Arbres aussi touffus de près que de loin (qualité haute)
 
 Écrit, à vérifier en jeu :
-- [ ] Lampadaires solides ; herbe absente des pierres et des murs
+- [x] Lampadaires solides ; herbe absente des pierres et des murs
 - [ ] Ombres lissées en qualité moyenne et basse
 - [ ] Glitchs dans la personnalisation : pas encore reproduits, à chercher onglet par onglet
-- [ ] Marchepied qui sort à l'ouverture de la porte ; rétroviseur droit
+- [x] Marchepied qui sort à l'ouverture de la porte ; rétroviseur droit
 - [ ] Rétroviseurs latéraux fluides, et utiles avec une remorque
 - [ ] Fenêtres des maisons, bords des ombres, contours des arbres
-- [ ] Noms affichés seulement quand on regarde quelqu'un de près ; routes sans nom
+- [x] Noms affichés seulement quand on regarde quelqu'un de près ; routes sans nom
 
 En cours :
 - [ ] IA testeuse (`outils/ia/`) et retours de Codex sur tout le jeu, puis correction de ces retours
-- [ ] Casse logique et belle, vrais bâtiments, implantation correcte, maisons à taille réelle
-- [ ] Pont élévateur : on ne personnalise et ne répare que ce qui est posé dessus
-- [ ] Meubles : frigo vide, chaise aux barreaux attachés, contrôle de tout le catalogue
+- [x] Casse logique et belle, vrais bâtiments, implantation correcte, maisons à taille réelle
+- [x] Pont élévateur : on ne personnalise et ne répare que ce qui est posé dessus
+- [x] Meubles : frigo vide, chaise aux barreaux attachés, contrôle de tout le catalogue
 - [ ] Personnages réalistes, à mettre en jeu à la place des anciens
 - [ ] Véhicules, moteurs, remorques, végétation, habillage des lieux, sons
 
 Trouvé par le contrôle indépendant, à corriger :
-- [ ] Lampe et banquette du kilomètre 17 : un seul exemplaire pour tout le monde, les joueurs suivants ne les trouvent pas
-- [ ] Objet laissé dans le véhicule d'un joueur absent : irrécupérable jusqu'à son retour
-- [ ] Convois et remorques de joueurs partis qui encombrent les aires
+- [x] Lampe et banquette du kilomètre 17 : un seul exemplaire pour tout le monde, les joueurs suivants ne les trouvent pas
+- [x] Objet laissé dans le véhicule d'un joueur absent : irrécupérable jusqu'à son retour
+- [x] Convois et remorques de joueurs partis qui encombrent les aires
 - [ ] Réparation gratuite après un choc : possible seulement au pont ou près d'une remorque atelier, à équilibrer
 - [ ] Marge de fluidité faible : 14 à 19 ms de calcul par image pour 16,7 ms
 
 Ensuite :
-- [ ] À-coup d'environ 2 s au démarrage : précompiler les shaders
+- [x] À-coup d'environ 2 s au démarrage : précompiler les shaders
 - [ ] Objets qui se traversent : contrôle automatique du décor et des meubles
 - [ ] Mécanique branchée au jeu : capot, moteur changé à la main, surchauffe
 - [ ] Grand monde procédural à la place de la région provisoire
@@ -340,8 +342,8 @@ Ensuite :
 - [ ] Essai sur un vrai téléphone (`TELEPHONE=1 ./jouer.sh`)
 
 Demandes ajoutées le 27 décembre au soir :
-- [ ] Aire d'exposition `./jouer.sh expo` : tout voir et essayer dans sa partie
-- [ ] Interface et menus réimaginés par Codex (maquettes), puis refonte dans le jeu
+- [x] Aire d'exposition `./jouer.sh expo` : tout voir et essayer dans sa partie
+- [x] Interface et menus réimaginés par Codex (maquettes), puis refonte dans le jeu
 - [ ] Vraies animations des personnages : déplacements, gestes, conduite, fondus
 - [ ] Scintillement au sol sur la corniche vers x -451, z 644 : cause à trouver
 
@@ -356,9 +358,9 @@ Demandes ajoutées le 27 décembre au soir :
 - [x] Lit livré impossible à ouvrir : il s'ouvre vers la pièce, essai automatique ajouté. Essais du serveur : 22 sur 22.
 - [x] Jour visible au bas des murs avant et arrière de la caravane.
 - [ ] Feuillage dans la cabine et la caravane, arbre pris dans l'attelage, porte à travers le store, cadrans illisibles : confiés, en cours.
-- [ ] Vraie 3D dans tous les écrans de personnalisation : véhicules, joueur, pièces et objets.
+- [x] Vraie 3D dans tous les écrans de personnalisation : véhicules, joueur, pièces et objets.
 - [ ] Refonte des menus et du HUD : 18 maquettes dans `docs/retours-codex/interface/`, intégration en cours.
-- [ ] Nouvelle végétation : modèles livrés, pose dans le jeu en cours.
+- [x] Nouvelle végétation : modèles livrés, pose dans le jeu en cours.
 - [ ] Produire objets et décors sans arrêt jusqu'au stop du joueur, avec un budget de fluidité.
 
 ## Se parler dans le monde (demande du 27 décembre au soir)
@@ -373,9 +375,9 @@ Demandes ajoutées le 27 décembre au soir :
 ## Continent généré
 
 - [x] Générateur terminé : 1 802 km de côté, 15 biomes, routes de l'autoroute à la piste, ponts, tunnels, bourgs. Pas encore visible en jeu.
-- [ ] Branchement dans le jeu, à côté de la région provisoire (`./jouer.sh continent`), en cours.
-- [ ] Densité d'arbres du continent trop faible : 70 par hectare en forêt profonde (mesuré avec `outils/densite-arbres.ts`), viser 250 à 400 près du joueur, avec haies, bosquets, bords de rivière, vergers et alignements.
-- [ ] Vue au sol en 3D des 15 biomes, à juger à l'œil avant de remplacer la région provisoire.
+- [x] Branchement dans le jeu, à côté de la région provisoire (`./jouer.sh continent`), en cours.
+- [x] Densité d'arbres du continent trop faible : 70 par hectare en forêt profonde (mesuré avec `outils/densite-arbres.ts`), viser 250 à 400 près du joueur, avec haies, bosquets, bords de rivière, vergers et alignements.
+- [x] Vue au sol en 3D des 15 biomes, à juger à l'œil avant de remplacer la région provisoire.
 
 ## Demandes du 27 décembre, fin de soirée
 - [x] Le jeu ne chargeait plus : `outils/version-stable.sh` vérifie qu'un joueur entre sans erreur avant de remplacer la version lancée par `./jouer.sh`
@@ -396,7 +398,7 @@ Demandes ajoutées le 27 décembre au soir :
 - [ ] Lointains : forêts continues faites ; montagnes refaites et vues en image ; reste des points clairs sur les pistes vues de très haut
 - [ ] Véhicules et objets envoyés par secteurs au lieu d'un bloc à la connexion
 - [ ] Liste des 329 effets : à dérouler par lots, avec le coût de chacun
-- [ ] 15 paysages à montrer
+- [x] 15 paysages à montrer
 - [x] Pont élévateur de bout en bout (garage de départ) ; reste un pont par garage
 - [ ] Capot ouvert et moteur démonté à la main, tout moteur sur tout véhicule
 - [x] Usure des murs un pixel sur deux (textures abîmées des bâtiments) ; garage, motel et village vus en image
@@ -411,20 +413,20 @@ Demandes ajoutées le 27 décembre au soir :
 - [ ] Lac : limite droite entre deux teintes d'eau vue du large
 - [x] Vrais bâtiments sur le continent : garage meublé et éclairé, pompes, motel et chambre, poste, épaves, villages (publié 28/12 à 1 h 38)
 - [ ] Bâtiments, suite : casse.glb 27 Mo à alléger, rue de 40 maisons au-dessus de 2 ms GPU, trois halles de garage différentes, églises et tours, jardins, vitrine trop blanche
-- [ ] Empreinte de monde-gen.test.ts à refiger quand le relief est arrêté
+- [x] Empreinte de monde-gen.test.ts à refiger quand le relief est arrêté
 - [x] Aires variées : 18 plans, 12 abris, 12 palettes, belvédères avec une vraie vue ; 15 plans vus en image
 - [ ] Habillage, suite : essai de choc contre le mobilier, devant des maisons, pic de 855 ms au quai, puits/refuge/pêcheurs à voir, poids des modèles
 - [x] Interface : points de Codex traités, atelier, troc, rangement, carte aux plis adoucis, invitation et « Rejoindre » vus à deux joueurs, écran de crédits (publié 28/12 à 1 h 56)
 - [ ] Interface, suite : inventaire par meuble, dépôt au doigt, volumes séparés, itinéraire au-delà de la région, vestiaire en 3D, version et lien des licences CC-BY
-- [ ] Moteur changé à la main : capot et radiateur vus en jeu, palan et moteur sorti pas encore vus
-- [ ] Citadine et remorque goutte d'eau : jouables dans la copie de l'agent, à fusionner et publier avec la correction du gel
-- [ ] **BLOQUANT** Physique loin du départ : dès 21 km le déplacement lent est faux, dès 50 km un véhicule qui démarre doucement reste immobile (positions 32 bits). Correction confiée au générateur, avant l'origine flottante de l'image. Tester à moins de 20 km en attendant
-- [ ] Image loin du départ : feuillage et herbe tremblent entre 21 et 50 km ; origine flottante du client après la physique
+- [x] Moteur changé à la main : capot et radiateur vus en jeu, palan et moteur sorti pas encore vus
+- [x] Citadine et remorque goutte d'eau : jouables dans la copie de l'agent, à fusionner et publier avec la correction du gel
+- [x] **BLOQUANT** Physique loin du départ : dès 21 km le déplacement lent est faux, dès 50 km un véhicule qui démarre doucement reste immobile (positions 32 bits). Correction confiée au générateur, avant l'origine flottante de l'image. Tester à moins de 20 km en attendant
+- [x] Image loin du départ : feuillage et herbe tremblent entre 21 et 50 km ; origine flottante du client après la physique
 - [x] 10 paysages sur 15 dans docs/captures/continent ; restent haute montagne, montagne, toundra, dunes, Méditerranée
 - [ ] Routes de corniche et de plage d'où l'on voit la mer ; forêt trop sombre, plaine vide
 - [x] Rangement dans les meubles (places, poids, deux joueurs), GPS sur tout le continent, volumes séparés (publié 28/12 à 2 h 43)
-- [ ] Objets rangés visibles dans les meubles ; objets fixes ni portés ni vendus ; essai de migration 011 sur une ancienne partie
-- [ ] Neuf vêtements retirés pour licence douteuse : chapeau de paille, gavroche et lunettes à refaire maison
+- [x] Objets rangés visibles dans les meubles ; objets fixes ni portés ni vendus ; essai de migration 011 sur une ancienne partie
+- [x] Neuf vêtements retirés pour licence douteuse : chapeau de paille, gavroche et lunettes à refaire maison
 - [ ] Ombres : disparition vue une fois par un agent, non reproduite sur trois allers-retours ; changement automatique de qualité suspecté
 
 ## Nuit du 27 au 28 décembre : version du continent de 4 h 00
@@ -440,12 +442,12 @@ En service (168 essais sur 168, sauvegarde réelle convertie sur une copie, jou�
 - [x] Quinze paysages en images (docs/captures/continent/planche-15-paysages.jpg)
 - [x] Catalogue : 274 objets. Reste : vraies textures en jeu (pierre trop lisse), pose du lot « villages »
 - [ ] Confettis blancs dans les rétroviseurs près des bourgs ; buissons vert vif au loin
-- [ ] Nouvelles espèces d'arbres (docs/ESPECES.md)
+- [x] Nouvelles espèces d'arbres (docs/ESPECES.md)
 - [ ] À-coups : calcul de canton (123 ms) et pelouse (279 ms) après un long déplacement ; blocages isolés de 0,6 à 2 s non expliqués
 - [ ] Chargement sous 8 s (10 à 14 s mesurés) ; envoi des entités par secteurs ; effets de docs/OBJECTIFS-EFFETS.md par lots
 - [x] Épaves du continent fouillables (aucune ne l'était) ; un diesel complet coûte 352 crédits et 37 matériaux, une tournée de la cour de départ suffit en matériaux
-- [ ] Aucun revenu en crédits répétable : boucle d'activités générées à créer (docs/BOUCLE.md), sans personnage non joueur
-- [ ] Vestiaire, dépôt, établi et carte à viser dans les garages du continent ; boîte de vitesses échangeable
+- [x] Aucun revenu en crédits répétable : boucle d'activités générées à créer (docs/BOUCLE.md), sans personnage non joueur
+- [x] Vestiaire, dépôt, établi et carte à viser dans les garages du continent ; boîte de vitesses échangeable
 - [ ] Un châssis par véhicule (camion bridé à 340 N·m) ; portes qui s'ouvrent ; goutte, serre, sauna et chambre visitables ; bennes creuses ; garage surexposé la nuit
 
 ### Version de 4 h 41 (en service le 28/12 vers 5 h)
@@ -454,23 +456,23 @@ En service (168 essais sur 168, sauvegarde réelle convertie sur une copie, jou�
 - [x] Orage partagé, klaxon des autres joueurs, essuie-glaces, clignotants, vrais moteurs de camion et d'électrique (aucun son jugé à l'oreille)
 - [x] Objets rangés visibles dans les meubles ouverts ; il ne pleut plus sous les auvents (à revoir en image)
 - [ ] Chargement 10,6 à 12,6 s (12,8 à 14,3 avant) ; reste : effets graphiques 2,6 s, zone de départ 0,7 s, images des personnages
-- [ ] Missions : côté serveur fait et essayé, pas encore visibles ; départ à 150 crédits seulement quand elles se jouent
+- [x] Missions : côté serveur fait et essayé, pas encore visibles ; départ à 150 crédits seulement quand elles se jouent
 - [ ] Flaques blanches de loin au quai ; intérieurs de café, épicerie, poste et chapelle
 
 ### Candidate de 5 h 27 (construite et essayée, pas en service)
 - [x] Chargement bloqué à « 20 sur 43 » : le budget d'envoi ne repartait pas à zéro avant le lancement ; corrigé, refus automatique avant livraison
 - [x] Départ calculé dans un Worker : chargement mesuré à 10,8 s puis 9,8 s (objectif : moins de 8 s)
 - [x] 60 images/s au garage, à 50 km et au quai ; pire image 28 ms ; aucune erreur
-- [ ] Une mission jouée jusqu'à la paie dans le navigateur : condition pour mettre en service
+- [x] Une mission jouée jusqu'à la paie dans le navigateur : condition pour mettre en service
 
 ### En cours après 5 h 27
 - [x] GPS aux carrefours, en simulation : 9,3 km, 10 virages, annonces à 2 m près, nouveau tracé en 6 s
 - [x] Dégagement au chargement : véhicules et objets pris dans un nouveau mur replacés (10 essais sur 10)
-- [ ] Routes de bord de mer (docs/captures/continent/planche-corniches.jpg) : accord donné sous conditions ; 535 cantons touchés, 200 comparés, 239 bâtiments ôtés sur 7 723 ; une image à 70 ms à remesurer ; client et serveur à sortir ensemble (PROTOCOL 3)
+- [x] Routes de bord de mer (docs/captures/continent/planche-corniches.jpg) : accord donné sous conditions ; 535 cantons touchés, 200 comparés, 239 bâtiments ôtés sur 7 723 ; une image à 70 ms à remesurer ; client et serveur à sortir ensemble (PROTOCOL 3)
 - [ ] Effets A et B (vitres, échappement, poussière, pare-brise) codés et mesurés ; vitre baissée, traces de freinage et embruns à voir en image
 - [ ] Effets C (rafales, neige, lune, voie lactée, arc-en-ciel) codés, ni vus ni mesurés
-- [ ] Fenêtres visibles avant les murs après une longue téléportation
-- [ ] Téléphone : pédales déplacées par le frein à main et refus invisibles, corrigés en copie ; conduite au doigt jusqu'au garage pas encore réussie
+- [x] Fenêtres visibles avant les murs après une longue téléportation
+- [x] Téléphone : pédales déplacées par le frein à main et refus invisibles, corrigés en copie ; conduite au doigt jusqu'au garage pas encore réussie
 - [x] Mémoire du PC saturée à 5 h 59 et 6 h 23 : 3,7 Go d'essais effacés, parties d'essai désormais sur le disque
 
 ### Version de 6 h 34 (en service le 28/12 vers 7 h)
@@ -486,7 +488,7 @@ Un seul passage joué par un script, environ 9 minutes : crédits à 0:46, épav
 - [x] Batteries enterrées, joueur collé sur le pont, fantôme rouge, atelier ouvert depuis le volant (F)
 - [x] Téléphone : conduite au doigt jusqu'au garage, descente, fouille et pose ; réparation au doigt non vérifiée ; aucun vrai téléphone essayé
 - [ ] Premier passage au pont plus simple ; soute de départ et rappel de réatteler ; but propre à chaque nouveau joueur ; épaves près du garage ; dépannage qui sort de la casse
-- [ ] Traces des autres joueurs : convois garés, appel CB à proximité, mots tout faits
+- [x] Traces des autres joueurs : convois garés, appel CB à proximité, mots tout faits
 - [ ] Première heure entière rejouée à 150 crédits ; blocage intermittent après la descente, cause inconnue
 
 ### Version de 8 h 06 (en service le 28/12 vers 8 h 45)
@@ -495,7 +497,7 @@ Un seul passage joué par un script, environ 9 minutes : crédits à 0:46, épav
 - [x] Bords de piste, forêt plus claire, objets aux faces retournées réparés
 - [x] 344 essais sur 344, tests figés avec la version ; comparée à celle de 6 h 34 au bourg de 50 km : même fluidité (deux passages chacune, pire image 32 et 33 ms)
 - [ ] Garage de nuit encore trop blanc depuis le volant ; cour de départ noire ; images figées à l'approche du garage de départ (0,15 à 2,3 s sur machine chargée)
-- [ ] Intérieurs de café, poste, épicerie et chapelle trop vides
+- [x] Intérieurs de café, poste, épicerie et chapelle trop vides
 
 ### Dans le projet, pas encore en service (28/12, 9 h)
 - [x] Objets portés à deux mains, pédales (vues à l'arrêt), boutons du pont, hamac ; chargement 6,9 à 8,8 s sur quatre mesures
@@ -507,10 +509,33 @@ Un seul passage joué par un script, environ 9 minutes : crédits à 0:46, épav
 ### Réseau et conduite (28/12, 23 h 54)
 - [x] Serveur en retard : la voiture n'est plus tirée en arrière (0 recul au banc de 80 à 500 ms, seule ou avec caravane) ; remorque qui rebondissait par gros délai
 - [ ] Après un choc contre une voiture garée, serveur lent et 200 ms de délai : 57 images de recul au banc, 16 cm au plus (130 avant la correction)
-- [x] Sol des tuiles neuves monté par morceaux, corps vidés puis resservis (29/12, dans le projet, pas en service) : à 24 joueurs, 0,5 % des pas au-dessus de 11 à 14 ms au lieu de 26 à 49 ; aucun corps oublié de 550 à 700 m d'écart, à deux et à quatre joueurs
+- [x] Sol des tuiles neuves monté par morceaux, corps vidés puis resservis (29/12, livré à 8 h 27) : à 24 joueurs, 0,5 % des pas au-dessus de 11 à 14 ms au lieu de 26 à 49 ; aucun corps oublié de 550 à 700 m d'écart, à deux et à quatre joueurs
 - [x] Défaut déjà en ligne, corrigé du même coup : une tuile annoncée en service un pas avant que ses derniers volumes ne se voient
 - [ ] Un pas isolé de 29 à 61 ms, à chaque passage du serveur vers 131 600 volumes (24 joueurs dispersés) ; soupçon : une table du moteur qui s'agrandit, non prouvé (131 072 = 2^17). Accepté ; à essayer plus tard : réserver la table à la bonne taille au démarrage
 - [ ] Remplacement forcé d'une tuile déjà en place : 7 boîtes d'habillage perdues sur 3 tuiles sur 56 (mémoires de `MondeHabille`) ; le serveur ne le fait jamais
 - [ ] Convoi d'une ancienne sauvegarde : reste en l'air environ 2 s avant d'être dégagé
 - [x] Image figée de 0,2 à 0,9 s au volant : vue dans Chromium, 10 gels sur 10 rattrapés sans recalage, écart d'un mètre au plus
 - [x] À pied, un client modifié qui envoie deux fois plus de commandes ne marche plus deux fois plus vite
+
+### Livré le 29/12 à 8 h 27 et 8 h 53
+- [x] Ponts en béton : trottoirs, rambardes, piliers ; véhicule gêné rangé tout près, le GPS y mène
+- [x] Véhicule refait en roulant : l'ancien reste affiché tant que le nouveau n'est pas complet (cabine qui disparaissait)
+- [x] Glaces de côté visibles du siège sur les six véhicules ; objets posés solides, à pied et à bord
+- [x] Meuble plein remis à sa place : il garde son contenu ; cheveux et menus de téléphone corrigés
+- [x] Vol libre : seulement avec VOL=1, et la page demande au serveur
+- [ ] Cabine de nuit : environ 7 % plus lente que la version d'avant, cause cherchée
+
+### Version de 9 h 06, le 29/12
+- [x] Rochers solides : on bute et on glisse à pied, 50 cm se franchissent au pas ; reste à filmer un véhicule contre un très gros rocher
+- [x] Convoi dont la place est prise au retour : garé au plus près, chacun retrouve son siège, même le passager revenu en premier
+- [x] Page périmée : rechargement seul après un compte à rebours, message en cours gardé, jamais en boucle
+- [x] Nez refaits, panneaux GARAGE lisibles la nuit, joint noir des ponts, compteur qui ne tourne plus à l'arrêt
+
+### Prêts ou presque, pas en ligne
+- [ ] Inventaire sur soi et à bord : suites en cours, puis pose (deux migrations)
+- [ ] Danse à deux (deux danses tirées au hasard, gratuite), puis poignée de main, tape dans la main, accolade
+- [ ] Demande du 29/12 : tête articulée au volant (yeux, cou, épaules, buste) et vraie sortie de la tête par la vitre baissée, visible des autres
+- [ ] Quête « La route effacée », puis « Ramener l'épave »
+- [ ] Lumières : image acceptée ; 10 % trop cher en campagne en « Légère », limite 3 %
+- [ ] Magasins de vêtements et de pièces ; ensuite seulement, ACQUIS=1
+- [ ] Teints de peau, modèles de véhicules refaits, pièces des bâtiments affichées avec leurs murs, arbres

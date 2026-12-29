@@ -2,6 +2,7 @@
 import { memo, useEffect, useRef, useState, type PointerEvent as PE } from 'react';
 import { DIRE_MAX, VOIX, type CanalVoix } from '@roader/protocol';
 import { agirCom, com, nonLus, posteDe } from '../game/communication.ts';
+import { brouillons } from '../game/relance.ts';
 import { settings } from './store.ts';
 import { Icon, useUi } from './commun.tsx';
 import { keyName } from './hud.tsx';
@@ -10,9 +11,9 @@ import './communication.css';
 
 const Bulles = memo(function Bulles() { const l = useCom((s) => s.bulles); return <div className="bulles" aria-live="polite">{l.map((b) => <p key={b.id} className="bulle" ref={(e) => agirCom()?.bulle(b.id, e)}><span>{b.texte}</span></p>)}</div>; });
 function Dire() {
-  const [t, setT] = useState(''), ref = useRef<HTMLInputElement>(null), fermer = () => agirCom().ecrire(false); useEffect(() => { ref.current?.focus(); }, []);
-  const envoyer = async () => { const v = t.trim(); if (!v) { fermer(); return; } if (await agirCom().dire(v)) fermer(); };
-  return <form className="dire" onSubmit={(e) => { e.preventDefault(); void envoyer(); }}><input ref={ref} value={t} maxLength={DIRE_MAX} aria-label="Dire à voix haute, à ceux qui sont proches" placeholder="Dire à voix haute" autoComplete="off" enterKeyHint="send" onChange={(e) => setT(e.target.value)} onKeyDown={(e) => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); fermer(); } }} onBlur={() => setTimeout(() => { if (com.get().ecrire && !document.hidden) fermer(); }, 150)} /><button type="submit" className="btn vif" onPointerDown={(e) => e.preventDefault()}>Dire</button></form>;
+  const [t, setT] = useState(brouillons.get('dire') ?? ''), ref = useRef<HTMLInputElement>(null), fermer = () => agirCom().ecrire(false), oublier = () => { brouillons.delete('dire'); fermer(); }; useEffect(() => { brouillons.set('dire', t); }, [t]); useEffect(() => { ref.current?.focus(); }, []);
+  const envoyer = async () => { const v = t.trim(); if (!v) { oublier(); return; } if (await agirCom().dire(v)) oublier(); };
+  return <form className="dire" onSubmit={(e) => { e.preventDefault(); void envoyer(); }}><input ref={ref} value={t} maxLength={DIRE_MAX} aria-label="Dire à voix haute, à ceux qui sont proches" placeholder="Dire à voix haute" autoComplete="off" enterKeyHint="send" onChange={(e) => setT(e.target.value)} onKeyDown={(e) => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); oublier(); } }} onBlur={() => setTimeout(() => { if (com.get().ecrire && !document.hidden) fermer(); }, 150)} /><button type="submit" className="btn vif" onPointerDown={(e) => e.preventDefault()}>Dire</button></form>;
 }
 /** Bouton tenu : la voix passe tant que le doigt reste posé. */
 export function Tenir({ canal, className, children, label }: { canal: CanalVoix; className: string; children: React.ReactNode; label: string }) {

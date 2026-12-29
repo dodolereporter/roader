@@ -265,6 +265,15 @@ Le jeu ne doit jamais paraître lowpoly ou cartoon. Comparer chaque capture à `
 - Un convoi trop penché n'est déplacé que si personne n'est tout près et si la nouvelle place est meilleure.
 - Essai à garder : `tests/envol.test.ts`.
 
+## Retour d'un convoi dont la place est prise (`apps/server/src/revenir.ts`)
+
+- Place libre : le convoi reprend sa place exacte, tout de suite. Sinon il reste absent un instant et `revenirs` lui cherche une place : 24 m autour, puis l'aire où il était, puis `placeProche`. Deux millisecondes par tour pour tous, trois recherches de front.
+- La personne entre toujours sans attendre, à pied. Elle retrouve son siège ou l'intérieur quand le convoi reparaît, si elle n'a pas marché ou si elle se tient là où il reparaît. C'est vrai aussi pour un passager revenu avant le propriétaire. Pas de siège avec une charge confiée en main, ni de volant avec un gros objet dans les bras.
+- Un convoi ne reparaît jamais sur quelqu'un à pied. Le message dit si c'est un véhicule ou une personne qui occupait la place, et où aller.
+- Convoi séparé pendant l'attente : chaque morceau encore absent cherche sa place. Propriétaire reparti : la recherche s'arrête, la charge suivie par un équipier est posée au bord.
+- Entrer un convoi enregistré : passer par `revenirs.demander(c)`, pas par `activer(c)`, dont le repli peut être lointain.
+- Essai à garder : `tests/retour.test.ts`.
+
 ## Passer sous la carte
 
 - Juge : `partie.remontee.dessous(p)` (`apps/server/src/dessous.ts`). Vrai à plus de 2,5 m sous le relief, sans chaussée à cette hauteur (tunnel, tranchée), et pas un creux ouvert sur le ciel avec un sol dessous. Jamais une hauteur fixe.

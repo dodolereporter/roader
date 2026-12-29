@@ -1,15 +1,18 @@
 /** « Me dégager » : le convoi repart droit, sur la chaussée la plus proche, dans le sens où il roulait, avec de la place devant. */
 import type { Pose, Vec3 } from '@roader/content';
 import { alongRoad, yawOf } from '@roader/physics';
-import { carcasses, distCarcasse, nearestRoad, niveauEau, treesIn, type Road } from '@roader/world';
+import { actif, carcasses, distCarcasse, nearestRoad, niveauEau, treesIn, type Road } from '@roader/world';
+import { ROCHER_SOLIDE, rochersDe } from '@roader/world/gen';
 import { chevauche, emprise, libre, murs, type Emprise, type Gabarit } from './lieux.ts';
 
 /** Mètres de chaussée libre exigés devant le pare-chocs. */
 export const DEVANT = 40;
 const LOIN = 240, CELLULE = 128;
-/** Troncs autour d'un point : ils ne sont pas dans les constructions. */
+/** Troncs et rochers autour d'un point : ils ne sont pas dans les constructions. */
 function troncs(x: number, z: number, r: number): Emprise[] {
-  const o: Emprise[] = []; for (let a = Math.floor((x - r) / CELLULE); a <= Math.floor((x + r) / CELLULE); a++) for (let b = Math.floor((z - r) / CELLULE); b <= Math.floor((z + r) / CELLULE); b++) for (const t of treesIn(a, b)) if (t.kind !== 2 && Math.hypot(t.x - x, t.z - z) < r) o.push({ x: t.x, z: t.z, hx: 0.45, hz: 0.45, yaw: 0 }); return o;
+  const o: Emprise[] = []; for (let a = Math.floor((x - r) / CELLULE); a <= Math.floor((x + r) / CELLULE); a++) for (let b = Math.floor((z - r) / CELLULE); b <= Math.floor((z + r) / CELLULE); b++) for (const t of treesIn(a, b)) if (t.kind !== 2 && Math.hypot(t.x - x, t.z - z) < r) o.push({ x: t.x, z: t.z, hx: 0.45, hz: 0.45, yaw: 0 });
+  if (actif) for (let a = Math.floor((x - r) / CELLULE); a <= Math.floor((x + r) / CELLULE); a++) for (let b = Math.floor((z - r) / CELLULE); b <= Math.floor((z + r) / CELLULE); b++) { const R = rochersDe(actif.gen as Parameters<typeof rochersDe>[0], a + actif.ox / CELLULE, b + actif.oz / CELLULE); for (let e = 0; e < R.length; e += 6) { const u = R[e]! - actif.ox, v = R[e + 2]! - actif.oz, s = R[e + 3]!; if (s >= ROCHER_SOLIDE && Math.hypot(u - x, v - z) < r) o.push({ x: u, z: v, hx: s, hz: s, yaw: R[e + 4]! }); } }
+  return o;
 }
 /** Chaussées des environs, la plus proche d'abord. Une route s'arrête parfois au carrefour, juste devant : la suivante servira. */
 function chaussees(p: Vec3): { road: Road; s: number; d: number }[] {

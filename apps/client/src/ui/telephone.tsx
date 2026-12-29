@@ -2,6 +2,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { GROUPE_MAX, SMS_MAX, type Conversation, type Message } from '@roader/protocol';
 import { agirCom, moi, nomDe, type Vue } from '../game/communication.ts';
+import { brouillons } from '../game/relance.ts';
 import { ui } from './store.ts';
 import { Icon, useApi, useUi, type IconName } from './commun.tsx';
 import { useCom } from './com.ts';
@@ -52,7 +53,6 @@ function Conv({ id }: { id: string }) {
     {joint && <div className="joint"><img src={joint.url} alt="Photo jointe" /><Ic n="fermer" label="Retirer la photo" onClick={() => agirCom().joindre(null)} /></div>}
     <form className="saisie-tel" onSubmit={(e) => { e.preventDefault(); void envoyer(); }}><button type="button" className="ic-tel" aria-label="Photo ou position" aria-expanded={plus} onClick={() => setPlus(!plus)}><Icon n="plus" /></button><textarea ref={champ} rows={1} value={t} maxLength={SMS_MAX} placeholder="Message" aria-label="Message" enterKeyHint="send" onChange={(e) => setT(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); void envoyer(); } }} /><button type="submit" className="ic-tel plein" aria-label="Envoyer" disabled={part || !t.trim() && !joint}><Icon n="devant" /></button></form></>;
 }
-const brouillons = new Map<string, string>();
 function Infos({ id }: { id: string }) {
   const c = useCom((s) => s.tel.conversations.find((q) => q.id === id)), contacts = useCom((s) => s.tel.contacts), [nom, setNom] = useState(c?.nom ?? ''); if (!c) return <Messages />; const dem = async (q: Parameters<ReturnType<typeof agirCom>['demander']>[0]) => { const r = await agirCom().demander(q); if (!r.ok) ui.toast(r.why!); }, dehors = contacts.filter((q) => !c.membres.some((m) => m.id === q.id));
   return <><Tete retour={{ e: 'conv', id }}>Groupe</Tete><div className="defile"><form className="saisie-tel" onSubmit={(e) => { e.preventDefault(); void dem({ k: 'renommer', conv: id, nom }); }}><input value={nom} maxLength={28} aria-label="Nom du groupe" onChange={(e) => setNom(e.target.value)} /><button type="submit" className="ic-tel plein" aria-label="Renommer" disabled={!nom.trim() || nom === c.nom}><Icon n="coche" /></button></form>

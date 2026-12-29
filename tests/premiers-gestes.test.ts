@@ -3,7 +3,7 @@ import { beforeAll, expect, test, vi } from 'vitest';
 import type { ItemEnt, ModuleEnt, Vec3 } from '@roader/content';
 type I = typeof import('../apps/client/src/game/interact.ts'); let G: I, C: typeof import('../apps/client/src/game/communication.ts'), T: typeof import('../apps/client/src/game/tolerance.ts');
 beforeAll(async () => {
-  vi.stubGlobal('localStorage', { getItem: () => null, setItem() {} }); vi.stubGlobal('window', globalThis); vi.stubGlobal('Path2D', class { moveTo() {} lineTo() {} closePath() {} }); vi.stubGlobal('document', { createElement: () => ({ getContext: () => null, style: {} }), addEventListener() {}, documentElement: { style: {} } });
+  vi.stubGlobal('localStorage', { getItem: () => null, setItem() {} }); vi.stubGlobal('window', globalThis); vi.stubGlobal('addEventListener', () => {}); vi.stubGlobal('Path2D', class { moveTo() {} lineTo() {} closePath() {} }); vi.stubGlobal('document', { createElement: () => ({ getContext: () => null, style: {} }), addEventListener() {}, documentElement: { style: {} } });
   G = await import('../apps/client/src/game/interact.ts'); C = await import('../apps/client/src/game/communication.ts'); T = await import('../apps/client/src/game/tolerance.ts');
 }, 60_000);
 const objet = (p: Vec3, id = 'i1') => ({ type: 'item', id, def: 'colis', color: '#fff', owner: null, loc: { at: 'monde', p, yaw: 0 }, state: {} }) as unknown as ItemEnt, fourgon = { id: 'm1', name: 'Le Têtu' } as unknown as ModuleEnt, rien = () => {};

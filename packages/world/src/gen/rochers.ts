@@ -1,5 +1,5 @@
 /**
- * Rochers posés sur le terrain : leur semis et leur forme, tels que l'image les affiche.
+ * Rochers posés sur le terrain : même semis pour l'image (render/continent) et pour les collisions, même forme que le modèle affiché.
  * Seules opérations permises dans le semis : celles de maths.ts et de noise.ts.
  */
 import { hash2, smooth, vnoise } from '../noise.ts';
@@ -8,6 +8,8 @@ import { sinCos } from './maths.ts';
 import type { MondeGen } from './monde.ts';
 import { MATIERES_SOL } from './tuiles.ts';
 
+/** Échelle à partir de laquelle un rocher arrête : en dessous, il dépasse de moins de trente-cinq centimètres et se franchit. */
+export const ROCHER_SOLIDE = 0.6;
 /** Éperons au pied des pentes raides et grèves des lacs ; aucun sur le sable ni le sel. x, y du centre, z, échelle, lacet, tirage de forme. */
 export function rochersDe(m: MondeGen, cx: number, cz: number): number[] {
     const o: number[] = [], n = 18, st = 128 / n, x0 = cx * 128, z0 = cz * 128, W = new Float64Array(NB), b = BIOMES[m.atlas.poids(x0 + 64, z0 + 64, W)]!, R = MATIERES_SOL[b].roche; if (R < 0.15) return o;
@@ -24,3 +26,9 @@ export function rayonRocher(k: number, x: number, y: number, z: number): number 
   return d * (0.9 + 0.24 * vnoise(x * 2.3 + o, y * 2.3 + z * 1.7 + o, 7) + 0.08 * vnoise(x * 6 + o, y * 6 + z * 5 + o, 8));
 }
 export const formeRocher = (h: number) => Math.floor(h * 2.999);
+const NUAGES: Float32Array[] = [];
+/** Points de l'enveloppe d'un rocher, autour de son centre : quatre-vingts directions régulières, à l'échelle et au lacet de l'image. */
+export function enveloppeRocher(s: number, yaw: number, h: number): Float32Array {
+  const k = formeRocher(h); let P = NUAGES[k]; if (!P) { P = NUAGES[k] = new Float32Array(240); for (let i = 0; i < 80; i++) { const y = 1 - (2 * i + 1) / 80, r = Math.sqrt(1 - y * y), [b, a] = sinCos(i * 2.399963), x = a * r, z = b * r, d = rayonRocher(k, x, y, z); P[i * 3] = x * d * 1.2; P[i * 3 + 1] = y * d; P[i * 3 + 2] = z * d; } }
+  const [n, c] = sinCos(yaw), sy = s * (0.7 + h * 0.7), o = new Float32Array(240); for (let i = 0; i < 240; i += 3) { const x = P[i]! * s, z = P[i + 2]! * s; o[i] = x * c + z * n; o[i + 1] = P[i + 1]! * sy; o[i + 2] = z * c - x * n; } return o;
+}

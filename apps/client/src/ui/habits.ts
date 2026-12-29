@@ -24,8 +24,23 @@ export const FACE = ['Visage', 'Yeux', 'Nez', 'Bouche', 'Mâchoire et menton', '
 /** cadre des images de chaque partie : le trait réglé remplit la vignette */ export const CADRES_FACE = ['visage', 'yeux', 'nez', 'bouche', 'machoire', 'oreilles'] as const;
 export const curseurs = (g: string) => OPTIONS.filter((o) => o.groupe === g && o.genre === 'curseur' && o.cle.startsWith('r.')), clesFace = (f: Face) => (f === 'Visage' ? [...FACE.flatMap(curseurs), ...curseurs('Asymétries')] : curseurs(f)).map((o) => o.cle.slice(2) as keyof D['r']);
 export const CORPS: [string, string, Partial<D>, D['r']][] = [['fin', 'Fin', { poids: 0.22, muscle: 0.35 }, { ventre: -0.2 }], ['elance', 'Élancé', { poids: 0.35, muscle: 0.45, taille: 1.86 }, { jambes: 0.4 }], ['moyen', 'Moyen', { poids: 0.5, muscle: 0.5 }, {}], ['sportif', 'Sportif', { poids: 0.45, muscle: 0.82 }, { epaules: 0.3 }], ['costaud', 'Costaud', { poids: 0.7, muscle: 0.88 }, { epaules: 0.5, carrure: 0.4 }], ['rond', 'Rond', { poids: 0.8, muscle: 0.35 }, { ventre: 0.5 }], ['fort', 'Fort', { poids: 1, muscle: 0.45 }, { ventre: 0.8 }], ['trapu', 'Trapu', { poids: 0.65, muscle: 0.65, taille: 1.6 }, { jambes: -0.3 }]];
+/** Formes de nez, franches exprès : reprises des visages de départ, plusieurs se confondaient en image. Autant que de visages. */
+export const NEZ: readonly [string, Partial<D['r']>][] = [
+  ['Busqué', { nezLong: 0.7, nezBosse: 1, nezSaillant: 0.8, nezPointe: -0.4 }],
+  ['Retroussé', { nezLong: -0.8, nezCourbe: 1, nezPointe: 0.8, nezLarge: -0.4 }],
+  ['Écrasé', { nezLarge: 1, nezLong: -0.5, nezSaillant: -0.7, nezBosse: 0.7 }],
+  ['Rond', { nezBout: 1, nezVolume: 0.8, nezLong: -0.2, narines: 0.3 }],
+  ['Court et large', { nezLong: -0.9, nezLarge: 0.9, nezSaillant: -0.3, narines: 0.6 }],
+  ['Fin', { nezLarge: -1, nezArete: 1, nezVolume: -0.8, narines: -0.7, nezSaillant: 0.4 }],
+  ['Épaté', { nezLarge: 1, nezVolume: 0.9, narines: 1, nezBout: 0.5 }],
+  ['Long et droit', { nezLong: 1, nezSaillant: 0.9, nezLarge: -0.7, nezPointe: -0.5 }],
+  ['Pointu', { nezSaillant: 1, nezBout: -1, nezVolume: -0.6, nezPointe: 0.5, narines: -0.4 }],
+  ['Tombant', { nezLong: 0.5, nezCourbe: -0.7, nezPointe: -0.6, nezVolume: 0.3 }],
+  ['Petit', { nezLong: -0.7, nezSaillant: -0.8, nezVolume: -0.8, nezLarge: -0.6 }],
+  ['Fort', { nezLong: 0.5, nezArete: -0.9, nezVolume: 1, nezSaillant: 0.6, nezBosse: 0.5 }],
+];
 /** Un visage de départ, avec son âge, sa peau et son regard ; ou une seule de ses parties. */
-export const greffer = (f: Face, i: number): F => (d) => { const s = VISAGES_DEPART[i]!, r = { ...d.r }; for (const k of clesFace(f)) r[k] = s.r[k] ?? 0; if (f !== 'Visage') return { ...d, r }; const [n, h, a] = s.sourcil; return { ...d, r, age: s.age, traits: s.traits, morpho: [...s.morpho], peau: { ...s.peau }, yeux: { ...s.yeux }, cils: s.cils, humeur: s.humeur, sourcils: { g: { f: n, h, a }, d: { f: n, h, a }, c: d.sourcils.c } }; };
+export const greffer = (f: Face, i: number): F => (d) => { const s = VISAGES_DEPART[i]!, r = { ...d.r }; for (const k of clesFace(f)) r[k] = (f === 'Nez' ? NEZ[i]![1] : s.r)[k] ?? 0; if (f !== 'Visage') return { ...d, r }; const [n, h, a] = s.sourcil; return { ...d, r, age: s.age, traits: s.traits, morpho: [...s.morpho], peau: { ...s.peau }, yeux: { ...s.yeux }, cils: s.cils, humeur: s.humeur, sourcils: { g: { f: n, h, a }, d: { f: n, h, a }, c: d.sourcils.c } }; };
 export const silhouette = (id: string): F => (d) => { const [, , p, r] = CORPS.find((c) => c[0] === id)!; return { ...d, ...p, r: { ...d.r, ventre: 0, jambes: 0, epaules: 0, carrure: 0, ...r } }; };
 export const TEINTS = [0, 0.14, 0.28, 0.42, 0.56, 0.7, 0.85, 1], teinter = (id: string): F => (d) => ({ ...d, peau: { ...d.peau, teint: Number(id) } });
 /** Pour comparer deux visages : ni cheveux ni barbe devant, sur l'image seulement. */

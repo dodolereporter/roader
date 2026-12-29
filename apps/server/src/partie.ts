@@ -10,6 +10,7 @@ import { Secrets } from './secrets.ts';
 import { premiers, Rangement } from './ranger.ts';
 import { Decor } from './decor.ts';
 import { Chocs } from './chocs.ts';
+import { Revenirs } from './revenir.ts';
 import { Degagement } from './degager.ts';
 import { Dessous } from './dessous.ts';
 import { dangers, type Mobile } from './redresser.ts';
@@ -47,7 +48,7 @@ const lieuProche = (p: Vec3) => lieuxAutour(p[0], p[2], 0).find((f) => Math.abs(
 export class PasPret extends Error { constructor(readonly ou: Vec3[]) { super('Sol en route'); } }
 export class Partie {
   sim = new Sim(); sessions = new Map<string, Session>(); tick = 0; /** horloge du monde, en millisecondes depuis sa première ouverture */ t: number;
-  absents = new Map<string, number>(); chocs: Chocs; bac: TraverseeBac; ponts: Ponts; trocs: Trocs; travaux: Travaux; quetes: Quetes; recolte: Recoltes; degagement: Degagement; renverses = new Renverses(this); remontee = new Dessous(this); butin = new Butin(this); secrets = new Secrets(this); rangement = new Rangement(this); decor = new Decor(this); departs: Departs; readonly portee: Portee; durees = new Float32Array(1200); private kn = 0;
+  absents = new Map<string, number>(); chocs: Chocs; bac: TraverseeBac; ponts: Ponts; trocs: Trocs; travaux: Travaux; quetes: Quetes; recolte: Recoltes; degagement: Degagement; renverses = new Renverses(this); remontee = new Dessous(this); butin = new Butin(this); secrets = new Secrets(this); rangement = new Rangement(this); decor = new Decor(this); departs: Departs; revenirs = new Revenirs(this); readonly portee: Portee; durees = new Float32Array(1200); private kn = 0;
   private fige = new Map<string, boolean>(); private vuA = new Map<string, Vec3>(); dernierPilote = new Map<string, string>(); private bouge = new Set<string>(); private eau = new Map<string, number>();
   constructor(public etat: Etat) {
     this.t = this.reel(); this.departs = new Departs(this); this.portee = new Portee(this); this.sim.recolter(etat.recolteOuverte); this.chocs = new Chocs(this); this.trocs = new Trocs(this); this.travaux = new Travaux(this); this.quetes = new Quetes(this); this.recolte = new Recoltes(this); this.degagement = new Degagement(this); this.bac = new TraverseeBac(this); this.ponts = new Ponts(this);
@@ -200,15 +201,17 @@ export class Partie {
   // -------------------------------------------------------------- modules dans le monde
   gabarits(c: Module[]): Gabarit[] { return c.map((m) => ({ spec: m.e.spec, lay: layoutOf(m.e.spec) })); }
   private incarner(m: Module) { const e = m.e, b = this.sim.add(e.id, e.owner, e.spec, e.pose, e.parts, false, e.meca); this.charge(e.id); return b; }
-  /** Fait entrer un convoi enregistré dans le monde, à sa place exacte ou juste à côté si elle est prise. */
-  activer(c: Module[]) {
+  /** Sa place enregistrée est-elle prise, ou sur l'eau ? */
+  bloque(c: Module[]): boolean { const autres = this.emprises(new Set(c.map((m) => m.e.id))); return c.some((m) => { const a = emprise(m.e.pose, m.e.spec, 0.05); return !m.e.pose.p.every(Number.isFinite) || autres.some((b) => chevauche(a, b)) || this.ponts.encombre(a) || this.bac.surLEau(m.e.pose.p); }); }
+  /** Sur un pont de route, ou juste au bord. */
+  surPont(p: Vec3): boolean { const n = nearestRoad(p[0], p[2], 16); return !!n && !!(n.sample as { pont?: boolean }).pont && n.dist < n.road.half + 3 && Math.abs(n.sample.y - p[1]) < 3; }
+  /** Fait entrer un convoi enregistré dans le monde, à sa place exacte, ou là où on le dit. Place prise et rien de dit : l'aire libre la plus proche, parfois loin ; `revenirs.demander` cherche mieux. */
+  activer(c: Module[], places?: Pose[]) {
     const neufs = c.filter((m) => !m.actif); if (!neufs.length) return;
-    const g = this.gabarits(c), e = c.map((m, i) => emprise(m.e.pose, g[i]!.spec, 0.05)), autres = this.emprises(new Set(c.map((m) => m.e.id)));
-    let poses: Pose[] | null = null;
-    if (e.some((a) => autres.some((b) => chevauche(a, b))) || e.some((a) => this.ponts.encombre(a)) || c.some((m) => !m.e.pose.p.every(Number.isFinite) || this.bac.surLEau(m.e.pose.p))) poses = this.trouver(g, autres, c[0]!.e.pose.p);
+    const de = c[0]!.e.pose.p; let poses: Pose[] | null = places ?? null; if (!poses && this.bloque(c)) poses = this.trouver(this.gabarits(c), this.emprises(new Set(c.map((m) => m.e.id))), c[0]!.e.pose.p);
     c.forEach((m, i) => { if (poses) m.e.pose = poses[i]!; m.actif = true; this.incarner(m); this.etat.sale('modules', m.e.id); });
     for (const m of c) if (m.e.tow) this.sim.hitch(m.e.tow, m.e.id);
-    if (poses) this.chargerSol(c[0]!.e.pose.p); else for (const m of c) this.sim.freeze(this.corps(m.e.id)!, true);
+    if (poses) { const w = c[0]!.e.pose.p; this.chargerSol(w); this.chocs.menager(c.map((m) => m.e.id)); console.log(`Replacé : convoi ${c[0]!.e.id}, place prise, à ${Math.hypot(w[0] - de[0], w[2] - de[2]).toFixed(0)} m, ${places ? 'tout près' : 'repli sur une aire'}`); } else for (const m of c) this.sim.freeze(this.corps(m.e.id)!, true);
     for (const m of c) { this.fige.set(m.e.id, !poses); this.diffuser('mod', m.e); for (const i of this.etat.toutDe(m.e.id)) this.portee.dire(i); }
   }
   /** Place pour un convoi : l'aire la plus proche qui peut l'accueillir. */
@@ -251,7 +254,7 @@ export class Partie {
   private delaisse(c: Module[]) { return c.every((m) => this.etat.parti(m.e.owner) && !this.aBord(m.e.id).length && this.etat.toutDe(m.e.id).every((i) => i.owner === m.e.owner || !i.owner && !i.fret) && !this.bac.enTraversee(m.e.id)); }
   /** Les convois d'une partie effacée quittent le monde avec elle ; elle les retrouve si elle revient. */
   retirer(id: string) { for (const c of this.convoisActifs()) if (c.some((m) => m.e.owner === id) && this.delaisse(c)) this.ranger(c); }
-  private resteDehors(c: Module[], avance = 0) {
+  resteDehors(c: Module[], avance = 0) {
     if (this.delaisse(c)) return false;
     if (c.some((m) => this.sessions.has(m.e.owner) || this.t - (this.absents.get(m.e.owner) ?? -GRACE_CONVOI) < GRACE_CONVOI - avance || this.bac.enTraversee(m.e.id)) || this.departs.tenu(c) || this.gare(c)) return true;
     return (c.some((m) => m.e.access === 'tous') || !isCar(c[0]!.e.spec.kind) && c.some((m) => m.e.access !== 'moi')) && this.departs.partage(c);
@@ -264,7 +267,7 @@ export class Partie {
     for (const i of [...this.etat.objets.values()]) if (i.loc.at === 'meuble' && !this.etat.objets.has(i.loc.meuble)) this.rendre(i, null);
     // un objet emprunté, encore en main à l'arrêt du serveur, rentre chez son propriétaire : l'emprunteur ne reviendra peut-être jamais
     for (const i of [...this.etat.objets.values()]) if (i.loc.at === 'main' && i.owner && i.owner !== i.loc.player) this.rendre(i, null);
-    const vus = new Set<string>(); for (const m of this.etat.modules.values()) { if (vus.has(m.e.id)) continue; const c = this.etat.convoi(m.e.id); for (const q of c) vus.add(q.e.id); if (!c.some((q) => this.departs.enRoute(q.e.id)) && this.resteDehors(c)) this.activer(c); else this.departs.descendreCharges(c); }
+    const vus = new Set<string>(); for (const m of this.etat.modules.values()) { if (vus.has(m.e.id)) continue; const c = this.etat.convoi(m.e.id); for (const q of c) vus.add(q.e.id); if (!c.some((q) => this.departs.enRoute(q.e.id)) && this.resteDehors(c)) this.revenirs.demander(c); else this.departs.descendreCharges(c); }
     this.degagement.ouvrir();
   }
 
@@ -277,7 +280,7 @@ export class Partie {
   nommer(kind: ModuleKind, n = this.etat.modules.size) { return nomLibre(kind, n, new Set([...this.etat.modules.values()].map((m) => m.e.name))); }
   /** Premier jour d'un voyageur : un utilitaire fatigué attelé à une caravane usée, près de l'hôte s'il y en a un. */
   private doter(f: Fiche, hote: Session | null) {
-    const n = f.numero - 1, g = (['utilitaire', 'caravane'] as const).map((k) => ({ spec: defaultSpec(k), lay: layoutOf(defaultSpec(k)) })), autres = this.emprises(), h = hote && this.posMonde(hote);
+    const n = f.numero - 1, g = (['utilitaire', 'caravane'] as const).map((k) => ({ spec: defaultSpec(k), lay: layoutOf(defaultSpec(k)) })), /** ni sur un véhicule, ni sur quelqu'un à pied */ autres = [...this.emprises(), ...this.departs.gens()], h = hote && this.posMonde(hote);
     let poses: Pose[] | null = null;
     if (h) { const a = aireSure(h, 60); if (a) poses = placeDans(a, g, autres, [h[0], h[2]]); poses ??= placeRoute(h, g, autres); }
     poses ??= this.trouver(g, autres, h ?? [lieu('depart')!.x, 0, lieu('depart')!.z], h ? undefined : 'depart');
@@ -311,7 +314,7 @@ export class Partie {
     if (hote && hote.id !== f.id && !f.friends.includes(hote.id)) { f.friends.push(hote.id); if (!hote.friends.includes(f.id)) hote.friends.push(f.id); this.moi(hote); this.info(hote.id, `${f.name} a suivi votre invitation`); arrive = `Vous voilà avec ${hote.name}`; }
     if (!f.dote) this.doter(f, hote && hote.id !== f.id ? hs : null);
     this.absents.delete(f.id); const bilan = this.departs.accueillir(f);
-    for (const m of this.etat.possede(f.id)) if (!m.actif && !this.departs.enRoute(m.e.id)) this.activer(this.etat.convoi(m.e.id));
+    for (const m of this.etat.possede(f.id)) if (!m.actif && !this.departs.enRoute(m.e.id)) this.revenirs.demander(this.etat.convoi(m.e.id));
     if (s) { s.liaison?.fermer('Partie reprise sur un autre écran'); s.liaison = liaison; s.depart = 0; }
     else {
       s = { f, liaison, depart: 0, file: [], recu: -1, ack: 0, cmd: RIEN, jeune: 0, permis: 0, permisA: this.t, walk: { p: [0, 0, 0], vy: 0, ground: true, crouch: false, aboard: null }, ctl: new WalkerCtl(this.sim), yaw: 0, pitch: 0, siege: null, lit: null, chute: null, immun: new Map(), immunTous: 0,
@@ -324,7 +327,7 @@ export class Partie {
     for (const m of this.etat.modules.values()) if (m.actif) m.e.pose = this.sim.pose(this.corps(m.e.id)!);
     const hello: Hello = { ciel: cielImpose(), you: f.id, now: this.t, me: this.etat.prive(f), players: [...joueurs].flatMap((k) => { const q = this.etat.joueurs.get(k); return q ? [this.etat.public(q, this.present(k))] : []; }), modules: [...this.etat.modules.values()].filter((m) => m.actif).map((m) => m.e),
       items: this.portee.ouvrir(s), bac: this.etat.bac, ferry: this.bac.phase, traversees: this.bac.phases(), ponts: this.ponts.phases(), invite: f.code, spawn: this.selfDe(s), travaux: this.travaux.vue(f.id), ...(this.etat.volOuvert && { vol: true as const }), recolte: this.recolte.ouverte, gisements: this.recolte.etats(), carte: this.recolte.carte(f) };
-    liaison.envoyer('hello', hello); this.decor.annoncer(s); this.trocs.rappeler(f.id); if (arrive) this.info(f.id, arrive); if (bilan) this.info(f.id, bilan); { const n = this.etat.possede(f.id).reduce((k, m) => k + (m.e.mots?.length ?? 0), 0); if (n) this.info(f.id, n > 1 ? `${n} mots vous attendent sous l’essuie-glace` : 'Un mot vous attend sous l’essuie-glace'); }
+    liaison.envoyer('hello', hello); this.decor.annoncer(s); this.trocs.rappeler(f.id); if (arrive) this.info(f.id, arrive); if (bilan) this.info(f.id, bilan); if (this.revenirs.attendu(f.id)) this.info(f.id, (this.revenirs.gene(f.id) ? 'Quelqu’un se tient sur votre place' : 'Votre place est prise') + '. On gare votre convoi tout près, un instant'); { const n = this.etat.possede(f.id).reduce((k, m) => k + (m.e.mots?.length ?? 0), 0); if (n) this.info(f.id, n > 1 ? `${n} mots vous attendent sous l’essuie-glace` : 'Un mot vous attend sous l’essuie-glace'); }
     this.diffuser('player', this.etat.public(f, true), (q) => q !== s); const main = this.etat.tenu(f.id); if (main) this.portee.dire(main, s);
     return s;
   }
@@ -337,18 +340,21 @@ export class Partie {
     } else if (w?.aboard && this.etat.modules.get(w.aboard)?.actif && !this.ponts.tient(w.aboard) && this.corps(w.aboard)!.lay.inside) { s.walk = { p: [...w.p], vy: 0, ground: true, crouch: false, aboard: w.aboard }; s.yaw = w.yaw; s.sec = [...pos!.monde]; return; }
     const p = pos?.monde ?? [lieu(s.f.aire)!.x, lieu(s.f.aire)!.y, lieu(s.f.aire)!.z] as Vec3; this.chargerSol(p);
     if (w && !w.seat && !w.aboard && !this.bac.surLEau(p)) { const y = this.sol(p, 0.6, 0.6); if (y !== null && this.debout([p[0], Math.max(y, p[1]) + 0.02, p[2]]) && !this.remontee.dessous(p)) { this.mettreAPied(s, p, pos!.cap); return; } }
-    this.mettreAPied(s, this.placeSure(p), pos?.cap ?? 0);
+    this.mettreAPied(s, this.placeSure(p), pos?.cap ?? 0); const dans = w?.seat?.module ?? w?.aboard; const vient = dans && this.etat.modules.get(dans); if (vient && !vient.actif && !this.departs.enRoute(dans!)) this.revenirs.retenir(s, pos!, dans!);
+    const u = !w && this.etat.possede(s.f.id).find((m) => isCar(m.e.spec.kind) && this.revenirs.cherche(m.e.id)); if (u) { const a = this.positionDe(s); this.revenirs.retenir(s, { ...a, s: { ...a.s, seat: { module: u.e.id, seat: 0 } } }, u.e.id); } // premier jour, l'aire est pleine
   }
+  /** Son convoi vient de reparaître : il retrouve son siège, ou l'intérieur. */
+  rasseoir(s: Session, avant: Position) { s.f.position = avant; this.replacer(s); }
   quitter(id: string, liaison: Liaison) {
     const s = this.sessions.get(id); if (!s || s.liaison !== liaison) return; // un autre écran a déjà repris la partie
-    this.departs.lacher(s); s.liaison = null; s.depart = this.t; s.file = []; s.f.position = this.positionDe(s); s.f.vu = Date.now(); this.absents.set(id, this.t); this.etat.sale('joueurs', id);
+    this.departs.lacher(s); s.liaison = null; s.depart = this.t; s.file = []; s.f.position = this.revenirs.position(s) ?? this.positionDe(s); s.f.vu = Date.now(); this.absents.set(id, this.t); this.etat.sale('joueurs', id);
     this.diffuser('player', this.etat.public(s.f, false)); const i = this.etat.tenu(id); if (i) this.portee.effacer(i.id);
   }
   /** Une charge confiée ne reste pas dans les bras d'un absent : posée à ses pieds, un compagnon peut la reprendre. */
   poserCharge(i: ItemEnt, w: Vec3) { const q = this.placeSeche(w); this.deplacer(i, { at: 'monde', p: [q[0], this.sol(q) ?? q[1], q[2]], yaw: 0 }); }
   /** Délai écoulé : la place se libère, un objet emprunté retourne d'où il vient. */
   private liberer(s: Session) {
-    s.f.position = this.positionDe(s); const i = this.etat.tenu(s.f.id); if (i?.fret) this.poserCharge(i, this.posMonde(s)); else if (i && i.owner !== s.f.id) { this.rendre(i, s.origine); const f = i.owner ? this.etat.joueurs.get(i.owner) : null; if (f) this.departs.rendu(f, s.f.id, i); }
+    s.f.position = this.revenirs.position(s) ?? this.positionDe(s); const i = this.etat.tenu(s.f.id); if (i?.fret) this.poserCharge(i, this.posMonde(s)); else if (i && i.owner !== s.f.id) { this.rendre(i, s.origine); const f = i.owner ? this.etat.joueurs.get(i.owner) : null; if (f) this.departs.rendu(f, s.f.id, i); }
     s.ctl.free(); this.sessions.delete(s.f.id); this.absents.set(s.f.id, this.t); this.etat.sale('joueurs', s.f.id);
   }
   /** Fait sortir quelqu'un du monde tout de suite, sans délai de grâce : sa partie va être effacée. */
@@ -410,7 +416,7 @@ export class Partie {
     if (this.tick % 60 === 35) this.butin.veiller();
     if (this.tick % 60 === 50) this.secrets.veiller();
     if (this.tick % 60 === 5) this.decor.veiller();
-    if (this.tick % 3600 === 1500) this.rangement.veiller(true); this.departs.avancer();
+    if (this.tick % 3600 === 1500) this.rangement.veiller(true); if (!this.revenirs.avancer()) this.departs.avancer();
     if (this.tick % 3 === 1) this.recolte.veiller();
     if (this.tick % 300 === 11) this.recolte.repousser();
     if (this.tick % 3 === 0) { this.portee.veiller(this.tick); this.instantane(); }
@@ -423,7 +429,7 @@ export class Partie {
     this.sim.wetness = wetnessAt(this.t);
     for (const m of this.sim.mods.values()) {
       const e = this.etat.modules.get(m.id)!, p = this.sim.pose(m).p, a = this.vuA.get(m.id), tete = !m.tow;
-      if (!m.carried && a && !m.frozen) { const d = dist(a, p); if (d > 0.05 && d < 25) { e.e.km += d / 1000; this.bouge.add(m.id); for (const i of this.etat.toutDe(m.id)) { i.tag.km += d / 1000; this.etat.sale('objets', i.id); } this.etat.sale('modules', m.id); } }
+      if (!m.carried && a && !m.frozen && !this.chocs.tasse(m.id)) { const d = dist(a, p); if (d > 0.05 && d < 25) { e.e.km += d / 1000; this.bouge.add(m.id); for (const i of this.etat.toutDe(m.id)) { i.tag.km += d / 1000; this.etat.sale('objets', i.id); } this.etat.sale('modules', m.id); } }
       this.vuA.set(m.id, p);
       if (this.fige.get(m.id) !== m.frozen) {
         this.fige.set(m.id, m.frozen); if (tete) e.e.state.parked = m.frozen || !!this.ponts.tient(m.id); if (m.frozen || tete) this.majModule(e);
@@ -487,7 +493,7 @@ export class Partie {
   }
   /** Sauvegarde périodique : positions des présents et des convois en mouvement. */
   async autosave() {
-    for (const s of this.sessions.values()) { s.f.position = this.positionDe(s); this.etat.sale('joueurs', s.f.id); }
+    for (const s of this.sessions.values()) { s.f.position = this.revenirs.position(s) ?? this.positionDe(s); this.etat.sale('joueurs', s.f.id); }
     for (const m of this.sim.mods.values()) if (!m.frozen) { this.etat.modules.get(m.id)!.e.pose = this.sim.pose(m); this.etat.sale('modules', m.id); }
     this.bac.noter(); await this.etat.sauver();
   }
