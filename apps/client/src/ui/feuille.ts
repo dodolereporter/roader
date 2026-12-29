@@ -23,12 +23,15 @@ function peindre(e: Etape | null, commandes: boolean) {
   feuille.n++;
 }
 function montrer(e: Etape | null, id: string, commandes: boolean) { const k = [commandes, commandes || id, fond.complete, Object.values(settings.keys).map(keyName).join()].join('|'); if (k !== dit) { dit = k; peindre(e, commandes); } feuille.montre = true; }
+/** Dernier instant où une quête à plusieurs était en cours : sa paie s'affiche seule, l'étape suivante s'annonce après. */
+let enQuete = -1e9;
 function suivreEtape() {
   const s = ui.get(), e = guide().etape, id = e ? e.id + e.ou : '', t = performance.now(), roule = Math.abs(s.speed) > 3; if (!s.me || s.status !== 'jeu') return;
+  if (e?.id.startsWith('quete:')) enQuete = t;
   if (s.me.id !== qui) { relire(s.me.id); quoi = null; } if (!parti && s.me.journal.some((q) => q.done && /^(premiere-epave|retape|premier-travail)$/.test(q.key))) retenir(''); // déjà joué, ici ou sur un autre appareil : il connaît les commandes
   const range = () => { if (quoi) { retenir(id); quoi = null; } feuille.montre = false; };
   if (s.touch || s.panel || s.mode !== 'volant') { if (quoi && t - debut > 2000) range(); else { quoi = null; feuille.montre = false; }
-    if (settings.aides && parti && !s.touch && !s.panel && e && s.mode !== 'volant' && !lues.has(id)) { retenir(id); if (!e.travail) ui.toast(`${e.titre} : ${e.lieu}`); /* un travail décroché s'annonce déjà lui-même */ } return; }
+    if (settings.aides && parti && !s.touch && !s.panel && e && s.mode !== 'volant' && !lues.has(id) && (e.id.startsWith('quete:') || t - enQuete > 12_000)) { retenir(id); if (!e.travail && !e.id.startsWith('quete:')) ui.toast(`${e.titre} : ${e.lieu}`); /* un travail décroché s'annonce déjà lui-même */ } return; }
   if (feuille.leve) { if (quoi) range(); montrer(e, id, true); return; } // demandé du regard : même aides coupées
   if (!settings.aides) { quoi = null; feuille.montre = false; return; }
   if (quoi) { if (roule || t - debut > (quoi === 'commandes' ? COMMANDES : MOT)) { const c = quoi === 'commandes'; range(); if (c) ui.toast('Pour relire les commandes, levez les yeux vers le pare-soleil'); } else montrer(e, id, quoi === 'commandes'); return; }

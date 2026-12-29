@@ -2,12 +2,12 @@
  * Ce que deviennent les choses quand quelqu'un s'en va, et ce qui est resté au loin. Règle : rien ne se perd, rien ne se double, personne n'attend un absent.
  * Les délais longs sont en temps réel et gardés avec le monde (clé `departs`) : ils survivent à un redémarrage.
  */
-import { H_MS, isCar, itemDef, type ItemEnt, type Vec3 } from '@roader/content';
+import { H_MS, isCar, itemDef, type ItemEnt, type Pose, type Vec3 } from '@roader/content';
 import type { ActResult, Dehors } from '@roader/protocol';
-import { wrap, yawOf, type Drive, type Mod } from '@roader/physics';
-import { lieuAutour, nearestRoad } from '@roader/world';
+import { toWorld, wrap, yawOf, type Drive, type Mod } from '@roader/physics';
+import { actif, ground, lieuAutour, nearestRoad, passagesAutour } from '@roader/world';
 import type { Bilan, Fiche, Module, Retour } from './etat.ts';
-import { accotement, aireSure, chaussee, courDe, emprise, endroit, lieu, lieuxAutour, placeAccotement, placeDans } from './lieux.ts';
+import { accotement, aireSure, barre, caler, type Emprise, chaussee, courDe, emprise, endroit, lieu, lieuxAutour, chercherBord, chevauche, placeDans } from './lieux.ts';
 import { descendre, nomDe } from './objets.ts';
 import { GRACE_CONVOI, GRACE_SIEGE, type Partie, type Session } from './partie.ts';
 import { refuser } from './valide.ts';
@@ -22,6 +22,15 @@ export const prixRetour = (type: Dehors['type'], metres: number) => type === 'it
 /** Convoi sans conducteur : où il va s'arrêter, et depuis quand. */
 interface Arret { t0: number; dir: 1 | -1 | 0; cote: number; libre: boolean; n: number }
 
+/** temps donné par tour à la recherche d'une place, en ms */
+const PART = 2;
+const borne1 = (v: number) => Math.max(-1, Math.min(1, v));
+/** Cour d'un garage à pont : on y laisse son véhicule, sur le pont ou devant, le temps d'aller acheter une pièce. Rien ne s'y pousse. */
+const cour = (p: Vec3) => !!actif && actif.garages(p[0], p[2], 60).some((g) => g.pont && Math.hypot(p[0] - g.pont.x, p[2] - g.pont.z) < 34);
+/** Pente de la route la plus proche, en radians, sans signe : un véhicule rangé le long la suit, ce n'est pas un défaut. */
+const penteRoute = (p: Vec3) => { const r = nearestRoad(p[0], p[2], 14); if (!r) return 0; const l = r.road.samples, i = Math.round(r.sample.s / 2), a = l[Math.max(0, i - 1)]!, b = l[Math.min(l.length - 1, i + 1)]!; return Math.atan2(Math.abs(b.y - a.y), Math.hypot(b.x - a.x, b.z - a.z) || 1); };
+/** Penché d'un véhicule d'après ses flèches en travers et en long. */
+const penche = (travers: number, long: number, p: Vec3) => Math.max(Math.abs(Math.asin(borne1(travers))), Math.abs(Math.asin(Math.abs(borne1(long)))) - penteRoute(p));
 export class Departs {
   private arrets = new Map<string, Arret>(); private avertis = new Map<string, number>(); /** biens en chemin : ni dans le monde, ni utilisables */ private route = new Map<string, string>();
   constructor(private p: Partie) { for (const f of p.etat.joueurs.values()) for (const r of f.retours ?? []) this.route.set(r.bien, f.id); }
@@ -62,18 +71,66 @@ export class Departs {
       const c = this.e.convoi(id); if (c.some((m) => p.aBord(m.e.id).length || p.bac.enTraversee(m.e.id) || p.ponts.tient(m.e.id))) continue;
       if (c.some((m) => { const q = this.pose(m); return !p.bac.surUnBac(q.p) && chaussee(q.p, m.e.spec.wid / 2 - 0.1); })) this.ranger(c); this.eteindre(id);
     }
+    if (this.poses.size) this.redresser();
     if (this.route.size && p.tick % 60 === 0) for (const [id, j] of [...this.route]) { const f = this.e.joueurs.get(j), r = f?.retours?.find((q) => q.bien === id); if (!f || !r) { this.route.delete(id); continue; } if (r.arrive <= this.h) this.arriver(f, r); }
   }
   /** Hors de la chaussée, au plus près : l'accotement, sinon l'aire voisine. */
   /** Le bien d'un absent ne barre pas la route : arrêté sur la chaussée, sans personne pour le conduire à côté, il passe au bord. */
   private attente = new Map<string, number>();
+  /** Un convoi garé ferme une porte. Retenu tant qu'il ne bouge pas : la question revient toutes les cinq secondes. */
+  private vues = new WeakMap<Module, { x: number; z: number; r: boolean }>();
+  private ferme(c: Module[]) { if (c.some((m) => cour(this.pose(m).p))) return false; return c.some((m) => { const q = this.pose(m), a = this.vues.get(m); if (a && Math.abs(a.x - q.p[0]) + Math.abs(a.z - q.p[2]) < 0.1) return a.r; const r = !this.p.bac.surUnBac(q.p) && barre(q, m.e.spec); this.vues.set(m, { x: q.p[0], z: q.p[2], r }); return r; }); }
+  private portes = new Map<string, number>();
+  /** Convois à ranger, un à la fois : chercher une place prend plusieurs tours, `PART` millisecondes au plus chacun. */
+  private file = new Map<string, { n: number; it: Generator<boolean | void, Pose[] | null>; mieux: number; fois: number; ids: string; de: Vec3; /** places refusées une fois leur sol en service */ non: Emprise[]; fin?: () => void }>();
+  /** Calculée dans le tour, une tuile fige tout le monde près d'une demi-seconde : un fil à part la prépare. Faux au bout de vingt secondes. */
+  private *tuiles(w: Vec3): Generator<boolean | void, boolean> {
+    const p = this.p, t = p.t; while (!p.pret(w)) { if (p.t - t > 20_000) return false; yield true; } return true;
+  }
+  private rays = 0;
+  /** Son propriétaire est en jeu : on le lui dit une fois ; s'il s'en va sans le bouger, le véhicule se pousse à côté au bout d'une minute. */
+  porte(c: Module[]) {
+    const p = this.p, m = c[0]!, id = m.e.id, s = p.sessions.get(m.e.owner); if (!s?.liaison) { this.portes.delete(id); return; }
+    if (p.vitesse(id) > 0.4 || p.corps(id)?.carried || c.some((q) => p.aBord(q.e.id).length || p.bac.enTraversee(q.e.id) || p.ponts.tient(q.e.id)) || !this.ferme(c)) { this.portes.delete(id); return; }
+    const t = this.portes.get(id); if (t === undefined) { this.portes.set(id, p.t); if (c.some((q) => plat(this.pose(q).p, p.posMonde(s)) < TEMOIN)) p.info(s.f.id, `${m.e.name} bloque une porte : avancez un peu, sinon il sera poussé à côté quand vous partirez`); return; }
+    if (p.t - t < 60_000 || c.some((q) => this.pres(this.pose(q).p, TEMOIN, (o) => p.volant(o.f.id, m)))) return; if (p.t - t < 240_000 && c.some((q) => this.pres(this.pose(q).p, 12))) return;
+    if (this.file.has(id)) return; this.ranger(c, 0, 9, () => { this.portes.delete(id); p.info(s.f.id, `${m.e.name} bloquait une porte, il a été poussé à côté. ${endroit(this.pose(m).p)}`); });
+  }
   voirie(c: Module[]) {
     const p = this.p, id = c[0]!.e.id; if (this.arrets.has(id) || p.vitesse(id) > 0.4 || p.corps(id)?.carried || c.some((m) => p.present(m.e.owner) || p.t - (p.absents.get(m.e.owner) ?? -GRACE_CONVOI) < GRACE_CONVOI || p.aBord(m.e.id).length || p.bac.enTraversee(m.e.id) || p.ponts.tient(m.e.id))) return;
-    if (!c.some((m) => { const q = this.pose(m).p; return !p.bac.surUnBac(q) && chaussee(q, m.e.spec.wid / 2 - 0.1); }) || c.some((m) => this.pres(this.pose(m).p, TEMOIN, (s) => this.proche(s.f.id, m) && p.volant(s.f.id, c[0]!)))) { this.attente.delete(id); return; }
+    if (!c.some((m) => { const q = this.pose(m).p; return !p.bac.surUnBac(q) && chaussee(q, m.e.spec.wid / 2 - 0.1); }) && !this.ferme(c) || c.some((m) => this.pres(this.pose(m).p, TEMOIN, (s) => this.proche(s.f.id, m) && p.volant(s.f.id, c[0]!)))) { this.attente.delete(id); return; }
     // quelqu'un juste à côté : on attend qu'il s'éloigne, trois minutes au plus
-    if (c.some((m) => this.pres(this.pose(m).p, 12))) { const t = this.attente.get(id); if (t === undefined) this.attente.set(id, p.t); if (p.t - (t ?? p.t) < 180_000) return; } this.attente.delete(id); this.ranger(c);
+    if (c.some((m) => this.pres(this.pose(m).p, 12))) { const t = this.attente.get(id); if (t === undefined) this.attente.set(id, p.t); if (p.t - (t ?? p.t) < 180_000) return; } if (!this.file.has(id)) this.ranger(c, 0, 9, () => this.attente.delete(id));
   }
-  private ranger(c: Module[]) { const p = this.p, g = p.gabarits(c), autres = [...p.emprises(new Set(c.map((m) => m.e.id))), ...this.gens()], q = this.pose(c[0]!).p; p.poserConvoi(c, placeAccotement(q, g, autres, 90, 0.4, p.heurte) ?? placeAccotement(q, g, autres, 300, 0.8, p.heurte) ?? placeAccotement(q, g, autres, 1200, 0.8, p.heurte) ?? p.trouver(g, autres, q)); for (const m of c) m.e.state.parked = true; }
+  /** Un sol à peine chargé ne se laisse pas mesurer : une seconde après la pose, un véhicule resté penché est remis plus à plat, deux fois au plus. */
+  private poses = new Map<string, { t: number; n: number }>();
+  private redresser() {
+    const p = this.p; for (const [id, a] of [...this.poses]) {
+      if (p.t - a.t < 1000) continue; const b = p.corps(id), c = b ? this.e.convoi(id) : []; if (!b || !c.length || b.carried || a.n >= 3 || p.t - a.t > 30_000 || c.some((m) => p.aBord(m.e.id).length)) { this.poses.delete(id); continue; }
+      const ici = Math.max(...c.map((m) => { const { p: w, q: [x, y, z, k] } = this.pose(m); return penche(2 * (x * y + z * k), 2 * (y * z - x * k), w); })); if (ici < 0.13) { this.poses.delete(id); continue; }
+      if (this.file.has(id) || c.some((m) => this.pres(this.pose(m).p, 12))) continue; // rien ne bouge sous les pieds de quelqu'un
+      this.ranger(c, a.n, ici - 0.04); // pas mieux ailleurs : il reste
+    }
+  }
+  /** Sol réel sous un point, tant qu'il reste des rayons à cette recherche ; au-delà, le relief suffit. */
+  private sol = (w: Vec3) => this.rays++ < 6000 ? this.p.sol(w, 1.5, 2.5) : null;
+  /** Penché attendu à cette place, d'après le sol sous les quatre coins. */
+  private prevu(c: Module[], l: Pose[]) { this.rays = 0; return Math.max(...l.map((o, i) => { const s = c[i]!.e.spec, h = (x: number, z: number) => { const w = toWorld(o, [x * s.wid / 2, 0, z * s.len / 2]); return this.sol(w) ?? ground(w[0], w[2]).y; }, [a, b, d, e] = [h(1, 1), h(-1, 1), h(1, -1), h(-1, -1)] as [number, number, number, number]; return penche((a + d - b - e) / 2 / s.wid, (a + b - d - e) / 2 / s.len, o.p); })); }
+  private *place(c: Module[], non: Emprise[], q = this.pose(c[0]!).p): Generator<boolean | void, Pose[] | null> {
+    const p = this.p, g = p.gabarits(c), autres = [...p.emprises(new Set(c.map((m) => m.e.id))), ...this.gens(), ...non]; this.rays = 0; if (!(yield* this.tuiles(q))) return null;
+    autres.push(...yield* passagesAutour(q[0], q[2], 60)); const l = (yield* chercherBord(q, g, autres, this.sol, p.heurte)) ?? p.trouver(g, autres, q); return (yield* this.tuiles(l[0]!.p)) ? l : null;
+  }
+  /** `mieux` : penché à ne pas dépasser à la nouvelle place, sinon le convoi reste où il est. */
+  private ranger(c: Module[], n = 0, mieux = 9, fin?: () => void, fois = 0, non: Emprise[] = [], dou?: Vec3) { this.file.set(c[0]!.e.id, { n, it: this.place(c, non, dou), mieux, fois, non, ids: c.map((m) => m.e.id).join(), de: [...this.pose(c[0]!).p], ...(fin && { fin }) }); }
+  private chercher() {
+    const [e] = this.file; if (!e) return; const p = this.p, [id, f] = e, c = p.corps(id) ? this.e.convoi(id) : [], t = performance.now();
+    if (!c.length || c.map((m) => m.e.id).join() !== f.ids || plat(this.pose(c[0]!).p, f.de) > 1 || c.some((m) => !m.actif || p.aBord(m.e.id).length || p.ponts.tient(m.e.id)) || p.corps(id)!.carried || p.vitesse(id) > 0.4) { this.file.delete(id); return; } // quelqu'un l'a repris entre-temps
+    let r = f.it.next(); while (!r.done && !r.value && performance.now() - t < PART) r = f.it.next(); if (!r.done) return; this.file.delete(id); const l = r.value; if (!l) return; // sol jamais prêt : la prochaine ronde redemandera
+   
+    const g = p.gabarits(c); this.rays = 0; const cale = caler(l, g, this.sol); if (cale && f.mieux < 9 && this.prevu(c, l) > f.mieux) { this.poses.delete(id); return; }
+    const autres = [...p.emprises(new Set(c.map((m) => m.e.id))), ...this.gens()]; if (!cale || l.some((o, i) => { const a = emprise(o, g[i]!.spec, 0.1); return autres.some((b) => chevauche(a, b)) || p.heurte(o, g[i]!.spec) || barre(o, g[i]!.spec); })) { if (f.fois < 6) this.ranger(c, f.n, f.mieux, f.fin, f.fois + 1, [...f.non, ...l.map((o, i) => emprise(o, g[i]!.spec, 0.1))], plat(l[0]!.p, f.de) > 84 ? l[0]!.p : undefined); return; } // prise pendant la recherche, ou pas ce que le relief promettait
+    this.poses.set(id, { t: p.t, n: f.n + 1 }); p.poserConvoi(c, l); for (const m of c) m.e.state.parked = true; f.fin?.();
+  }
 
   // -------------------------------------------------------------- retrait des convois
   /** Quelqu'un à bord peut prendre le volant : le convoi reste tant qu'il s'en sert. */
@@ -105,7 +162,7 @@ export class Departs {
   private gens() { return [...this.p.sessions.values()].filter((s) => !s.siege && !s.walk.aboard).map((s) => { const w = this.p.posMonde(s); return { x: w[0], z: w[2], hx: 0.9, hz: 0.9, yaw: 0 }; }); }
   /** La charge d'un travail que quelqu'un d'autre poursuit ne part pas avec le véhicule d'un absent : elle reste au bord, à portée. */
   descendreCharges(c: Module[]) {
-    const p = this.p; let n = 0; for (const m of c) for (const i of this.e.toutDe(m.e.id)) { if (!i.fret) continue; const w = p.travaux.enCours.find((t) => t.o.id === i.fret!.travail); if (!w || w.par === c[0]!.e.owner && !p.travaux.poursuivie(w, EQUIPIER)) continue; const q = this.pose(m), y = yawOf(q.q), d = m.e.spec.wid / 2 + 1.2, l = (n++ % 4) * 0.9 - 1.3; p.poserCharge(i, [q.p[0] - Math.cos(y) * d + Math.sin(y) * l, q.p[1], q.p[2] + Math.sin(y) * d + Math.cos(y) * l]); }
+    const p = this.p; let n = 0; for (const m of c) for (const i of this.e.toutDe(m.e.id)) { if (!i.fret) continue; const w = p.travaux.enCours.find((t) => t.o.id === i.fret!.travail); if (!p.quetes.poursuivie(i.fret.travail, c[0]!.e.owner) && (!w || w.par === c[0]!.e.owner && !p.travaux.poursuivie(w, EQUIPIER))) continue; const q = this.pose(m), y = yawOf(q.q), d = m.e.spec.wid / 2 + 1.2, l = (n++ % 4) * 0.9 - 1.3; p.poserCharge(i, [q.p[0] - Math.cos(y) * d + Math.sin(y) * l, q.p[1], q.p[2] + Math.sin(y) * d + Math.cos(y) * l]); }
   }
   oublierAvis(c: Module[]) { if (this.avertis.size) this.avertis.delete(c[0]!.e.id); }
 
@@ -115,7 +172,7 @@ export class Departs {
   private cours: Generator<void> | null = null;
   commencer() { this.cours ??= this.passage(); }
   /** À chaque pas, deux millisecondes au plus : le monde n'attend jamais le rangement. */
-  avancer() { if (!this.cours) return; const fin = performance.now() + 2; do if (this.cours.next().done) { this.cours = null; return; } while (performance.now() < fin); }
+  avancer() { this.chercher(); if (!this.cours) return; const fin = performance.now() + 2; do if (this.cours.next().done) { this.cours = null; return; } while (performance.now() < fin); }
   /** Entre deux tranches, un objet a pu bouger, changer de mains ou disparaître : chacun est relu au moment d'agir. */
   private *passage(): Generator<void> {
     const p = this.p, e = this.e, t = this.h, D = this.d; let sale = false, n = 0; const pause = () => ++n % 50 === 0;

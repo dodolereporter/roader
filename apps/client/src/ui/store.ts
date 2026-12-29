@@ -18,7 +18,7 @@ export interface UiState {
   speed: number; hand: boolean; convoy: string[]; /** angles d'attelage en radians */ angles: number[]; surface: string;
   hour: number; rain: number; ping: number; fps: number;
   pos: [number, number, number]; heading: number; place: string;
-  hints: Hint[]; held: ItemEnt | null; /** façon de poser ce qu'on tient ; null : rien à poser ici */ pose: 'libre' | 'alignee' | null; toast: { id: number; text: string; action?: { nom: string; faire(): void } }[]; receipt: Receipt | null;
+  hints: Hint[]; held: ItemEnt | null; /** façon de poser ce qu'on tient ; null : rien à poser ici */ pose: 'libre' | 'alignee' | null; toast: { id: number; text: string; action?: { nom: string; faire(): void }; fil?: string }[]; receipt: Receipt | null;
   /** convoi dont on lit ou laisse les mots */ motSur: string | null;
   me: Player | null; players: (PublicPlayer & { pos: [number, number, number] | null })[]; modules: ModuleEnt[]; items: ItemEnt[];
   /** annonces en poche et papiers proches */ courses: VueTravaux | null; /** étape de chaque travail en poche, par annonce */ consignes: Record<string, Consigne>; /** cases de carte dévoilées, clé « i,j » ; un nouvel ensemble à chaque ajout ; null : pas de voile sur ce serveur */ carteVue: Set<string> | null;
@@ -66,7 +66,8 @@ export const ui = {
   get: () => state,
   set(p: Partial<UiState>) { state = { ...state, ...p }; for (const f of subs) f(); },
   sub(f: () => void) { subs.add(f); return () => { subs.delete(f); }; },
-  toast(text: string, action?: { nom: string; faire(): void }) { const id = ++toastId; ui.set({ toast: [...state.toast.filter((t) => t.text !== text).slice(-2), { id, text, action }] }); setTimeout(() => ui.set({ toast: state.toast.filter((t) => t.id !== id) }), action ? 9000 : 5200); },
+  /** `fil` : les messages d'un même fil se remplacent, un seul à l'écran. */
+  toast(text: string, action?: { nom: string; faire(): void }, fil?: string) { const id = ++toastId; ui.set({ toast: [...state.toast.filter((t) => t.text !== text && (!fil || t.fil !== fil)).slice(-2), { id, text, action, fil }] }); setTimeout(() => ui.set({ toast: state.toast.filter((t) => t.id !== id) }), action ? 9000 : 5200); },
 };
 export const loadSettings = (): Settings => { try { const s = JSON.parse(localStorage.getItem('roader.reglages') ?? '{}'); return { ...DEFAULT_SETTINGS, ...s, keys: { ...DEFAULT_KEYS, ...s.keys } }; } catch { return { ...DEFAULT_SETTINGS }; } };
 export let settings = loadSettings();

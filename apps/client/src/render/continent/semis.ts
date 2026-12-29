@@ -31,14 +31,8 @@ export class Semeur {
     A.sort((p, q) => p[0] - q[0]); const L = [...A.map((e) => e[1]), ...B], d = new Float32Array(L.length * 6); L.forEach((t, i) => { const [nom, ref] = MODELE[t.espece], h = t.s * REF[t.kind]!; d.set([t.x - this.ox, t.y, t.z - this.oz, h / ref, t.yaw, 10 + (this.rang.get(nom) ?? 0)], i * 6); }); return { d, troncs: Math.round(A.length / part) };
   }
 
-  /** Éperons au pied des pentes raides et grèves des lacs ; aucun sur le sable ni le sel. */
-  rochers(cx: number, cz: number): number[] {
-    const k = cx + ',' + cz, vu = this.cailloux.get(k); if (vu) return vu; if (this.cailloux.size > 60) this.cailloux.clear(); const m = this.m, o: number[] = [], n = 18, st = 128 / n, x0 = cx * 128, z0 = cz * 128, W = new Float64Array(G.NB), b = G.BIOMES[m.atlas.poids(x0 + 64, z0 + 64, W)]!, R = G.MATIERES_SOL[b].roche; this.cailloux.set(k, o); if (R < 0.15) return o;
-    for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) { const a = cx * n + i, c = cz * n + j, r = hash2(a, c, m.graine + 301), x = x0 + (i + hash2(a, c, m.graine + 302)) * st, z = z0 + (j + hash2(a, c, m.graine + 303)) * st; if (r > 0.9 * R) continue; const g = m.ground(x, z); if (g.road < 8.5 || g.zone === 2) continue;
-      const sx = m.ground(x + 2.5, z).y - m.ground(x - 2.5, z).y, sz = m.ground(x, z + 2.5).y - m.ground(x, z - 2.5).y, sl = Math.sqrt(sx * sx + sz * sz) / 5, e = m.eau(x, z), greve = e !== null && e.dist > -2.5 && e.dist < 7, erratique = b === 'haute' || b === 'toundra' || b === 'canyon' || b === 'volcan' ? 0.045 : 0, p = greve ? (b === 'delta' || b === 'plages' ? 0.03 : 0.3) : Math.max(erratique, smooth(0.62, 1.0, sl) * (1 - smooth(1.1, 1.5, sl)) /* un bloc ne tient pas sur une paroi */ * (g.road < 60 ? 0.9 : 0.35)); if (r > p * R) continue; if (e && e.dist < -2.5) continue;
-      if (m.cantonEn(x, z).plats.some((f) => (x - f.x) ** 2 + (z - f.z) ** 2 < (f.r + 3) ** 2)) continue; if (sl > 1.5) continue; const s = greve ? 0.3 + hash2(a, c, 41) * 0.8 : Math.min(0.7 + hash2(a, c, 42) ** 2 * 2.6, (g.road - 6) * 0.6); o.push(x, g.y - s * 0.28, z, s, r * 60, hash2(a, c, 43)); }
-    return o;
-  }
+  /** Rochers d'une cellule de 128 m : semis de gen/rochers.ts. */
+  rochers(cx: number, cz: number): number[] { const k = cx + ',' + cz, vu = this.cailloux.get(k); if (vu) return vu; if (this.cailloux.size > 60) this.cailloux.clear(); const o = G.rochersDe(this.m, cx, cz); this.cailloux.set(k, o); return o; }
 
   /** Touffes d'un carré : x, y, z, échelle, lacet, tirage (0,92 à 0,96 : herbe sèche). */
   herbe(cx: number, cz: number, size: number): Float32Array<ArrayBuffer> {

@@ -85,7 +85,7 @@ export type Ev =
   | { k: 'fantome'; a: string; b: string; on: boolean }
   | { k: 'recolte'; /** geste commencé : à jouer pendant `ms` */ player: string; id: string; geste: GesteRecolte; ms: number }
   | { k: 'recolte-fin'; player: string; id: string; /** geste mené au bout, sinon interrompu */ ok: boolean; matiere: Matiere | null; n: number }
-  | { k: 'info'; text: string }
+  | { k: 'info'; text: string; /** les messages d'un même fil se remplacent */ fil?: string }
   | { /** choix acquis pour toujours, à l'intéressé seul */ k: 'acquis'; cle: string; nom: string; rarete: string }
   | { k: 'retires'; /** objets de décor pris, ou revenus : modèle@place */ l: string[]; la: boolean }
   | { k: 'couches'; /** mobilier déjà renversé alentour : place d'origine, vitesse reçue */ l: [number, number, number, number][] }
@@ -160,6 +160,7 @@ export type Act =
   | { k: 'garnir'; module: string; poste: PosteGarniture; /** null : comme à l'origine */ cle: CleGarniture | null }
   | { k: 'revetir'; module: string; zone: ZoneRevetement; /** null : comme à l'origine */ cle: CleRevetement | null }
   | { k: 'eau'; module: string } // moteur trop chaud
-  | { k: 'travail'; ordre: 'prendre' | 'finir' | 'rendre' | 'refaire'; id: string }; // annonce d'un tableau, d'une note ou de la CB ; `finir` : livrer, réparer, signer, selon le travail ; `refaire` : des colis neufs, là où on les a pris
+  | { k: 'travail'; ordre: 'prendre' | 'finir' | 'rendre' | 'refaire'; id: string } // annonce d'un tableau, d'une note ou de la CB ; `finir` : livrer, réparer, signer, selon le travail ; `refaire` : des colis neufs, là où on les a pris
+  | { k: 'quete'; ordre: 'prendre' | 'rejoindre' | 'refuser' | 'quitter' | 'refaire'; id: string } | { k: 'quete'; ordre: 'inviter'; id: string; joueur: string } | { k: 'quete'; ordre: 'geste'; id: string; /** caisse touchée */ item: string }; // quête à plusieurs
 export interface ActMsg { n: number; a: Act }
 export const REACH = 3.2;

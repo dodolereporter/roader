@@ -115,6 +115,7 @@ export function acte(v: unknown): Act {
     case 'revetir': return { k, module: id(o.module), zone: parmi(o.zone, cles(ZONE_LABEL), 'Revêtement inconnu'), cle: o.cle == null ? null : estRevetement(o.cle) ? o.cle : refuser('Revêtement inconnu') };
     case 'eau': return { k, module: id(o.module) };
     case 'travail': return { k, ordre: parmi(o.ordre, ['prendre', 'finir', 'rendre', 'refaire']), id: typeof o.id === 'string' && /^\d{1,9}\|[0-9a-z]{1,4}\|[\w:,.|-]{3,90}$/.test(o.id) ? o.id : refuser('Annonce inconnue') };
+    case 'quete': { const q = typeof o.id === 'string' && /^\d{1,9}\|q\|[\w:,.|-]{3,90}$/.test(o.id) ? o.id : refuser('Annonce inconnue'), ordre = parmi(o.ordre, ['prendre', 'inviter', 'rejoindre', 'refuser', 'quitter', 'refaire', 'geste'] as const); return ordre === 'inviter' ? { k, ordre, id: q, joueur: id(o.joueur) } : ordre === 'geste' ? { k, ordre, id: q, item: id(o.item) } : { k, ordre, id: q }; }
     default: { const jamais: never = k; void jamais; return refuser('Action inconnue'); }
   }
 }

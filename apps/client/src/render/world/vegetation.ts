@@ -9,6 +9,7 @@
  */
 import { debit } from '../debit.ts';
 import { FLATS, TREE_CELL, vnoise } from '@roader/world';
+import { rayonRocher } from '@roader/world/gen';
 import { VertexBuffer } from '@babylonjs/core/Buffers/buffer';
 import { BoundingInfo } from '@babylonjs/core/Culling/boundingInfo';
 import { Constants } from '@babylonjs/core/Engines/constants';
@@ -128,7 +129,7 @@ export class Vegetation {
   partDe: (d: number) => number = () => 1;
   /** Blocs semés et attendus à moins de `r` mètres. */
   avancement(r: number): [number, number] { let f = 0, t = 0; for (const c of this.chunks.values()) if (this.gap(c.x, c.z) < r) { t++; if (c.d && (c.part ?? 1) === 1) f++; } return [f + (this.ready ? 4 : 0), t + 4]; }
-  private Rn = 21; private R = 95; private G = 130; private Gn = 10; private range = 2600; private Ro = 30; private RR = 150;
+  private Rn = 21; private R = 95; private G = 130; private Gn = 10; private range = 2600; private Ro = 30; private RR = 150; /** fin du rocher détaillé, par mètre de taille : un petit caillou n'en a besoin que de tout près ; au-delà, les deux modèles se confondent */ private Rr = 8;
   constructor(private scene: Scene, private air: Air, private pool: Pool, q: Quality) {
     this.demi = q !== 'haut'; const mat = (nom: string, mode: 'FOLIAGE' | 'BILLBOARD', test: boolean) => { const m = worldMaterial(nom, scene, air, mode); if (test) { m.transparencyMode = PBRMaterial.PBRMATERIAL_ALPHATEST; m.backFaceCulling = false; new Contour(m); } return m; };
     this.mats = { coniferes: mat('coniferes', 'FOLIAGE', true), feuillus: mat('feuillus', 'FOLIAGE', true), sol: mat('plantes', 'FOLIAGE', true), divers: mat('divers', 'FOLIAGE', true), ecorces: mat('ecorces', 'FOLIAGE', false), lointains: mat('foret', 'BILLBOARD', true) };
@@ -142,11 +143,15 @@ export class Vegetation {
     this.ombreM = MODELES.map((m) => (m.o === m.nom ? { feuilles: coque(`arbre ombre ${m.nom}`, this.ombres[m.f], true), ecorce: null, lu: false, f: m.f, noeud: m.n + '_moyen', code: 8 } : null));
     this.ombreL = MODELES.map((m) => (m.o === m.nom ? { feuilles: coque(`arbre ombre loin ${m.nom}`, this.ombres.lointains, true), ecorce: null, lu: false, f: 'lointains', noeud: m.n + '_loin', code: 8 } : null));
     this.herbeP = HERBES.map(([n]) => forme('herbe', n, 'sol', 'proche', 12)); this.herbeM = HERBES.map(([n]) => forme('herbe', n, 'sol', 'moyen', 14));
-    const rock = worldMaterial('rocher', scene, air, 'ROCK'); for (let k = 0; k < 3; k++) { const v = CreateIcoSphereVertexData({ radius: 1, subdivisions: q === 'bas' ? 3 : 5, flat: false }), p = v.positions as Float32Array | number[]; for (let i = 0; i < p.length; i += 3) { const x = p[i]!, y = p[i + 1]!, z = p[i + 2]!, o = k * 19.3 + 40;
-        // facettes : l'arrondi est tranché par des plans, puis bosselé
-        let d = 1; for (let f = 0; f < 11; f++) { const a = f * 2.4 + k, h = 1 - (2 * (f + 0.5)) / 11, c = Math.sqrt(1 - h * h), dt = x * Math.cos(a) * c + y * h + z * Math.sin(a) * c; if (dt > 0.05) d = Math.min(d, (0.62 + 0.24 * vnoise(f * 3.7, k * 5.1, 5)) / dt); }
-        d *= 0.9 + 0.24 * vnoise(x * 2.3 + o, y * 2.3 + z * 1.7 + o, 7) + 0.08 * vnoise(x * 6 + o, y * 6 + z * 5 + o, 8); p[i] = x * d * 1.2; p[i + 1] = y * d; p[i + 2] = z * d; }
-      const n: number[] = []; VertexData.ComputeNormals(p, v.indices!, n); v.normals = n; const m = new Mesh('rocher ' + k, scene); v.applyToMesh(m); m.material = rock; m.receiveShadows = true; m.layerMask |= WORLD_LAYER; m.isPickable = false; m.alwaysSelectAsActiveMesh = true; m.setEnabled(false); this.stones.push(m); }
+    // de près, assez de sommets pour que ni la silhouette ni les ombres ne montrent de facettes ; au loin, le modèle léger. Même forme pour les deux
+    const rock = worldMaterial('rocher', scene, air, 'ROCK'), N = [q === 'haut' ? 13 : q === 'moyen' ? 11 : 8, 5]; for (const [l, n] of N.entries()) for (let k = 0; k < 3; k++) { const v = CreateIcoSphereVertexData({ radius: 1, subdivisions: n, flat: false }), brut = v.positions as Float32Array | number[], p: number[] = [], nor: number[] = [], vus = new Map<string, number>(), rang: number[] = [];
+      // Babylon répète chaque sommet par triangle : une fois suffit, le calcul et la carte graphique y gagnent
+      for (let i = 0; i < brut.length; i += 3) { const c = `${Math.round(brut[i]! * 1e4)},${Math.round(brut[i + 1]! * 1e4)},${Math.round(brut[i + 2]! * 1e4)}`; let e = vus.get(c); if (e === undefined) { vus.set(c, e = p.length / 3); p.push(brut[i]!, brut[i + 1]!, brut[i + 2]!); } rang.push(e); }
+      const at = (x: number, y: number, z: number): [number, number, number] => { const L = Math.sqrt(x * x + y * y + z * z); x /= L; y /= L; z /= L; const d = rayonRocher(k, x, y, z) * (l ? 1 : 1 + 0.022 * (vnoise(x * 13 + k * 7, y * 13 + z * 11, 9) - 0.5) + 0.012 * (vnoise(x * 27 + k * 5, y * 27 + z * 23, 10) - 0.5)); return [x * d * 1.2, y * d, z * d]; };
+      for (let i = 0; i < p.length; i += 3) { const x = p[i]!, y = p[i + 1]!, z = p[i + 2]!, o = at(x, y, z), h = l ? 0.1 : 0.035, t = Math.abs(y) < 0.9 ? [0, 1, 0] : [1, 0, 0]; // normale prise sur la forme elle-même : lisse, sans la trame des triangles
+        let ux = y * t[2]! - z * t[1]!, uy = z * t[0]! - x * t[2]!, uz = x * t[1]! - y * t[0]!; const ul = Math.hypot(ux, uy, uz); ux /= ul; uy /= ul; uz /= ul; const vx = y * uz - z * uy, vy = z * ux - x * uz, vz = x * uy - y * ux, a = at(x + ux * h, y + uy * h, z + uz * h), a2 = at(x - ux * h, y - uy * h, z - uz * h), b = at(x + vx * h, y + vy * h, z + vz * h), b2 = at(x - vx * h, y - vy * h, z - vz * h);
+        const A = [a[0] - a2[0], a[1] - a2[1], a[2] - a2[2]] as const, B = [b[0] - b2[0], b[1] - b2[1], b[2] - b2[2]] as const; let nx = A[1] * B[2] - A[2] * B[1], ny = A[2] * B[0] - A[0] * B[2], nz = A[0] * B[1] - A[1] * B[0]; const nl = Math.hypot(nx, ny, nz) * (nx * x + ny * y + nz * z < 0 ? -1 : 1); nx /= nl; ny /= nl; nz /= nl; nor.push(nx, ny, nz); p[i] = o[0]; p[i + 1] = o[1]; p[i + 2] = o[2]; }
+      v.positions = p; v.normals = nor; v.uvs = null; v.indices = Array.from(v.indices!, (e) => rang[e]!); const m = new Mesh(`rocher ${k} ${l ? 'loin' : 'proche'}`, scene); v.applyToMesh(m); m.material = rock; m.receiveShadows = true; m.layerMask |= WORLD_LAYER; m.isPickable = false; m.alwaysSelectAsActiveMesh = true; m.setEnabled(false); this.stones.push(m); }
     this.casters.push(...this.stones); this.setQuality(q); void this.charger();
   }
   /** Contours des feuilles fondus dans l'image par le lissage matériel, au lieu d'un découpage au pixel. */
@@ -266,8 +271,8 @@ export class Vegetation {
     const R = this.RR * 1.9, T = TREE_CELL, a0 = Math.floor((x - R) / T), a1 = Math.floor((x + R) / T), b0 = Math.floor((z - R) / T), b1 = Math.floor((z + R) / T);
     for (let a = a0; a <= a1; a++) for (let b = b0; b <= b1; b++) { const k = a + ',' + b; if (this.rocks.has(k)) continue; this.rocks.set(k, null);
       this.pool.ask<Extract<Req, { t: 'rochers' }>>({ t: 'rochers', cx: a, cz: b, flats: flatsRock }, () => { const g = Math.hypot((a + 0.5) * T - this.eye[0]!, (b + 0.5) * T - this.eye[2]!); return g > this.RR + T * 3 ? Infinity : 0.3 + g / 500; }, (r) => { if (r.t === 'rochers' && this.rocks.has(k)) { this.rocks.set(k, r.d); this.rDirty = true; } }, () => { if (!this.rocks.get(k)) this.rocks.delete(k); }); }
-    if (!this.rDirty && Math.hypot(x - this.rAt[0]!, z - this.rAt[1]!) < 40) return; this.rDirty = false; this.rAt = [x, z]; const lists: number[][] = this.stones.map(() => []);
-    for (const [k, d] of this.rocks) { const [a, b] = k.split(',').map(Number) as [number, number]; if (a < a0 - 1 || a > a1 + 1 || b < b0 - 1 || b > b1 + 1) { this.rocks.delete(k); continue; } if (d) for (let i = 0; i < d.length; i += 6) { const s = d[i + 3]!, h = d[i + 5]!; if (s < 0.9 && (d[i]! - x) ** 2 + (d[i + 2]! - z) ** 2 > 16000) continue; Vegetation.push(lists[Math.floor(h * 2.999)]!, d[i]!, d[i + 1]!, d[i + 2]!, s, d[i + 4]!, s * (0.7 + h * 0.7)); } }
+    if (!this.rDirty && Math.hypot(x - this.rAt[0]!, z - this.rAt[1]!) < 5) return; this.rDirty = false; this.rAt = [x, z]; const lists: number[][] = this.stones.map(() => []);
+    for (const [k, d] of this.rocks) { const [a, b] = k.split(',').map(Number) as [number, number]; if (a < a0 - 1 || a > a1 + 1 || b < b0 - 1 || b > b1 + 1) { this.rocks.delete(k); continue; } if (d) for (let i = 0; i < d.length; i += 6) { const s = d[i + 3]!, h = d[i + 5]!; const e = (d[i]! - x) ** 2 + (d[i + 2]! - z) ** 2; if (s < 0.9 && e > 16000) continue; Vegetation.push(lists[Math.floor(h * 2.999) + (e < (s * this.Rr) ** 2 ? 0 : 3)]!, d[i]!, d[i + 1]!, d[i + 2]!, s, d[i + 4]!, s * (0.7 + h * 0.7)); } }
     this.fill(this.stones, lists);
   }
   dispose() { this.mort = true; this.tonte = null; for (const c of this.chunks.values()) { c.avant?.dispose(); c.mesh?.dispose(); } for (const f of [...this.proche, ...this.moyen, ...this.ombreM, ...this.ombreL, ...this.herbeP, ...this.herbeM]) { f?.feuilles.dispose(); f?.ecorce?.dispose(); } for (const m of this.stones) m.dispose(); for (const m of [...Object.values(this.mats), ...Object.values(this.ombres), ...Object.values(this.fonds)]) m.dispose(false, true); for (const u of this.urls) URL.revokeObjectURL(u); this.glb.clear(); }

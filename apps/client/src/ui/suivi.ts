@@ -56,7 +56,12 @@ export const lieuDe = (e: Etape): [number, number] => { if (e.p) return e.p; con
 const enCours = (): Omit<Etape & { fait: boolean }, 'rang'>[] => {
   const l = ui.get().courses?.miens ?? [], q = ui.get().pos, d = (t: (typeof l)[number]) => { const p = (t.pret ? t.o.vers : t.o.de).p; return Math.hypot(p[0] - q[0], p[2] - q[2]); }, k = l.map((t) => t.o.id + +t.pret).join('|');
   if (k !== poche) { poche = k; rangs = [...l].sort((a, b) => d(a) - d(b)).map((t) => t.o.id); }
-  return [...l].sort((a, b) => rangs.indexOf(a.o.id) - rangs.indexOf(b.o.id)).map((t) => { const o = t.o, l = t.pret ? o.vers : o.de; const k = ui.get().consignes[o.id], m = t.pret ? ui.get().courses?.places?.find((e) => e.id === o.id) : undefined; return { id: 'travail:' + o.id, travail: o.id, fait: false, titre: o.titre, lieu: k?.gps || l.label, aide: `${k?.phrase ?? (t.pret ? o.texte : 'La charge vous attend là-bas.')} ${paieDe(o, t.etat, 1).preneur} crédits${t.etat < 0.995 ? ` dans cet état, intact à ${Math.round(t.etat * 100)} %${o.fret ? `. Ou des neufs, sans frais, à ${o.de.label}` : ''}` : ''}.`, ou: `travail:${o.id}:${t.pret ? 1 : 0}${m ? 'p' : ''}`, p: (m ? [m.p[0], m.p[2]] : [l.p[0], l.p[2]]) as [number, number], ...(t.pret && (o.fret || o.remorque) && { charge: t.etat }) }; });
+  return [...quete(), ...[...l].sort((a, b) => rangs.indexOf(a.o.id) - rangs.indexOf(b.o.id)).map((t) => { const o = t.o, l = t.pret ? o.vers : o.de; const k = ui.get().consignes[o.id], m = t.pret ? ui.get().courses?.places?.find((e) => e.id === o.id) : undefined; return { id: 'travail:' + o.id, travail: o.id, fait: false, titre: o.titre, lieu: k?.gps || l.label, aide: `${k?.phrase ?? (t.pret ? o.texte : 'La charge vous attend là-bas.')} ${paieDe(o, t.etat, 1).preneur} crédits${t.etat < 0.995 ? ` dans cet état, intact à ${Math.round(t.etat * 100)} %${o.fret ? `. Ou des neufs, sans frais, à ${o.de.label}` : ''}` : ''}.`, ou: `travail:${o.id}:${t.pret ? 1 : 0}${m ? 'p' : ''}`, p: (m ? [m.p[0], m.p[2]] : [l.p[0], l.p[2]]) as [number, number], ...(t.pret && (o.fret || o.remorque) && { charge: t.etat }) }; })];
+};
+/** Quête à plusieurs : la même avancée pour toute l'équipe, mais chacun est guidé là où il est utile. */
+const quete = (): Omit<Etape & { fait: boolean }, 'rang'>[] => {
+  const v = ui.get().courses?.quete; if (!v) return []; const { q, but } = v, o = q.o, l = but === 'de' ? o.de : o.vers, k = ui.get().consignes[o.id];
+  return [{ id: 'quete:' + o.id, fait: false, titre: o.titre, lieu: k?.gps || l.label, aide: k?.phrase ?? o.texte, ou: `quete:${o.id}:${but}`, p: [l.p[0], l.p[2]] }];
 };
 /** Vrai nom d'un lieu dans le monde en service : Garage des Rives ici, Garage de Dourmorac ailleurs. */
 export const nomLieu = (id: string) => FLATS.find((q) => q.id === id)?.label ?? '';
@@ -75,7 +80,7 @@ const autrui = (s: ReturnType<typeof ui.get>) => { const m = s.pont?.module ? s.
 /** Premières choses à faire, dans l'ordre. Titres courts : ils doivent se lire d'un coup d'œil sur le GPS. */
 export function etapes(): (Etape & { fait: boolean })[] {
   const s = ui.get(), me = s.me, fait = (k: string) => !!me?.journal.some((j) => j.key === k && j.done), porte = s.held?.def === 'demibatterie', n = s.bac?.slots.filter(Boolean).length ?? 0;
-  const courses = enCours(), /** une annonce choisie au mur, pas un mot trouvé dans une carcasse */ choisie = fait('premier-travail') || courses.length > 1 || courses.some((e) => !e.travail!.includes('|note|')), loin = (e: { p?: [number, number] }) => !!e.p && Math.hypot(e.p[0] - s.pos[0], e.p[1] - s.pos[2]) > LOIN && !(fait('premiere-epave') && fait('retape') && choisie);
+  const courses = enCours(), /** une annonce choisie au mur, pas un mot trouvé dans une carcasse */ choisie = fait('premier-travail') || courses.length > 1 || courses.some((e) => !e.travail?.includes('|note|')), loin = (e: { p?: [number, number] }) => !!e.p && Math.hypot(e.p[0] - s.pos[0], e.p[1] - s.pos[2]) > LOIN && !(fait('premiere-epave') && fait('retape') && choisie);
   return [
     ...courses.filter((e) => !loin(e)),
     { id: 'epave', fait: fait('premiere-epave'), titre: 'Fouiller une épave', lieu: nomLieu('garage'), aide: 'À pied, dans la cour. Une pièce vous y attend.', ou: 'garage' },

@@ -23,6 +23,7 @@ type Suite = { why?: string; data?: unknown } | string | void;
 /** Actions sans effet durable : on répond sans attendre la base. */
 const LEGERES = new Set<Act['k']>(['dehors', 'recolter', 'capot', 'assoir', 'descendre', 'porte', 'module', 'pont', 'radio', 'emote', 'klaxon', 'troc', 'offre', 'verrou', 'annuler']);
 
+/** m/s au-delà desquels un convoi roule pour de bon */ const LANCE = 5;
 /** Celles qui peuvent emmener loin. */
 const LOINTAINES = new Set<Act['k']>(['degager', 'rejoindre', 'revenir']);
 
@@ -42,7 +43,11 @@ async function executer(p: Partie, s: Session, n: number, brut: unknown): Promis
 /** Une action qui emmène loin attend que le sol y soit prêt, puis se refait en entier : elle est rejugée au moment où elle a lieu. */
 async function auSec(p: Partie, s: Session, a: Act): Promise<Suite> {
   if (!LOINTAINES.has(a.k)) return faire(p, s, a);
-  const fin = Date.now() + 4500; for (let n = 0; ; n++) try { p.patient = n < 2; return faire(p, s, a); } catch (e) { if (!(e instanceof PasPret)) throw e; p.patient = false; const L = e.ou; if (!await p.auPret(() => L.map((q) => p.pret(q)).every(Boolean), Math.max(0, fin - Date.now()))) n = 2; /* avant que le client ne cesse d'attendre sa réponse, à six secondes */ if (p.sessions.get(s.f.id) !== s || !s.liaison) refuser('Vous êtes parti entre-temps'); } finally { p.patient = false; }
+  const fin = Date.now() + 4500;
+  // pris dans une paroi, un convoi est rejeté à toute vitesse un court instant : on le laisse se calmer avant de juger s'il roule
+  if (a.k === 'degager' && s.siege?.seat === 0) for (const t = Date.now(), id = s.siege.module; p.allure(id) > LANCE && Date.now() - t < 800;) await new Promise((ok) => setTimeout(ok, 30));
+  if (p.sessions.get(s.f.id) !== s || !s.liaison) refuser('Vous êtes parti entre-temps');
+  for (let n = 0; ; n++) try { p.patient = n < 2; p.accepte = n > 0; return faire(p, s, a); } catch (e) { if (!(e instanceof PasPret)) throw e; p.patient = false; const L = e.ou; if (!await p.auPret(() => L.map((q) => p.pret(q)).every(Boolean), Math.max(0, fin - Date.now()))) n = 2; /* avant que le client ne cesse d'attendre sa réponse, à six secondes */ if (p.sessions.get(s.f.id) !== s || !s.liaison) refuser('Vous êtes parti entre-temps'); } finally { p.patient = p.accepte = false; }
 }
 
 // ---------------------------------------------------------------- aides
@@ -233,6 +238,7 @@ function faire(p: Partie, s: Session, a: Act): Suite {
     case 'revetir': { const m = mien(p, s, a.module); pres(p, s, m, 6); arrete(p, m); travail(p, s, m); return revetir(p, m, a.zone, a.cle, (credits, mat) => payer(p, f, credits, mat, 'garniture', `${m.e.id} ${a.cle}`)); }
     case 'eau': return eau(p, s, usage(p, s, a.module));
     case 'travail': return a.ordre === 'prendre' ? p.travaux.prendre(s, a.id) : a.ordre === 'finir' ? p.travaux.finir(s, a.id) : a.ordre === 'refaire' ? p.travaux.refaire(s, a.id) : p.travaux.rendre(s, a.id);
+    case 'quete': return a.ordre === 'prendre' ? p.quetes.prendre(s, a.id) : a.ordre === 'inviter' ? p.quetes.inviter(s, a.id, a.joueur) : a.ordre === 'geste' ? p.quetes.geste(s, a.id, a.item) : a.ordre === 'quitter' ? p.quetes.quitter(s, a.id) : a.ordre === 'refaire' ? p.quetes.refaire(s, a.id) : p.quetes.repondre(s, a.id, a.ordre === 'rejoindre');
     default: { const oubli: never = a; void oubli; refuser('Action inconnue'); } // une action ajoutée au contrat sans traitement ne compile pas
   }
 }
@@ -249,7 +255,7 @@ function degager(p: Partie, s: Session): Suite {
   if (p.t - s.dernierDegagement < 5000) refuser('Un instant, on vient de vous déplacer'); const m = s.siege ? p.etat.modules.get(s.siege.module) : null, w = p.posMonde(s), porte = m?.e.id ?? s.walk.aboard, bac = p.bac.elan(w);
   if (porte && p.bac.enTraversee(porte) || !porte && (bac?.x || bac?.z)) refuser('Attendez l’accostage');
   // hors de la route, un convoi coincé peut être secoué fort : on l'aide quand même
-  if (m && s.siege!.seat === 0 && p.allure(m.e.id) > 5 && chaussee(p.sim.pose(p.corps(m.e.id)!).p)) refuser('Arrêtez-vous d’abord');
+  if (!p.accepte && m && s.siege!.seat === 0 && p.allure(m.e.id) > LANCE && chaussee(p.sim.pose(p.corps(m.e.id)!).p)) refuser('Arrêtez-vous d’abord');
   // à pied ou passager : on ne déplace que soi, jamais le convoi d'un autre
   const c = m && s.siege!.seat === 0 ? p.etat.convoi(m.e.id) : !m ? p.etat.convoi(p.etat.possede(s.f.id).find((q) => isCar(q.e.spec.kind) && q.actif)?.e.id ?? '') : [], b = c[0] && p.corps(c[0].e.id), la = b ? p.sim.pose(b) : null;
   if (c.some((q) => p.bac.enTraversee(q.e.id)) && s.siege) refuser('Attendez l’accostage');

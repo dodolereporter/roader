@@ -24,3 +24,5 @@ export function placesLivraison(gen: MondeGen, id: string, x: number, z: number,
     if (out.length) return out; }
   return out;
 }
+/** Un vrai tableau d'affichage se lit-il dans ce lieu ? Sans lui, un papier existerait sans que personne puisse le décrocher. */
+export function aTableau(gen: MondeGen, id: string, x: number, z: number): boolean { const S = habillageDe(gen); S.autour(x, z, 60); return !!S.lieu(id)?.objets.some((o) => o.cle === 'panneau_affichage'); }

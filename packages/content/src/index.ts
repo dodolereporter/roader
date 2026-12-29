@@ -428,6 +428,7 @@ export * from './retours.ts';
 export * from './rangement.ts';
 export * from './couchages.ts';
 export * from './travaux.ts';
+export * from './quetes.ts';
 export * from './sherlock.ts';
 export * from './recolte.ts';
 export * from './garnitures.ts';

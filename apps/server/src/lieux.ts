@@ -4,7 +4,7 @@
  */
 import type { Layout, ModuleSpec, Pose, Vec3 } from '@roader/content';
 import { alongRoad, behind, yawOf, yawQuat } from '@roader/physics';
-import { actif, BOXES, FERRY, FLATS, ground, lieuAutour, nearestRoad, niveauEau, PARKING, PONT, pontMonde, PONTS, RAILS, ROADS, SAFE, suiviPonts, surfaceY, GARAGES, type Flat, type Road } from '@roader/world';
+import { actif, barrePassage, BOXES, FERRY, FLATS, ground, lieuAutour, nearestRoad, niveauEau, PARKING, PONT, pontMonde, PONTS, RAILS, ROADS, SAFE, suiviPonts, surfaceY, GARAGES, type Flat, type Road } from '@roader/world';
 
 export type { Flat };
 /** Rectangle orienté au sol. */
@@ -43,6 +43,8 @@ export const quais = (): Vec3[] => [[FERRY.west.x, FERRY.deckY, FERRY.west.z], [
 
 // ---------------------------------------------------------------- emprises
 export function emprise(p: Pose, s: ModuleSpec, marge = 0): Emprise { return { x: p.p[0], z: p.p[2], hx: s.wid / 2 + Math.max(0, s.fender) + marge, hz: s.len / 2 + marge, yaw: yawOf(p.q) }; }
+/** Véhicule qui ferme une porte ou un portail. */
+export const barre = (p: Pose, s: ModuleSpec): boolean => { const e = emprise(p, s); return barrePassage(e.x, p.p[1], e.z, e.yaw, e.hx, e.hz); };
 /** Séparation des axes entre deux rectangles orientés. */
 export function chevauche(a: Emprise, b: Emprise): boolean {
   const dx = b.x - a.x, dz = b.z - a.z; if (dx * dx + dz * dz > (Math.hypot(a.hx, a.hz) + Math.hypot(b.hx, b.hz)) ** 2) return false;
@@ -58,8 +60,8 @@ export interface Gabarit { spec: ModuleSpec; lay: Layout }
 export function enLigne(tete: Pose, g: Gabarit[]): Pose[] { const out = [tete]; for (let i = 1; i < g.length; i++) out.push(behind(out[i - 1]!, g[i - 1]!.lay, g[i]!.lay)); return out; }
 /** Un pont élévateur reste dégagé : on n'y dépose personne d'autorité, il sert à tout le monde. */
 const reserve = (p: Pose, e: Emprise) => PONTS.some((q) => Math.abs(p.p[1] - q.y) < 4 && chevauche(e, { x: q.x, z: q.z, hx: PONT.hx, hz: PONT.hz, yaw: q.yaw }));
-export const libre = (poses: Pose[], g: Gabarit[], autres: Emprise[], marge: number) => poses.every((p, i) => {
-  const e = emprise(p, g[i]!.spec, marge); return !reserve(p, e) && !autres.some((o) => chevauche(e, o)) && !obstacles(e.x, e.z, 8, p.p[1]).some((o) => chevauche(e, o));
+export const libre = (poses: Pose[], g: Gabarit[], autres: Emprise[], marge: number, /** faux : les collisions en service diront les murs */ murs = true) => poses.every((p, i) => {
+  const e = emprise(p, g[i]!.spec, marge); return !reserve(p, e) && !autres.some((o) => chevauche(e, o)) && (!murs || !obstacles(e.x, e.z, 8, p.p[1]).some((o) => chevauche(e, o)));
 });
 
 /** Place libre pour tout un convoi dans une aire, au plus près de `vers`. */
@@ -89,15 +91,34 @@ export function accotement(r: Road, s: number, dir: 1 | -1, long: number, demi: 
   return true;
 }
 /** Convoi rangé hors de la chaussée, au plus près d'un point. */
-export function placeAccotement(p: Vec3, g: Gabarit[], autres: Emprise[], loin = 240, /** dénivelé toléré sous les roues : davantage quand rien de plat n'est proche */ pente = 0.4, /** collisions réellement en place : troncs d'arbres compris, que `libre` ne connaît pas */ heurte?: (q: Pose, s: ModuleSpec) => boolean): Pose[] | null {
+/** Remet un convoi à la hauteur du sol réel, d'un bloc : faux si un coin n'a pas de sol, ou si un point resterait à plus de 50 cm du sien. */
+export function caler(l: Pose[], g: Gabarit[], sol: (p: Vec3) => number | null): boolean {
+  let lev = -1e9, fond = 1e9; for (const [i, q] of l.entries()) { const f = emprise(q, g[i]!.spec), c = Math.cos(f.yaw), t = Math.sin(f.yaw), fy = 2 * (q.q[1] * q.q[2] - q.q[0] * q.q[3]), raide = f.hz * fy / Math.sqrt(Math.max(0.1, 1 - fy * fy)); for (const [x, z] of [[1, 1], [1, -1], [-1, 1], [-1, -1], [0, 0]] as const) { const h = sol([q.p[0] + c * x * f.hx + t * z * f.hz, q.p[1] + z * raide, q.p[2] - t * x * f.hx + c * z * f.hz]); if (h === null) return false; const d = h - z * raide - q.p[1]; lev = Math.max(lev, d + 0.06); fond = Math.min(fond, d); } }
+  if (lev - fond > 0.5) return false; for (const q of l) q.p[1] += lev; return true;
+}
+/** Convoi plié sur lui-même : deux véhicules l'un dans l'autre, ou un attelage de plus de 60°. */
+export const replie = (l: Pose[], g: Gabarit[]) => l.some((a, i) => l.some((b, k) => k > i && (chevauche(emprise(a, g[i]!.spec, -0.2), emprise(b, g[k]!.spec, -0.2)) || k === i + 1 && Math.cos(yawOf(a.q) - yawOf(b.q)) < 0.5)));
+/** Prépare les murs autour de ces places, un carré de 64 m par pas. */
+function* murer(l: Pose[]): Generator<void, void> { if (!actif) return; const vus = new Set<string>(); for (const { p } of l) for (let i = Math.floor((p[0] - 20) / 64); i <= Math.floor((p[0] + 20) / 64); i++) for (let k = Math.floor((p[2] - 20) / 64); k <= Math.floor((p[2] + 20) / 64); k++) { const c = i + ',' + k; if (vus.has(c)) continue; vus.add(c); const t = performance.now(); actif.solides(i * 64 + 32, k * 64 + 32, 0); if (performance.now() - t > 0.5) yield; } }
+export function* chercherAccotement(p: Vec3, g: Gabarit[], autres: Emprise[], loin = 240, /** dénivelé toléré avec la chaussée */ pente = 0.4, /** collisions réellement en place : troncs d'arbres compris, que `libre` ne connaît pas */ heurte?: (q: Pose, s: ModuleSpec) => boolean, /** dévers toléré d'une roue à l'autre, en pente (0,1 : 6°) */ devers = 9, /** pas de côté essayés, au-delà du bord */ ecarts: readonly number[] = [0], /** hauteur réelle sous les roues, là où les collisions sont en place : l'accotement descend, `ground` ne le dit pas */ sol?: (p: Vec3) => number | null): Generator<void, Pose[] | null> {
   const n = nearestRoad(p[0], p[2], 30); if (!n || Math.abs(n.sample.y - p[1]) > 12) return null; const r = n.road, long = g.reduce((a, q) => a + q.spec.len + 1.3, 0), large = Math.max(...g.map((q) => q.spec.wid / 2 + Math.max(0, q.spec.fender)));
-  for (let e = 0; e <= loin; e += 6) for (const [sens, dir] of [[1, 1], [1, -1], [-1, 1], [-1, -1]] as const) {
-    const s = n.sample.s + e * sens; if (!e && sens < 0 || (dir > 0 ? s < long + 4 || s > r.length - 6 : s > r.length - long - 4 || s < 6)) continue; const poses = alongRoad(r, s, dir, g.map((q) => q.lay), r.half + large + 0.35);
-    if (!poses.every((q, i) => { const f = emprise(q, g[i]!.spec), c = Math.cos(f.yaw), t = Math.sin(f.yaw); if (r.samples[Math.round(s / 2)]?.tunnel || chaussee(q.p, g[i]!.spec.wid / 2)) return false; let haut = -1e9; for (const [x, z] of [[1, 1], [1, -1], [-1, 1], [-1, -1], [0, 0]] as const) { const X = q.p[0] + c * x * f.hx + t * z * f.hz, Z = q.p[2] - t * x * f.hx + c * z * f.hz; if (!bordPlat(r, X, Z, q.p[1], pente)) return false; haut = Math.max(haut, ground(X, Z).y); } q.p[1] = haut + 0.06; return true; }) || !libre(poses, g, autres, 0.3) || heurte && poses.some((q, i) => heurte(q, g[i]!.spec))) continue;
+  for (let e = 0; e <= loin; e += 6) for (const [sens, dir] of [[1, 1], [1, -1], [-1, 1], [-1, -1]] as const) for (const cote of ecarts) {
+    yield;
+    const s = n.sample.s + e * sens; if (!e && sens < 0 || (dir > 0 ? s < long + 4 || s > r.length - 6 : s > r.length - long - 4 || s < 6)) continue; const poses = alongRoad(r, s, dir, g.map((q) => q.lay), r.half + large + 0.35 + cote);
+    if (replie(poses, g)) continue; const dy: number[] = [], fond: number[] = []; if (!poses.every((q, i) => { const f = emprise(q, g[i]!.spec), c = Math.cos(f.yaw), t = Math.sin(f.yaw); if (r.samples[Math.round(s / 2)]?.tunnel || chaussee(q.p, g[i]!.spec.wid / 2)) return false; const fy = 2 * (q.q[1] * q.q[2] - q.q[0] * q.q[3]), raide = f.hz * fy / Math.sqrt(Math.max(0.1, 1 - fy * fy)); let haut = -1e9, creux = 1e9, bord = 0; for (const [x, z] of [[1, 1], [1, -1], [-1, 1], [-1, -1], [0, 0]] as const) { const X = q.p[0] + c * x * f.hx + t * z * f.hz, Z = q.p[2] - t * x * f.hx + c * z * f.hz; if (!bordPlat(r, X, Z, q.p[1], pente)) return false; const h = sol?.([X, q.p[1], Z]) ?? ground(X, Z).y; haut = Math.max(haut, h - z * raide); creux = Math.min(creux, h - z * raide); bord += x * h; } if (Math.abs(bord) / (4 * f.hx) > devers) return false; dy.push(haut + 0.06 - q.p[1]); fond.push(creux - q.p[1]); return true; })) continue; const lev = Math.max(...dy); if (lev - Math.min(...fond) > (sol ? 0.5 : 0.9)) continue; for (const q of poses) q.p[1] += lev; const la = !!heurte; if (!la) yield* murer(poses); if (!libre(poses, g, autres, 0.3, !la) || heurte && poses.some((q, i) => heurte(q, g[i]!.spec)) || poses.some((q, i) => barre(q, g[i]!.spec))) continue;
     return poses;
   }
   return null;
 }
+const finir = <T>(q: Generator<void, T>): T => { for (;;) { const r = q.next(); if (r.done) return r.value; } };
+/** La même recherche, d'une traite. */
+export const placeAccotement = (...a: Parameters<typeof chercherAccotement>) => finir(chercherAccotement(...a));
+/** Au bord, le plus à plat possible sans partir loin : 5° de dévers tout près, puis un peu plus, et n'importe quel bord seulement si rien d'autre n'existe. Au-delà de 84 m, les collisions ne sont pas en place : la pente réelle n'y est pas connue. */
+export function* chercherBord(p: Vec3, g: Gabarit[], autres: Emprise[], sol: (p: Vec3) => number | null, heurte?: (q: Pose, s: ModuleSpec) => boolean): Generator<void, Pose[] | null> {
+  const pres = [0, 1, 2, 2.8, 3.8, 5], large = [...pres, 6.5, 8], c = (loin: number, pente: number, devers: number, l: number[]) => chercherAccotement(p, g, autres, loin, pente, heurte, devers, l, sol);
+  return (yield* c(48, 0.8, 0.09, pres)) ?? (yield* c(84, 1.3, 0.12, large)) ?? (yield* c(84, 1.8, 0.2, large)) ?? (yield* c(84, 1.8, 0.28, large)) ?? (yield* chercherAccotement(p, g, autres, 1200, 0.8, heurte));
+}
+export const placeBord = (...a: Parameters<typeof chercherBord>) => finir(chercherBord(...a));
 /** Cour où faire venir un véhicule : l'aire ou le lieu où l'on est. */
 export function courDe(p: Vec3): Flat | null { const a = aireSure(p, 60) ?? GARAGES.find((f) => d2(p[0], p[2], f.x, f.z) < (f.r + 40) ** 2) ?? null; if (a) return a; const l = lieuAutour(p, 40); return l && { id: l.id, label: l.label, x: l.p[0], z: l.p[2], y: surfaceY(l.p[0], l.p[2]), r: l.r, blend: 20 }; }
 /** Nom d'un endroit, pour s'y retrouver sans carte. */

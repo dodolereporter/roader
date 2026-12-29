@@ -259,6 +259,11 @@ Le jeu ne doit jamais paraître lowpoly ou cartoon. Comparer chaque capture à `
 
 - `poserConvoi` passe par `chocs.menager` : pendant 1,5 s simulée au plus, toucher le décor ne laisse pas de marque. Fini dès que le convoi dort, dépasse 1,5 m/s (tracté ou poussé compris), que son conducteur accélère, ou qu'un autre véhicule le touche.
 - `ranger` (départs) évite les solides connus et, là où les collisions sont chargées, tout ce que `partie.heurte` touche, troncs compris.
+- `ranger` ne pose rien tout de suite : un convoi à la fois, 2 ms de recherche par tour au plus. Il abandonne si le convoi est repris, dételé ou a bougé d'un mètre, et après sept places refusées.
+- Le sol d'arrivée s'attend par `partie.pret`. Juste avant la pose, `caler` remesure la hauteur sur ce sol et lève le convoi d'un bloc : jamais chaque véhicule à sa hauteur, l'attelage les lancerait en l'air. Plus de 50 cm de vide sous un point : place refusée.
+- Un véhicule laissé devant une porte est annoncé à son propriétaire, puis poussé à côté quand il s'en va. Les abords d'un pont élévateur sont exclus, et un convoi sur un plateau ne bouge jamais.
+- Un convoi trop penché n'est déplacé que si personne n'est tout près et si la nouvelle place est meilleure.
+- Essai à garder : `tests/envol.test.ts`.
 
 ## Passer sous la carte
 

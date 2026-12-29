@@ -12,7 +12,7 @@ import { Color3, Color4 } from '@babylonjs/core/Maths/math.color.js';
 import { Matrix, Quaternion, Vector3 } from '@babylonjs/core/Maths/math.vector.js';
 import { CreatePlane } from '@babylonjs/core/Meshes/Builders/planeBuilder.js';
 import { GESTES } from './entities/personnage.ts';
-import type { AbstractMesh, Camera, Mesh, Scene } from '@babylonjs/core';
+import type { AbstractMesh, Camera, DirectionalLight, Mesh, PointLight, Scene } from '@babylonjs/core';
 import { GARNITURES, REVETEMENTS, itemSize, layoutOf, type ItemEnt, type ModuleEnt, type PlaceCarrosserie, type Pose, type Slot, type Vec3 } from '@roader/content';
 import type { Cadre, Presente, Sujet, Touche, Vise } from '../ui/store.ts';
 import type { EntityViewPlus } from './entities/index.ts';
@@ -25,8 +25,11 @@ import type { Humain } from './humains/index.ts';
 import { rotQ } from './humains/math.ts';
 import type { DonneesHumain } from './humains/donnees.ts';
 import { viser } from './cadres.ts';
-import { aJour, CABINE, Cabine } from './cabine.ts';
+import { aJour, CABINE, Cabine, PRESENTE } from './cabine.ts';
 
+/** Exposition des personnes en photo, réglée une fois pour toutes. Calculée sur chaque image, elle suivait la tenue : en habits sombres, la peau blanchissait. */
+export const POSE = { brut: 1.25, ecran: 1 };
+/** En « bas », la photo sort déjà mise à l'écran, plus contrastée : ramenée aux clartés du « haut », mesurées sur une peau claire et une foncée. */ const COMME_HAUT = (x: number) => 0.92 * x ** 0.62;
 const ID = 'presentoir', PHOTO = 0x40000000, IMMOBILE = { speed: 0, steer: 0, brake: false, lights: false, wheelSpin: [], wheelComp: [0.09, 0.09, 0.09, 0.09, 0.09, 0.09] };
 const P0 = (v: ModuleView): Vec3 => { const p = v.root.absolutePosition; return [p.x, p.y, p.z]; };
 /** Point du monde vers l'écran, en pixels ; null s'il est derrière. */
@@ -47,7 +50,7 @@ export class Presentoir {
   /** La cabine d'essayage est une pièce close : tant qu'on y est, le monde derrière elle n'est pas dessiné. */
   private isoler(cam: Camera, oui: boolean) { if (oui && this.masque === null) { this.clore(true); this.masque = cam.layerMask; cam.layerMask = CABINE; this.eteindre(); } else if (!oui && this.masque !== null) { this.clore(false); cam.layerMask = this.masque; this.masque = null; } }
   /** Le soleil n'entre jamais dans la cabine : dit une fois pour toutes, car chaque changement fait revoir toutes les matières. */
-  private eteindre() { for (const l of this.scene.lights) if (l.getTypeID() === 1 && !(l.excludeWithLayerMask & CABINE)) l.excludeWithLayerMask |= CABINE; }
+  private eteindre() { for (const l of this.scene.lights) if (!l.name.startsWith('lampe-') && !(l.excludeWithLayerMask & CABINE)) l.excludeWithLayerMask |= CABINE; } // soleil, phares et lampadaires prenaient la place des lampes du modèle
   /** Pendant un temps calme : le mannequin, la cabine et leurs programmes se préparent, un petit morceau à la fois. Le premier essayage s'ouvre alors tout prêt. */
   async prechauffer(avatar: DonneesHumain, calme: () => Promise<void>) {
     if (this.cabine || this.p) return; const libre = async () => { await calme(); return !this.p; };
@@ -65,8 +68,8 @@ export class Presentoir {
   }
 
   montrer(p: Presente | null) {
-    if (!p) { if (this.p?.genre === 'joueur') this.reserver(); else if (this.p) this.ranger(this.p.genre); this.p = null; this.q0 = null; this.pris = ''; this.plateau?.dispose(); this.plateau = null; this.voileT?.dispose(); this.voileT = null; this.fond?.dispose(false, true); this.fond = null; this.ents.studio = null; this.la = null; if (this.scene.activeCamera) this.isoler(this.scene.activeCamera, false); return; }
-    clearTimeout(this.reserve); if (this.p && this.p.genre !== p.genre) { this.ranger(this.p.genre); this.pris = ''; }
+    if (!p) { if (this.p?.genre === 'joueur') this.reserver(); else if (this.p) this.ranger(this.p.genre); this.p = null; this.q0 = null; this.pris = ''; this.plateau?.dispose(); this.plateau = null; this.voileT?.dispose(); this.voileT = null; this.fond?.dispose(false, true); this.fond = null; this.ents.studio = null; this.ents.presente = false; this.la = null; if (this.scene.activeCamera) this.isoler(this.scene.activeCamera, false); return; }
+    clearTimeout(this.reserve); if (this.p && this.p.genre !== p.genre) { this.ranger(this.p.genre); this.pris = ''; this.plateau?.dispose(); this.plateau = null; /* la cabine le verrait */ }
     if (p.genre === 'joueur' && this.p?.genre === 'joueur' && (p.plan === 'dos') !== (this.p.plan === 'dos')) this.tour += Math.PI;
     if (p.genre === 'joueur' && this.p?.genre === 'joueur' && (p.angle ?? this.p.angle) !== undefined && (p.angle !== this.p.angle || p.plan !== this.p.plan)) { const e = (p.angle ?? (p.plan === 'dos' ? Math.PI : 0) /* sans angle voulu, il revient de face */) + (p.plan === 'visage' ? 0.1 : 0.35) - this.tour; this.vers = this.tour + Math.atan2(Math.sin(e), Math.cos(e)); }
     const nom = p.genre === 'objet' ? p.item.id + p.item.def : p.genre === 'module' ? p.ent.id + p.ent.spec.kind + (p.ent.spec.modele ?? '') : 'joueur', autre = this.pris !== nom; this.p = p;
@@ -96,11 +99,11 @@ export class Presentoir {
     const s = p.ent.spec; return [s.hei * 1.3 + s.len * 0.16, s.len * 1.24, s.hei * 0.46];
   }
   /** Le modèle ne se voit que devant la caméra de présentation. À rappeler après la mise à jour des entités : une pièce reconstruite revient dans le monde, sous le soleil, le temps d'une image. */
-  voiler() { const p = this.p, n = p && this.ents.node(ID); if (n) for (const m of n.getChildMeshes()) { if (m.renderingGroupId !== 1) { m.renderingGroupId = 1; m.receiveShadows = false; m.isPickable = false; } if (m.name === 'nom') m.layerMask = 0; else if (p?.genre === 'joueur' && m.layerMask && m.layerMask !== CABINE) m.layerMask = CABINE; } }
+  voiler() { const p = this.p, n = p && this.ents.node(ID); if (n) for (const m of n.getChildMeshes()) { if (m.renderingGroupId !== 1) { m.renderingGroupId = 1; m.receiveShadows = false; m.isPickable = false; } if (m.name === 'nom') m.layerMask = 0; else if (p?.genre === 'joueur' && m.layerMask && m.layerMask !== CABINE) m.layerMask = CABINE; else if (p?.genre !== 'joueur' && m.layerMask && m.layerMask !== PRESENTE) m.layerMask = PRESENTE; } }
   /** À appeler une fois la caméra posée, avant la mise à jour des entités. */
   placer(dt: number, cam: Camera) {
     const p = this.p; if (!p) return; const r = document.querySelector('.scene3d')?.getBoundingClientRect(), W = innerWidth, H = innerHeight; if (!r || r.width < 20) return;
-    this.t += dt; if (this.vers !== null) { this.tour = doux(this.tour, this.vers, dt, 6); if (Math.abs(this.tour - this.vers) < 0.002) this.vers = null; } if (this.libre) { if (p.genre === 'module' && p.pose) this.tour = 0.7 + Math.sin(this.t * 0.45) * 0.22; else this.tour += dt * 0.35; }
+    this.t += dt; if (this.vers !== null) { this.tour = doux(this.tour, this.vers, dt, 6); if (Math.abs(this.tour - this.vers) < 0.002) this.vers = null; } if (this.libre) { if (p.genre === 'module' && p.pose) this.tour = 0.7 + Math.sin(this.t * 0.45) * 0.22; else if (p.genre === 'objet') this.tour = 0.6 + Math.sin(this.t * 0.45) * 0.3; /* de trois quarts, façade en vue */ else this.tour += dt * 0.35; }
     const [h, l, y0] = this.mesure(), c = this.cadre, y = p.genre === 'joueur' && !p.assis && this.zoom < 1 && !/chaussures|jambes/.test(p.plan) ? y0 + (p.avatar.taille * 0.93 - y0) * Math.min(1, (1 - this.zoom) / 0.4) /* s'approcher mène aux yeux */ : y0; if (c.neuf) { c.h = h; c.l = l; c.y = y; c.neuf = false; } else { c.h = doux(c.h, h, dt, 6); c.l = doux(c.l, l, dt, 6); c.y = doux(c.y, y, dt, 6); }
     const tv = Math.tan(cam.fov / 2), th = tv * W / H, d = Math.max(0.16, Math.max(c.h / (2 * tv * r.height / H), c.l / (2 * th * r.width / W)) * 1.08 * this.zoom), cx = (r.left + r.right) / W - 1, cy = 1 - (r.top + r.bottom) / H;
     const q = (cam as FreeCamera).rotationQuaternion!, o = cam.position, au = (x: number, yy: number, z: number) => new Vector3(x, yy, z).applyRotationQuaternion(q).addInPlace(o), centre = au(cx * th * d, cy * tv * d, d), f = Vector3.Forward().applyRotationQuaternion(q), cap = Math.atan2(f.x, f.z) + Math.PI + Math.atan(cx * th) /* tourné vers l'œil, même quand il se tient sur le côté */;
@@ -112,19 +115,20 @@ export class Presentoir {
     if (p.genre === 'joueur') this.ents.posePlayer(ID, { p: P, droit: p.plan === 'visage' || p.plan === 'coiffure', sourire: !!p.sourire, yaw: cap + this.tour + (p.plan === 'visage' ? 0 : geste), pitch: p.plan === 'chaussures' ? 0.9 : 0, speed: this.marche && p.plan === 'pied' && !p.assis ? 1.3 : 0, crouch: false, seated: !!p.assis, driver: false, emote: null, ragdoll: null, holding: false, visible: true });
     else if (p.genre === 'module') this.ents.poseModule(ID, { p: P, q: [R.x, R.y, R.z, R.w] }, { ...IMMOBILE, wheelSpin: layoutOf(p.ent.spec).wheels.map(() => 0) });
     else { const n = this.ents.node(ID); if (n) { n.position.copyFrom(pied); (n.rotationQuaternion ??= Quaternion.Identity()).copyFrom(R); } }
-    if (p.genre === 'joueur') { (this.cabine ??= new Cabine(this.ents.ctx)).placer(pied, cap, this.tour, !!p.assis); this.ents.studio = this.cabine.lampes(pied, cap, p.avatar.taille).map((q) => (p.plan === 'visage' || p.plan === 'coiffure' ? { ...q, power: q.power * 1.6 } : q)); } else this.decor(p, pied, R, d, au, cx * th, cy * tv);
+    this.ents.presente = true; if (p.genre === 'joueur') { (this.cabine ??= new Cabine(this.ents.ctx)).placer(pied, cap, this.tour, !!p.assis); this.ents.studio = this.cabine.lampes(pied, cap, p.avatar.taille).map((q) => (p.plan === 'visage' || p.plan === 'coiffure' ? { ...q, power: q.power * 0.8 } : q)); } else this.decor(p, pied, R, d, au, cx * th, cy * tv);
     // toujours devant le décor : ni mur, ni volant, ni portière ne passe sur le modèle
     this.voiler(); const n = this.ents.node(ID);
     if (p.genre === 'joueur') { /* on n'entre qu'une fois la pièce et la personne prêtes à se dessiner : sinon, une image vide */ if (this.masque === null) { const l = n?.getChildMeshes().filter((m) => m.name !== 'nom' && m.isEnabled() && m.getTotalVertices() > 0) ?? []; if (l.length && [...this.cabine!.maillages, ...l].every(aJour) || this.t - this.entree > 2.5) this.isoler(cam, true); } return; }
-    // lampe d'atelier : par-dessus l'épaule, elle emprunte une des lampes du jeu et n'en crée pas
-    const L = d * 0.95, a = au(cx * th * d - L * 0.55, cy * tv * d + L * 0.62, d - L * 0.72); this.ents.studio = { p: [a.x, a.y, a.z], color: [1, 0.9, 0.76], power: (p.genre === 'module' ? 0.75 : 1.5) * L * L, range: Math.max(1.5, L * 5) };
+    // trois lampes du jeu, aucune de créée : la principale devant, de trois quarts ; une douce de l'autre côté, qui garde l'ombre lisible la nuit ; un filet derrière, qui détache le contour. Venue du dessus, la lumière brûlait le plateau et laissait la face noire.
+    const L = d * 0.95, w = (p.genre === 'module' ? 1.2 : 2.6) * L * L, lampe = (x: number, y: number, z: number, color: Vec3, k: number) => { const a = au(cx * th * d + x * L, cy * tv * d + y * L, d + z * L); return { p: [a.x, a.y, a.z] as Vec3, color, power: w * k, range: Math.max(1.5, L * 5) }; };
+    this.ents.studio = [lampe(-0.6, 0.42, -0.85, [1, 0.94, 0.85], 1), lampe(0.8, 0.12, -0.7, [0.86, 0.93, 1], 0.42), lampe(0.45, 0.6, 0.7, [1, 0.86, 0.68], 0.4)];
   }
   private voileT: StandardMaterial['opacityTexture'] = null;
   private decor(p: Presente, pied: Vector3, R: Quaternion, d: number, au: (x: number, y: number, z: number) => Vector3, x: number, y: number) {
-    if (!this.plateau) { const m = this.plateau = this.ents.ctx.mats.mesh('plateau-presentoir', [cyl('bois', 1, 1, [0, -0.5, 0], 'y', 64), cyl('laiton', 1.012, 0.35, [0, -0.62, 0], 'y', 64)], {}); m.renderingGroupId = 1; m.receiveShadows = false; m.isPickable = false; m.alwaysSelectAsActiveMesh = true; m.rotationQuaternion = Quaternion.Identity(); }
+    if (!this.plateau) { const m = this.plateau = this.ents.ctx.mats.mesh('plateau-presentoir', [cyl('bois', 1, 1, [0, -0.5, 0], 'y', 64), cyl('laiton', 1.012, 0.35, [0, -0.62, 0], 'y', 64)], { look: (q) => (q === 'bois' ? { c: '#5d4530', r: 0.7 } : null) }); m.renderingGroupId = 1; m.layerMask = PRESENTE; m.receiveShadows = false; m.isPickable = false; m.alwaysSelectAsActiveMesh = true; m.rotationQuaternion = Quaternion.Identity(); }
     const s = p.genre === 'joueur' ? [0.46, 0.05] : p.genre === 'objet' ? (() => { const z = itemSize(p.item), e = Math.hypot(z[0], z[2]) / 2; return [e * 1.12 + 0.01, Math.max(0.004, e * 0.07)]; })() : [p.ent.spec.len * 0.58, 0.1]; this.plateau.scaling.set(s[0]!, s[1]!, s[0]!); this.plateau.position.copyFrom(pied); this.plateau.rotationQuaternion!.copyFrom(R);
     if (!this.fond) {
-      const t = new DynamicTexture('fond-presentoir', { width: 128, height: 128 }, this.scene, false), g = t.getContext() as CanvasRenderingContext2D, k = g.createRadialGradient(64, 60, 4, 64, 64, 64); k.addColorStop(0, 'rgba(255,255,255,.8)'); k.addColorStop(0.6, 'rgba(255,255,255,.93)'); k.addColorStop(1, 'rgba(255,255,255,0)'); g.clearRect(0, 0, 128, 128); g.fillStyle = k; g.fillRect(0, 0, 128, 128); t.update(); t.hasAlpha = true;
+      const t = new DynamicTexture('fond-presentoir', { width: 128, height: 128 }, this.scene, false), g = t.getContext() as CanvasRenderingContext2D, k = g.createRadialGradient(64, 60, 4, 64, 64, 64); const voile = (a: number) => `rgba(255,255,255,${this.scene.imageProcessingConfiguration.applyByPostProcess ? 1 - (1 - a) ** 2.2 : a})`; /* en « haut », on mélange avant la mise à l'écran : à opacité égale, une façade sous les phares restait éclatante */ k.addColorStop(0, voile(0.8)); k.addColorStop(0.6, voile(0.93)); k.addColorStop(1, voile(0)); g.clearRect(0, 0, 128, 128); g.fillStyle = k; g.fillRect(0, 0, 128, 128); t.update(); t.hasAlpha = true;
       const m = new StandardMaterial('fond-presentoir', this.scene); m.disableLighting = true; m.emissiveColor = new Color3(0.012, 0.034, 0.031); m.diffuseColor = m.specularColor = Color3.Black(); m.opacityTexture = t; m.disableDepthWrite = true; m.fogEnabled = false; m.backFaceCulling = false;
       const f = this.fond = CreatePlane('fond-presentoir', { size: 1 }, this.scene); f.material = m; f.renderingGroupId = 1; f.isPickable = false; f.alwaysSelectAsActiveMesh = true; f.alphaIndex = -50; f.rotationQuaternion = Quaternion.Identity();
     }
@@ -212,8 +216,18 @@ export class Presentoir {
     for (const m of l) if (m.name !== 'nom' && m.isEnabled() && m.isVisible && m.getTotalVertices()) for (const q of m.getBoundingInfo().boundingBox.vectorsWorld) { const x = Vector3.Dot(q, r), y = Vector3.Dot(q, u), z = Vector3.Dot(q, f) * t; a = Math.max(a, x - z); b = Math.min(b, x + z); g = Math.max(g, y - z); h = Math.min(h, y + z); }
     if (a < -1e8) return; c.position.copyFrom(r.scale((a + b) / 2).add(u.scale((g + h) / 2)).add(f.scale(Math.min(b - a, h - g) / (2 * t)))); c.getViewMatrix(true);
   }
+  /** Le temps d'une photo, le soleil et une lampe du jeu deviennent un éclairage de studio, toujours le même : la nuit, la lune éclairait de dos et un visage devenait une silhouette. Seules des valeurs changent, aucun programme.
+   *  Une personne n'a que ces deux lumières, ni ciel ni lampes voisines : à midi, à minuit, en « bas » ou en « haut », la même lumière, donc la même exposition et la même peau. */
+  private studioPhoto(humain = false): () => void {
+    const S = this.scene, c = this.cam!, s = S.lights.find((q) => q.name === 'soleil') as DirectionalLight | undefined, p = S.lights.find((q) => q.name === 'lampe-0') as PointLight | undefined; if (!s || !p) return () => {};
+    c.getViewMatrix(true); const f = c.getDirection(Vector3.Forward()), r = c.getDirection(Vector3.Right()), av = { d: s.direction.clone(), c: s.diffuse.clone(), k: s.specular.clone(), p: p.position.clone(), q: p.diffuse.clone(), z: p.specular.clone(), g: p.range, ciel: S.environmentIntensity, l: S.lights.map((q) => q.intensity) }, L = Vector3.Distance(c.position, c.getTarget()), I = S.imageProcessingConfiguration, ex = humain && I.applyByPostProcess ? 1 /* la photo sort alors sans exposition */ : 1 / Math.max(0.05, I.exposure) /* l'œil s'ouvre la nuit : sans cela, la photo brûlerait */;
+    if (humain) { S.environmentIntensity = 0; for (const q of S.lights) q.intensity = 0; }
+    s.direction.copyFrom(f.scale(0.72).add(r.scale(0.5)).add(new Vector3(0, -0.5, 0)).normalize()); s.diffuse.set(1, 0.96, 0.9); s.specular.set(1, 0.96, 0.9); s.intensity = 2.4 * ex;
+    p.position.copyFrom(c.position.add(r.scale(L * 0.8))); p.diffuse.set(0.9, 0.95, 1); p.specular.set(0.3, 0.32, 0.34); p.intensity = (humain ? 1.5 : 1.1) * L * L * ex; p.range = L * 8;
+    return () => { s.direction.copyFrom(av.d); s.diffuse.copyFrom(av.c); s.specular.copyFrom(av.k); p.position.copyFrom(av.p); p.diffuse.copyFrom(av.q); p.specular.copyFrom(av.z); p.range = av.g; S.environmentIntensity = av.ciel; S.lights.forEach((q, i) => { q.intensity = av.l[i]!; }); };
+  }
   private tirer(l: AbstractMesh[], f: { q: Sujet; cadre: Cadre; ok(u: string): void }, apres?: () => void) {
-    const rtt = this.rtt!; rtt.renderList = l; rtt.render(); this.lit = true; const lineaire = this.scene.imageProcessingConfiguration.applyByPostProcess, finir = (u: string) => { this.lit = false; this.file.shift(); f.ok(u); };
+    const rtt = this.rtt!; rtt.renderList = l; const rendre = this.studioPhoto(f.q.type === 'humain'); rtt.render(); rendre(); this.lit = true; const lineaire = this.scene.imageProcessingConfiguration.applyByPostProcess, finir = (u: string) => { this.lit = false; this.file.shift(); f.ok(u); };
     apres?.(); rtt.renderList = []; const lu = rtt.readPixels(); if (!lu) { finir(''); return; } lu.then((d) => finir(this.developper(d, lineaire, f)), () => finir(''));
   }
   /** Les pièces du sujet, isolées du monde : rien d'autre ne les voit ni ne les ombre. */
@@ -224,7 +238,7 @@ export class Presentoir {
     const c0 = f.q.type === 'matiere' && f.q.cle ? (GARNITURES as Record<string, { couleurs: readonly string[] }>)[f.q.cle] ?? (REVETEMENTS as Record<string, { couleurs: readonly string[] }>)[f.q.cle] : null, clair = c0 ? Math.max(f.q.type === 'matiere' && f.q.ou === 'planche' ? 0.5 : f.q.type === 'matiere' && f.q.ou === 'porte' ? 0.36 : 0.2, Math.min(1, Math.max(...c0.couleurs.map((h) => { const q = Color3.FromHexString(h).toLinearSpace(); return q.r * 0.3 + q.g * 0.59 + q.b * 0.11; })) * 1.7)) : 1, rang = f.cadre === 'tete' || f.cadre === 'visage' || TRAITS[f.cadre] || f.cadre.startsWith('zone-') ? 0.72 : 0.93;
     const N = 192, a = d as unknown as ArrayLike<number>, demi = d instanceof Uint16Array, octet = d instanceof Uint8Array, v = (i: number) => { const x = a[i]!; if (octet) return x / 255; if (!demi) return x; const e = (x >> 10) & 31, m = x & 1023, s = x & 32768 ? -1 : 1; return s * (e === 0 ? m * 2 ** -24 : e === 31 ? 1e3 : (1 + m / 1024) * 2 ** (e - 15)); };
     const lum: number[] = []; for (let i = 0; i < N * N * 4; i += 28) if (v(i + 3) > 0.5) lum.push(v(i) * 0.3 + v(i + 1) * 0.59 + v(i + 2) * 0.11); if (lum.length < 12) return ''; lum.sort((x, y) => x - y);
-    const but = (lineaire ? 0.62 : 0.8) * clair * (f.cadre === 'tete' || f.cadre === 'visage' || TRAITS[f.cadre] || f.cadre.startsWith('zone-') ? 0.62 * (f.q.type === 'humain' ? 1 - 0.55 * f.q.avatar.peau.teint : 1) /* une peau foncée reste foncée */ : 1), doux = f.q.type === 'humain' && rang === 0.72, haut = TRAITS[f.cadre] || f.cadre.startsWith('zone-') ? 0.26 : 0.5 /* de près, le soleil ne raye pas la peau */, k = Math.min(400, but / Math.max(1e-4, lum[Math.floor(lum.length * rang)]!)), c = document.createElement('canvas'); c.width = c.height = N; const g = c.getContext('2d')!, im = g.createImageData(N, N), ton = (x: number) => { const z = Math.max(0, x * k), y = doux && z > 0.5 ? 0.5 + haut * (1 - Math.exp((0.5 - z) / haut)) : z; /* reflets adoucis */ return 255 * (lineaire ? Math.pow(Math.min(1, y * (1 + y * 0.12) / (1 + y * 0.45)), 1 / 2.2) : Math.min(1, y)); };
+    const but = (lineaire ? 0.62 : 0.8) * clair * (f.cadre === 'tete' || f.cadre === 'visage' || TRAITS[f.cadre] || f.cadre.startsWith('zone-') ? 0.62 * (f.q.type === 'humain' ? 1 - 0.55 * f.q.avatar.peau.teint : 1) /* une peau foncée reste foncée */ : 1), doux = f.q.type === 'humain' && rang === 0.72, haut = TRAITS[f.cadre] || f.cadre.startsWith('zone-') ? 0.26 : 0.5 /* de près, le soleil ne raye pas la peau */, k = f.q.type === 'humain' ? POSE[lineaire ? 'brut' : 'ecran'] : Math.min(400, but / Math.max(1e-4, lum[Math.floor(lum.length * rang)]!)), c = document.createElement('canvas'); c.width = c.height = N; const g = c.getContext('2d')!, im = g.createImageData(N, N), ton = (x: number) => { const z = Math.max(0, x * k), y = doux && z > 0.5 ? 0.5 + haut * (1 - Math.exp((0.5 - z) / haut)) : z; /* reflets adoucis */ return 255 * (lineaire ? Math.pow(Math.min(1, y * (1 + y * 0.12) / (1 + y * 0.45)), 1 / 2.2) : f.q.type === 'humain' ? Math.min(1, COMME_HAUT(Math.max(0, x * k))) : Math.min(1, y)); };
     for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) { const i = ((N - 1 - y) * N + x) * 4, o = (y * N + x) * 4; im.data[o] = ton(v(i)); im.data[o + 1] = ton(v(i + 1)); im.data[o + 2] = ton(v(i + 2)); im.data[o + 3] = Math.min(255, Math.max(0, v(i + 3) * 255)); }
     g.putImageData(im, 0, 0); return c.toDataURL('image/webp', 0.9);
   }

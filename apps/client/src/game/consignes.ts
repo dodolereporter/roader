@@ -1,5 +1,5 @@
 /** Ce qu'il reste à faire pour un travail, en une phrase : la même au carnet, au GPS et à l'arrivée. Calcul pur, à partir de ce que le joueur a sous les yeux ; le serveur reste seul juge. */
-import { PAS_REPARATION, type Travail, type Vec3 } from '@roader/content';
+import { GESTES_QUETE, PAS_REPARATION, toutesLa, type Travail, type Vec3, type VueQuete } from '@roader/content';
 import { arrivee, cadre } from '@roader/world';
 
 export interface Situation { pos: Vec3; cap: number; /** au volant, ailleurs dans un véhicule, ou à pied */ place: 'volant' | 'bord' | 'pied'; arrete: boolean; /** où est chaque pièce de la charge, ou la remorque ; null : inconnue ici */ charge: (Vec3 | null)[]; attelee: boolean; /** nom des touches */ touche: { secondaire: string; photo: string }; /** place marquée au sol, si l'équipe en a une */ marque: Vec3 | null; /** le lieu a une armoire électrique */ armoire: boolean }
@@ -7,6 +7,13 @@ export interface Consigne { /** change quand l'étape change : à dire une fois 
 const plat = (a: ArrayLike<number>, b: ArrayLike<number>) => Math.hypot(a[0]! - b[0]!, a[2]! - b[2]!), DE_PRES = 1000, /** à cette distance des plots, on les voit : on y est */ APPROCHE = 35;
 /** Mètres arrondis comme on les dit. */
 export const reste = (m: number) => (m >= 950 ? `${(m / 1000).toFixed(1).replace('.', ',')} km` : `${Math.max(10, Math.ceil(m / (m < 200 ? 10 : 50)) * (m < 200 ? 10 : 50))} m`);
+/** Même aide pour une quête à plusieurs : chacun lit ce qui lui est utile. */
+export function consigneQuete(v: VueQuete, s: Pick<Situation, 'pos' | 'place' | 'arrete'>): Consigne {
+  const { q, but } = v, o = q.o, l = but === 'de' ? o.de : o.vers, d = Math.max(0, plat(s.pos, l.p) - arrivee(l)), n = q.caisses.length, posees = q.caisses.filter((c) => c.la).length, gps = d > 0 ? (d < DE_PRES ? `Encore ${reste(d)}` : '') : 'Vous y êtes', stop = s.place === 'pied' ? '' : `${s.arrete ? '' : 'arrêtez-vous, '}descendez et `, la = (t: string): Consigne => ({ phase: 'la', gps, phrase: `Vous y êtes : ${t}.` });
+  if (toutesLa(q)) return d > 0 ? { phase: 'revenir', gps, phrase: `Tout est arrivé. Rejoignez les caisses${d < DE_PRES ? ` : encore ${reste(d)}` : ''}.` } : la(`${stop}regardez une caisse. Une personne à chaque lot, en même temps. Contact ${q.pas + 1} sur ${GESTES_QUETE}`);
+  if (but === 'de') return d > 0 ? { phase: 'chercher', gps, phrase: `Allez chercher les caisses : ${d < DE_PRES ? `encore ${reste(d)}` : l.label}.` } : { ...la(`${stop}chargez les caisses. Un lot par véhicule, ou deux trajets : ${o.lots.join(', ')}`), phase: 'chercher', court: 'Chargez les caisses, un lot par véhicule.' };
+  return d > 0 ? { phase: 'route', gps, phrase: `Livrez les caisses : ${l.label}${d < DE_PRES ? `, encore ${reste(d)}` : ''}.` } : la(`${stop}posez les caisses au sol. Arrivées : ${posees} sur ${n}`);
+}
 export function consigne(t: Travail, s: Situation): Consigne {
   const o = t.o, r = arrivee(o.vers), moi = Math.max(0, plat(s.pos, o.vers.p) - r), loin = (quoi: string): Consigne => ({ phase: 'route', gps: moi > 0 && moi < DE_PRES ? `Encore ${reste(moi)}` : '', phrase: moi > 0 && moi < DE_PRES ? `${quoi} : ${o.vers.label}, encore ${reste(moi)}.` : `${quoi} : ${o.vers.label}.` }), jalon = s.marque ? plat(s.pos, s.marque) : 0, stop = s.arrete ? '' : 'arrêtez-vous, puis ', la = (phrase: string): Consigne => ({ phase: 'la', gps: 'Vous y êtes', phrase: `Vous y êtes : ${phrase}.` });
   if (!t.pret) { const d = Math.max(0, plat(s.pos, o.de.p) - o.de.r); return { phase: 'chercher', gps: d > 0 && d < DE_PRES ? `Encore ${reste(d)}` : '', phrase: d > 0 && d < DE_PRES ? `Allez chercher ${o.remorque ? 'la remorque' : 'la charge'} : encore ${reste(d)}.` : `Allez chercher ${o.remorque ? 'la remorque' : 'la charge'} : ${o.de.label}.` }; }

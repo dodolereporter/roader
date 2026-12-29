@@ -10,6 +10,7 @@ import { pieceObjet } from './moteur.ts';
 import { poserRange, suivreRange } from './ranges.ts';
 import { LOOKS, metaOf, T, type Look } from './matieres.ts';
 import type { Ctx, Lampe } from './vehicule.ts';
+import { contenuLot, lotConnu, teinteLot } from './lots.ts';
 import { atelierDecor } from '../habillage/pris.ts';
 
 /** Matière que la teinte de l'objet recolore. */
@@ -47,7 +48,11 @@ export class ItemView {
   set(e: ItemEnt, parent: TransformNode | null) {
     this.ent = e; const key = JSON.stringify([e.def, e.state.open, e.state.feet, e.color, e.part]);
     if (duDecor(e.def)) this.decor(); else if (duCatalogue(e.def)) this.monter(); else if (pieceMeca(e.def)) this.mecanique(); else if (key !== this.key) { this.key = key; this.clear(); const g = groupes(this.c, e); this.reg(batir(this.c, e, 'objet-' + e.id)); const v = g.filter((q) => q.mat === 'verre'); if (v.length) { const m = this.c.mats.mesh('objet-verre', v, { mat: this.c.mats.glassIn }); this.reg(m, false); } }
-    const l = e.loc; if (l.at !== 'meuble' && this.hote) { this.hote = null; this.root.rotationQuaternion = null; } this.root.parent = parent; if (l.at === 'module' || l.at === 'monde') { this.root.position.set(...l.p); this.root.rotationQuaternion = null; this.root.rotation.set(0, l.yaw, 0); this.root.scaling.setAll(1); } this.root.setEnabled(l.at === 'module' || l.at === 'monde' || l.at === 'main'); if (this.hote) poserRange(this.root, e, this.hote.ent, this.hote.root); this.c.dirty++;
+    this.garnirLot(); const l = e.loc; if (l.at !== 'meuble' && this.hote) { this.hote = null; this.root.rotationQuaternion = null; } this.root.parent = parent; if (l.at === 'module' || l.at === 'monde') { this.root.position.set(...l.p); this.root.rotationQuaternion = null; this.root.rotation.set(0, l.yaw, 0); this.root.scaling.setAll(1); } this.root.setEnabled(l.at === 'module' || l.at === 'monde' || l.at === 'main'); if (this.hote) poserRange(this.root, e, this.hote.ent, this.hote.root); this.c.dirty++;
+  }
+  /** Contenu d'une caisse de quête : visible par le dessus, dessiné de près seulement. */
+  private lot: Mesh | null = null; private garnirLot() {
+    const nom = this.ent.def === 'caisse_bois' ? this.ent.fret?.nom : undefined; if (this.lot && !this.lot.isDisposed()) { if (!this.meshes.includes(this.lot)) this.meshes.push(this.lot); return; } if (!lotConnu(nom)) return; this.lot = this.c.mats.mesh('lot-' + this.ent.id, contenuLot(nom), { look: teinteLot }); this.reg(this.lot, false); this.lot.receiveShadows = true;
   }
   private decor() {
     const e = this.ent, faire = atelierDecor.faire, dedans = e.loc.at === 'module', k = JSON.stringify([e.def, e.color, dedans, !!faire]); if (k === this.key || !faire) return; this.key = k; const neutre = e.color === itemDef(e.def).color;
@@ -59,13 +64,13 @@ export class ItemView {
     for (const q of l) if (q.groups.length && !(q.sol && pend)) { const m = this.c.mats.mesh('objet-' + this.ent.id, q.groups, { cond: q.cond }); this.reg(m); m.position.y = q.y; } this.c.dirty++;
   }
   private monter() {
-    this.cat ??= new Exemplaire(this.c.mats, this.root, () => this.monter()); if (!this.cat.set(this.ent)) return; for (const m of this.meshes) this.c.shadows?.removeShadowCaster(m, false); this.meshes = []; for (const m of this.cat.meshes) this.reg(m, m.material !== this.c.mats.glassIn, m.parent as TransformNode); this.c.dirty++;
+    this.cat ??= new Exemplaire(this.c.mats, this.root, () => this.monter()); if (!this.cat.set(this.ent)) return; for (const m of this.meshes) this.c.shadows?.removeShadowCaster(m, false); this.meshes = []; for (const m of this.cat.meshes) this.reg(m, m.material !== this.c.mats.glassIn, m.parent as TransformNode); this.garnirLot(); this.c.dirty++;
   }
   private reg(m: Mesh, shadow = true, sous: TransformNode = this.root) { m.parent = sous; const k = metaOf(m); k.pick = { t: 'item', id: this.ent.id }; k.hab!.lamp = this.on; k.hab!.dust = 0; this.meshes.push(m); if (shadow) this.c.shadows?.addShadowCaster(m, false); m.cullingStrategy = 1; }
-  private clear() { for (const m of this.meshes) { this.c.shadows?.removeShadowCaster(m, false); m.dispose(); } this.meshes = []; this.cat?.dispose(); this.cat = null; }
+  private clear() { for (const m of this.meshes) { this.c.shadows?.removeShadowCaster(m, false); m.dispose(); } this.meshes = []; if (this.lot && !this.lot.isDisposed()) this.lot.dispose(); this.lot = null; this.cat?.dispose(); this.cat = null; }
   /** Loin de l'œil, un petit objet ne se voit plus : on ne le dessine pas. */
   private vu = true; private loin(dist: number) { const s = itemDef(this.ent.def).size, max = Math.min(18 + Math.max(...s) * 45, /* petite machine : une trouvaille ne coûte que de près */ this.ent.butin && this.c.quality === 'bas' ? 30 : 1e9), on = dist < (this.vu ? max * 1.06 : max); if (on !== this.vu) { this.vu = on; if (this.ent.loc.at === 'monde') { this.root.setEnabled(on); this.c.dirty++; } } }
-  tick(dt: number, amb: number, day: number) { const oeil = this.c.scene.activeCamera?.globalPosition, w = (this.hote ?? this).root.absolutePosition, dist = oeil ? Math.hypot(oeil.x - w.x, oeil.y - w.y, oeil.z - w.z) : 0; this.loin(dist); const h = this.hote; if (h && suivreRange(this.root, this.ent, h.ent, h.root.isEnabled(), dist, (n) => h.cat?.glisse(n) ?? null)) this.c.dirty++; this.cat?.tick(dt, this.ent, dist); if (!this.vu && this.ent.loc.at === 'monde') return; const t = this.ent.state.on || (this.ent.def === 'placard' && this.ent.state.open) ? 1 : 0; this.on += (t - this.on) * (1 - Math.exp(-dt * 14)); for (const m of this.meshes) { const h = metaOf(m).hab; /* un objet du décor porte sa propre lumière */ if (!h) continue; h.amb = amb; h.lamp = this.on * (3.5 - day * 1.2) + 0.02; } }
+  tick(dt: number, amb: number, day: number) { const oeil = this.c.scene.activeCamera?.globalPosition, w = (this.hote ?? this).root.absolutePosition, dist = oeil ? Math.hypot(oeil.x - w.x, oeil.y - w.y, oeil.z - w.z) : 0; this.loin(dist); const h = this.hote; if (h && suivreRange(this.root, this.ent, h.ent, h.root.isEnabled(), dist, (n) => h.cat?.glisse(n) ?? null)) this.c.dirty++; this.cat?.tick(dt, this.ent, dist); if (this.lot && this.lot.isEnabled(false) !== dist < 22) { this.lot.setEnabled(dist < 22); this.c.dirty++; } if (!this.vu && this.ent.loc.at === 'monde') return; const t = this.ent.state.on || (this.ent.def === 'placard' && this.ent.state.open) ? 1 : 0; this.on += (t - this.on) * (1 - Math.exp(-dt * 14)); for (const m of this.meshes) { const h = metaOf(m).hab; /* un objet du décor porte sa propre lumière */ if (!h) continue; h.amb = amb; h.lamp = this.on * (3.5 - day * 1.2) + 0.02; } }
   /** Lumière réelle : la flamme de la lampe, ou le faisceau large du phare. */
   lampe(): Lampe | null { const d = itemDef(this.ent.def), l = d.light; if (!l || !this.ent.state.on || !this.root.isEnabled()) return null; this.root.computeWorldMatrix(true); const m = this.root.getWorldMatrix().m, h = itemSize(this.ent)[1] * (this.ent.def === 'lampe' ? 0.55 : 0.6), p: Vec3 = [m[4]! * h + m[12]!, m[5]! * h + m[13]!, m[6]! * h + m[14]!], c = parseInt(l.color.slice(1), 16), f = (v: number) => ((v & 255) / 255) ** 2.2; return { p, color: [f(c >> 16), f(c >> 8), f(c)], power: l.power * 1.7, range: 5.5 }; }
   dispose() { this.clear(); this.root.dispose(); }

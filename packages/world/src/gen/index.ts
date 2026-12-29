@@ -10,6 +10,7 @@ export * from './continent.ts';
 export * from './controle.ts';
 export * from './decor.ts';
 export * from './flore.ts';
+export * from './rochers.ts';
 export * from './tuiles.ts';
 export * from './monde.ts';
 export * from './trajet.ts';

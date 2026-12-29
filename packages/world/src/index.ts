@@ -13,4 +13,4 @@ export * from './cachettes.ts';
 export * from './gisements.ts';
 // celles-ci passent par le monde en service et priment sur les exports ci-dessus
 export { actif, fabrique, ground, lakeDistance, nearestRoad, niveauEau, surfaceY, treesIn, type MondeActif } from './actif.ts';
-export { genePassage, passagesPres, type Passage } from './passages.ts';
+export { barrePassage, genePassage, passagesAutour, passagesPres, type Passage } from './passages.ts';

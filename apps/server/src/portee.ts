@@ -16,7 +16,7 @@ export class Portee {
   /** Toujours connus : à soi, tenu ou au dépôt, confié par un travail, ou sur la table d'un échange. */
   private toujours(i: ItemEnt, j: string): boolean {
     const l = i.loc; if (i.owner === j || l.at === 'consigne' || l.at === 'main' && l.player === j || l.at === 'installe' && l.site === 'bac') return true;
-    return !!i.fret && this.p.travaux.vue(j).miens.some((t) => t.o.id === i.fret!.travail) || !!this.p.trocs.offert(j)?.has(i.id);
+    return !!i.fret && this.p.travaux.vue(j).miens.some((t) => t.o.id === i.fret!.travail) || this.p.quetes.peutPorter(j, i) || !!this.p.trocs.offert(j)?.has(i.id);
   }
   /** Où se trouve l'objet, contenants et véhicules compris ; null : nulle part de précis. */
   private lieu(i: ItemEnt): Vec3 | null {

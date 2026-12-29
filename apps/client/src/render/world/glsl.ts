@@ -236,13 +236,14 @@ Lay lay(float l,vec2 uv,vec2 dx,vec2 dy,vec3 target){
 }
 Lay lmix(Lay a,Lay b,float t){ a.a=mix(a.a,b.a,t); a.n=mix(a.n,b.n,t); a.r=mix(a.r,b.r,t); a.o=mix(a.o,b.o,t); return a; }
 // roche projetée sur deux plans verticaux et un horizontal
-vec3 rockN(vec3 p,vec3 n,float sc,vec3 target,out vec3 alb,out float ro,out float ao){
-  vec3 w=pow(abs(n),vec3(5.)); w/=w.x+w.y+w.z; vec3 q=p/sc, dx=dFdx(q), dy=dFdy(q); alb=vec3(0.); ro=0.; ao=0.; vec3 nn=vec3(0.);
+vec3 rockD(vec3 p,vec3 gx,vec3 gy,vec3 n,float sc,vec3 target,out vec3 alb,out float ro,out float ao){
+  vec3 w=pow(abs(n),vec3(5.)); w/=w.x+w.y+w.z; vec3 q=p/sc, dx=gx/sc, dy=gy/sc; alb=vec3(0.); ro=0.; ao=0.; vec3 nn=vec3(0.);
   if(w.x>.03){ Lay s=lay(2.,q.zy,dx.zy,dy.zy,target); alb+=s.a*w.x; ro+=s.r*w.x; ao+=s.o*w.x; nn+=vec3(0.,s.n.y,s.n.x)*w.x; }
   if(w.y>.03){ Lay s=lay(2.,q.xz,dx.xz,dy.xz,target); alb+=s.a*w.y; ro+=s.r*w.y; ao+=s.o*w.y; nn+=vec3(s.n.x,0.,s.n.y)*w.y; }
   if(w.z>.03){ Lay s=lay(2.,q.xy,dx.xy,dy.xy,target); alb+=s.a*w.z; ro+=s.r*w.z; ao+=s.o*w.z; nn+=vec3(s.n.x,s.n.y,0.)*w.z; }
   return nn;
 }
+vec3 rockN(vec3 p,vec3 n,float sc,vec3 target,out vec3 alb,out float ro,out float ao){ return rockD(p,dFdx(p),dFdy(p),n,sc,target,alb,ro,ao); }
 #endif
 // air au-dessus de l'eau, eau au-dessous : uScreen.w = profondeur de l'œil sous la surface
 vec3 voile(vec3 c,vec3 pos,vec3 eye){
@@ -335,8 +336,11 @@ float wet=uState.z, eyeD=distance(vEyePosition.xyz,vPositionW);
   vec3 tone=uRoc.rgb*mix(.78,1.22,m.r)*(.8+.3*m.g);
   vec3 q1=rockN(p,n0,4096./1575.,tone,a1,r1,o1), q2=rockN(p+3.7,n0,4096./455.,tone,a2,r2,o2);
   float moss=smoothstep(.45,.85,n0.y+q1.y*.5+(m.b-.5)*.9);
-  surfaceAlbedo=mix(a1*(.45+a2/tone*.55),vec3(.085,.105,.03)*(.6+.8*o1),moss*.8*uRoc.w);
-  normalW=normalize(n0+q1*.8+q2*.7); gAO=o1*(.55+.45*smoothstep(-.4,.5,n0.y)); gRough=mix(.62+.3*r1,.95,moss);
+  // à portée de main, un troisième grain de quarante centimètres : sans lui la photo s'étire et devient floue
+  vec3 gx=dFdx(p), gy=dFdy(p); float pres=1.-smoothstep(3.5,8.,eyeD); vec3 q3=vec3(0.), grain=vec3(1.);
+  if(pres>0.){ vec3 a3; float r3,o3; q3=rockD(p.yzx+1.9,gx.yzx,gy.yzx,n0.yzx,.41,vec3(.5),a3,r3,o3).zxy*pres; grain=mix(vec3(1.),(.35+a3*1.3)*(.55+.45*o3),pres); }
+  surfaceAlbedo=mix(a1*(.45+a2/tone*.55),vec3(.085,.105,.03)*(.6+.8*o1),moss*.8*uRoc.w)*grain;
+  normalW=normalize(n0+q1*.8+q2*.7+q3*.55); gAO=o1*(.55+.45*smoothstep(-.4,.5,n0.y)); gRough=mix(.62+.3*r1,.95,moss);
   surfaceAlbedo*=mix(1.,.62,wet); gRough*=mix(1.,.6,wet);
 }
 #endif

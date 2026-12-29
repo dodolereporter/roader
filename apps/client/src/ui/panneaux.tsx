@@ -1,6 +1,6 @@
 /** Planches du quotidien : carnet, radio, convoi, réglages. */
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { MOTS, TENUE_LABEL, TENUES } from '@roader/content';
+import { EQUIPE_MAX, pointsQuete, POINTS_PLEINS, MOTS, TENUE_LABEL, TENUES } from '@roader/content';
 import { BoutonTest } from './fluidite.tsx';
 import { MesGestes } from './roue.tsx';
 import { APPEL, RADIO } from '@roader/protocol';
@@ -21,12 +21,21 @@ import { qr } from './qr.ts';
 const winter = () => { const d = new Date(), v = (d.getMonth() + 1) * 100 + d.getDate(); return v >= 1221 || v < 320; };
 /** Clin d'œil : une loupe tamponnée, avec son écharpe en hiver. Le personnage lui-même reste celui du jeu. */
 const Stamp = () => <svg className="tampon" viewBox="0 0 64 64" role="img" aria-label="Page tamponnée d’une loupe"><circle cx="27" cy="26" r="15" /><path d="M38 37l15 15" strokeWidth="7" />{winter() ? <path className="echarpe" d="M12 36c8 7 21 8 30 0M36 41l4 13M42 38l7 11" strokeWidth="5" /> : <path d="M20 22a9 9 0 017-5" />}</svg>;
+/** Équipe de la quête en cours : qui en est, sa propre part, et de quoi inviter, remplacer ou partir. */
+function Equipe() {
+  const v = useUi((s) => s.courses?.quete), moi = useUi((s) => s.me), gens = useUi((s) => s.players), { run, busy } = useAct(); if (!v || !moi) return null; const { q } = v, id = q.o.id, part = Math.min(100, Math.round((pointsQuete(q)[moi.id] ?? 0) / POINTS_PLEINS * 100));
+  const amis = q.equipe.length < EQUIPE_MAX ? gens.filter((p) => p.online && moi.friends.includes(p.id) && !q.equipe.includes(p.id)) : [];
+  return <div className="cadre"><h3>L’équipe</h3><p>{q.equipe.map((j) => v.noms[j]).join(', ')}</p><p>Votre part : {part} % de la prime entière</p>
+    {amis.length > 0 && <div className="rangee">{amis.map((p) => <Btn key={p.id} disabled={busy} onClick={() => void run({ k: 'quete', ordre: 'inviter', id, joueur: p.id })}>Inviter {p.name}</Btn>)}</div>}
+    <div className="rangee"><button type="button" className="lien" disabled={busy} onClick={() => void run({ k: 'quete', ordre: 'refaire', id })}>Remplacer une caisse perdue</button><button type="button" className="lien" disabled={busy} onClick={() => void run({ k: 'quete', ordre: 'quitter', id })}>Quitter l’équipe</button></div></div>;
+}
 export function Carnet() {
   const me = useUi((s) => s.me), bac = useUi((s) => s.bac), held = useUi((s) => s.held?.def), courses = useUi((s) => s.courses), consignes = useUi((s) => s.consignes), { run, busy } = useAct(), list = useMemo(() => (me?.journal ?? []).filter((j) => !j.key.startsWith('lieu-')).sort((a, b) => +a.done - +b.done || b.at - a.at), [me?.journal]), visited = me?.journal.filter((j) => j.key.startsWith('lieu-')) ?? [], [help, setHelp] = useState<string | null>(null), api = useApi();
   const suite = useMemo(etapes, [me, bac, held, courses, consignes]), encours = useGuide((g) => g.etape?.id), reste = useGuide((g) => g.metres), sec = useGuide((g) => g.secondes), shown = bac && (bac.active || bac.slots.some(Boolean) || list.some((j) => /bac/.test(j.key)));
   const tip = (k: string, t: string): string | null => (/bac/.test(k) ? 'Au garage, une carte murale montre où se trouve le poste électrique, et deux façons d’y monter.' : /poste|garage/.test(k) ? 'Deux chemins y mènent : une route longue et large, ou une piste courte mais basse.' : /postale|belv|motel/.test(k + t) ? 'Comparez le dessin avec la vue depuis les hauteurs, au-dessus du village.' : null);
   const tracer = (e: Etape) => { api.waypoint(lieuDe(e)); ui.toast(`Repère posé : ${e.lieu}`); };
   return <Sheet title="Carnet" sub="Journal de route" shape="double"><div className="page gauche"><h3>À faire</h3><ol className="etapes-liste">{suite.map((e) => { const la = e.id === encours; return <li key={e.id} className={e.fait ? 'faite' : la ? 'encours' : 'avenir'}><i aria-hidden="true">{e.fait ? <Icon n="coche" size={20} /> : e.rang}</i><div><b>{e.titre}</b><small>{e.fait ? 'Fait' : e.lieu}</small>{la && <><p>{e.aide}</p><p className="route-reste">{reste > 0 && `${km(reste)}, ${mins(sec)}`}</p><div className="rangee"><Btn premier icon="drapeau" onClick={() => tracer(e)}>Y aller</Btn><Btn icon="carte" onClick={() => api.open('carte')}>Carte</Btn></div></>}{e.travail && <button type="button" className="lien" disabled={busy} onClick={() => void run({ k: 'travail', ordre: 'rendre', id: e.travail! })}>Rendre l’annonce</button>}</div></li>; })}</ol>
+      <Equipe />
       {shown && <div className="cadre bac"><h3>{actif ? 'Le bac' : 'Bac des Rives'}</h3><div className="logements">{bac.slots.map((q, i) => <p key={i} className={q ? 'plein' : ''}><i />{q ? <>Batterie {i + 1}, apportée par <b>{q.name}</b></> : `Logement ${i + 1}, vide`}</p>)}</div><p>{bac.active ? 'En service. La traversée raccourcit la route.' : 'Hors tension.'}</p></div>}</div>
     <div className="page droite"><h3>Noté en chemin</h3>
       {!list.length && <div className="vierge"><p>La première page est blanche.</p><p>Examinez un panneau, une carte murale ou le dessous d’un meuble : ce qui mérite d’être retenu s’écrira ici.</p></div>}

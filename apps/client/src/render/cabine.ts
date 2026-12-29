@@ -12,6 +12,8 @@ import { ItemView } from './entities/objets.ts';
 import type { Ctx, Lampe } from './entities/vehicule.ts';
 
 export const CABINE = 1 << 31;
+/** Objet ou véhicule présenté devant le monde. Deux bits : l'œil le voit par le premier, commun à tout le monde ; soleil, phares et lampadaires l'ignorent par celui de la cabine, que rien du monde ne porte. N'exclure une lampe que par CABINE : le premier éteindrait tout le paysage. */
+export const PRESENTE = 0x01000000 | CABINE;
 const L = 1.62, FOND = -1.05, DEVANT = 6, H = 2.75, APPLIQUE = 1.33;
 const DECOR: [ItemKey, Vec3, number][] = [['tapis_rond', [0, 0.004, 0.02], 0.4], ['tabouret', [1.08, 0, -0.55], 0.7], ['valises', [-1.1, 0, -0.62], 0.35]];
 
@@ -32,7 +34,7 @@ export class Cabine {
       // appliques
       ...[-1, 1].flatMap((s) => [cyl('laiton', 0.045, 0.02, [s * APPLIQUE, 1.86, FOND + 0.03], 'z', 20), cyl('laiton', 0.01, 0.1, [s * APPLIQUE, 1.86, FOND + 0.08], 'z', 10), ball('plafonnier', 0.075, [s * APPLIQUE, 1.93, FOND + 0.14], 20)]),
     ];
-    const m = c.mats.mesh('cabine', g, { look: (k) => (k === 'velours' ? { c: '#1d4d47', r: 0.95 } : k === 'creme' ? { c: '#b9a57d', r: 0.9 } : k === 'vert' ? { c: '#2b5a50', r: 0.6 } : k === 'plafonnier' ? { e: 2.2 } : null) }); m.parent = r; this.murs = [m];
+    const m = c.mats.mesh('cabine', g, { look: (k) => (k === 'velours' ? { c: '#2b5852', r: 0.95 } : k === 'creme' ? { c: '#d8c8a0', r: 0.9 } : k === 'vert' ? { c: '#2b5a50', r: 0.6 } : k === 'plafonnier' ? { e: 2.2 } : null) }); m.parent = r; this.murs = [m];
   }
   /** Un meuble par image : la cabine s'ouvre sans à-coup. */
   private meubler() {
@@ -42,11 +44,11 @@ export class Cabine {
   placer(pied: Vector3, cap: number, tour = 0, assis = false) {
     if (this.prete) { if (this.objets.length < DECOR.length) this.meubler(); } else this.prete = true;
     this.root.setEnabled(true); this.root.position.copyFrom(pied); this.root.rotation.y = cap; const siege = this.objets[1]; if (siege) { const t = siege.root, d = DECOR[1]![1]; if (assis) t.position.set(-Math.sin(tour) * 0.04, 0, -Math.cos(tour) * 0.04); else t.position.set(...d); }
-    for (const m of [...this.murs, ...this.objets.flatMap((o) => o.meshes)]) { if (m.layerMask !== CABINE) { m.layerMask = CABINE; m.receiveShadows = false; m.isPickable = false; m.alwaysSelectAsActiveMesh = true; this.c.shadows?.removeShadowCaster(m, false); const h = metaOf(m).hab; if (h) h.amb = 0.8; } if (m.renderingGroupId !== 1) m.renderingGroupId = 1; }
+    for (const m of [...this.murs, ...this.objets.flatMap((o) => o.meshes)]) { if (m.layerMask !== CABINE) { m.layerMask = CABINE; m.receiveShadows = false; m.isPickable = false; m.alwaysSelectAsActiveMesh = true; this.c.shadows?.removeShadowCaster(m, false); const h = metaOf(m).hab; if (h) h.amb = 1; } if (m.renderingGroupId !== 1) m.renderingGroupId = 1; }
   }
   lampes(pied: Vector3, cap: number, taille: number): Lampe[] {
     const s = Math.sin(cap), c = Math.cos(cap), au = (x: number, y: number, z: number): Vec3 => [pied.x + x * c + z * s, pied.y + y, pied.z - x * s + z * c];
-    return [{ p: au(-0.6, taille + 0.3, 1.45), color: [1, 0.94, 0.86], power: 7.5, range: 9 }, { p: au(0.75, taille * 0.72, 1.5), color: [0.88, 0.94, 1], power: 3.6, range: 8 }, { p: au(0, 2.5, FOND + 0.6), color: [1, 0.82, 0.6], power: 1.6, range: 6 }];
+    return [{ p: au(-0.6, taille + 0.3, 1.45), color: [1, 0.94, 0.86], power: 6.6, range: 9 }, { p: au(0.75, taille * 0.72, 1.5), color: [0.88, 0.94, 1], power: 2.4, range: 8 }, { p: au(0, 1.95, FOND + 0.75) /* à hauteur des appliques : ce sont elles qui éclairent le fond */, color: [1, 0.82, 0.6], power: 2.4, range: 7 }];
   }
   cacher() { this.root.setEnabled(false); }
   /** Avant l'ouverture : un meuble de plus ; faux quand tout y est. */

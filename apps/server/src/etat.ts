@@ -1,6 +1,6 @@
 /** État durable du monde : fiches des joueurs, modules, objets, bac. La mémoire fait foi, chaque sauvegarde est un instantané cohérent écrit en une transaction. */
 import { createHash, randomBytes } from 'node:crypto';
-import { accorder, clePseudo, pseudoParDefaut, defaultAvatar, itemDef, humainAleatoire, humainDepuisAvatar, modeleDe, MODELES, START_CREDITS, validerHumain, type Avatar, type CleMoteur, type DonneesHumain, type Recolte, type ItemEnt, type ItemKey, type ItemLoc, type ModuleEnt, type Pose, type Travail, type Vec3 } from '@roader/content';
+import { accorder, clePseudo, pseudoParDefaut, defaultAvatar, itemDef, humainAleatoire, humainDepuisAvatar, modeleDe, MODELES, START_CREDITS, validerHumain, type Avatar, type CleMoteur, type DonneesHumain, type Recolte, type ItemEnt, type ItemKey, type ItemLoc, type ModuleEnt, type Pose, type Quete, type Travail, type Vec3 } from '@roader/content';
 import type { Bac, FerryPhase, JournalEntry, Player, PublicPlayer, Receipt, SelfState } from '@roader/protocol';
 import type { Bd, Requete } from './bd.ts';
 import type { Prises } from './butin.ts';
@@ -33,6 +33,7 @@ export interface Bilan { objets?: number; ramenes?: string[]; /** `par` : identi
 export interface SuiviDeparts { dehors: Record<string, number>; usage: Record<string, number>; missions: Record<string, number>; /** qui s'est servi du convoi d'un absent, et quand (heure du monde) */ emprunts?: Record<string, Record<string, number>> }
 /** Travaux du monde : en cours, et numéros déjà pris ou payés avec leur date. */
 export interface Travaux { cours: Travail[]; faits: Record<string, number> }
+export interface QuetesEnCours { cours: Quete[]; faits: Record<string, number> }
 export interface Drapeaux { carte?: boolean; joueurs: number; graine?: boolean }
 
 /** Nom que prend une partie effacée. */
@@ -71,7 +72,7 @@ export class Etat {
   bac: Bac = { type: 'bac', id: 'bac', rev: 1, slots: [null, null], active: false, since: 0 };
   ferry: FerryPhase & { x: number; z: number } = { from: 'ouest', moving: false, t0: 0, x: 0, z: 0 };
   /** Ponts élévateurs levés : module porté et sa pose exacte au sol. */ ponts: Record<string, { module: string; sol: Pose }> = {};
-  travaux: Travaux = { cours: [], faits: {} };
+  travaux: Travaux = { cours: [], faits: {} }; quetes: QuetesEnCours = { cours: [], faits: {} };
   /** Tout ce qui se personnalise s'achète ou se trouve : ACQUIS=1 l'allume, coupé par défaut. */ readonly acquisOuverts = process.env.ACQUIS === '1';
   /** Interrupteur unique de la récolte et du voile de la carte : coupé par défaut, RECOLTE=1 l'allume. Coupé, rien n'est montré, accepté ni écrit. */ readonly recolteOuverte = process.env.RECOLTE === '1';
   /** Gisements entamés : charges restantes, heure du dernier geste, délai de repousse en heures, place ; retour prévu, dernier à s'être servi. */ gisements: Record<string, { r: number; t: number; h: number; x: number; z: number; p?: number; j?: string }> = {};
@@ -92,7 +93,7 @@ export class Etat {
     this.sherlocks(); this.signatures(); const t = Date.now(); for (const r of await this.bd.lire<{ cle: string; joueur: string | null; jusqua: string | number }>('select * from pseudos_rendus')) if (Number(r.jusqua) > t) this.rendus.set(r.cle, { joueur: r.joueur, jusqua: Number(r.jusqua) }); else this.joindre('delete from pseudos_rendus where cle = $1', [r.cle]);
     for (const r of await this.bd.lire<{ id: string; le: string | number; a: string; b: string; offres: Receipt['offers'] }>('select * from recus order by le desc limit 500')) this.recus.set(r.id, { id: r.id, at: Number(r.le), a: r.a, b: r.b, offers: r.offres });
     for (const r of await this.bd.lire<{ cle: string; valeur: never }>('select * from monde')) {
-      this.neuf = false; if (r.cle === 'epoque') this.epoque = r.valeur; if (r.cle === 'bac') this.bac = r.valeur; if (r.cle === 'ferry') this.ferry = r.valeur; if (r.cle === 'ponts') this.ponts = r.valeur; if (r.cle === 'drapeaux') this.drapeaux = r.valeur; if (r.cle === 'gisements') this.gisements = r.valeur; if (r.cle === 'travaux') this.travaux = r.valeur; if (r.cle === 'decor') this.decor = r.valeur; if (r.cle === 'butin') this.butin = r.valeur; if (r.cle === 'departs') this.departs = r.valeur;
+      this.neuf = false; if (r.cle === 'epoque') this.epoque = r.valeur; if (r.cle === 'bac') this.bac = r.valeur; if (r.cle === 'ferry') this.ferry = r.valeur; if (r.cle === 'ponts') this.ponts = r.valeur; if (r.cle === 'drapeaux') this.drapeaux = r.valeur; if (r.cle === 'gisements') this.gisements = r.valeur; if (r.cle === 'travaux') this.travaux = r.valeur; if (r.cle === 'quetes') this.quetes = r.valeur; if (r.cle === 'decor') this.decor = r.valeur; if (r.cle === 'butin') this.butin = r.valeur; if (r.cle === 'departs') this.departs = r.valeur;
     }
     if (this.butin.dehors) { this.departs.dehors = { ...this.butin.dehors, ...this.departs.dehors }; delete this.butin.dehors; this.sales.monde.add('departs'); this.sales.monde.add('butin'); }
     if (this.neuf) for (const c of ['epoque', 'bac', 'drapeaux']) this.sales.monde.add(c);
@@ -264,7 +265,7 @@ export class Etat {
     if (j.length) lots.push(ecrire('joueurs', j)); if (m.length) lots.push(ecrire('modules', m)); if (o.length) lots.push(ecrire('objets', o));
     for (const [t, l, vivants] of [['objets', s.objets, this.objets], ['modules', s.modules, this.modules]] as const) { const morts = tri(l).filter((k) => !vivants.has(k)); if (morts.length) lots.push({ sql: `delete from ${t} where id in (select jsonb_array_elements_text($1::text::jsonb))`, params: [JSON.stringify(morts)] }); }
     if (rc.length) lots.push(ecrire('recus', rc.map((r) => ({ id: r.id, le: r.at, a: r.a, b: r.b, offres: r.offers })))); if (mv.length) lots.push(ecrire('mouvements', mv));
-    const monde: Record<string, unknown> = { epoque: this.epoque, bac: this.bac, ferry: this.ferry, ponts: this.ponts, drapeaux: this.drapeaux, travaux: this.travaux, gisements: this.gisements, butin: this.butin, decor: this.decor, departs: this.departs }; if (s.monde.size) lots.push(ecrire('monde', tri(s.monde).map((cle) => ({ cle, valeur: monde[cle] }))));
+    const monde: Record<string, unknown> = { epoque: this.epoque, bac: this.bac, ferry: this.ferry, ponts: this.ponts, drapeaux: this.drapeaux, travaux: this.travaux, quetes: this.quetes, gisements: this.gisements, butin: this.butin, decor: this.decor, departs: this.departs }; if (s.monde.size) lots.push(ecrire('monde', tri(s.monde).map((cle) => ({ cle, valeur: monde[cle] }))));
     lots.push(...jt); this.encours = this.bd.lot(lots);
     try { await this.encours; this.erreur = null; }
     catch (e) {

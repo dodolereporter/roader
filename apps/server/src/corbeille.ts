@@ -40,7 +40,7 @@ export class Corbeille {
   jeter(f: Fiche, resume: ResumePartie, cle: string | null, a: { compte: string } | { liens: string[] } | null) {
     const id = f.id; this.partie.congedier(id, a ? 'Cette partie a été effacée. Vous avez 30 jours pour la récupérer' : 'Cette partie a été effacée');
     if (a) { const r: Rebut = { joueur: id, le: Date.now(), cle, compte: 'compte' in a ? a.compte : null, liens: 'liens' in a ? a.liens : [], rendue: false, donnees: { resume, monde: this.etat.copier(id), com: this.com.copier(id) } }; this.ranger(r); this.ecrire(r); this.com.cachees.add(id); }
-    this.com.effacer(id); this.partie.montrerNoms(this.etat.anonymiser(id)); this.partie.retirer(id); this.partie.diffuser('player', this.etat.public(f, false)); if (!a) this.epurer(id);
+    this.partie.quetes.effacer(id); this.com.effacer(id); this.partie.montrerNoms(this.etat.anonymiser(id)); this.partie.retirer(id); this.partie.diffuser('player', this.etat.public(f, false)); if (!a) this.epurer(id);
   }
   /** Une partie effacée pour de bon ne survit pas non plus dans la copie d'une autre. */
   private epurer(id: string) {

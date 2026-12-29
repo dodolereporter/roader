@@ -147,6 +147,7 @@ export function choose(x: Ctx): Choice {
       if (i.def === 'carte' && !x.read.has('carte-postale')) { out.primary = opt(PLACES['carte-postale']!, { k: 'examiner', what: 'carte-postale' }, 'page'); out.secondary = take; }
       else if (sAllume(i.def) && i.def !== 'radio' && !eclaireEnOuvrant(i.def)) { out.primary = opt(i.state.on ? (d.light ? 'Éteindre' : 'Arrêter') : d.light ? 'Allumer' : 'Mettre en marche', { k: 'utiliser', item: i.id, set: { on: !i.state.on } }, 'lampe'); out.secondary = take; }
       else if (d.open) { out.primary = opt(i.state.open ? d.open.unverb : d.open.verb, { k: 'utiliser', item: i.id, set: { open: !i.state.open } }, 'poser'); if (!i.state.open) out.secondary = take; else if (rangeDe(i.def)) { const n = dedans(x.items.values(), i.id).length; out.secondary = { label: n ? `Voir dedans (${n})` : 'Voir dedans', run: () => { casierVise.id = i.id; x.open('consigne'); } }; } }
+      else if (i.fret) { if (take) take.label = `Prendre : ${i.fret.nom}`; out.primary = take; } // charge confiée : on l'emporte, on ne fouille pas dedans
       else if (rangeDe(i.def)) { const n = dedans(x.items.values(), i.id).length; out.primary = { label: n ? `Voir dedans (${n})` : 'Voir dedans', run: () => { casierVise.id = i.id; x.open('consigne'); } }; out.secondary = take; }
       else if (i.def === 'radio') { out.primary = opt(i.state.on ? 'Éteindre la radio' : 'Allumer la radio', { k: 'utiliser', item: i.id, set: { on: !i.state.on } }, 'lampe'); out.secondary = take; }
       else out.primary = take;

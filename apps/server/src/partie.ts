@@ -21,6 +21,7 @@ import { nomLibre } from './noms.ts';
 import { Ponts } from './ponts.ts';
 import { Portee } from './portee.ts';
 import { Travaux } from './travaux.ts';
+import { Quetes } from './quetes.ts';
 import { Recoltes } from './recolte.ts';
 import { Trocs } from './troc.ts';
 
@@ -46,17 +47,17 @@ const lieuProche = (p: Vec3) => lieuxAutour(p[0], p[2], 0).find((f) => Math.abs(
 export class PasPret extends Error { constructor(readonly ou: Vec3[]) { super('Sol en route'); } }
 export class Partie {
   sim = new Sim(); sessions = new Map<string, Session>(); tick = 0; /** horloge du monde, en millisecondes depuis sa première ouverture */ t: number;
-  absents = new Map<string, number>(); chocs: Chocs; bac: TraverseeBac; ponts: Ponts; trocs: Trocs; travaux: Travaux; recolte: Recoltes; degagement: Degagement; renverses = new Renverses(this); remontee = new Dessous(this); butin = new Butin(this); secrets = new Secrets(this); rangement = new Rangement(this); decor = new Decor(this); departs: Departs; readonly portee: Portee; durees = new Float32Array(1200); private kn = 0;
+  absents = new Map<string, number>(); chocs: Chocs; bac: TraverseeBac; ponts: Ponts; trocs: Trocs; travaux: Travaux; quetes: Quetes; recolte: Recoltes; degagement: Degagement; renverses = new Renverses(this); remontee = new Dessous(this); butin = new Butin(this); secrets = new Secrets(this); rangement = new Rangement(this); decor = new Decor(this); departs: Departs; readonly portee: Portee; durees = new Float32Array(1200); private kn = 0;
   private fige = new Map<string, boolean>(); private vuA = new Map<string, Vec3>(); dernierPilote = new Map<string, string>(); private bouge = new Set<string>(); private eau = new Map<string, number>();
   constructor(public etat: Etat) {
-    this.t = this.reel(); this.departs = new Departs(this); this.portee = new Portee(this); this.sim.recolter(etat.recolteOuverte); this.chocs = new Chocs(this); this.trocs = new Trocs(this); this.travaux = new Travaux(this); this.recolte = new Recoltes(this); this.degagement = new Degagement(this); this.bac = new TraverseeBac(this); this.ponts = new Ponts(this);
+    this.t = this.reel(); this.departs = new Departs(this); this.portee = new Portee(this); this.sim.recolter(etat.recolteOuverte); this.chocs = new Chocs(this); this.trocs = new Trocs(this); this.travaux = new Travaux(this); this.quetes = new Quetes(this); this.recolte = new Recoltes(this); this.degagement = new Degagement(this); this.bac = new TraverseeBac(this); this.ponts = new Ponts(this);
   }
   reel() { return Date.now() - this.etat.epoque; }
 
   // -------------------------------------------------------------- envois
   diffuser<K extends keyof ToClient>(k: K, m: ToClient[K], si?: (s: Session) => boolean) { for (const s of this.sessions.values()) if (s.liaison && (!si || si(s))) s.liaison.envoyer(k, m); }
   dire<K extends keyof ToClient>(id: string, k: K, m: ToClient[K]) { this.sessions.get(id)?.liaison?.envoyer(k, m); }
-  info(id: string, text: string) { this.dire(id, 'ev', { k: 'info', text }); }
+  info(id: string, text: string, fil?: string) { this.dire(id, 'ev', { k: 'info', text, ...(fil && { fil }) }); }
   evenement(e: Ev, p: Vec3, r: number) { this.diffuser('ev', e, (s) => dist(this.posMonde(s), p) < r); }
   moi(f: Fiche) { this.etat.sale('joueurs', f.id); this.dire(f.id, 'me', this.etat.prive(f)); }
   present(id: string) { return !!this.sessions.get(id)?.liaison; }
@@ -138,7 +139,7 @@ export class Partie {
   /** Attend que `f` soit vrai, repassé toutes les 30 ms ; faux après `ms`, et l'on fera alors sur place. `fini` : plus la peine d'attendre. Tant que le fil à part livre encore, on patiente jusqu'à `max` : plusieurs arrivées loin de tout se partagent ce fil. */
   async auPret(f: () => boolean, ms: number, fini = () => false, max = ms): Promise<boolean> { const t = Date.now(), fin = t + ms; for (;;) { if (f()) return true; if (this.fermee || fini()) return false; const n = Date.now(); if (n > fin && (n - (fabrique.livre ?? 0) > 4000 || n > t + max)) { console.warn(`Sol pas prêt après ${((n - t) / 1000).toFixed(1)} s : il sera calculé dans le tour de jeu`); return false; } await new Promise((ok) => setTimeout(ok, 30)); } }
   /** Le serveur s'arrête : plus personne n'entre. */ fermee = false;
-  /** Avant de déplacer quelqu'un sur demande : lève `PasPret` tant que le sol manque là-bas, sans avoir rien changé. */ patient = false;
+  /** Avant de déplacer quelqu'un sur demande : lève `PasPret` tant que le sol manque là-bas, sans avoir rien changé. */ patient = false; /** demande déjà acceptée, refaite après l'attente du sol : sa vitesse n'est plus jugée */ accepte = false;
   exiger(...L: Vec3[]) { if (this.patient && !L.map((p) => this.pret(p)).every(Boolean)) throw new PasPret(L); }
   /** Cette personne peut-elle entrer sans rien calculer ? Ne change rien d'elle : tout est relu au moment où elle entre pour de bon. */
   entreePrete(f: Fiche, invite?: string): boolean {
@@ -224,7 +225,7 @@ export class Partie {
     this.chocs.menager(c.map((m) => m.e.id));
   }
   /** Un véhicule posé là serait-il pris dans le décor ? Faux aussi quand les collisions n'y sont pas chargées. */
-  heurte = (q: Pose, s: ModuleSpec): boolean => { const c = toWorld(q, [0, 1.25, 0]); return this.sim.touche(c, q.q, new RAPIER.Cuboid(s.wid / 2 + 0.1, 0.6, s.len / 2 + 0.1)); };
+  heurte = (q: Pose, s: ModuleSpec): boolean => { const h = (Math.max(1.85, s.hei) - 0.3) / 2, c = toWorld(q, [0, 0.3 + h, 0]); /* dès 30 cm : une borne ou un rocher sous une roue compte aussi */ return this.sim.touche(c, q.q, new RAPIER.Cuboid(s.wid / 2 + 0.25, h, s.len / 2 + 0.25)); };
   ranger(c: Module[]) {
     for (const m of c) this.ponts.lacher(m.e.id);
     for (const m of c) { const b = this.corps(m.e.id); if (b) m.e.pose = this.sim.pose(b); m.actif = false; this.etat.sale('modules', m.e.id); }
@@ -443,8 +444,8 @@ export class Partie {
       this.remontee.joueur(s);
       this.decouvrir(s, p); if (this.tick % 60 === 0) this.recolte.devoiler(s);
     }
-    this.departs.suivre(); this.trocs.surveiller(); this.travaux.suivre(1 / 3); this.bac.region(); this.bac.reserve(); this.ponts.veiller(); vivre(this, 1 / 3);
-    if (this.tick % 300 === 0) for (const c of this.convoisActifs()) { const tenu = this.departs.tenu(c); if (tenu || this.resteDehors(c, 30_000)) { this.departs.oublierAvis(c); this.departs.voirie(c); } else this.departs.retirer(c, (a) => !this.resteDehors(c, a)); }
+    this.departs.suivre(); this.trocs.surveiller(); this.travaux.suivre(1 / 3); this.quetes.suivre(); this.bac.region(); this.bac.reserve(); this.ponts.veiller(); vivre(this, 1 / 3);
+    if (this.tick % 300 === 0) for (const c of this.convoisActifs()) { const tenu = this.departs.tenu(c); if (tenu || this.resteDehors(c, 30_000)) { this.departs.oublierAvis(c); this.departs.voirie(c); this.departs.porte(c); } else this.departs.retirer(c, (a) => !this.resteDehors(c, a)); }
   }
   /** Un véhicule à l'eau : on prévient, puis le moteur étouffé s'abîme. */
   private mouille = new Map<string, number>();

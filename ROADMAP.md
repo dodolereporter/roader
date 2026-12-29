@@ -240,7 +240,7 @@ Base appréciée à enrichir sans la dénaturer : la caravane le soir (`docs/cap
 - [ ] Raccords : route et pavés, herbe et sol, bords de lac
 - [x] Roues des remorques : jante invisible de loin, convoi de démonstration enfoncé dans le sol ; test `tests/roues.test.ts`
 - [x] Passages de roue des remorques : plancher, jupe et intérieur découpés autour des pneus
-- [ ] Convois rangés d'office au bord d'une route en pente : deux endroits sur 53 mesurés laissent encore le convoi penché de 22° (médiane 3,6°), vers (-677, -1815) et (-910, -1896) ; y chercher une place plus plate
+- [ ] Convois rangés d'office au bord d'une route en pente : penché de 3,4° en médiane et 9° au pire sur 53 endroits ; jusqu'à 12° sur des lieux au hasard. Restent à voir : plusieurs convois en file sur un serveur chargé, et les petits objets (chaise, caisse) sous un convoi posé
 - [ ] Arrivées : quand l'aire de départ est pleine, les convois se posent sur le bord en pente et glissent une seconde ; prévoir plus de places plates
 - [x] Barrières de route : rondins de bois sur les routes de montagne ; acier usé à réserver aux nationales et autoroutes
 - [ ] Fourgon : tôles bombées, joints, vis, rouille aux bons endroits, poussière, vitres avec reflets et gouttes, rétroviseurs nets

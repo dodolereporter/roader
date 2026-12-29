@@ -2,7 +2,9 @@
  * Travaux : ce qui fait vivre le voyage. Livrer, remorquer, réparer, photographier, rouler en convoi. Tout vient de la graine et de l'heure :
  * serveur et client tirent les mêmes annonces du même lieu, rien n'est posé à la main, personne n'attend au bout. Le serveur seul juge et paie.
  */
-import { ANNONCES, periodeTravaux, primeDe, rondPrime, type CleModele, type GenreTravail, type ItemKey, type LieuTravail, type ModuleKind, type Offre, type Vec3 } from '@roader/content';
+import type { MondeGen } from './gen/monde.ts';
+import { aTableau } from './place-livraison.ts';
+import { ANNONCES, primeQuete, type OffreQuete, periodeTravaux, primeDe, rondPrime, type CleModele, type GenreTravail, type ItemKey, type LieuTravail, type ModuleKind, type Offre, type Vec3 } from '@roader/content';
 import { actif } from './actif.ts';
 import type { Canton, GenreLieu, Lieu } from './gen/canton.ts';
 import { accesTrajet, planTrajet, raccorder, tronconTrajet, type Pt } from './gen/trajet.ts';
@@ -75,6 +77,21 @@ export function annonce(l: LieuTravail, periode: number, k: number): Offre | nul
   });
 }
 export const annonces = (l: LieuTravail, periode: number): Offre[] => Array.from({ length: ANNONCES }, (_, k) => annonce(l, periode, k)).filter((o) => o !== null);
+/** Rayon des premiers villages autour du départ, en mètres. */ const PRES_DEPART = 8000;
+const memoQ = new Map<string, OffreQuete | null>(), LOTS: [string, string][] = [['isolateurs', 'fusibles'], ['bobines de câble', 'contacteurs'], ['relais', 'porcelaines']];
+export const queteConnue = (id: string) => memoQ.get(id);
+export const retenirQuete = (id: string, o: OffreQuete | null) => { if (memoQ.size > 200) memoQ.delete(memoQ.keys().next().value!); memoQ.set(id, o); };
+/** Papier à plusieurs : un tableau sur deux environ, à chaque période. */
+export function queteDe(l: LieuTravail, periode: number): OffreQuete | null {
+  const id = `${periode}|q|${l.id}`; if (!actif) return null; const vu = memoQ.get(id); if (vu !== undefined) return vu;
+  const o = ((): OffreQuete | null => {
+    const u = tirage(actif!.gen.graine + id); if (u() > 0.85 || !aTableau(actif!.gen as MondeGen, l.id, l.p[0] + actif!.ox, l.p[2] + actif!.oz)) return null; const de = lieuGen(l.id, l.p); if (!de) return null; const ici = local(de);
+    // une première quête se fait en dix minutes : courte presque toujours autour du départ, une fois sur deux ailleurs
+    const court = u() < (Math.hypot(l.p[0], l.p[2]) < PRES_DEPART ? 0.9 : 0.5); let la: LieuTravail | null = null, c: ReturnType<typeof chemin> = null; for (let n = 0; n < (court ? 6 : 1) && !la; n++) { const b = but(de, CIBLES.reparer, court ? 0 : 0.8, court ? 1.6 : 3, u); if (!b) continue; const q = local(b), k = chemin(ici.p, q.p); if (k && (court ? k.metres >= 4000 && k.metres <= 8000 : k.metres <= 25_000)) { la = q; c = k; } }
+    if (!la || !c) return null;
+    const lots = LOTS[Math.floor(u() * LOTS.length)]!; return { id, de: ici, vers: la, ...c, prime: primeQuete(c.minutes), titre: 'Rallumer la ligne', lots, kg: 22, texte: `${la.label}, ${km(c.metres)}. À plusieurs\u00a0: deux lots à livrer.` };
+  })(); retenirQuete(id, o); return o;
+}
 /** Une carcasse sur trois garde une note sous son pare-soleil : une course plus lointaine, mieux payée. */
 export function noteDe(spot: string, p: ArrayLike<number>, periode: number): Offre | null {
   if (!actif || /^tas:(?!voiture_bachee)/.test(spot)) return null; /* un moteur au sol ou une benne n'ont pas de pare-soleil */ const id = `${periode}|note|${spot}`; return garder(id, () => { const u = tirage(actif!.gen.graine + id); if (u() > 0.34) return null; const l = lieuAutour(p, 120), de = l && lieuGen(l.id, l.p); return de ? composer(id, u() < 0.5 ? 'remorque' : 'photo', de, 1, 3, u, 1.3) : null; });
