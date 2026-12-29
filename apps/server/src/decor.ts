@@ -36,9 +36,9 @@ export class Decor {
     const i = e.creerObjet(def, f.id, { at: 'main', player: f.id }, o.teinte ?? itemDef(def).color, o.ou, { ramasse: place }); const t = this.maintenant(), ici = Object.values(this.l).filter((q) => q.s === o.lieu); this.l[place] = { t, r: heureRetour(place, 0, t, /* ils guident le premier trajet : vite revenus */ o.cle.startsWith('panneau_garage') ? 2 : RETOUR_H, presentsDe([...ici, { j: f.id, t }], t), ici.map((q) => q.r)), y: Math.round(o.p[1] * 100) / 100, j: f.id, s: o.lieu, n: o.total }; e.sale('monde', 'decor'); e.mouvement({ genre: 'trouvaille', joueur: f.id, bien: i.id, vers: f.id });
     s.origine = null; this.dire([place], true); P.sim.retirer(place, ...lieuDecor(place)); P.majObjet(i);
   }
-  /** Reposé là où il était : il redevient du décor, et la place n'est plus à regarnir. */
+  /** Reposé là où il était : il redevient du décor, et la place n'est plus à regarnir. Plein, il reste un meuble posé, avec les affaires de chacun. */
   rendre(i: ItemEnt): string | void {
-    const k = i.ramasse, l = i.loc; if (!k || !this.l[k] || l.at !== 'monde' || i.state.open || i.tag.restored || i.tag.signed.length) return; const [x, , z] = lieuDecor(k); if (Math.hypot(l.p[0] - x, l.p[2] - z) > 0.35 || Math.abs(l.p[1] - this.l[k]!.y) > 0.4) return;
+    const k = i.ramasse, l = i.loc; if (!k || !this.l[k] || l.at !== 'monde' || i.state.open || i.tag.restored || i.tag.signed.length || this.p.etat.objetsDe(i.id).length) return; const [x, , z] = lieuDecor(k); if (Math.hypot(l.p[0] - x, l.p[2] - z) > 0.35 || Math.abs(l.p[1] - this.l[k]!.y) > 0.4) return;
     this.p.etat.oublier('objets', i.id); this.p.sim.objet(i.id, null); this.p.portee.effacer(i.id); this.revenir(k); return 'Remis à sa place';
   }
   private revenir(k: string) { delete this.l[k]; this.p.etat.sale('monde', 'decor'); if (this.effaces.has(k)) return; this.p.sim.remettre(k); this.dire([k], false); }

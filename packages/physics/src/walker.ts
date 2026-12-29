@@ -9,6 +9,7 @@ export interface WalkState { p: Vec3; vy: number; ground: boolean; crouch: boole
 /** Pieds à cette profondeur : on ne touche plus, on nage. FLOTTE : l'œil affleure. */
 export const NAGE = 1.2, FLOTTE = 1.42, PLONGE = 7;
 export const EYE = 1.62, EYE_LOW = 0.95, RADIUS = 0.26;
+/** place qu'il faut à quelqu'un debout, un peu au-dessus du sol pour ignorer la pente */ const PLACE = new RAPIER.Capsule(0.5, 0.22);
 
 /** Seuil de la porte. Un modèle du garage a sa porte en retrait de la caisse : on entre et on sort au ras de celle-ci. */
 const outXZ = (l: Layout, s: { wid: number; len: number }): { nx: number; nz: number; px: number; pz: number } => {
@@ -58,14 +59,35 @@ export class WalkerCtl {
     } else { if (prof > 0.35) { const f = 1 - Math.min(0.62, (prof - 0.35) * 0.75); dx *= f; dz *= f; } s.nx = dx; s.nz = dz; s.vy = s.ground && !i.jump ? -1.5 : s.vy - 13 * DT; if (i.jump && s.ground) s.vy = prof > 0.6 ? 3.6 : 4.6; }
     const half = i.crouch ? 0.24 : 0.55; this.col.setHalfHeight(half);
     const g = this.sim.groupeA(s.p); if (!g) { s.p = [s.p[0] + dx + (platform?.x ?? 0), s.p[1], s.p[2] + dz + (platform?.z ?? 0)]; s.vy = 0; return 0; } // sol pas encore là
+    if (this.sim.sansSol(s.p)) { s.p = [s.p[0] + (platform?.x ?? 0), s.p[1], s.p[2] + (platform?.z ?? 0)]; s.vy = 0; return 0; } // sa tuile manque encore : on attend sur place
     this.col.setTranslation({ x: s.p[0] - g.dx, y: s.p[1] + half + RADIUS + 0.03 - g.dy, z: s.p[2] - g.dz });
-    const figes = this.figer(s.p); try {
-      this.ctl.computeColliderMovement(this.col, { x: dx, y: s.vy * DT, z: dz }, RAPIER.QueryFilterFlags.EXCLUDE_SENSORS, WALK_GROUPS, (c) => c.handle !== this.col.handle && !this.sim.dedans(c.handle, s.p, RADIUS - 0.04));
+    let bute = false; const figes = this.figer(s.p), va = (x: number, z: number) => this.ctl.computeColliderMovement(this.col, { x, y: s.vy * DT, z }, RAPIER.QueryFilterFlags.EXCLUDE_SENSORS, WALK_GROUPS, (c) => { if (c.handle === this.col.handle) return false; bute ||= this.sim.surPieds(c.handle, s.p); return !this.sim.dedans(c.handle, s.p, RADIUS - 0.04); }); try {
+      va(dx, dz);
+      // un objet à hauteur des pieds : si l'on est pris dedans (lâché sur nous, ou arête entamée), on s'écarte par une issue libre, pas à pas, sans jamais s'y enfoncer
+      const calme = l < 0.1 && s.vy <= 0, hors = bute && !nage ? this.sim.sortie(s.p, calme ? RADIUS + 0.025 /* immobile : jusqu'au sol, pas en équilibre sur l'arête */ : RADIUS - 0.04, calme, (x, z) => !this.sim.touche([x, s.p[1] + 0.95, z], [0, 0, 0, 1], PLACE, WALK_GROUPS) && !!this.sim.rayon([x, s.p[1] + 0.5, z], [0, -1, 0], 1.1) /* jamais vers un vide */) : null;
+      if (hors) { const d = Math.hypot(hors[0], hors[1]) || 1, ox = hors[0] / d, oz = hors[1] / d, pousse = Math.min(d + 0.002, 1.3 * DT), k = pousse - Math.min(0, dx * ox + dz * oz); va(dx + ox * k, dz + oz * k);
+        const q = this.ctl.computedMovement(); if (q.x * ox + q.z * oz < pousse * 0.3 && l > 0.1) va(dx, dz); } // l'issue se referme : on traverse l'objet plutôt que d'y rester coincé
     } finally { for (const k of figes) k.setBodyType(RAPIER.RigidBodyType.KinematicPositionBased, false); }
     const m = this.ctl.computedMovement(); s.ground = this.ctl.computedGrounded(); if (s.ground && s.vy < 0) s.vy = 0;
     s.p = [s.p[0] + m.x + (platform?.x ?? 0), s.p[1] + m.y, s.p[2] + m.z + (platform?.z ?? 0)]; // porté d'un bloc par le bac : le contrôleur n'a que ses propres pas à juger
     if (s.p[1] < -60) s.p[1] = 60;
     return 0;
+  }
+  private plan = { cle: '', libre: new Uint8Array(0), nx: 0, nz: 0 };
+  /** Aucun chemin ne mène de là à la porte : les objets qui ferment l'allée se laissent alors traverser, personne ne reste enfermé. Le plan ne se refait que si un objet a bougé. */
+  private enferme(lay: Layout, spec: Mod['spec'], objets: ItemEnt[], x: number, z: number): boolean {
+    const I = lay.inside!, D = lay.door!, G = 0.08, R = 0.2, sol = solDe(lay), nx = Math.max(1, Math.floor((I.x1 - I.x0 - 2 * R) / G) + 1), nz = Math.max(1, Math.floor((I.z1 - I.z0 - 2 * R) / G) + 1), X = (i: number) => I.x0 + R + i * G, Z = (j: number) => I.z0 + R + j * G;
+    let cle = `${spec.kind},${spec.modele ?? ''},${nx},${nz},${D.side},${D.at},${D.x ?? 0}`; for (const o of objets) if (o.loc.at === 'module') cle += `|${o.def}${o.state.open ? 1 : 0}${o.state.feet ? 1 : 0},${o.loc.p.join()},${o.loc.yaw}`;
+    if (this.plan.cle !== cle) {
+      // 0 : fermé, 1 : praticable, 2 : relié à la porte
+      const c = new Uint8Array(nx * nz).fill(1), fermer = (x0: number, x1: number, z0: number, z1: number) => { for (let i = 0; i < nx; i++) if (X(i) > x0 && X(i) < x1) for (let j = 0; j < nz; j++) if (Z(j) > z0 && Z(j) < z1) c[i * nz + j] = 0; };
+      for (const f of lay.piece?.fixes ?? []) if (f.y1 - sol >= 0.4) fermer(f.x0 - 0.12, f.x1 + 0.12, f.z0 - 0.12, f.z1 + 0.12);
+      for (const o of objets) { if (o.loc.at !== 'module' || !pleinABord(o, sol)) continue; const t = itemSize(o), [fx, fz] = footprint(t, o.loc.yaw), [a, b, d] = o.loc.p; if (b > sol + 1.7 || b + t[1] <= sol + 0.36 /* on l'enjambe ou on saute dessus */) continue; fermer(a - fx - R * 0.7, a + fx + R * 0.7, d - fz - R * 0.7, d + fz + R * 0.7); }
+      const L: number[] = [], r = D.side === 'droite'; for (let i = 0; i < nx; i++) for (let j = 0; j < nz; j++) if (c[i * nz + j] === 1 && (r ? i === nx - 1 && Math.abs(Z(j) - D.at) < D.w / 2 - 0.1 : j === 0 && Math.abs(X(i) - (D.x ?? 0)) < D.w / 2 - 0.1)) { c[i * nz + j] = 2; L.push(i * nz + j); }
+      while (L.length) { const k = L.pop()!, i = Math.floor(k / nz), j = k % nz; for (const [a, b] of [[i - 1, j], [i + 1, j], [i, j - 1], [i, j + 1]] as const) if (a >= 0 && b >= 0 && a < nx && b < nz && c[a * nz + b] === 1) { c[a * nz + b] = 2; L.push(a * nz + b); } }
+      this.plan = { cle, libre: c, nx, nz };
+    }
+    const i0 = Math.round((x - I.x0 - R) / G), j0 = Math.round((z - I.z0 - R) / G); for (let i = Math.max(0, i0 - 1); i <= Math.min(nx - 1, i0 + 1); i++) for (let j = Math.max(0, j0 - 1); j <= Math.min(nz - 1, j0 + 1); j++) if (this.plan.libre[i * nz + j] === 2) return false; return true;
   }
   private aboard(s: WalkState, dx: number, dz: number, i: WalkInput, ent: (id: string) => ModuleEnt | undefined, items: (id: string) => ItemEnt[]): number {
     const m = this.sim.mods.get(s.aboard!), e = ent(s.aboard!), ins = m?.lay.inside;
@@ -81,21 +103,21 @@ export class WalkerCtl {
     }
     const mr = open && stop && inDoor ? 0 : R;
     x = Math.min(Math.max(x, ins.x0 + R), ins.x1 - (r ? mr : R)); z = Math.min(Math.max(z, ins.z0 + (r ? R : mr)), ins.z1 - R);
-    let floor = solDe(m.lay);
+    let floor = solDe(m.lay), clos: boolean | null = null;
     for (const f of m.lay.piece?.fixes ?? []) {
       const fx = (f.x1 - f.x0) / 2, fz = (f.z1 - f.z0) / 2, ix = (f.x0 + f.x1) / 2, iz = (f.z0 + f.z1) / 2, B = 0.12, px = fx + B - Math.abs(x - ix), pz = fz + B - Math.abs(z - iz); if (px <= 0 || pz <= 0) continue;
       if (f.y1 <= y + 0.05) { floor = Math.max(floor, f.y1); continue; } if (f.y1 - y < 0.2) { floor = Math.max(floor, f.y1); continue; }
       if (px < pz) x += Math.sign(x - ix || 1) * px; else z += Math.sign(z - iz || 1) * pz;
     }
     for (const it of items(m.id)) {
-      if (it.loc.at !== 'module') continue; const sz = itemSize(it); if (itemDef(it.def).wall || sz[0] * sz[2] < 0.12) continue;
+      if (it.loc.at !== 'module' || !pleinABord(it, y)) continue; const sz = itemSize(it), petit = sz[0] * sz[2] < 0.12;
       const [fx, fz] = footprint(sz, it.loc.yaw), [ix, iy, iz] = it.loc.p, top = iy + sz[1], ex = x - ix, ez = z - iz;
       if (Math.abs(ex) < fx + R * 0.7 && Math.abs(ez) < fz + R * 0.7) {
-        if (top <= y + 0.05) { floor = Math.max(floor, top); continue; }
+        if (top <= y + 0.05 || petit && top - y < 0.34 /* bidon, coussin : on monte dessus, il ne barre pas l'allée */) { floor = Math.max(floor, top); continue; }
         if (iy > y + 1.7) continue;
         // un occupant déjà dans l'emprise peut toujours s'en dégager
         const px = fx + R * 0.7 - Math.abs(ex), pz = fz + R * 0.7 - Math.abs(ez), was = Math.abs(wasIn[0]! - ix) < fx + R * 0.7 - 0.03 && Math.abs(wasIn[1]! - iz) < fz + R * 0.7 - 0.03;
-        if (was) continue; if (px < pz) x += Math.sign(ex || 1) * px; else z += Math.sign(ez || 1) * pz;
+        if (was || (clos ??= this.enferme(m.lay, m.spec, items(m.id), wasIn[0]!, wasIn[1]!))) continue; if (px < pz) x += Math.sign(ex || 1) * px; else z += Math.sign(ez || 1) * pz;
       }
     }
     x = Math.min(Math.max(x, ins.x0 + R), ins.x1 - (r ? mr : R)); z = Math.min(Math.max(z, ins.z0 + (r ? R : mr)), ins.z1 - R);
@@ -103,6 +125,8 @@ export class WalkerCtl {
     s.p = [x, y, z]; return 0;
   }
 }
+/** À bord, cet objet a-t-il un volume pour qui a les pieds à cette hauteur ? */
+const pleinABord = (it: ItemEnt, y: number): boolean => { if (it.loc.at !== 'module' || itemDef(it.def).wall) return false; const s = itemSize(it); return s[0] * s[2] >= 0.12 || s[1] >= 0.08 && (Math.max(s[0], s[2]) >= 0.2 || s[1] >= 0.35) && it.loc.p[1] <= y + 0.35; };
 export function walkWorld(sim: Sim, s: WalkState, yaw: number): { p: Vec3; yaw: number } {
   const m = s.aboard ? sim.mods.get(s.aboard) : null; if (!m) return { p: s.p, yaw };
   const q: Pose = sim.pose(m); return { p: toWorld(q, s.p), yaw: wrap(yaw + yawOf(q.q)) };

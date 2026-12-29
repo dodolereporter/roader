@@ -9,7 +9,7 @@ import { Light } from '@babylonjs/core/Lights/light.js';
 import { PointLight } from '@babylonjs/core/Lights/pointLight.js';
 import { SpotLight } from '@babylonjs/core/Lights/spotLight.js';
 import { TransformNode } from '@babylonjs/core/Meshes/transformNode.js';
-import type { AbstractMesh, Camera, Mesh, Scene } from '@babylonjs/core';
+import type { AbstractMesh, Camera, Mesh, Node, Scene } from '@babylonjs/core';
 import { isBox, isCar, itemDef, pieceMeca, seBoit, surPlanche, montageHabitacle, posteBord, type CleMoteur, type DonneesHumain, type ItemEnt, type ModuleEnt, type Pose, type Vec3 } from '@roader/content';
 import type { CreateEntityView, EntityView, Env, Pick, Quality, WorldView } from '../api.ts';
 import { Cockpit } from './cockpit.ts';
@@ -36,7 +36,7 @@ export interface EntityViewPlus extends EntityView {
   /** construit d'un trait tout ce qui était étalé */ finir(): void; /** le même travail par tranches ; faux quand il n'en reste plus */ avancer(ms: number): boolean; /** bâtit tout de suite le corps du joueur local, au lieu d'attendre la première image */ incarner(id: string): void; readonly occupe: boolean;
   portiere(module: string, place: number, qui: string, entre: boolean): void; presser(oui: boolean): void; /** hauteur du sol sous un point, pour y poser chaque pied */ solDesPieds?(f: (x: number, y: number, z: number) => number | null): void;
   /** couche un objet au sol selon la pente du terrain */ coucher(id: string, px: number, pz: number): void;
-  setQuality(q: Quality): void; retros(c: 'auto' | 'legers' | 'detailles', echelle: number): void; dispose(): void; node(id: string): TransformNode | null; vehicule(id: string): ModuleView | null; readonly sherlock: SherlockPoses; /** vraie place d'un point de la planche de bord, selon la carrosserie ; null ailleurs */ bord(module: string, p: Vec3, def?: string): Vec3 | null; /** Trouvaille à proximité : un Sherlock posé sort sa loupe. */ indice(on: boolean): void; ecranGps(e: EcranGps | null): void; /** Lampe du présentoir, servie par une des lampes du jeu. */ presente: boolean; studio: Lampe | Lampe[] | null; readonly ctx: Ctx; stats(): { files: Record<string, number>; missing: string[]; modules: number; items: number; meshes: number };
+  setQuality(q: Quality): void; retros(c: 'auto' | 'legers' | 'detailles', echelle: number): void; dispose(): void; premier(m: Node): boolean; node(id: string): TransformNode | null; vehicule(id: string): ModuleView | null; readonly sherlock: SherlockPoses; /** vraie place d'un point de la planche de bord, selon la carrosserie ; null ailleurs */ bord(module: string, p: Vec3, def?: string): Vec3 | null; /** Trouvaille à proximité : un Sherlock posé sort sa loupe. */ indice(on: boolean): void; ecranGps(e: EcranGps | null): void; /** Lampe du présentoir, servie par une des lampes du jeu. */ presente: boolean; studio: Lampe | Lampe[] | null; readonly ctx: Ctx; stats(): { files: Record<string, number>; missing: string[]; modules: number; items: number; meshes: number };
 }
 const same = (a: Pick, b: Pick | undefined) => { if (!b || a.t !== b.t) return false; const x = a as Record<string, unknown>, y = b as Record<string, unknown>; return Object.keys(x).every((k) => x[k] === y[k]); };
 type Demande = Lampe & Source;
@@ -183,6 +183,8 @@ class Entities implements EntityViewPlus {
   studio: Lampe | Lampe[] | null = null; get ctx() { return this.c; }
   meshesOf(id: string): AbstractMesh[] { return this.mods.get(id)?.meshes ?? this.items.get(id)?.meshes ?? this.peds.get(id)?.v.all() ?? []; }
   vehicule(id: string) { return this.mods.get(id) ?? null; }
+  /** À préparer avant le décor : ce qui tient à un véhicule ou à un personnage. */
+  premier(m: Node) { let n = m; while (n.parent) n = n.parent; for (const v of this.mods.values()) if (v.root === n) return true; for (const p of this.peds.values()) if (p.v.root === n) return true; return false; }
   node(id: string) { return this.mods.get(id)?.root ?? this.items.get(id)?.root ?? this.peds.get(id)?.v.root ?? null; }
   /** Remorques tirées par ce véhicule, de la plus proche à la dernière. */
   private attelage(m: ModuleView): ModuleView[] { const l: ModuleView[] = []; let id = m.ent.id; for (let i = 0; i < 12; i++) { let s: ModuleView | null = null; for (const v of this.mods.values()) if (v.ent?.tow === id && v.built) { s = v; break; } if (!s) break; l.push(s); id = s.ent.id; } return l; }

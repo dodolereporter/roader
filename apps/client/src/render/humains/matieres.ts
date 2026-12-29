@@ -11,7 +11,7 @@ import { abandonner, type Envois } from './envoi.ts';
 import type { MetaPiece } from './habit.ts';
 import { hex, lin, type V } from './math.ts';
 import { MOTIFS_HUMAIN, type PieceHumain } from './donnees.ts';
-import { GLSL_REPERE } from './peau.ts';
+import { GLSL_REPERE, parLampe } from './peau.ts';
 
 /** Nombre de répétitions de la trame par mètre, et force du relief. */
 const MATS = ['laine', 'eponge', 'jersey', 'toile', 'denim'];
@@ -103,7 +103,7 @@ class PluginPoil extends MaterialPluginBase {
   override getCustomCode(type: string): Record<string, string> | null {
     if (type !== 'fragment') return null;
     return {
-      CUSTOM_FRAGMENT_DEFINITIONS: `vec3 hTan;float hVar;float hProf;
+      CUSTOM_FRAGMENT_DEFINITIONS: `vec3 hTan;float hVar;float hProf;vec3 hReflet;vec3 hLueur;
 float hNiv(){return log2(max(length(vec2(dFdx(vAlbedoUV.x),dFdy(vAlbedoUV.x)))*1024.,.5));}
 ${GLSL_REPERE}`,
       '!vec3 surfaceAlbedo=albedoOpacityOut\\.surfaceAlbedo;float alpha=albedoOpacityOut\\.alpha;': `vec3 surfaceAlbedo=vec3(0.);float alpha=1.;{
@@ -115,15 +115,14 @@ float ha=albedoTexture.r;hVar=albedoTexture.g;float prof=albedoTexture.b*mix(.42
 ha=clamp(ha*hG.y*(1.+.10*max(0.,hNiv())+.55*max(0.,hNiv()-3.2)),0.,1.);if(ha<.10)discard;alpha=ha;
 {float ni=hNiv();hVar=mix(.5,hVar,clamp(1.25-ni*.45,.12,1.));}float bout=1.-vAlbedoUV.y;vec3 c=mix(hC.rgb,hP.rgb,smoothstep(.2,1.,bout));float gr=smoothstep(1.-hC.a-.12,1.-hC.a+.12,fract(hVar*7.31+.13));if(hC.a>.01)c=mix(c,vec3(.44,.43,.42),gr*.85);
 c*=mix(.55,2.1,hVar*hVar);c*=mix(.35,1.,prof);hProf=prof;surfaceAlbedo=c;}`,
-      CUSTOM_FRAGMENT_BEFORE_LIGHTS: `{mat3 b=repereUV(normalW,vPositionW,vAlbedoUV);hTan=normalize(b[1]);float dec=(hVar-.5)*.5;normalW=normalize(normalW+hTan*dec*.35+b[0]*(hVar-.5)*.45);}`,
+      // une mèche prise par la tranche n'est pas un miroir : sans cela, une lampe derrière la tête blanchit les pointes ; le reflet rasant reste faible et prend la teinte du cheveu, un peu plus vif sur les cheveux noirs qui sinon s'éteignent
+      '!vec3 specularEnvironmentR90=reflectivityOut\\.colorReflectanceF90;': `{vec3 ras=mix(vec3(1.),surfaceAlbedo/max(max(surfaceAlbedo.r,max(surfaceAlbedo.g,surfaceAlbedo.b)),1e-4),.7)*(.05+.09*hProf)*mix(2.4,1.,smoothstep(.015,.09,max(surfaceAlbedo.r,max(surfaceAlbedo.g,surfaceAlbedo.b))));reflectivityOut.colorReflectanceF90*=ras;reflectivityOut.reflectanceF90*=ras;}vec3 specularEnvironmentR90=reflectivityOut.colorReflectanceF90;`,
+      // deux reflets le long de la mèche, un clair puis un teinté, pour chaque lampe : ce sont eux qui font luire un cheveu noir
+      ...parLampe(`hLueur=vec3(0.);{vec3 h=preInfo.H;vec3 t1=normalize(hTan+normalW*(.10+(hVar-.5)*.25)),t2=normalize(hTan-normalW*(.12-(hVar-.5)*.3));float a1=dot(t1,h),a2=dot(t2,h);float s1=pow(max(1.-a1*a1,0.),70.),s2=pow(max(1.-a2*a2,0.),22.);float nd=dot(normalW,preInfo.L),nl=clamp(nd*.6+.4,0.,1.)*(.3+.7*smoothstep(-.25,.45,nd)); // à contre-jour, les pointes ne blanchissent pas
+hLueur=LAMPE*preInfo.attenuation*nl*((vec3(.016)+surfaceAlbedo*.36)*s1+(vec3(.006,.0052,.0046)+surfaceAlbedo*.30)*s2)*hProf*hG.x;}`, 'hReflet+=hLueur*shadow;'),
+      CUSTOM_FRAGMENT_BEFORE_LIGHTS: `hReflet=vec3(0.);{mat3 b=repereUV(normalW,vPositionW,vAlbedoUV);hTan=normalize(b[1]);float dec=(hVar-.5)*.5;normalW=normalize(normalW+hTan*dec*.35+b[0]*(hVar-.5)*.45);}`,
       CUSTOM_FRAGMENT_BEFORE_FINALCOLORCOMPOSITION: `
-#ifdef DIRLIGHT0
-{vec3 l=normalize(-light0.vLightData.xyz);vec3 h=normalize(l+viewDirectionW);vec3 t1=normalize(hTan+normalW*(.10+(hVar-.5)*.25)),t2=normalize(hTan-normalW*(.12-(hVar-.5)*.3));float a1=dot(t1,h),a2=dot(t2,h);float s1=pow(max(1.-a1*a1,0.),70.),s2=pow(max(1.-a2*a2,0.),22.);float nl=clamp(dot(normalW,l)*.6+.4,0.,1.);
-#ifdef SHADOW0
-nl*=shadow;
-#endif
-finalDiffuse+=light0.vLightDiffuse.rgb*nl*((vec3(.010)+surfaceAlbedo*.30)*s1+surfaceAlbedo*.30*s2)*hProf*hG.x*vLightingIntensity.x;}
-#endif`,
+finalDiffuse+=hReflet*vLightingIntensity.x;`,
     };
   }
 }

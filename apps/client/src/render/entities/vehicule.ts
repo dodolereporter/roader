@@ -4,7 +4,7 @@ import { Mesh } from '@babylonjs/core/Meshes/mesh.js';
 import { TransformNode } from '@babylonjs/core/Meshes/transformNode.js';
 import { Matrix, Quaternion, Vector3, Vector4 } from '@babylonjs/core/Maths/math.vector.js';
 import { VertexData } from '@babylonjs/core/Meshes/mesh.vertexData.js';
-import type { PBRMaterial, Scene, ShaderMaterial, ShadowGenerator } from '@babylonjs/core';
+import type { PBRMaterial, RenderTargetTexture, Scene, ShaderMaterial, ShadowGenerator } from '@babylonjs/core';
 import { ZONE_LABEL, type Habitacle, type PosteGarniture, type Revetements, type ZoneRevetement, adaptationsDe, CHARNIERE, echappementDe, LIGNES, MOTEURS, COURSE, isCar, layoutOf, mecaDe, noeudCarrosserie, fixationsDe, type Carrosserie, type PlaceCarrosserie, modeleDe, overall, PEDALES, WALL, type Layout, type Mark, type ModuleEnt, type ModuleSpec, type Part, type Pose, type Slot, type Vec3 } from '@roader/content';
 import type { Env, Pick, Quality } from '../api.ts';
 import { ball, bounds, box, cyl, deform, deformer, lathe, merge, surf, tube, xf, type Etapes, type Grp, type Piece } from './geo.ts';
@@ -23,6 +23,8 @@ export interface Motion { /** avertisseur tenu */ corne?: boolean; speed: number
 export interface Lampe { p: Vec3; color: Vec3; power: number; range: number }
 interface Roue { pivot: TransformNode; spin: TransformNode; fin: Mesh; loin: Mesh; steer: boolean; i: number; y: number; dir: number }
 /** Ordre des pièces fixes et emplacement de restauration correspondant. */
+/** Recul des rétroviseurs de côté, en mètres : à leur place de modèle, le montant du pare-brise les cachait au conducteur. */
+const RECUL: Record<string, { G?: number; D?: number }> = { origine: { D: 0.2 }, pickup: { G: 0.1, D: 0.2 }, bus: { G: 0.15, D: 0.2 }, sport: { D: 0.2 }, camion: { D: 0.2 } };
 const FIXE: [string, Slot | null][] = [['caisse', null], ['aileG', 'aileG'], ['aileD', 'aileD'], ['toit', 'toit'], ['face_avant', null], ['pareChocs', 'pareChocs'], ['pareChocs_arriere', 'pareChocs'], ['elargisseur_AVG', 'aileG'], ['elargisseur_AVD', 'aileD'], ['elargisseur_ARG', null], ['elargisseur_ARD', null], ['feux_arriere', null], ['clignotants', null], ['chassis', null], ['plancher', null], ['plaque', null], ['vitres', null], ['retro_G', null], ['retro_D', null], ['roue_secours', 'roues']];
 /** Pièces qu'on ne voit jamais assis à bord : versées à part en « bas », et cachées tant que l'œil est dans la cabine. */
 const DEHORS = /^(chassis|roue_secours|phares_(rondes|carrees)|pareChocs|pareChocs_arriere|feux_arriere|clignotants|elargisseur_\w+|plaque)$/;
@@ -32,6 +34,8 @@ const FINI = { email: { r: 0.32, m: 0 }, nacre: { r: 0.3, m: 0.35 }, alu: { r: 0
 const BOIS = new Set(['bois', 'bois_clair', 'paroi', 'plafond', 'parquet']);
 
 type Usure = (mat: string) => number;
+/** attente la plus longue, en ms, avant de montrer un véhicule refait : pour l'œil du joueur, puis pour ses rétroviseurs */
+const PATIENCE = 12_000, REFLETS = 1500;
 /** Maillage retouchable en place : son usure, les matières qui se bossellent, son décalage dans le véhicule. */
 interface Vif { m: Mesh; cond: Usure; bosse: ((mat: string) => boolean) | null; off: Vec3 }
 /** Pièce peinte versée dans un maillage commun ; `lisse` : jamais bosselée. */
@@ -89,6 +93,19 @@ export class ModuleView {
   /** Avance d'une étape ; faux s'il n'y a plus rien à faire. */
   avancer(presse = this.presse): boolean { const t = this.suite(); if (!t) return false; const av = this.presse; this.presse = presse; try { if (t.next().done) this.travail = null; } finally { this.presse = av; } return true; }
   finir() { this.presse = true; while (this.avancer()); this.presse = false; } private presse = false; get aJour() { return !this.travail && this.vue === this.ent && !this.rebut.length; }
+  /**
+   * Chaque pièce neuve a ses programmes avant l'échange, sinon elle manquerait à l'image. Une vérification par image, jusqu'à ce que tout soit prêt pour
+   * l'œil du joueur : compter les images ne suffit pas, une machine chargée n'en avait pas fini au bout de 90. Puis les rétroviseurs, sans les attendre longtemps.
+   */
+  private *attendre(neufs: Mesh[], anciens: Mesh[]): Etapes {
+    const s = this.c.scene, e = s.getEngine(), t0 = performance.now(); let t1 = 0;
+    const prets = (l: Mesh[], passage: number) => { const avant = e.currentRenderPassId; e.currentRenderPassId = passage; let ok = true; try { for (const m of l) if (!m.isDisposed() && !m.isReady(true)) ok = false; } finally { e.currentRenderPassId = avant; } return ok; };
+    while (!this.presse && performance.now() - t0 < PATIENCE) {
+      const c = s.activeCamera; let ok = !c || prets(neufs, c.renderPassId);
+      if (ok) { t1 ||= performance.now(); if (performance.now() - t1 > REFLETS) return; for (const t of s.textures as RenderTargetTexture[]) if (t.isRenderTarget && t.name.startsWith('retro-')) { const k = t.renderPassId, vus = new Set(anciens.filter((m) => !m.isDisposed() && m.subMeshes?.some((q) => q._getDrawWrapper(k)?.effect)).map((m) => m.name)); if (vus.size && !prets(neufs.filter((m) => vus.has(m.name)), k)) ok = false; } }
+      if (ok) return; this.c.mats.envoi += 1e6; yield;
+    }
+  }
   /** Construit une version neuve sous un nœud caché, puis l'échange d'un coup avec l'ancienne. */
   private *refaire(): Etapes {
     const e = this.ent, geo = this.structure(), liv = this.peinture(), roue = this.chausse(), marques = structuredClone(e.marks), n = Object.create(this) as ModuleView, dit = (o: number) => { this.c.mats.envoi += o; }; let pret = false;
@@ -96,8 +113,7 @@ export class ModuleView {
     try {
       if (liv !== this.livKey) { n.livery = new Livery(this.c.scene, e.spec, this.c.quality); yield* n.livery.peindre(e.spec, marques, dit); }
       if (geo !== this.geoKey) { yield* n.garnir(); if (isCar(e.spec.kind)) yield* n.car(); else if (e.spec.modele) yield* n.remorqueModele(); else yield* n.trailer(); yield; yield* n.roues(); yield* n.ombrer(); n.stock = n.jantes = new Map(); for (const m of n.meshes) this.fix(m); yield;
-        // chaque pièce a ses effets compilés avant l'échange : sinon elle manquerait une image. Une vérification par image, une seconde et demie au plus
-        let reste = [...n.meshes, ...n.glass]; for (let i = 0; i < 90 && !this.presse; i++) { reste = reste.filter((m) => !m.isDisposed() && !m.isReady(true)); if (!reste.length) break; dit(1e6); yield; } }
+        yield* this.attendre([...n.meshes, ...n.glass], [...this.meshes, ...this.glass]); }
       pret = true;
     } finally { if (!pret) { for (const m of [...n.meshes, ...n.glass, ...n.volumes]) { this.c.shadows?.removeShadowCaster(m, false); m.dispose(); } n.corps.dispose(); if (n.livery !== this.livery) n.livery?.dispose(); } }
     // livrée et tôle changent à la même image : peinte aux nouvelles cotes sur l'ancienne coque, la bande sauterait
@@ -130,7 +146,7 @@ export class ModuleView {
     const cle = this.chausse(), n = Object.create(this) as ModuleView; let pret = false; Object.assign(n, vierge(), { ent: this.ent, lay: this.lay, corps: new TransformNode('roues', this.c.scene) }); n.corps.parent = this.corps; n.corps.setEnabled(false);
     try {
       yield* n.garnir(true); yield* n.roues(); n.jantes = new Map(); for (const m of n.meshes) this.fix(m);
-      let reste = n.meshes; for (let i = 0; i < 90 && !this.presse; i++) { reste = reste.filter((m) => !m.isReady(true)); if (!reste.length) break; this.c.mats.envoi += 1e6; yield; }
+      yield* this.attendre(n.meshes, this.wheels.flatMap((w) => [w.fin, w.loin]));
       pret = true;
     } finally { if (!pret) { for (const m of n.meshes) { this.c.shadows?.removeShadowCaster(m, false); m.dispose(); } n.corps.dispose(); } }
     const vieux = new Set<Mesh>(this.wheels.flatMap((w) => [w.fin, w.loin])); for (const m of vieux) { this.c.shadows?.removeShadowCaster(m, false); m.dispose(); } for (const w of this.wheels) w.pivot.dispose();
@@ -199,6 +215,12 @@ export class ModuleView {
   private fix(m: Mesh) { m.doNotSyncBoundingInfo = false; m.cullingStrategy = 1; }
 
   // ------------------------------------------------------------------ utilitaire
+  /** La tête recule, le pied reste vissé où il est et le bras s'incline : reculé d'un bloc, le pied traversait la vitre. */
+  private recule(cote: 'G' | 'D', f: Fn): Fn {
+    const S = this.source, d = RECUL[this.ent.spec.modele ?? 'origine']?.[cote] ?? 0, bras = S.get('retro_' + cote), glace = S.get(`retro_${cote}_glace`); if (!d || !bras || !glace) return f;
+    const bord = (p: Piece) => { let m = 9; for (const g of p.groups) for (let i = 0; i < g.pos.length; i += 3) m = Math.min(m, Math.abs(p.pivot[0] + g.pos[i]!)); return m; }, a0 = bord(bras) + 0.035, a1 = Math.max(a0 + 0.02, bord(glace) - 0.012);
+    return (x, y, z) => { const [a, b, c] = f(x, y, z); return [a, b, c - d * Math.min(1, Math.max(0, (Math.abs(x) - a0) / (a1 - a0)))]; };
+  }
   private *place(p: Piece, f: Fn): Etapes<{ g: Grp[]; pivot: Vec3 }> { const g: Grp[] = []; for (const q of p.groups) { g.push(yield* deformer(xf(q, { p: p.pivot }), f)); yield; } return { pivot: f(...p.pivot), g }; }
   /** Pièces au choix, ajustées à ce véhicule : le milieu s'étire, les bouts gardent leur forme. */
   private *equiper(eq: Carrosserie, out: Morceau[], ext: Fn): Etapes {
@@ -215,7 +237,7 @@ export class ModuleView {
     const e = this.ent, s = e.spec, S = this.source, mod = s.modele ? modeleDe(s.modele) : null, F = this.forme = mod ? formeModele(s) : formeVoiture(s), slot = new Map(FIXE), names = mod ? [...[...this.stock.keys()].filter((n) => !A_PART.test(n)).map((n) => [n, slot.get(n) ?? null]), ...(s.rack ? [['galerie', null]] : [])] as [string, Slot | null][] : [...FIXE, [`phares_${s.lights}`, null], ...(s.rack ? [['galerie', null], ['galerie_charge', null], ['echelle', null]] : [])] as [string, Slot | null][];
     // chaque pièce garde sa rouille et, si elle vient d'ailleurs, sa propre teinte : tout tient en deux maillages
     const bodies: Morceau[] = []; { const eq = this.pieces; if (eq) for (let i = names.length - 1; i >= 0; i--) { const n = names[i]![0]; if (eq.avant && n === 'pareChocs' || eq.arriere && n === 'pareChocs_arriere' || eq.galerie && /^galerie/.test(n) || eq.phares && !mod && n.startsWith('phares_')) names.splice(i, 1); } if (eq) yield* this.equiper(eq, bodies, F.ext); }
-    let ligne: Grp[] = []; for (const [n, q] of names) { let p = S.get(n); if (!p) continue; if (n === 'chassis') { const [reste, l] = detacher(p.groups, (LIGNES[s.modele ?? 'origine'] ?? LIGNES.origine).boites, p.pivot); yield; ligne = (yield* this.place({ ...p, groups: l }, F.ext)).g; p = { ...p, groups: reste }; } const rack = n.startsWith('galerie') || n === 'echelle', pl = yield* this.place(p, n === 'retro_G' || n === 'retro_D' ? F.lat : F.ext); void rack; const part = q ? e.parts[q] : undefined; bodies.push({ g: pl.g.map((g) => (n === 'feux_arriere' && g.mat === 'optique' ? { ...g, mat: 'recul' } : n === 'plancher' && garniture(e.habitacle, 'tapis', g.mat) ? { ...g, mat: 'garni_tapis' } : garniture(e.habitacle, 'ciel', g.mat) ? { ...g, mat: 'garni_ciel' } : g)), slot: q, lisse: n === 'chassis' || n === 'plancher' || n === 'baie_moteur', dehors: DEHORS.test(n), color: part?.color ?? null }); }
+    let ligne: Grp[] = []; for (const [n, q] of names) { let p = S.get(n); if (!p) continue; if (n === 'chassis') { const [reste, l] = detacher(p.groups, (LIGNES[s.modele ?? 'origine'] ?? LIGNES.origine).boites, p.pivot); yield; ligne = (yield* this.place({ ...p, groups: l }, F.ext)).g; p = { ...p, groups: reste }; } const rack = n.startsWith('galerie') || n === 'echelle', pl = yield* this.place(p, n === 'retro_G' || n === 'retro_D' ? this.recule(n === 'retro_G' ? 'G' : 'D', F.lat) : F.ext); void rack; const part = q ? e.parts[q] : undefined; bodies.push({ g: pl.g.map((g) => (n === 'feux_arriere' && g.mat === 'optique' ? { ...g, mat: 'recul' } : n === 'plancher' && garniture(e.habitacle, 'tapis', g.mat) ? { ...g, mat: 'garni_tapis' } : garniture(e.habitacle, 'ciel', g.mat) ? { ...g, mat: 'garni_ciel' } : g)), slot: q, lisse: n === 'chassis' || n === 'plancher' || n === 'baie_moteur', dehors: DEHORS.test(n), color: part?.color ?? null }); }
     if (this.leger) { const i0 = this.meshes.length; yield* this.body('dehors', bodies.filter((b) => b.dehors)); this.dehors.push(...this.meshes.slice(i0)); yield* this.body('caisse', bodies.filter((b) => !b.dehors)); } else yield* this.body('caisse', bodies);
     // démontable : maillage à part, caché quand la ligne n'est plus là, rouillé selon son propre état
     if (ligne.length) { const v = this.vrai; this.ligne = yield* this.add('echappement', ligne, { cond: () => echappementDe(mecaDe(v.ent))?.cond ?? 1, shadow: false }); this.montrerLigne(); }
@@ -251,7 +273,7 @@ export class ModuleView {
     this.centre = mod ? mod.volant! : F.bord(-0.4136, 1.20, 0.62); const pente = mod?.inclinaison ?? 0.5; this.axe.set(0, -Math.sin(pente), Math.cos(pente)); const v = S.get('volant'); if (v) { const n = this.node('colonne', this.centre); n.rotation.x = pente; const r = this.node('volant', [0, 0, 0], n); this.volant = r; this.roue = yield* this.add('volant', v.groups, { parent: r, pick: null, cabin: true, inside: true, cond: 1, look: (m) => garniture(e.habitacle, 'volant', m) }); }
     const ai = S.get('aiguille'); this.needles = []; if (ai) for (const [dial, dy, k] of [['cadran_vitesse', 0, 1.22], ['cadran_tours', 0, 0.9], ['cadran_jauges', 0.008, 0.5], ['cadran_jauges', -0.04, 0.5]] as const) { const q = S.get(dial); if (!q) continue; const o = mod ? q.pivot : F.bord(...q.pivot), n = this.node('aiguille', [o[0], o[1] + dy, o[2] - 0.001]); n.scaling.set(k < 1 ? Math.max(0.7, k) : 1, k, 1); yield* this.add('aiguille', ai.groups, { parent: n, pick: null, cabin: true, inside: true, shadow: false, look: (m) => (m === 'ocre' ? { e: 6 } : null) }); this.needles.push(n); } this.aiguilles(0, 0.8, 0.7, 0.45);
     const cb = this.c.lib.get('canard_bord'); if (cb) yield* this.add('canard', cb.groups, { parent: this.node('canard', F.bord(0.47, cb.pivot[1], cb.pivot[2] - 0.02)), pick: null, cabin: true, inside: true, cond: 1 });
-    for (const [nom, n] of [['C', 'retro_central_glace'], ['G', 'retro_G_glace'], ['D', 'retro_D_glace']] as const) { const p = S.get(n); if (!p) continue; const g = merge((yield* this.place(p, nom === 'C' ? F.rec : F.lat)).g)[0]!, b = bounds([g]), c = [0, 1, 2].map((i) => (b.min[i]! + b.max[i]!) / 2) as Vec3, e0 = this.oeil(0), N: Vec3 = [0, 0, 0], uv: number[] = [];
+    for (const [nom, n] of [['C', 'retro_central_glace'], ['G', 'retro_G_glace'], ['D', 'retro_D_glace']] as const) { const p = S.get(n); if (!p) continue; const g = merge((yield* this.place(p, nom === 'C' ? F.rec : this.recule(nom, F.lat))).g)[0]!, b = bounds([g]), c = [0, 1, 2].map((i) => (b.min[i]! + b.max[i]!) / 2) as Vec3, e0 = this.oeil(0), N: Vec3 = [0, 0, 0], uv: number[] = [];
       for (let i = 0; i < g.pos.length; i += 3) { const d = g.nor[i]! * (e0[0] - c[0]) + g.nor[i + 1]! * (e0[1] - c[1]) + g.nor[i + 2]! * (e0[2] - c[2]); if (d > 0.3 * Math.hypot(e0[0] - c[0], e0[1] - c[1], e0[2] - c[2])) for (let k = 0; k < 3; k++) N[k] = N[k]! + g.nor[i + k]!; uv.push((g.pos[i]! - b.min[0]) / (b.max[0] - b.min[0]), (g.pos[i + 1]! - b.min[1]) / (b.max[1] - b.min[1])); }
       const l = Math.hypot(...N) || 1, pos = g.pos.slice(); /* dans les modèles, la glace affleure le fond de sa coque : 1,5 mm les séparent */ if (e.spec.modele && nom !== 'C') for (let i = 0; i < pos.length; i++) pos[i] = pos[i]! + N[i % 3]! / l * 0.0015;
       const m = yield* this.add('glace-' + nom, [{ ...g, pos, mat: 'chrome' }], { pick: null, cond: 1, shadow: false }); if (!m) continue; m.setVerticesData('uv', uv); const nn = N.map((x) => x / l) as Vec3; this.glaces.set(nom, { mesh: m, c, n: nn, w: (b.max[0] - b.min[0]) / Math.max(0.5, Math.abs(nn[2])), h: b.max[1] - b.min[1] }); }

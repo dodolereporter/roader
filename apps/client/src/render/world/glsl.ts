@@ -382,7 +382,7 @@ float wet=uState.z, eyeD=distance(vEyePosition.xyz,vPositionW);
   vec3 p=vPositionW+vec3(uLampK.y,0.,uLampK.z); vec4 m=texture(tNoise,p.xz*372./4096.+p.y*.13), m2=texture(tNoise,vec2((p.x+p.z)*1107./4096.,p.y/3.7));
   float l=floor(vT.x+.5); vec3 alb=vTint; gRough=vT.y; gMetal=vT.z;
   vec3 dpx=dFdx(vPositionW), dpy=dFdy(vPositionW); vec2 dux=dFdx(vUVw), duy=dFdy(vUVw);
-  if(l>=0.){ Lay s=lay(l,vUVw,dux,duy,vTint); alb=s.a; gRough=clamp(s.r*vT.y*1.25,.05,1.); gAO=s.o;
+  if(l>=0.){ Lay s=lay(l,vUVw,dux,duy,vTint); if(l==3.&&s.r<.02) s.r=.86; /* la carte du gravier n'a pas de rugosité */ alb=s.a; gRough=clamp(s.r*vT.y*1.25,.05,1.); gAO=s.o;
     vec3 T=normalize(dpx*duy.y-dpy*dux.y+1e-7), B=normalize(dpy*dux.x-dpx*duy.x+1e-7); float sg=sign(dux.x*duy.y-duy.x*dux.y); T*=sg; B*=sg;
     normalW=normalize(normalW+(T*s.n.x+B*s.n.y)*.8*(1.-smoothstep(60.,250.,eyeD)*.6)); }
   float up=max(normalW.y,0.), side=1.-abs(normalW.y);

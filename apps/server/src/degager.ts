@@ -5,21 +5,23 @@
  */
 import { itemDef, itemSize, type ItemEnt, type Pose, type Vec3 } from '@roader/content';
 import { RAPIER, TILE, toWorld, yawQuat, type Mod } from '@roader/physics';
-import { actif, nearestRoad, surfaceY } from '@roader/world';
+import { actif, ground, nearestRoad, surfaceY } from '@roader/world';
 import { versantEntaille, type MondeGen } from '@roader/world/gen';
 import { decorSousAilleurs } from '@roader/world/annonces';
 import type { Module } from './etat.ts';
 import { chevauche, emprise, endroit } from './lieux.ts';
 import type { Partie, Session } from './partie.ts';
+import { placeProche } from './proche.ts';
 
 /** Jeu laissé au contact : un pare-chocs appuyé contre un mur n'est pas pris dedans. */
 const JEU = 0.14;
 const ANNEAUX = [0, 0.6, 1.2, 2, 3, 4.5, 6.5, 9, 12, 16], DIRS = 12;
 /** Pour un objet : tous les cinq centimètres d'abord, il ne part jamais plus loin que nécessaire. */ const FINS = [...Array.from({ length: 41 }, (_, i) => i * 0.05), ...ANNEAUX.filter((r) => r > 2)];
+/** Millisecondes par tour pour chercher une place. */ const PART = 2;
 const tuile = (x: number, z: number) => Math.floor(x / TILE) + ',' + Math.floor(z / TILE);
 
 export class Degagement {
-  private objets = new Map<string, string[]>(); private modules = new Set<string>(); private gens = new WeakSet<Session>(); private avant = new Set<string>();
+  private objets = new Map<string, string[]>(); private modules = new Set<string>(); private gens = new WeakSet<Session>(); private avant = new Set<string>(); /** convois en attente d'une place au bord d'une route */ private file = new Map<string, { ids: string; de: Vec3; it: ReturnType<typeof placeProche> }>();
   /** ce qui a été déplacé depuis l'ouverture, pour les essais et le journal */ faits: { quoi: 'joueur' | 'convoi' | 'objet'; id: string; de: Vec3; vers: Vec3 }[] = [];
   constructor(private p: Partie) {}
   /** À l'ouverture : seuls les objets venus de la sauvegarde sont à contrôler, pas ceux qu'on posera ensuite. */
@@ -39,10 +41,19 @@ export class Degagement {
     for (const k of prets) { const l = this.objets.get(k); if (l) { this.objets.delete(k); this.preparer(k, l); } }
     for (const id of this.modules) if (!this.p.sim.mods.has(id)) this.modules.delete(id);
     for (const m of [...this.p.sim.mods.values()]) {
-      if (this.modules.has(m.id)) continue; const c = this.p.sim.chain(m.id); if (!c.every((q) => { const v = this.p.sim.pose(q).p; return prets.has(tuile(v[0], v[2])); })) continue;
+      if (this.modules.has(m.id)) continue; const c = this.p.sim.chain(m.id); if (!c.every((q) => this.p.sim.tuilesSous(q).every((k) => prets.has(k)))) continue; /* une roue sur la tuile d'à côté, encore absente, ferait croire au vide */
       for (const q of c) this.modules.add(q.id); if (!this.convoi(c)) for (const q of c) this.modules.delete(q.id); // sa place n'est pas prête : au prochain passage
     }
     for (const s of this.p.sessions.values()) { if (this.gens.has(s)) continue; if (s.siege || s.walk.aboard) { this.gens.add(s); continue; } if (!prets.has(tuile(s.walk.p[0], s.walk.p[2]))) continue; this.gens.add(s); this.joueur(s); }
+  }
+
+  /** À chaque tour, deux millisecondes au plus : une place au bord de la route la plus proche, pour ceux que rien de libre n'entourait. */
+  chercher() {
+    const [e] = this.file; if (!e) return; const P = this.p, [id, f] = e, c = P.sim.mods.has(id) ? P.sim.chain(id) : [], t = performance.now();
+    // dételé, rangé, repris ou déplacé entre-temps : on le jugera de nouveau là où il est
+    const change = () => c.map((m) => m.id).join() !== f.ids || c.some((m) => this.tenu(m)) || Math.hypot(...P.sim.pose(c[0]!).p.map((v, i) => v - f.de[i]!)) > 1; if (!c.length || change()) { this.file.delete(id); for (const m of c) this.modules.delete(m.id); return; }
+    let r = f.it.next(); while (!r.done && !r.value && performance.now() - t < PART) r = f.it.next(); if (!r.done) { if (r.value) { this.file.delete(id); this.file.set(id, f); } /* il attend son sol : au suivant */ return; }
+    this.file.delete(id); const mods = c.map((m) => P.etat.modules.get(m.id)!); P.poserConvoi(mods, r.value); this.noter('convoi', id, f.de, r.value[0]!.p); this.annoncer(mods, f.de, r.value[0]!.p);
   }
 
   /** Premier sol sous un point, cherché de `haut` au-dessus à `bas` au-dessous ; null dans un solide ou dans le vide. */
@@ -61,27 +72,29 @@ export class Degagement {
   private pris(m: Mod, q: Pose) { return m.lay.hull.some((h) => this.p.sim.touche(toWorld(q, h.c), q.q, new RAPIER.Cuboid(Math.max(0.05, h.h[0] - JEU), Math.max(0.05, h.h[1] - JEU), Math.max(0.05, h.h[2] - JEU)))); }
   /** Hauteur du sol sous chaque roue, comptée depuis le bas de la roue ; null si l'une n'a rien sous elle. */
   private roues(m: Mod, q: Pose, haut: number, bas: number): number[] | null { const out: number[] = []; for (const w of m.wheels) { if (w.jockey) continue; const c = toWorld(q, [w.x, 0, w.z]), y = this.sol(c[0], c[1], c[2], haut, bas); if (y === null) return null; out.push(y - c[1]); } return out; }
+  private tenu(m: Mod) { const P = this.p; return m.carried || !!P.ponts.tient(m.id) || P.bac.enTraversee(m.id) || P.bac.surLEau(P.sim.pose(m).p) || m.immerge > 0; }
   private convoi(c: Mod[]): boolean {
-    const P = this.p, tenu = (m: Mod) => m.carried || !!P.ponts.tient(m.id) || P.bac.enTraversee(m.id) || P.bac.surLEau(P.sim.pose(m).p) || m.immerge > 0; if (c.some(tenu)) return true;
+    const P = this.p; if (c.some((m) => this.tenu(m))) return true;
     const poses = c.map((m) => P.sim.pose(m)), mal = c.some((m, i) => { const q = poses[i]!; if (this.pris(m, q)) return true; if (!m.frozen) return false; const r = this.roues(m, q, 1.1, 1.2); return !r || Math.max(...r) > 0.3 || Math.max(...r) < -0.45; });
     if (!mal) return true;
-    const mods = c.map((m) => P.etat.modules.get(m.id)!), siens = new Set(c.map((m) => m.id)), v = this.glisser(c, poses, P.emprises(siens)) ?? P.trouver(P.gabarits(mods), P.emprises(siens), poses[0]!.p);
+    const mods = c.map((m) => P.etat.modules.get(m.id)!), siens = new Set(c.map((m) => m.id)), v = this.glisser(c, poses, P.emprises(siens));
+    if (!v) { this.file.set(c[0]!.id, { ids: c.map((m) => m.id).join(), de: [...poses[0]!.p], it: placeProche(P, mods, poses, () => this.glisser(c, poses, P.emprises(siens))) }); return true; }
     if (!P.pretOuTard('degager:' + c[0]!.id, v[0]!.p)) return false; P.poserConvoi(mods, v); this.noter('convoi', c[0]!.id, poses[0]!.p, v[0]!.p); this.annoncer(mods, poses[0]!.p, v[0]!.p); return true;
   }
   /** Le mot aux personnes à bord et aux propriétaires, où qu'ils soient ; loin de sa place, il dit la distance et l'endroit, et le carnet le garde. */
   private annoncer(mods: Module[], de: Vec3, vers: Vec3) {
     const P = this.p, d = Math.hypot(vers[0] - de[0], vers[2] - de[2]), loin = d > 30, la = `${loin ? Math.round(d / 10) * 10 : Math.max(1, Math.round(d))} m`, texte = loin ? `Votre convoi était pris dans le décor. Il a été déplacé de ${la}. ${endroit(vers)}` : 'Votre convoi était pris dans le décor : le voilà dégagé', dits = new Set<string>();
-    for (const id of new Set(mods.map((m) => m.e.owner))) { const f = P.etat.joueurs.get(id); if (!f) continue; dits.add(id); if (!P.present(id)) { if (loin) P.departs.noter(f, (b) => { (b.missions ??= []).push({ texte }); }); continue; } P.info(id, texte); if (loin && P.etat.noter(f, `convoi-${mods[0]!.e.id}-${Date.now().toString(36)}`, `${texte}.`)) P.moi(f); }
+    for (const id of new Set(mods.map((m) => m.e.owner))) { const f = P.etat.joueurs.get(id); if (!f) continue; dits.add(id); if (!P.present(id)) { if (loin) P.departs.noter(f, (b) => { (b.missions ??= []).push({ texte }); }); continue; } P.info(id, texte, undefined, d > 50 && !mods.some((m) => P.aBord(m.e.id).some((s) => s.f.id === id)) ? { nom: 'Votre convoi', p: [vers[0], vers[2]] } : undefined); if (loin && P.etat.noter(f, `convoi-${mods[0]!.e.id}-${Date.now().toString(36)}`, `${texte}.`)) P.moi(f); }
     for (const m of mods) for (const s of P.aBord(m.e.id)) if (!dits.has(s.f.id)) { dits.add(s.f.id); P.info(s.f.id, loin ? texte.replace('Votre', 'Le') : 'Le convoi était pris dans le décor : le voilà dégagé'); }
   }
   /** Tout le convoi d'un bloc, attelages intacts, au plus près : là où chaque roue porte et où rien ne touche. */
   private glisser(c: Mod[], poses: Pose[], autres: ReturnType<Partie['emprises']>): Pose[] | null {
-    const P = this.p, t = poses[0]!.p, enfoui = Math.max(0, surfaceY(t[0], t[2]) - t[1]), leve = enfoui > 1.5 && !nearestRoad(t[0], t[2], 12)?.sample.tunnel ? enfoui : 0;
+    const P = this.p, t = poses[0]!.p, /* sous un pont, `surfaceY` rend le tablier : on n'y est pas enterré */ enfoui = Math.max(0, Math.min(surfaceY(t[0], t[2]), ground(t[0], t[2]).y) - t[1]), leve = enfoui > 1.5 && !nearestRoad(t[0], t[2], 12)?.sample.tunnel ? enfoui : 0;
     for (const r of ANNEAUX) for (let a = 0; a < (r ? DIRS : 1); a++) {
       const dx = Math.sin(a * 2 * Math.PI / DIRS) * r, dz = Math.cos(a * 2 * Math.PI / DIRS) * r, la = poses.map((q): Pose => ({ p: [q.p[0] + dx, q.p[1] + leve, q.p[2] + dz], q: q.q }));
       const h: number[] = []; if (!c.every((m, i) => { const l = this.roues(m, la[i]!, 2, 2.2); if (l) h.push(...l); return !!l; })) continue;
       const haut = Math.max(...h); if (haut - Math.min(...h) > 0.4 || haut > 1.6) continue; for (const q of la) q.p[1] += haut + 0.05;
-      const sec = la.every((q) => { const n = P.sim.niveau(q.p[0], q.p[2]); return n === null || n < q.p[1] + 0.2; }), libre = la.every((q, i) => { const e = emprise(q, c[i]!.spec, 0.1), n = r > 0 ? nearestRoad(e.x, e.z, 12) : null; return !(n && n.dist < n.road.half + 1.2 && Math.abs(n.sample.y - q.p[1]) < 3) && !autres.some((o) => chevauche(e, o)) && !P.ponts.encombre(e); });
+      const sec = la.every((q) => { const n = P.sim.niveau(q.p[0], q.p[2]); return n === null || n < q.p[1] - 0.05; }), libre = la.every((q, i) => { const e = emprise(q, c[i]!.spec, 0.1), n = r > 0 || leve + haut > 0.25 /* remonté, il ne finit pas au milieu de la chaussée ou d'un pont */ ? nearestRoad(e.x, e.z, 12) : null; return !(n && n.dist < n.road.half + 1.2 && Math.abs(n.sample.y - q.p[1]) < 3) && !autres.some((o) => chevauche(e, o)) && !P.ponts.encombre(e); });
       if (sec && libre && !c.some((m, i) => this.pris(m, la[i]!))) return la;
     }
     return null;

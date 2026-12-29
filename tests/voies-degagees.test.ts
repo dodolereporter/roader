@@ -6,13 +6,29 @@ import * as G from '../packages/world/src/gen/index.ts';
 const atlas = G.decoderAtlas(gunzipSync(readFileSync(new URL('../packages/world/src/gen/atlas.bin.gz', import.meta.url)))), m = new G.MondeGen({ atlas }), D: [number, number] = [421888, -233472];
 type Q = { x: number; y: number; z: number; h: number; id: string };
 
+type V = readonly [number, number, number, number, number, number, number];
+/** Trottoirs des ponts de béton d'une zone : ils longent la chaussée par construction. Chacun est tenu à la hauteur vraie du tablier à sa place, pente comprise, plus celle d'un trottoir. */
+const trottoirsDePont = (X: number, Z: number, R: number) => { const T = new Set<string>(); for (const c of m.cantonsDans(X - R, Z - R, X + R, Z + R)) for (const o of m.ouvrages(c.i, c.j)) if (G.DESSINES.has(o.genre) && (o.genre === 'beton' || o.genre === 'superieur')) { const A = G.axeDe(o), h = G.cotesBeton(o).trottoir; for (const b of G.boitesOuvrage(o)) if (b.y + b.hy > A.en(A.s(b.x, b.z)).y - 0.1 && b.y + b.hy < A.en(A.s(b.x, b.z)).y + h + 0.01) T.add(place(b.x, b.y, b.z)); } return T; };
+const place = (x: number, y: number, z: number) => `${x.toFixed(2)},${y.toFixed(2)},${z.toFixed(2)}`;
+/** Marge entre un volume et le bord d'une voie, ou null s'il passe dessous ou dessus. */
+const marge = ([bx, by, bz, w, hx, hy, hz]: V, p: Q): number | null => { if (by + hy < p.y + 0.25 || by - hy > p.y + 2.8) return null; const c = Math.cos(w), s = Math.sin(w), dx = p.x - bx, dz = p.z - bz; return Math.hypot(Math.max(0, Math.abs(dx * c - dz * s) - hx), Math.max(0, Math.abs(dx * s + dz * c) - hz)) - p.h; };
+const admise = ([bx, by, bz, , hx, hy]: V, T: Set<string>) => (Math.abs(hy - 0.35) < 0.01 && Math.abs(hx - G.RETRAIT / 2) < 0.01 ? -0.05 /* trottoir de tunnel */ : T.has(place(bx, by, bz)) ? 0 : 0.5);
+
 test('5 km autour du départ et trois bourgs : aucun solide à moins de 50 cm d’une voie', () => {
   const fautes = new Set<string>(); let n = 0; for (const [X, Z, R] of [[D[0], D[1], 5000], [410395, -239441, 600], [435018, -229255, 600], [412872, -221263, 600]] as const) {
-    const P = new Map<number, Q[]>(), cle = (a: number, b: number) => a * 1e6 + b; for (const r of m.routesDans(X - R, Z - R, X + R, Z + R)) for (const e of r.samples) if (!e.pont) { const k = cle(Math.floor(e.x / 16), Math.floor(e.z / 16)), l = P.get(k), q = { x: e.x, y: e.y, z: e.z, h: r.half, id: r.id }; if (l) l.push(q); else P.set(k, [q]); }
-    for (let x = X - R; x < X + R; x += 250) for (let z = Z - R; z < Z + R; z += 250) { const S = G.solidesDans(m, x, z, x + 250, z + 250); for (let e = 0; e < S.length; e += 7) { const [bx, by, bz, w, hx, hy, hz] = S.slice(e, e + 7) as [number, number, number, number, number, number, number], c = Math.cos(w), s = Math.sin(w), t = Math.ceil((Math.hypot(hx, hz) + 6) / 16), I = Math.floor(bx / 16), J = Math.floor(bz / 16), trottoir = Math.abs(hy - 0.35) < 0.01 && Math.abs(hx - G.RETRAIT / 2) < 0.01; n++;
-      for (let i = -t; i <= t; i++) for (let j = -t; j <= t; j++) for (const p of P.get(cle(I + i, J + j)) ?? []) { if (by + hy < p.y + 0.25 || by - hy > p.y + 2.8) continue; const dx = p.x - bx, dz = p.z - bz, d = Math.hypot(Math.max(0, Math.abs(dx * c - dz * s) - hx), Math.max(0, Math.abs(dx * s + dz * c) - hz)) - p.h; /* le trottoir d'un tunnel borde la chaussée, par construction */ if (d < (trottoir ? -0.05 : 0.5)) fautes.add(`${p.id} à ${d.toFixed(2)} m, en ${(bx - D[0]).toFixed(0)}, ${by.toFixed(0)}, ${(bz - D[1]).toFixed(0)}`); } } } }
+    const T = trottoirsDePont(X, Z, R), P = new Map<number, Q[]>(), cle = (a: number, b: number) => a * 1e6 + b; for (const r of m.routesDans(X - R, Z - R, X + R, Z + R)) for (const e of r.samples) if (!e.pont) { const k = cle(Math.floor(e.x / 16), Math.floor(e.z / 16)), l = P.get(k), q = { x: e.x, y: e.y, z: e.z, h: r.half, id: r.id }; if (l) l.push(q); else P.set(k, [q]); }
+    for (let x = X - R; x < X + R; x += 250) for (let z = Z - R; z < Z + R; z += 250) { const S = G.solidesDans(m, x, z, x + 250, z + 250); for (let e = 0; e < S.length; e += 7) { const B = S.slice(e, e + 7) as unknown as V, [bx, by, bz, , hx, , hz] = B, t = Math.ceil((Math.hypot(hx, hz) + 6) / 16), I = Math.floor(bx / 16), J = Math.floor(bz / 16); n++;
+      for (let i = -t; i <= t; i++) for (let j = -t; j <= t; j++) for (const p of P.get(cle(I + i, J + j)) ?? []) { const d = marge(B, p); if (d !== null && d < admise(B, T)) fautes.add(`${p.id} à ${d.toFixed(2)} m, en ${(bx - D[0]).toFixed(0)}, ${by.toFixed(0)}, ${(bz - D[1]).toFixed(0)}`); } } } }
   console.log(n, 'volumes'); expect(n).toBeGreaterThan(10_000); expect([...fautes]).toEqual([]);
 }, 240_000);
+
+test('la tolérance ne vaut que pour un trottoir de pont : une paroi de 30 cm à la même place reste une faute', () => {
+  const X = D[0] + 3872, Z = D[1] - 4530, T = trottoirsDePont(X, Z, 100), S = G.solidesDans(m, X - 40, Z - 40, X + 40, Z + 40), r = m.routesDans(X - 40, Z - 40, X + 40, Z + 40).find((q) => q.id === 'desserte:104,-57:cabane')!, k = r.samples.findIndex((e) => e.pont), e = r.samples[k - 1]!, p: Q = { x: e.x, y: e.y, z: e.z, h: r.half, id: r.id }; let vus = 0;
+  // sur le pont : chaque trottoir, rehaussé à trente centimètres au-dessus du tablier
+  for (let i = 0; i < S.length; i += 7) { const b = S.slice(i, i + 7) as unknown as V; if (!T.has(place(b[0], b[1], b[2])) || b[4] < 0.6 || b[4] > 0.7) continue; vus++; expect(admise(b, T)).toBe(0); const mur: V = [b[0], b[1] + 0.16, b[2], b[3], b[4], b[5], b[6]]; expect(admise(mur, T)).toBe(0.5); } expect(vus).toBeGreaterThan(8);
+  // au bord de la même route, avant le pont : un muret de 30 cm, à 20 cm de la voie
+  const muret: V = [e.x + e.tz * (r.half + 0.3), e.y + 0.15, e.z - e.tx * (r.half + 0.3), Math.atan2(e.tx, e.tz), 0.1, 0.15, 2], d = marge(muret, p); expect(d).not.toBeNull(); expect(d!).toBeCloseTo(0.2, 1); expect(d!).toBeLessThan(admise(muret, T));
+});
 
 test('la tête reculée : visible, assez loin, et la même quel que soit le canton interrogé', () => {
   const c = m.canton(103, -56), r = c.routes.find((q) => q.id === 'route:103,-56,0')!, g = G.galeries(r)[0]!, v = m.canton(104, -56).routes.find((q) => q.id === r.id)!, g0 = G.galeries(v)[0]!; expect(r.recule).toBe(true); expect([g.de - g0.de, g.a - g0.a]).toEqual([6, 0]);

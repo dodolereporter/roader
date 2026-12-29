@@ -22,6 +22,8 @@ export function Studio<T extends string>({ panier = [], titre, sous, rayons, ray
   const [pointe, setPointe] = useState<Touche | null>(null); useEffect(() => { setPointe(null); if (!montre) return; const t = setTimeout(() => setPointe(api.situer(montre)), 750); return () => clearTimeout(t); }, [montre, api]);
   const choix = useGlisse(rayon);
   const [appris, setAppris] = useState(false); useEffect(() => { if (appris) try { localStorage.setItem('roader.aide', '1'); } catch { /* stockage refusé */ } }, [appris]);
+  // hauteur de la bande : sur un petit écran, les avis se posent juste au-dessus d'elle, jamais sur le visage
+  useEffect(() => { const e = ref.current!, bas = e.querySelector<HTMLElement>('.studio-bas')!, r = e.closest<HTMLElement>('.roader-ui') ?? document.body, f = () => r.style.setProperty('--bande', `${bas.offsetHeight + (bas.querySelector<HTMLElement>('.studio-etage')?.offsetHeight ?? 0)}px`), o = new ResizeObserver(f); f(); o.observe(bas); return () => { o.disconnect(); r.style.removeProperty('--bande'); }; }, [!!volets]);
   const relache = () => onAvant(false);
   // manette : le manche droit tourne autour, les gâchettes approchent, X maintenu remontre l'avant
   const dire = useRef(onAvant); dire.current = onAvant; const peut = useRef(false); peut.current = valider.actif;

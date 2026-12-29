@@ -6,9 +6,9 @@ import { emplacement, montrer, skinsVus, usine, type Regle } from '../apps/clien
 
 const regle = (moi: string[], rayon: string[] = []): Regle => (cle) => statut(new Set(moi), new Set(rayon), cle), tout = [...REGISTRE.keys()].filter((k) => REGISTRE.get(k)!.a === 'joueur'), choix = tout.map((k) => ({ id: k, nom: 'Nom de ' + k, note: '99 crédits' })), voir = (r: Regle | null, credits = 0) => montrer(choix as never, r, (id) => [id], credits);
 
-test('un nouveau venu ne voit que ce qu’il a au départ', () => { const l = voir(regle([])); expect(l.map((q) => q.id).sort()).toEqual(tout.filter((k) => DEPART.has(k)).sort()); expect(JSON.stringify(l)).not.toMatch(/crédits/); expect(l.every((q) => !q.prix && q.note === 'À vous')).toBe(true); });
+test('un nouveau venu ne voit que ce qu’il a au départ', () => { const l = voir(regle([])); expect(l.map((q) => q.id).sort()).toEqual(tout.filter((k) => DEPART.has(k)).sort()); expect(JSON.stringify(l)).not.toMatch(/crédits/); expect(l.every((q) => !q.prix && q.note === undefined && q.etat === 'pose')).toBe(true); /* rien à vendre : « À vous » ne dirait rien */ });
 test('une trouvaille apparaît seule, une chose secrète aussi, sans rien dire des autres', () => {
-  const avant = voir(regle([])).length, l = voir(regle(['habit:cire'])); expect(l.length).toBe(avant + 1); expect(l.find((q) => q.id === 'habit:cire')!.note).toBe('À vous');
+  const avant = voir(regle([])).length, l = voir(regle(['habit:cire'])); expect(l.length).toBe(avant + 1); expect(l.find((q) => q.id === 'habit:cire')).toMatchObject({ etat: 'pose', rarete: 'rare' }); expect(voir(regle(['habit:cire'], ['habit:parka'])).find((q) => q.id === 'habit:cire')!.note).toBe('À vous');
   const secret = [{ id: 'habit:inconnu_du_navigateur', nom: 'Secret' }] as never; expect(montrer(secret, regle([]), (id) => [id], 0)).toEqual([]); expect(montrer(secret, regle(['habit:inconnu_du_navigateur']), (id) => [id], 0)).toHaveLength(1);
 });
 test('en rayon : le prix ; ailleurs, plus rien', () => { const q = voir(regle([], ['habit:cire']), 500).find((v) => v.id === 'habit:cire')!; expect([q.prix, q.etat]).toEqual([REGISTRE.get('habit:cire')!.prix, undefined]); expect(voir(regle([], ['habit:cire']), 1).find((v) => v.id === 'habit:cire')!.etat).toBe('cher'); expect(voir(regle([])).some((v) => v.id === 'habit:cire')).toBe(false); });

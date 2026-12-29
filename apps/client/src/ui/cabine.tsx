@@ -5,7 +5,7 @@ import { Btn, garde, Rule, useAct, useFermer, usePresenter, useUi, type IconName
 import { DEPARTS, OPTIONS, type D, type E, type F } from './habits.ts';
 import { nomTeinte, enlever, lire, mettre, porte, RUBRIQUES, TENUE_DEPART, type Contexte, type Cote, type R, type Rubrique, type Vue } from './rubriques.ts';
 import { Couleur, Pastilles, PiecesSkin, Rail, Studio, usePosee, Volets, type Rayon } from './studio.tsx';
-import { imageSkin, montrer, skinsVus, useRegle } from './possession.ts';
+import { imageSkin, montrer, skinsVus, taire, useRegle } from './possession.ts';
 import type { Presente } from './store.ts';
 
 const RAYONS: Rayon<R>[] = ([['tenues', 'Tenues', 'garage'], ['haut', 'Haut', 'tenue'], ['bas', 'Bas', 'courir'], ['pieds', 'Chaussures', 'sol'], ['acces', 'Accessoires', 'oeil'], ['cheveux', 'Coiffure', 'ciseaux'], ['visage', 'Visage', 'personnes'], ['maquillage', 'Maquillage', 'pinceau'], ['tatouages', 'Tatouages', 'encre'], ['corps', 'Corps', 'accroupi']] as [R, string, IconName][]).map(([id, nom, icone]) => ({ id, nom, icone }));
@@ -37,7 +37,7 @@ export function Cabine({ depart, accueil }: { depart: DonneesHumain; /** premiè
   // les images attendent que le geste soit fini ; une seule rangée existe à la fois
   const pose = usePosee(d), cp: Contexte = { ...c, d: pose }, images = useMemo(() => rub.images(rub.plusieurs ? { ...cp, d: { ...pose, marques: [] } } /* chaque dessin se montre posé, même déjà porté */ : cp).map((i) => { const v = i.vue ?? rub.vue, q = i.f({ ...pose, marques: rub.plusieurs ? [] : pose.marques }); return { id: i.id, nom: i.nom, muet: / \d+$/.test(i.nom), note: i.note, fixe: `h-${i.fixe}`, flou: i.flou, cadre: i.cadre, sujet: { type: 'humain' as const, avatar: enlever(seul ? v.cache : [])(rub.image ? rub.image(q) : q) } }; }), [rub, cote, graine, seul, pose, base]);
   const vues = rub.images(c), faire = (id: string) => vues.find((q) => q.id === id)!, teintes = rub.teintes?.(c) ?? [], reglages = rub.fins?.(c) ?? [], marques = rub.plusieurs ? d.marques.filter((m) => vues.some((q) => q.id === m.id)) : [], hasard = rayon === 'visage' || rayon === 'corps';
-  const choixVus = montrer(images, regle, (id) => clesDe(rayon, rub, id), me.credits).map((q) => { const v = rub.id === 'skins' && skins.find((s) => s.skin.cle === q.id); return v ? { ...q, rarete: v.skin.rarete, note: v.complet ? 'À vous' : `${v.prix} crédits`, prix: v.prix || undefined, etat: v.complet ? 'pose' as const : undefined } : q; });
+  const choixVus = taire(montrer(images, regle, (id) => clesDe(rayon, rub, id), me.credits).map((q) => { const v = rub.id === 'skins' && skins.find((s) => s.skin.cle === q.id); return v ? { ...q, rarete: v.skin.rarete, note: v.complet ? 'À vous' : `${v.prix} crédits`, prix: v.prix || undefined, etat: v.complet ? 'pose' as const : undefined } : q; }));
   const essayer = (f: F | null, v?: Vue) => setEssai(f ? { d: f(d), vue: v } : null);
   return <Studio debout titre={me.name} sous="Cabine d’essayage" sansSortie={!!accueil} rayons={rayons} rayon={rayon} onRayon={setRayon} prix={0} avant={avant} onAvant={setAvant}
     alerte={quitter && dirty ? <><p>Ces changements ne sont pas gardés.</p><Btn onClick={() => { garde.sortir = null; fermer(); }}>Les laisser</Btn><Btn kind="vif" premier busy={busy} onClick={() => void garder().then((ok) => { if (ok) { garde.sortir = null; fermer(); } })}>Les garder</Btn></> : null}

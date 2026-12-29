@@ -47,3 +47,10 @@ describe('tête du conducteur', () => {
   });
   it('élargit la vue sans dépasser 4 degrés', () => { expect(Rig.large(50 / 3.6)).toBe(0); expect(Rig.large(100 / 3.6)).toBeGreaterThan(0.5); expect(Rig.large(90)).toBe(4); expect(Rig.large(-90)).toBe(4); });
 });
+
+describe('à pied, franchir un objet bas', () => {
+  /** Hauteurs de l'œil, image par image, pour des pieds donnés. */
+  const oeil = (ips: number, pieds: (t: number) => number, v = 2.7) => { const r = new Rig(), l: number[] = []; for (let t = 0; t < 2; t += 1 / ips) l.push(r.walk(1 / ips, 'sol', null, [0, pieds(t), v * t], 1.62, v, false).p[1]); return l; }, pas = (l: number[], ips: number) => Math.max(...l.slice(ips / 2).map((y, i, a) => (i ? Math.abs(y - a[i - 1]!) : 0)));
+  it('l’œil monte et redescend en douceur, à toutes les cadences', () => { for (const ips of [30, 60, 144]) for (const h of [0.15, 0.25, 0.34]) { const l = oeil(ips, (t) => (t > 1 && t < 1.4 ? h : 0)); expect(pas(l, ips) * ips, `${ips} ${h}`).toBeLessThan(6.6); expect(l.at(-1)!, 'revenu à sa hauteur').toBeCloseTo(1.62, 1); } });
+  it('une pente et un étage ne laissent aucun retard', () => { const l = oeil(60, (t) => t * 1.2); expect(l.at(-1)! - (2 - 1 / 60) * 1.2 - 1.62).toBeCloseTo(0, 1); const m = oeil(60, (t) => (t > 1 ? 3 : 0)); expect(m.at(-1)!).toBeCloseTo(4.62, 1); });
+});

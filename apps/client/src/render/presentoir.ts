@@ -42,6 +42,8 @@ const TRAITS: Partial<Record<Cadre, readonly [number, number, number, number, nu
 
 /** Moment du geste où il se reconnaît le mieux, en millisecondes. */
 const TEMPS_GESTE: Record<string, number> = { salut: 1000, boire: 1100, danse: 1300, dormir: 2600 };
+/** Un modèle isolé du monde change de calque, d'ombres et de lampes. Babylon garderait l'ancien programme le temps de compiler l'autre, avec des blocs de lampes qui ne lui vont plus, et la carte refuserait le dessin. On l'oublie : le modèle paraît une fois prêt. */
+export const isolerModele = (m: AbstractMesh, calque: number) => { if (m.layerMask === calque && !m.receiveShadows) return; m.layerMask = calque; m.receiveShadows = false; m.resetDrawCache(); };
 export class Presentoir {
   private p: Presente | null = null; private plateau: Mesh | null = null; private fond: Mesh | null = null; private tour = 0; private penche = 0; private zoom = 1; private libre = true; private t = 0;
   private cadre = { h: 1, l: 1, y: 0.5, neuf: true }; private q0: Quaternion | null = null; private pris = '';
@@ -56,7 +58,7 @@ export class Presentoir {
     if (this.cabine || this.p) return; const libre = async () => { await calme(); return !this.p; };
     this.eteindre(); if (!await libre()) return; this.ents.setPlayer(ID, avatar, ''); this.ents.batirJoueur(ID); if (!await libre()) return; const c = this.cabine = new Cabine(this.ents.ctx); c.cacher();
     while (await libre() && c.garnir()); for (let i = 0; i < 40 && await libre() && !this.ents.node(ID)?.getChildMeshes().some((m) => m.getTotalVertices() > 200); i++);
-    for (const m of [...c.maillages, ...this.ents.node(ID)?.getChildMeshes() ?? []]) { if (!await libre()) return; if (m.name === 'nom' || !m.material || !m.getTotalVertices() || m.isDisposed()) continue; m.layerMask = CABINE; m.receiveShadows = false; m.renderingGroupId = 1; m.isPickable = false; try { await m.material.forceCompilationAsync(m); } catch { /* se fera à l'ouverture */ } }
+    for (const m of [...c.maillages, ...this.ents.node(ID)?.getChildMeshes() ?? []]) { if (!await libre()) return; if (m.name === 'nom' || !m.material || !m.getTotalVertices() || m.isDisposed()) continue; isolerModele(m, CABINE); m.renderingGroupId = 1; m.isPickable = false; try { await m.material.forceCompilationAsync(m); } catch { /* se fera à l'ouverture */ } }
   }
   get actif() { return !!this.p; }
   /** Dans la cabine fermée, rien du monde ne se voit : ni ses ombres, ni ses rétroviseurs ne sont recalculés, et ses milliers d'objets ne sont même plus passés en revue. */
@@ -94,12 +96,12 @@ export class Presentoir {
   }
   /** Mesure du sujet : hauteur et largeur à cadrer, hauteur du centre depuis son pied. */
   private mesure(): [number, number, number] {
-    const p = this.p!; if (p.genre === 'joueur') { const h = p.avatar.taille, nu = !p.avatar.tenue.chapeau; return p.plan === 'visage' ? [nu ? 0.4 : 0.52, 0.4, h * (nu ? 0.925 : 0.95)] : p.plan === 'chaussures' ? [0.5, 0.6, 0.18] : p.plan === 'jambes' ? [h * 0.66, 0.8, h * 0.29] : p.plan === 'coiffure' ? [0.6, 0.5, h * 0.925] : p.plan === 'buste' || p.plan === 'dos' ? [h * 0.62, 0.8, h * 0.72] : nu ? [h * 1.1, 0.85, h * 0.52] : [h * 1.18, 0.85, h * 0.54]; }
+    const p = this.p!; if (p.genre === 'joueur') { const h = p.avatar.taille, nu = !p.avatar.tenue.chapeau; return p.plan === 'visage' ? [nu ? 0.4 : 0.52, 0.4, h * (nu ? 0.925 : 0.95)] : p.plan === 'chaussures' ? [0.5, 0.6, 0.18] : p.plan === 'jambes' ? [h * 0.66, 0.8, h * 0.29] : p.plan === 'coiffure' ? [0.6, 0.5, h * 0.925] : p.plan === 'buste' || p.plan === 'dos' ? (nu ? [h * 0.62, 0.8, h * 0.72] : [h * 0.7, 0.8, h * 0.755]) /* le chapeau entier */ : nu ? [h * 1.1, 0.85, h * 0.52] : [h * 1.18, 0.85, h * 0.54]; }
     if (p.genre === 'objet') { const s = itemSize(p.item), d = Math.hypot(s[0], s[2]); return [s[1] * 1.12 + d * 0.35, d * 1.34, s[1] * 0.46]; }
     const s = p.ent.spec; return [s.hei * 1.3 + s.len * 0.16, s.len * 1.24, s.hei * 0.46];
   }
   /** Le modèle ne se voit que devant la caméra de présentation. À rappeler après la mise à jour des entités : une pièce reconstruite revient dans le monde, sous le soleil, le temps d'une image. */
-  voiler() { const p = this.p, n = p && this.ents.node(ID); if (n) for (const m of n.getChildMeshes()) { if (m.renderingGroupId !== 1) { m.renderingGroupId = 1; m.receiveShadows = false; m.isPickable = false; } if (m.name === 'nom') m.layerMask = 0; else if (p?.genre === 'joueur' && m.layerMask && m.layerMask !== CABINE) m.layerMask = CABINE; else if (p?.genre !== 'joueur' && m.layerMask && m.layerMask !== PRESENTE) m.layerMask = PRESENTE; } }
+  voiler() { const p = this.p, n = p && this.ents.node(ID); if (n) for (const m of n.getChildMeshes()) { if (m.renderingGroupId !== 1) { m.renderingGroupId = 1; m.isPickable = false; } if (m.name === 'nom') m.layerMask = 0; else if (p?.genre === 'joueur' && m.layerMask) isolerModele(m, CABINE); else if (p?.genre !== 'joueur' && m.layerMask) isolerModele(m, PRESENTE); } }
   /** À appeler une fois la caméra posée, avant la mise à jour des entités. */
   placer(dt: number, cam: Camera) {
     const p = this.p; if (!p) return; const r = document.querySelector('.scene3d')?.getBoundingClientRect(), W = innerWidth, H = innerHeight; if (!r || r.width < 20) return;
@@ -178,7 +180,7 @@ export class Presentoir {
   /** Prêt pour cet appareil-là : ses effets se compilent à part de ceux de l'écran, et une pièce en retard manquerait sur l'image. */
   private photogenique(l: AbstractMesh[]) { this.rtt!.renderList = l; return this.rtt!.isReadyForRendering(); }
   private debut = 0;
-  private cacher(h: Humain) { for (const m of h.maillages) { if (m.layerMask && m.layerMask !== PHOTO) m.layerMask = PHOTO; m.receiveShadows = false; m.isPickable = false; } }
+  private cacher(h: Humain) { for (const m of h.maillages) { if (m.layerMask) isolerModele(m, PHOTO); else m.receiveShadows = false; m.isPickable = false; } }
   /** Une photo à la fois, étalée sur plusieurs images. Le matériel est rendu dès que la file est vide. */
   photographier(now: number) {
     const f = this.file[0]; if (this.lit) return; if (!f) { if (this.rtt && now - this.oisif > 4000) { this.rtt.dispose(); this.cam?.dispose(); this.rtt = null; this.cam = null; this.remiser(); } else if (this.mannequin?.h) this.mannequin.h.racine.setEnabled(false); return; } this.oisif = now;
@@ -231,7 +233,7 @@ export class Presentoir {
     apres?.(); rtt.renderList = []; const lu = rtt.readPixels(); if (!lu) { finir(''); return; } lu.then((d) => finir(this.developper(d, lineaire, f)), () => finir(''));
   }
   /** Les pièces du sujet, isolées du monde : rien d'autre ne les voit ni ne les ombre. */
-  private eclairer(v: ItemView | ModuleView) { v.root.setEnabled(true) /* le studio est loin du joueur : l'objet s'y croit hors de vue */; const l = v.root.getChildMeshes(); for (const m of l) { m.layerMask = PHOTO; m.receiveShadows = false; this.ents.ctx.shadows?.removeShadowCaster(m, false); m.computeWorldMatrix(true); const k = metaOf(m).hab; if (k) k.amb = 1; } return l; }
+  private eclairer(v: ItemView | ModuleView) { v.root.setEnabled(true) /* le studio est loin du joueur : l'objet s'y croit hors de vue */; const l = v.root.getChildMeshes(); for (const m of l) { isolerModele(m, PHOTO); this.ents.ctx.shadows?.removeShadowCaster(m, false); m.computeWorldMatrix(true); const k = metaOf(m).hab; if (k) k.amb = 1; } return l; }
   /** Exposition calée sur le sujet : la photo reste lisible de jour comme de nuit. */
   private developper(d: ArrayBufferView, lineaire: boolean, f: { q: Sujet; cadre: Cadre }): string {
     // le noir reste noir : une matière sombre ne remonte pas au gris clair ; un visage s'expose sur la peau, pas sur la chemise

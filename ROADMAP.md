@@ -507,5 +507,10 @@ Un seul passage joué par un script, environ 9 minutes : crédits à 0:46, épav
 ### Réseau et conduite (28/12, 23 h 54)
 - [x] Serveur en retard : la voiture n'est plus tirée en arrière (0 recul au banc de 80 à 500 ms, seule ou avec caravane) ; remorque qui rebondissait par gros délai
 - [ ] Après un choc contre une voiture garée, serveur lent et 200 ms de délai : 57 images de recul au banc, 16 cm au plus (130 avant la correction)
+- [x] Sol des tuiles neuves monté par morceaux, corps vidés puis resservis (29/12, dans le projet, pas en service) : à 24 joueurs, 0,5 % des pas au-dessus de 11 à 14 ms au lieu de 26 à 49 ; aucun corps oublié de 550 à 700 m d'écart, à deux et à quatre joueurs
+- [x] Défaut déjà en ligne, corrigé du même coup : une tuile annoncée en service un pas avant que ses derniers volumes ne se voient
+- [ ] Un pas isolé de 29 à 61 ms, à chaque passage du serveur vers 131 600 volumes (24 joueurs dispersés) ; soupçon : une table du moteur qui s'agrandit, non prouvé (131 072 = 2^17). Accepté ; à essayer plus tard : réserver la table à la bonne taille au démarrage
+- [ ] Remplacement forcé d'une tuile déjà en place : 7 boîtes d'habillage perdues sur 3 tuiles sur 56 (mémoires de `MondeHabille`) ; le serveur ne le fait jamais
+- [ ] Convoi d'une ancienne sauvegarde : reste en l'air environ 2 s avant d'être dégagé
 - [x] Image figée de 0,2 à 0,9 s au volant : vue dans Chromium, 10 gels sur 10 rattrapés sans recalage, écart d'un mètre au plus
 - [x] À pied, un client modifié qui envoie deux fois plus de commandes ne marche plus deux fois plus vite

@@ -19,7 +19,7 @@ export interface MondeActif {
   /** distance signée à la rive, négative dans l'eau */ rive(x: number, z: number): number; /** niveau de l'eau à la verticale, null à sec */ niveau(x: number, z: number): number | null;
   /** collisions d'une tuile de 256 m ; null tant que le calcul se poursuit ailleurs, sauf si `tout de suite` */ tuile(i: number, j: number, toutDeSuite?: boolean): Collisions | null;
   /** au serveur : les cantons d'ici sont-ils bâtis ? Sinon ils sont demandés au fil à part. Toujours vrai sans lui. */ apprete(x: number, z: number): boolean;
-  /** au serveur : fait bâtir d'avance, par le fil à part, les cantons proches de ces points [x, z] */ devancer(points: readonly (readonly [number, number, number?])[]): void;
+  /** au serveur : fait bâtir d'avance, par le fil à part, les cantons proches de ces points [x, z] */ devancer(points: readonly (readonly [number, number, number?, boolean?])[]): void;
   /** commence le calcul de tuiles qui serviront bientôt ; `vite` : hors du plafond de calculs en cours */ prevoir(i: number, j: number, vite?: boolean): void;
   /** Erreur d'une tuile de sol manquée à moins de `r` : le chargement s'arrête dessus au lieu d'attendre toujours. */ ratee(x: number, z: number, r: number): Error | null;
   /** voitures bâchées et tas à fouiller des garages voisins ; `null` là où l'habillage se calcule ailleurs */ tas(x: number, z: number): Carcasse[] | null;

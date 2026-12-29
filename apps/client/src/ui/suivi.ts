@@ -69,6 +69,8 @@ export const nomLieu = (id: string) => FLATS.find((q) => q.id === id)?.label ?? 
 /** Le dernier repère choisi par son nom sur la carte : il le garde, même loin de lui. */ let choisi: { p: [number, number]; nom: string } | null = null;
 export const nommer = (p: [number, number], nom: string) => { choisi = { p, nom }; };
 export const nomDe = (p: [number, number]) => { if (choisi && choisi.p[0] === p[0] && choisi.p[1] === p[1]) return choisi.nom; const f = FLATS.find((q) => Math.hypot(q.x - p[0], q.z - p[1]) < Math.max(25, q.r)); return f && lieuConnu(f) ? f.label : null; };
+/** Repère posé par le serveur sur un bien déplacé. Une fois rejoint, ou remplacé par un autre, la mission reprend sa place. */ let bien: [number, number] | null = null;
+export const guiderVers = (nom: string, p: [number, number]) => { nommer(p, nom); bien = p; ui.set({ waypoint: p }); };
 /** Case de carte déjà dévoilée ; sans voile, tout l'est. */
 export const dansVue = (x: number, z: number) => { const v = ui.get().carteVue; return !v || v.has(Math.floor((x + (actif?.ox ?? 0)) / CASE_CARTE) + ',' + Math.floor((z + (actif?.oz ?? 0)) / CASE_CARTE)); };
 /** Un lieu a un nom une fois vu, ou quand une étape ou une annonce en poche l'a donné. */
@@ -112,6 +114,7 @@ export function demarrerSuivi(api: GameApi): () => void {
         else if (Math.hypot(p.pos[0] - ami.wp[0], p.pos[2] - ami.wp[1]) > Math.max(25, loin * 0.04)) { ami = { id: ami.id, wp: [p.pos[0], p.pos[2]] }; api.waypoint(ami.wp); } }
       else if (!p) { ui.toast('Votre ami a quitté la route.'); ami = null; signale = null; api.waypoint(null); }
     }
+    if (bien) { if (ui.get().waypoint !== bien) bien = null; else if (Math.hypot(bien[0] - s.pos[0], bien[1] - s.pos[2]) < 20) { bien = null; signale = null; api.waypoint(null); } }
     const wp = ui.get().waypoint, x = s.pos[0], z = s.pos[2], n = Math.max(0, s.convoy.length - 1); let metres = 0, secondes = 0, virage: Virage | null = null;
     if (!wp) { r = null; cle = ''; long?.fermer(); long = null; sans = false; } else {
       const k = [wp, !!s.bac?.active, n].join(), proche = () => { let b = 0, bd = Infinity; const p = r!.points; const essai = (a: number, c: number) => { for (let i = Math.max(0, a); i <= Math.min(p.length - 1, c); i++) { const d = (p[i]![0] - x) ** 2 + (p[i]![1] - z) ** 2; if (d < bd) { bd = d; b = i; } } }; essai(ici - 20, ici + 90); if (bd > 900) essai(0, p.length - 1); return [b, Math.sqrt(bd)] as const; };

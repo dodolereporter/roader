@@ -57,7 +57,7 @@ export class Partie {
   // -------------------------------------------------------------- envois
   diffuser<K extends keyof ToClient>(k: K, m: ToClient[K], si?: (s: Session) => boolean) { for (const s of this.sessions.values()) if (s.liaison && (!si || si(s))) s.liaison.envoyer(k, m); }
   dire<K extends keyof ToClient>(id: string, k: K, m: ToClient[K]) { this.sessions.get(id)?.liaison?.envoyer(k, m); }
-  info(id: string, text: string, fil?: string) { this.dire(id, 'ev', { k: 'info', text, ...(fil && { fil }) }); }
+  info(id: string, text: string, fil?: string, repere?: { nom: string; p: [number, number] }) { this.dire(id, 'ev', { k: 'info', text, ...(fil && { fil }), ...(repere && { repere }) }); }
   evenement(e: Ev, p: Vec3, r: number) { this.diffuser('ev', e, (s) => dist(this.posMonde(s), p) < r); }
   moi(f: Fiche) { this.etat.sale('joueurs', f.id); this.dire(f.id, 'me', this.etat.prive(f)); }
   present(id: string) { return !!this.sessions.get(id)?.liaison; }
@@ -402,11 +402,11 @@ export class Partie {
     if (Math.abs(r - this.t) > 250) this.t = r; else if (r - this.t > 40) this.t += (r - this.t - 40) * 0.1; // des pas ont été perdus : l'heure se rattrape en douceur, les autres ne voient pas de saut
     this.bac.marcher(); this.ponts.avancer();
     for (const s of this.sessions.values()) this.avancer(s);
-    this.sim.step(this.conduite); this.chocs.apres();
-    if (this.tick % 4 === 0) this.sim.focus(this.points(), 130, 1);
+    this.sim.tenir = true; this.sim.step(this.conduite); this.chocs.apres();
+    const parts = Math.min(5, 2 + (this.sessions.size >> 3)); /* un sol neuf arrive par morceaux, plus vite quand il y a du monde */ if (this.tick % 4 === 0) this.sim.focus(this.points(), 130, 1, undefined, parts); else this.sim.etaler(parts);
     if (this.tick % 20 === 0) this.lent();
     if (this.tick % 15 === 7) this.renverses.annoncer();
-    if (this.tick % 20 === 10) this.degagement.veiller();
+    if (this.tick % 20 === 10) this.degagement.veiller(); this.degagement.chercher();
     if (this.tick % 60 === 35) this.butin.veiller();
     if (this.tick % 60 === 50) this.secrets.veiller();
     if (this.tick % 60 === 5) this.decor.veiller();

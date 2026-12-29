@@ -85,7 +85,7 @@ export type Ev =
   | { k: 'fantome'; a: string; b: string; on: boolean }
   | { k: 'recolte'; /** geste commencé : à jouer pendant `ms` */ player: string; id: string; geste: GesteRecolte; ms: number }
   | { k: 'recolte-fin'; player: string; id: string; /** geste mené au bout, sinon interrompu */ ok: boolean; matiere: Matiere | null; n: number }
-  | { k: 'info'; text: string; /** les messages d'un même fil se remplacent */ fil?: string }
+  | { k: 'info'; text: string; /** les messages d'un même fil se remplacent */ fil?: string; /** le GPS y mène, puis la mission reprend sa place */ repere?: { nom: string; p: [number, number] } }
   | { /** choix acquis pour toujours, à l'intéressé seul */ k: 'acquis'; cle: string; nom: string; rarete: string }
   | { k: 'retires'; /** objets de décor pris, ou revenus : modèle@place */ l: string[]; la: boolean }
   | { k: 'couches'; /** mobilier déjà renversé alentour : place d'origine, vitesse reçue */ l: [number, number, number, number][] }

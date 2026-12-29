@@ -9,7 +9,7 @@ export interface Fall { t: number; dur: number; from: Vec3; v: Vec3; flat: boole
 export interface Eye { p: Vec3; q: Quat }
 
 export class Rig {
-  yaw = 0; pitch = 0; fall: Fall | null = null; private key = ''; private from: Eye | null = null; private t = 1; private last: Eye = { p: [0, 2, 0], q: [0, 0, 0, 1] }; private high = 1.62; private bob = 0; fov = 72;
+  yaw = 0; pitch = 0; fall: Fall | null = null; private key = ''; private from: Eye | null = null; private t = 1; private last: Eye = { p: [0, 2, 0], q: [0, 0, 0, 1] }; private high = 1.62; /** hauteur d'une marche ou d'un objet franchi, encore à rattraper par l'œil */ private marche = 0; private pieds: { k: string; y: number } | null = null; private bob = 0; fov = 72;
   /** Pose lissée du module : seule son inclinaison est adoucie, le cap reste exact. */
   private tilt: Quat = [0, 0, 0, 1]; private tiltKey = '';
   /** Vitesses du véhicule dans le monde, suivie de près et de loin : leur écart dit accélération, virage et choc sans le bruit d'une dérivée. */
@@ -51,7 +51,9 @@ export class Rig {
   private ample = 0;
   walk(dt: number, key: string, m: Pose | null, feet: Vec3, eyeH: number, speed: number, motion: boolean): Eye {
     this.high = lerp(this.high, eyeH, 1 - Math.exp(-dt * 11)); this.bob += dt * speed * 3.4; this.ample = lerp(this.ample, motion ? Math.min(1, speed / 3) : 0, 1 - Math.exp(-dt * 7)); /* le balancement naît et s'éteint au lieu de sauter */ const b = this.ample, up = this.high + Math.abs(Math.sin(this.bob)) * 0.028 * b + this.respire(dt, speed) * (motion ? 1 - b : 0), sway = Math.sin(this.bob) * 0.014 * b;
-    const s: Vec3 = [Math.cos(this.yaw) * sway, up, -Math.sin(this.yaw) * sway], p: Vec3 = [feet[0] + s[0], feet[1] + s[1], feet[2] + s[2]], look = mulQ(yawQuat(this.yaw), pitchQ(this.pitch));
+    // les pieds montent d'un coup sur une caisse ou une marche ; l'œil suit en un cinquième de seconde. Une pente ou un saut, plus lents ou pieds en l'air, passent tels quels
+    const q = this.pieds, dy = q && q.k === key && speed > 0 ? feet[1] - q.y : 0, trop = Math.abs(dy) > 0.6 ? 0 : Math.sign(dy) * Math.max(0, Math.abs(dy) - 2.6 * dt); this.pieds = { k: key, y: feet[1] }; this.marche = (q?.k === key ? this.marche * Math.exp(-dt * 11) : 0) - trop;
+    const s: Vec3 = [Math.cos(this.yaw) * sway, up + this.marche, -Math.sin(this.yaw) * sway], p: Vec3 = [feet[0] + s[0], feet[1] + s[1], feet[2] + s[2]], look = mulQ(yawQuat(this.yaw), pitchQ(this.pitch));
     return this.go(dt, 'p' + key, m ? { p: toWorld(m, p), q: mulQ(this.levelled(key, m.q, dt, motion), look) } : { p, q: look }, this.via ? 0.9 : 0.55, this.via);
   }
   /** Souffle à l'arrêt : 3 mm, un cycle en 4 s ; plus ample et plus vif juste après une course. */

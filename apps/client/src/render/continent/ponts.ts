@@ -8,6 +8,8 @@ import { axeDe, becDe, DESSINES, intrados, PIERRE, voutesDe, type MondeGen, type
 import type { Geometrie, Skin, V3 } from '../world/geometrie.ts';
 import { Beton } from './beton.ts';
 import { Bois, Fer } from './charpente.ts';
+import { Haubans, Levant, Suspendu } from './grands.ts';
+import { murs } from './murs.ts';
 import { lisse, Trace, type Mode, type P2 } from './trace.ts';
 
 /** teintes de pierre par région : nu du mur, pierre de taille */
@@ -105,9 +107,9 @@ const autour = function* (m: MondeGen, x0: number, z0: number, x1: number, z1: n
 /** Ajoute à `b` les parties d'ouvrage dont le milieu tombe dans la zone. */
 export function ponts(b: Geometrie, m: MondeGen, x0: number, z0: number, x1: number, z1: number, ox: number, oz: number, mode: Mode, leger: boolean) {
   const ici = (x: number, z: number) => x >= x0 && x < x1 && z >= z0 && z < z1;
-  for (const o of autour(m, x0, z0, x1, z1)) new (o.genre === 'pierre' || o.genre === 'ponceau' ? Macon : o.genre === 'treillis' ? Fer : o.genre === 'bois' ? Bois : Beton)(b, o, ox, oz, ici).dessiner(mode, leger);
+  for (const o of autour(m, x0, z0, x1, z1)) if (o.pans) murs(b, o, ox, oz, ici, mode, leger); else new (o.genre === 'pierre' || o.genre === 'ponceau' ? Macon : o.genre === 'suspendu' ? Suspendu : o.genre === 'haubans' ? Haubans : o.genre === 'levant' ? Levant : o.genre === 'treillis' ? Fer : o.genre === 'bois' ? Bois : Beton)(b, o, ox, oz, ici).dessiner(mode, leger);
 }
 /** Cellules de 32 m de la zone traversées par un pont dessiné : coordonnées de cellule, deux par deux. */
 export function cellules(m: MondeGen, x0: number, z0: number, x1: number, z1: number): number[] {
-  const vu = new Map<string, [number, number]>(); for (const o of autour(m, x0, z0, x1, z1)) { const A = axeDe(o); for (let s = 0; s <= A.long; s += 2) { const q = A.en(s); if (q.x < x0 || q.x >= x1 || q.z < z0 || q.z >= z1) continue; const i = Math.floor(q.x / CELLULE), j = Math.floor(q.z / CELLULE); vu.set(i + ',' + j, [i, j]); } } return [...vu.values()].flat();
+  const vu = new Map<string, [number, number]>(); for (const o of autour(m, x0, z0, x1, z1)) for (const e of o.pans ?? [o]) { const A = axeDe(e); for (let s = 0; s <= A.long; s += 2) { const q = A.en(s); if (q.x < x0 || q.x >= x1 || q.z < z0 || q.z >= z1) continue; const i = Math.floor(q.x / CELLULE), j = Math.floor(q.z / CELLULE); vu.set(i + ',' + j, [i, j]); } } return [...vu.values()].flat();
 }

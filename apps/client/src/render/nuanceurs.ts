@@ -17,6 +17,8 @@ interface Contexte { program?: WebGLProgram | null; _isDisposed?: boolean }
 const pret = (e: Effect | undefined) => !!e && (e as unknown as { _isReady: boolean })._isReady;
 /** en jeu : au plus deux nuanceurs entre les mains de la carte, un nouveau par image, et quelques millisecondes pour redistribuer les anciens */
 const JEU = { vol: 2, neufs: 1, ms: 3 };
+/** part de ces millisecondes laissée au décor tant qu'une pièce proche attend */
+const DECOR = 1;
 /** derrière l'écran de chargement : par paquets, mais sans jamais figer la page */
 const CHARGE = { vol: 16, neufs: 6, ms: 22 }, PATIENCE = 4000;
 
@@ -25,6 +27,13 @@ const vaines = (d: string) => { if (!/#define USE_VERTEX_PULLING\b/.test(d)) d =
 
 export class Nuanceurs {
   /** faux tant que toutes les lampes ne sont pas posées : ce qui se compile avant est à refaire ensuite */ ouvert = false; /** vrai une fois la partie commencée */ actif = false; private debut = 0; private get regle() { return this.actif ? JEU : CHARGE; } /** en attente depuis la dernière image : zéro quand tout est à jour */ retard = 0;
+  /** Ce qui passe devant le décor : véhicules et personnages. */ premier: (m: unknown) => boolean = () => false; private attendu = false; private presse = false; private devant = true;
+  /** Plus de temps pour cette pièce dans l'image. Le total ne change pas : c'est le décor qui s'arrête plus tôt. */
+  private get plein() { return this.passe > (this.devant || !this.presse || !this.actif ? this.regle.ms : DECOR); }
+  /** Plus de programme neuf pour elle : le décor laisse son tour. */
+  private get complet() { const r = this.regle; return this.neuf >= r.neufs || this.vol.size >= r.vol || !this.devant && this.presse && this.actif; }
+  /** Pièce remise à plus tard. */
+  private remettre(): null { this.retard++; if (this.devant) this.attendu = true; return null; }
   private vol = new Map<string, number>(); private neuf = 0; private passe = 0; private cle = ''; private refus = false; private dedans = false; private rendre: () => void;
   /** dernier programme confié à la carte : tant qu'elle n'en est pas venue à bout, l'interroger sur un autre ferait attendre toute la file */ private dernier: { c: Contexte; t: number } | null = null; private leger: boolean | null = null; /** effets créés, pour les mesures */ crees = 0; private vu = -1;
   constructor(engine: AbstractEngine) {
@@ -41,7 +50,7 @@ export class Nuanceurs {
     m.createEffect = function (this: Moteur, ...a: unknown[]) {
       const o = a[1] as { defines?: string }; if (typeof o?.defines === 'string' && typeof a[0] === 'string' && a[0].startsWith('pbr')) o.defines = vaines(o.defines); if (!moi.dedans || typeof a[0] !== 'string') return neuf(...a);
       const cle = moi.cle = `${a[0]}+${a[0]}@${o.defines ?? ''}${m._getGlobalDefines() ?? ''}`;
-      if (!m._compiledEffects[cle]) { if (moi.neuf >= moi.regle.neufs || moi.vol.size >= moi.regle.vol) { moi.refus = true; return null; } moi.neuf++; moi.vol.set(cle, performance.now()); }
+      if (!m._compiledEffects[cle]) { if (moi.complet) { moi.refus = true; return null; } moi.neuf++; moi.vol.set(cle, performance.now()); }
       return neuf(...a);
     } as unknown as typeof m.createEffect;
     P._prepareEffect = function (this: Interne, a, b, d, ...r) {
@@ -49,11 +58,12 @@ export class Nuanceurs {
       if (!moi.ouvert) { moi.retard++; return null; }
       if (!moi.actif && performance.now() - moi.debut > 60) moi.image(); // pendant le chargement, personne ne compte les images
       if (!d.isDirty) { this._prepareDefines(a, b, d, r[2] ?? null, r[3] ?? null); if (!d.isDirty) return null; }
-      if (d._cle !== undefined) { const e = m._compiledEffects[d._cle]; if (e ? !pret(e) : moi.neuf >= moi.regle.neufs || moi.vol.size >= moi.regle.vol) { moi.retard++; return null; } }
-      if (moi.passe > moi.regle.ms) { moi.retard++; return null; }
+      moi.devant = moi.actif && moi.premier(a);
+      if (d._cle !== undefined) { const e = m._compiledEffects[d._cle]; if (e ? !pret(e) : moi.complet) return moi.remettre(); }
+      if (moi.plein) return moi.remettre();
       const t = performance.now(); moi.dedans = true; moi.refus = false; let e: Effect | null;
       try { e = base.call(this, a, b, d, ...r); } finally { moi.dedans = false; moi.passe += performance.now() - t; }
-      if (moi.refus) { d._cle = moi.cle; d.markAsUnprocessed(); moi.retard++; return null; }
+      if (moi.refus) { d._cle = moi.cle; d.markAsUnprocessed(); return moi.remettre(); }
       d._cle = e && !pret(e) ? moi.cle : undefined; return e;
     };
     this.rendre = () => { Effect.PersistentMode = false; P._prepareEffect = base; m.createEffect = creer; if (etat) m._isRenderingStateCompiled = etat; };
@@ -61,6 +71,6 @@ export class Nuanceurs {
   }
   private suivi: () => void;
   /** Au début de chaque image. */
-  image() { this.debut = performance.now(); this.neuf = this.passe = this.retard = 0; this.suivi(); }
+  image() { this.debut = performance.now(); this.neuf = this.passe = this.retard = 0; this.presse = this.attendu; this.attendu = false; this.suivi(); }
   dispose() { this.rendre(); }
 }

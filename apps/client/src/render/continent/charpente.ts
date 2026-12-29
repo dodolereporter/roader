@@ -5,7 +5,7 @@
 import { fbm } from '@roader/world/noise';
 import { cotesFer, type CotesFer } from '@roader/world/gen';
 import type { Skin, V3 } from '../world/geometrie.ts';
-import { lisse, Trace, type Mode, type P2 } from './trace.ts';
+import { lisse, planche, Trace, type Mode, type P2 } from './trace.ts';
 
 const PEINTURE: V3[] = [[0.17, 0.24, 0.20], [0.30, 0.34, 0.35], [0.22, 0.27, 0.32], [0.36, 0.34, 0.28], [0.13, 0.15, 0.15]], ROUGE: V3 = [0.36, 0.12, 0.075];
 const PIERRES: V3[] = [[0.44, 0.40, 0.33], [0.38, 0.37, 0.35], [0.42, 0.35, 0.27]];
@@ -15,15 +15,15 @@ abstract class Charpente extends Trace {
   constructor(...a: ConstructorParameters<typeof Trace>) { super(...a); const c = PIERRES[Math.floor(this.r(7) * PIERRES.length)]!, v = 0.85 + this.r(8) * 0.3; this.maconne = { l: 8, c, r: 1, s: 2.1 }; this.taille = { l: 2, c: [c[0] * 1.12, c[1] * 1.12, c[2] * 1.12], r: 0.95, s: 2.4 }; this.planche = { l: 10, c: [0.40 * v, 0.345 * v, 0.275 * v], r: 0.95, s: 1.5 }; }
   /** Barre droite entre deux points : `u` donne le sens de sa largeur w, h est l'autre côté. `plat` : deux grandes faces seulement. */
   barre(a: V3, c: V3, u: V3, w: number, h: number, k: Skin, t: (p: V3) => V3 | number, plat = false) {
-    const d: V3 = [c[0] - a[0], c[1] - a[1], c[2] - a[2]], l = Math.hypot(...d) || 1, e: V3 = [d[0] / l, d[1] / l, d[2] / l], q = u[0] * e[0] + u[1] * e[1] + u[2] * e[2], U: V3 = [u[0] - q * e[0], u[1] - q * e[1], u[2] - q * e[2]], m = Math.hypot(...U) || 1; for (let i = 0; i < 3; i++) U[i]! /= m; const V: V3 = [e[1] * U[2] - e[2] * U[1], e[2] * U[0] - e[0] * U[2], e[0] * U[1] - e[1] * U[0]], z = k.s ?? 1.6, ta = t(a), tc = t(c);
+    const d: V3 = [c[0] - a[0], c[1] - a[1], c[2] - a[2]], l = Math.hypot(...d) || 1, e: V3 = [d[0] / l, d[1] / l, d[2] / l], q = u[0] * e[0] + u[1] * e[1] + u[2] * e[2], U: V3 = [u[0] - q * e[0], u[1] - q * e[1], u[2] - q * e[2]], m = Math.hypot(...U) || 1; for (let i = 0; i < 3; i++) U[i]! /= m; const V: V3 = [e[1] * U[2] - e[2] * U[1], e[2] * U[0] - e[0] * U[2], e[0] * U[1] - e[1] * U[0]], z = k.s ?? 1.6, ta = t(a), tc = t(c), uv = (W: number, f: number): P2[] => { if (k.l !== 10) return [[0, 0], [l / z, 0], [l / z, W / z], [0, W / z]]; const [x0, x1] = planche(this.h() + f * 0.37, W / z), v = this.h() * 3, y = v + l / z; return [[x0, v], [x0, y], [x1, y], [x1, v]]; };
     const P = (p: V3, x: number, y: number): V3 => [p[0] + U[0] * x + V[0] * y, p[1] + U[1] * x + V[1] * y, p[2] + U[2] * x + V[2] * y]; w /= 2; h /= 2;
-    for (const g of [1, -1]) { this.face([P(a, g * w, -h), P(c, g * w, -h), P(c, g * w, h), P(a, g * w, h)], [U[0] * g, U[1] * g, U[2] * g], k, [[0, 0], [l / z, 0], [l / z, (2 * h) / z], [0, (2 * h) / z]], [ta, tc, tc, ta]); if (!plat) this.face([P(a, -w, g * h), P(c, -w, g * h), P(c, w, g * h), P(a, w, g * h)], [V[0] * g, V[1] * g, V[2] * g], k, [[0, 0], [l / z, 0], [l / z, (2 * w) / z], [0, (2 * w) / z]], [ta, tc, tc, ta]); }
+    for (const g of [1, -1]) { this.face([P(a, g * w, -h), P(c, g * w, -h), P(c, g * w, h), P(a, g * w, h)], [U[0] * g, U[1] * g, U[2] * g], k, uv(2 * h, g), [ta, tc, tc, ta]); if (!plat) this.face([P(a, -w, g * h), P(c, -w, g * h), P(c, w, g * h), P(a, w, g * h)], [V[0] * g, V[1] * g, V[2] * g], k, uv(2 * w, g + 1), [ta, tc, tc, ta]); }
   }
 }
 
 export class Fer extends Charpente {
   readonly F: CotesFer; readonly mur: Skin; readonly acier: Skin; readonly tole: Skin;
-  constructor(...a: ConstructorParameters<typeof Trace>) { super(...a); this.F = cotesFer(this.o, this.A, this.P); const c = this.o.materiau === 'rouge' ? ROUGE : PEINTURE[Math.floor(this.r(1) * PEINTURE.length)]!; this.acier = { l: -1, c, r: 0.62, m: 0.25 }; this.mur = this.maconne; this.tole = { l: 5, c: [0.17, 0.165, 0.155], r: 0.9, s: 2 }; }
+  constructor(...a: ConstructorParameters<typeof Trace>) { super(...a); this.F = cotesFer(this.o, this.A, this.P); const c = this.o.materiau === 'rouge' ? ROUGE : PEINTURE[Math.floor(this.r(1) * PEINTURE.length)]!; this.acier = { l: -1, c, r: 0.62, m: 0.25 }; this.mur = this.maconne; this.tole = { l: 3, c: [0.17, 0.165, 0.155], r: 0.9, s: 2 }; }
   /** Peinture passée, rouille qui part des nœuds bas et des arêtes humides. */
   rouille(p: V3, bas = 0): V3 { const f = fbm((p[0] + p[2] * 0.7) / 1.7, p[1] / 1.3, 3, this.g % 89), m = lisse(0.62 - 0.2 * this.age - bas * 0.12, 0.8, f) * 0.9, c = this.acier.c, k = 0.82 + 0.34 * fbm(p[0] / 4, p[2] / 4 + p[1], 2, 12); return [k * (1 - m) + (m * 0.23) / c[0], k * (1 - m) + (m * 0.095) / c[1], k * (1 - m) + (m * 0.045) / c[2]]; }
   dessiner(mode: Mode, leger: boolean) {

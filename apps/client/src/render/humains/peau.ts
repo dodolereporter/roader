@@ -53,7 +53,7 @@ void main(){vec2 uv=vUV;
  // maquillage
  col=mix(col,L(fard.rgb),M2.b*fard.a*.75);col=mix(col,col*vec3(1.16,.70,.70),M2.g*C.x*.8);col=mix(col,vec3(.012,.010,.011),M4.r*C.y);col=mix(col,vec3(.10,.02,.02),M4.g*.85);
  if(M3.b>.75){col=mix(ton*vec3(1.08,.95,.93)*mix(1.,1.7,A.z),L(ongle.rgb),ongle.a);}
- float rug=mix(.50,.60,n1)-joues*.05-M1.r*(.14+.12*levre.a)+cr*.1;if(M3.b>.75)rug=mix(.38,.18,ongle.a);
+ float rug=mix(.50,.60,n1)-joues*.05-M1.r*(.14+.12*levre.a);rug=mix(rug,.83,clamp(cr*1.4,0.,1.));/* sous les cheveux, le cuir est à l'abri : son reflet passait entre les mèches en points clairs */if(M3.b>.75)rug=mix(.38,.18,ongle.a);
  vec4 q;vec2 p;float e;
 ${Array.from({ length: MARQUES_MAX }, (_, i) => ` if(c${i}.a!=0.){p=(uv-r${i}.xy)/r${i}.zw;if(p.x>0.&&p.x<1.&&p.y>0.&&p.y<1.){e=texture2D(d${i},p).r;if(c${i}.a>0.){e*=c${i}.a*(.82+.18*n2);col=mix(col,mix(L(c${i}.rgb),col*L(c${i}.rgb)*2.5,.25),e*.9);}else{e*=-c${i}.a;col=mix(col,mix(col*vec3(1.18,.92,.90),vec3(.75,.45,.38),.25),e*.8);rug-=e*.12;}}}`).join('\n')}
  // sous-vêtement intégré au corps
@@ -95,6 +95,11 @@ export class Peaux {
   dispose() { for (const t of [...Object.values(this.fixe), ...this.marques.values()]) abandonner(t); }
 }
 
+/** Code ajouté à chaque lampe d'une matière, quel que soit son genre (soleil, ampoule, phare) : `avant` l'ombre, où LAMPE est sa couleur, puis `apres`, où `shadow` est la sienne. */
+export const parLampe = (avant: string, apres: string): Record<string, string> => ({
+  '!info\\.diffuse=computeDiffuseLighting\\(preInfo,(diffuse\\d)\\.rgb\\);': `info.diffuse=computeDiffuseLighting(preInfo,$1.rgb);${avant.replaceAll('LAMPE', '$1.rgb')}`,
+  '!diffuseBase\\+=info\\.diffuse\\*shadow;': `diffuseBase+=info.diffuse*shadow;${apres}`,
+});
 /** Fonctions communes aux matières humaines. */
 export const GLSL_REPERE = `
 mat3 repereUV(vec3 n,vec3 p,vec2 uv){vec3 a=dFdx(p),b=dFdy(p);vec2 c=dFdx(uv),d=dFdy(uv);vec3 r=cross(b,n),s=cross(n,a);vec3 t=r*c.x+s*d.x,u=r*c.y+s*d.y;float k=inversesqrt(max(max(dot(t,t),dot(u,u)),1e-20));float g=sign(dot(a,r));return mat3(t*k*g,u*k*g,n);}
@@ -118,6 +123,8 @@ export class PluginPeau extends MaterialPluginBase {
       CUSTOM_FRAGMENT_DEFINITIONS: `uniform sampler2D hNj;uniform sampler2D hNv;uniform sampler2D hPore;${GLSL_REPERE}`,
       CUSTOM_FRAGMENT_BEFORE_LIGHTS: `vec3 hGeo=normalW;{mat3 b=repereUV(normalW,vPositionW,vAlbedoUV);vec3 j=nTex(texture2D(hNj,vAlbedoUV)),v=nTex(texture2D(hNv,vAlbedoUV)),p=nTex(texture2D(hPore,vAlbedoUV*46.));vec2 q=j.xy*.55*(1.-hPeau.x*.6)+v.xy*hPeau.x*.95+p.xy*.34;float li=step(.85,albedoTexture.a);q*=(1.-li*.97)*hPeau.z;normalW=normalize(b*vec3(q,1.));}`,
       '!float microSurface=reflectivityOut\\.microSurface;': 'reflectivityOut.roughness=clamp(albedoTexture.a,.12,1.);reflectivityOut.microSurface=1.-reflectivityOut.roughness;float microSurface=reflectivityOut.microSurface;',
+      // même règle que les cheveux : le cuir chevelu, pris par la tranche, ne fait pas miroir
+      '!vec3 specularEnvironmentR90=reflectivityOut\\.colorReflectanceF90;': `{float cu=1.-.92*smoothstep(.7,.8,albedoTexture.a);reflectivityOut.colorReflectanceF90*=cu;reflectivityOut.reflectanceF90*=cu;}vec3 specularEnvironmentR90=reflectivityOut.colorReflectanceF90;`,
       // la lumière pénètre : le rouge déborde sur l'ombre, davantage aux endroits minces
       CUSTOM_FRAGMENT_BEFORE_FINALCOLORCOMPOSITION: `
 #ifdef REFLECTION
