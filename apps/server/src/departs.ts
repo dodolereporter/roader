@@ -56,7 +56,7 @@ export class Departs {
   }
   /** Trois fois par seconde : convois arrêtés sur la chaussée, et biens qui arrivent. */
   suivre() {
-    const p = this.p; if (this.charges >= 0 && p.t > this.charges) { this.charges = -1; for (const i of [...this.e.objets.values()]) if (i.fret && i.loc.at === 'main' && !p.sessions.has(i.loc.player)) { const w = this.e.joueurs.get(i.loc.player)?.position?.monde; if (w) { p.chargerSol(w); p.poserCharge(i, w); } } }
+    const p = this.p; if (this.charges >= 0 && p.t > this.charges) { this.charges = -1; for (const i of [...this.e.objets.values()]) if (i.fret && i.loc.at === 'main' && !p.sessions.has(i.loc.player)) { const w = this.e.joueurs.get(i.loc.player)?.position?.monde; if (w) { if (!p.pretOuTard('charge:' + i.id, w)) { this.charges = p.t; continue; } p.chargerSol(w); p.poserCharge(i, w); } } }
     for (const [id, a] of [...this.arrets]) {
       const b = p.corps(id), s = p.conducteur(id); if (!b || s?.liaison) { this.eteindre(id); continue; } if (s || p.t - a.t0 < 15_000 || p.vitesse(id) > 0.4 || b.carried) continue;
       const c = this.e.convoi(id); if (c.some((m) => p.aBord(m.e.id).length || p.bac.enTraversee(m.e.id) || p.ponts.tient(m.e.id))) continue;

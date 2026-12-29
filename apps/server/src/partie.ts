@@ -2,8 +2,8 @@
 import { Renverses } from './renverses.ts';
 import { chargement, chargeVrac, couchagesDe, defaultSpec, isCar, itemDef, TOUS_OBJETS, layoutOf, masseDe, mecaOrigine, modeleDe, slotsOf, specModele, tiredParts, type CleModele, type CleMoteur, type ItemEnt, type ItemKey, type ItemLoc, type ModuleEnt, type ModuleKind, type ModuleSpec, type Parts, type Pose, type Vec3 } from '@roader/content';
 import { BTN, cielImpose, wetnessAt, type ActResult, type Cmd, type Ev, type Hello, type InputMsg, type ModSnap, type PlaySnap, type SelfState, type Snap, type ToClient } from '@roader/protocol';
-import { checkPlace, driveSans, engage, RAPIER, Sim, toLocal, toWorld, WalkerCtl, walkWorld, wrap, yawOf, type Drive, type Mod, type WalkState } from '@roader/physics';
-import { actif, nearestRoad, niveauEau, PONTS, surfaceY } from '@roader/world';
+import { checkPlace, driveSans, engage, RAPIER, Sim, TILE, toLocal, toWorld, WalkerCtl, walkWorld, wrap, yawOf, type Drive, type Mod, type WalkState } from '@roader/physics';
+import { actif, fabrique, nearestRoad, niveauEau, PONTS, surfaceY } from '@roader/world';
 import { TraverseeBac } from './bac.ts';
 import { Butin } from './butin.ts';
 import { Secrets } from './secrets.ts';
@@ -42,6 +42,8 @@ const FILE_MAX = 30;
 const dist = (a: Vec3, b: Vec3) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
 const lieuProche = (p: Vec3) => lieuxAutour(p[0], p[2], 0).find((f) => Math.abs(p[1] - f.y) < 25);
 
+/** Le sol n'est pas encore là où l'action veut poser quelqu'un. */
+export class PasPret extends Error { constructor(readonly ou: Vec3[]) { super('Sol en route'); } }
 export class Partie {
   sim = new Sim(); sessions = new Map<string, Session>(); tick = 0; /** horloge du monde, en millisecondes depuis sa première ouverture */ t: number;
   absents = new Map<string, number>(); chocs: Chocs; bac: TraverseeBac; ponts: Ponts; trocs: Trocs; travaux: Travaux; recolte: Recoltes; degagement: Degagement; renverses = new Renverses(this); remontee = new Dessous(this); butin = new Butin(this); secrets = new Secrets(this); rangement = new Rangement(this); decor = new Decor(this); departs: Departs; readonly portee: Portee; durees = new Float32Array(1200); private kn = 0;
@@ -114,10 +116,36 @@ export class Partie {
     const out: [number, number, number][] = [];
     for (const s of this.sessions.values()) { const p = this.posMonde(s); out.push([p[0], p[2], p[1]]); }
     for (const m of this.sim.mods.values()) if (!m.frozen && !m.carried) { const p = this.sim.pose(m).p, v = m.body.linvel(); out.push([p[0], p[2], p[1]]); if (Math.abs(v.x) + Math.abs(v.z) > 6) out.push([p[0] + v.x * 2.5, p[2] + v.z * 2.5, p[1]]); }
+    for (const [k, v] of this.vises) if (Date.now() - v.t > 20_000) this.vises.delete(k); else out.push(v.p);
     return out;
   }
   /** Charge tout de suite le terrain autour d'un point où quelque chose va apparaître. */
-  chargerSol(p: Vec3) { this.bac?.region(p); this.ponts?.region(p); this.sim.focus([...this.points(), [p[0], p[2], p[1]]], 90, 99); }
+  chargerSol(p: Vec3) { this.bac?.region(p); this.ponts?.region(p); this.sim.focus([...this.points(), [p[0], p[2], p[1]]], 90, 99, p); }
+  /** `chargerSol` y serait-il immédiat ? Sinon le sol est demandé au fil à part, et il faut repasser : calculé dans le tour, il figerait tout le monde jusqu'à une seconde. */
+  pret(p: Vec3): boolean {
+    if (!actif || !fabrique.collisions || !p.every(Number.isFinite)) return true; if (!actif.apprete(p[0], p[2])) return false;
+    this.vises.set(`${Math.round(p[0] / 32)},${Math.round(p[2] / 32)}`, { p: [p[0], p[2], p[1]], t: Date.now() }); // ses tuiles se montent dès lors une à une, comme pour quelqu'un qui y serait
+    const la = this.sim.tuilesEnPlace(); for (let i = Math.floor((p[0] - 90) / TILE); i <= Math.floor((p[0] + 90) / TILE); i++) for (let j = Math.floor((p[2] - 90) / TILE); j <= Math.floor((p[2] + 90) / TILE); j++) if (!la.has(i + ',' + j)) return false;
+    return true;
+  }
+  /** `pret`, repassé à chaque tour ; au bout de cinq secondes on tranche, et le sol se calcule sur place. */
+  pretOuTard(cle: string, p: Vec3): boolean {
+    if (this.pret(p)) { this.tards.delete(cle); return true; } let a = this.tards.get(cle); if (!a || this.t - a.vu > 3000) this.tards.set(cle, a = { t: this.t, vu: 0 }); a.vu = this.t; if (this.t - a.t < 5000) return false;
+    this.tards.delete(cle); console.warn(`Sol pas prêt après 5 s (${cle}) : il sera calculé dans le tour de jeu`); return true;
+  }
+  private tards = new Map<string, { t: number; vu: number }>();
+  /** Endroits où quelqu'un va être posé, gardés vingt secondes. */ private vises = new Map<string, { p: [number, number, number]; t: number }>();
+  /** Attend que `f` soit vrai, repassé toutes les 30 ms ; faux après `ms`, et l'on fera alors sur place. `fini` : plus la peine d'attendre. Tant que le fil à part livre encore, on patiente jusqu'à `max` : plusieurs arrivées loin de tout se partagent ce fil. */
+  async auPret(f: () => boolean, ms: number, fini = () => false, max = ms): Promise<boolean> { const t = Date.now(), fin = t + ms; for (;;) { if (f()) return true; if (this.fermee || fini()) return false; const n = Date.now(); if (n > fin && (n - (fabrique.livre ?? 0) > 4000 || n > t + max)) { console.warn(`Sol pas prêt après ${((n - t) / 1000).toFixed(1)} s : il sera calculé dans le tour de jeu`); return false; } await new Promise((ok) => setTimeout(ok, 30)); } }
+  /** Le serveur s'arrête : plus personne n'entre. */ fermee = false;
+  /** Avant de déplacer quelqu'un sur demande : lève `PasPret` tant que le sol manque là-bas, sans avoir rien changé. */ patient = false;
+  exiger(...L: Vec3[]) { if (this.patient && !L.map((p) => this.pret(p)).every(Boolean)) throw new PasPret(L); }
+  /** Cette personne peut-elle entrer sans rien calculer ? Ne change rien d'elle : tout est relu au moment où elle entre pour de bon. */
+  entreePrete(f: Fiche, invite?: string): boolean {
+    const s = this.sessions.get(f.id); if (s) return this.pret(this.posMonde(s)); const hote = invite && !f.dote ? this.etat.parInvitation(invite) : null, hs = hote && hote.id !== f.id ? this.sessions.get(hote.id) : null, a = lieu(f.aire) ?? lieu('depart')!, w = f.position?.s, m = this.etat.modules.get(w?.seat?.module ?? w?.aboard ?? '');
+    let ok = this.pret(m?.actif ? this.sim.pose(this.corps(m.e.id)!).p : f.position?.monde ?? (hs ? this.posMonde(hs) : [a.x, a.y, a.z])); if (actif) for (const q of this.etat.possede(f.id)) if (!q.actif && !q.e.tow && !actif.apprete(q.e.pose.p[0], q.e.pose.p[2])) ok = false; // ses convois garés ailleurs ne demandent que leur canton
+    return ok;
+  }
   /** Altitude du sol sous un point, ou null s'il n'y a rien à portée. */
   sol(p: Vec3, haut = 1.6, bas = 4): number | null {
     const h = this.sim.rayon([p[0], p[1] + haut, p[2]], [0, -1, 0], haut + bas);

@@ -2,7 +2,7 @@
 import type { ItemEnt, Vec3 } from '@roader/content';
 import type { FerryPhase } from '@roader/protocol';
 import { ferryAt } from '@roader/physics';
-import { BACS, FERRY, ground, niveauEau, suiviBacs, suivreBacs, surfaceY, surLeBac, type FicheBac } from '@roader/world';
+import { actif, BACS, FERRY, ground, niveauEau, suiviBacs, suivreBacs, surfaceY, surLeBac, type FicheBac } from '@roader/world';
 import type { Module } from './etat.ts';
 import { chevauche, emprise, lieu, obstacles, quais, type Emprise } from './lieux.ts';
 import type { Partie, Session } from './partie.ts';
@@ -85,7 +85,7 @@ export class TraverseeBac extends Navette {
 
   /** Il reste toujours des demi-modules au poste : pour réparer le bac, puis pour la part de chaque nouveau venu. */
   reserve(tout = false) {
-    const l = lieu('poste'); if (!l) return;
+    const l = lieu('poste'); if (!l || !tout && actif && !actif.apprete(l.x, l.z)) return; // personne au départ : son canton oublié se refait à part, pas ici trois fois par seconde
     const la = [...this.p.etat.objets.values()].filter((i) => i.def === 'demibatterie' && !i.owner && i.loc.at === 'monde' && Math.hypot(i.loc.p[0] - l.x, i.loc.p[2] - l.z) < l.r);
     // la dalle du poste est au-dessus du terrain nu : une batterie posée au ras du terrain y serait enterrée, câbles seuls visibles
     for (const i of la) if (i.loc.at === 'monde') { const [x, y, z] = i.loc.p, sol = surfaceY(x, z); if (y < sol) this.p.deplacer(i, { ...i.loc, p: [x, sol + 0.03, z] }); }

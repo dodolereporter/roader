@@ -298,21 +298,22 @@ export class Sim {
   /** Décalages en service, pour les mesures. */
   reperes() { return this.groupes.map((g) => ({ d: [g.dx, g.dy, g.dz] as Vec3, points: g.pts.length, tuiles: g.tuiles.size })); }
 
-  /** Charge les tuiles autour des points donnés, [x, z] ou [x, z, y], et libère les autres. `budget` borne le travail par appel. */
-  focus(points: readonly (readonly [number, number, number?])[], radius = 150, budget = 2): boolean {
+  /** Charge les tuiles autour des points donnés, [x, z] ou [x, z, y], et libère les autres. `budget` borne le travail par appel. `pour` : seul endroit, [x, y, z], dont le sol se calcule sur place s'il manque ; les autres attendent le leur. */
+  focus(points: readonly (readonly [number, number, number?])[], radius = 150, budget = 2, pour?: Vec3): boolean {
+    const presse = (k: string) => { if (!pour) return true; const [i, j] = k.split(',').map(Number) as [number, number]; return Math.max(i * TILE - pour[0], pour[0] - (i + 1) * TILE, j * TILE - pour[2], pour[2] - (j + 1) * TILE) <= radius; };
     if (this.seul) this.seul.pts = points.map(([x, z]) => ({ x, y: 0, z, sol: true })); else this.grouper(points); this.suivrePonts(); this.suivreBacs();
     if (this.couches.size && ++this.menage % 60 === 0) for (const [k, r] of this.couches) if (!points.some(([x, z]) => Math.hypot(x - r.x, z - r.z) < 400)) this.couches.delete(k);
     for (const g of this.groupes) for (const t of g.tuiles.values()) if (!voisine(g, t.i, t.j) && !g.pts.some((p) => p.sol && t.i >= Math.floor((p.x - radius) / TILE) && t.i <= Math.floor((p.x + radius) / TILE) && t.j >= Math.floor((p.z - radius) / TILE) && t.j <= Math.floor((p.z + radius) / TILE))) {
       // hystérésis : une tuile n'est libérée que loin de tous les points
       if (this.groupes.some((q) => q !== g && voisine(q, t.i, t.j) && !q.tuiles.has(t.k))) g.cede.add(t.k); else this.liberer(g, t);
     }
-    if (actif) for (const [x, z] of points) { // la tuile sous le point d'abord : le nombre de calculs en cours est compté
+    actif?.devancer(points); if (actif) for (const [x, z] of points) { // la tuile sous le point d'abord : le nombre de calculs en cours est compté
       const a = Math.floor(x / TILE), b = Math.floor(z / TILE); if (!this.chargee(a + ',' + b)) actif.prevoir(a, b, true);
       for (let i = Math.floor((x - radius - 170) / TILE); i <= Math.floor((x + radius + 170) / TILE); i++) for (let k = Math.floor((z - radius - 170) / TILE); k <= Math.floor((z + radius + 170) / TILE); k++) if (!this.chargee(i + ',' + k)) actif.prevoir(i, k);
     }
     let left = budget, tout = true; if (this.sansGis.size) for (const t of [...this.sansGis].slice(0, budget > 50 ? undefined : 1)) { this.sansGis.delete(t); this.garnir(t); } // une par image ; celle qui attend son canton repasse en queue
     for (const g of this.groupes) { const want = new Set<string>(); for (const { x, z, sol } of g.pts) if (sol) for (let i = Math.floor((x - radius) / TILE); i <= Math.floor((x + radius) / TILE); i++) for (let k = Math.floor((z - radius) / TILE); k <= Math.floor((z + radius) / TILE); k++) want.add(i + ',' + k);
-      for (const k of want) { if (g.tuiles.has(k) || this.promise(k)) continue; if (left <= 0) return false; if (this.addTile(g, k, budget > 50)) { left--; if (budget > 50) { this.neuves.push({ g, t: g.tuiles.get(k)! }); this.neufs = null; } } else tout = false; } }
+      for (const k of want) { if (g.tuiles.has(k) || this.promise(k)) continue; if (left <= 0) return false; if (this.addTile(g, k, budget > 50 && presse(k))) { left--; if (budget > 50) { this.neuves.push({ g, t: g.tuiles.get(k)! }); this.neufs = null; } } else tout = false; } }
     return tout;
   }
   /** Vrai si le sol est en service sous tout ce module, coins compris : sans lui, il tomberait dans le vide ou piquerait du nez au bord. */

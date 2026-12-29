@@ -18,6 +18,8 @@ export interface MondeActif {
   ground(x: number, z: number): R.Ground; nearestRoad(x: number, z: number, max?: number): R.NearRoad | null; surfaceY(x: number, z: number): number; treesIn(cx: number, cz: number): S.Tree[];
   /** distance signée à la rive, négative dans l'eau */ rive(x: number, z: number): number; /** niveau de l'eau à la verticale, null à sec */ niveau(x: number, z: number): number | null;
   /** collisions d'une tuile de 256 m ; null tant que le calcul se poursuit ailleurs, sauf si `tout de suite` */ tuile(i: number, j: number, toutDeSuite?: boolean): Collisions | null;
+  /** au serveur : les cantons d'ici sont-ils bâtis ? Sinon ils sont demandés au fil à part. Toujours vrai sans lui. */ apprete(x: number, z: number): boolean;
+  /** au serveur : fait bâtir d'avance, par le fil à part, les cantons proches de ces points [x, z] */ devancer(points: readonly (readonly [number, number, number?])[]): void;
   /** commence le calcul de tuiles qui serviront bientôt ; `vite` : hors du plafond de calculs en cours */ prevoir(i: number, j: number, vite?: boolean): void;
   /** Erreur d'une tuile de sol manquée à moins de `r` : le chargement s'arrête dessus au lieu d'attendre toujours. */ ratee(x: number, z: number, r: number): Error | null;
   /** voitures bâchées et tas à fouiller des garages voisins ; `null` là où l'habillage se calcule ailleurs */ tas(x: number, z: number): Carcasse[] | null;
@@ -29,7 +31,7 @@ export interface MondeActif {
 export let actif: MondeActif | null = null;
 export const activer = (m: MondeActif) => { actif = m; };
 /** Calcul des collisions hors du fil principal : fourni par l'hôte (Worker du navigateur ou fil de Node). */
-export const fabrique: { collisions: ((i: number, j: number) => Promise<Collisions>) | null; /** cantons bâtis par un Worker : quand il est là, le fil d'affichage répond « rien ici » en attendant plutôt que de s'arrêter */ canton: ((i: number, j: number, /** appelé dans le temps que l'hôte accorde à chaque image */ recu: (c: CantonEnvoye) => void, /** calcul impossible */ rate: (e: Error) => void) => void) | null } = { collisions: null, canton: null };
+export const fabrique: { /** au serveur : canton bâti par le fil des collisions */ avance: ((i: number, j: number) => Promise<CantonEnvoye>) | null; /** dernière livraison de ce fil, en ms : dit s'il travaille encore */ livre?: number; collisions: ((i: number, j: number) => Promise<Collisions>) | null; /** cantons bâtis par un Worker : quand il est là, le fil d'affichage répond « rien ici » en attendant plutôt que de s'arrêter */ canton: ((i: number, j: number, /** appelé dans le temps que l'hôte accorde à chaque image */ recu: (c: CantonEnvoye) => void, /** calcul impossible */ rate: (e: Error) => void) => void) | null } = { avance: null, collisions: null, canton: null };
 
 export function ground(x: number, z: number): R.Ground { return actif ? actif.ground(x, z) : R.ground(x, z); }
 export function nearestRoad(x: number, z: number, max = 40): R.NearRoad | null { return actif ? actif.nearestRoad(x, z, max) : R.nearestRoad(x, z, max); }

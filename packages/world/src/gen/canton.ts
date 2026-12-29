@@ -189,6 +189,7 @@ export class Reseau {
   vu(i: number, j: number): Canton | undefined { return this.cantons.voir(i + ',' + j); }
   /** Terrain nu et pôle : ceux déjà là, sinon ceux que `f` remonte sans rien chercher. */
   socleRecu(i: number, j: number, f: () => Socle): Socle { return this.socles.get(i + ',' + j, f); }
+  /** Autant de cantons gardés qu'il en faut aux joueurs présents, jamais moins que d'ordinaire. */ garder(n: number) { this.cantons.agrandir(Math.max(48, n)); }
   /** Range un canton bâti ailleurs (envoi.ts). */
   recevoir(c: Canton) { this.cantons.mettre(c.i + ',' + c.j, c); }
   liberer(garde: (i: number, j: number) => boolean) { const g = (k: string) => { const [a, b] = k.split(',').map(Number) as [number, number]; return garde(a, b); }; this.socles.filtrer(g); this.aretes.filtrer(g); this.cantons.filtrer(g); this.fondations.filtrer(g); this.batis.filtrer(g); this.tenusC.filtrer(g); }

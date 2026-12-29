@@ -67,7 +67,7 @@ export async function demarrer(o: Reglages = {}): Promise<Serveur> {
   const facteur = setInterval(() => com.battre(), 500), menage = setInterval(() => comptes.purger(), 3_600_000);
   const horloge = setInterval(() => { partie.autosave().catch((e: Error) => console.error('Sauvegarde automatique :', e.message)); ; com.sauver().catch((e: Error) => console.error('Communication, sauvegarde :', e.message)); }, o.sauvegardeMs ?? 5000);
   return { port: (web.address() as AddressInfo).port, partie, etat, com, comptes, genre: bd.genre, fermer: () => ferme ??= (async () => {
-    clearInterval(horloge); clearInterval(facteur); clearInterval(menage); try { await partie.autosave(); } catch (e) { console.error('Dernière sauvegarde :', (e as Error).message); }
+    partie.fermee = true; clearInterval(horloge); clearInterval(facteur); clearInterval(menage); try { await partie.autosave(); } catch (e) { console.error('Dernière sauvegarde :', (e as Error).message); }
     await jeu.gracefullyShutdown(false); web.closeAllConnections(); try { await etat.sauver(); await com.sauver(); } finally { await bd.fermer(); }
   })() };
 }

@@ -12,6 +12,8 @@ export function consigne(t: Travail, s: Situation): Consigne {
   if (!t.pret) { const d = Math.max(0, plat(s.pos, o.de.p) - o.de.r); return { phase: 'chercher', gps: d > 0 && d < DE_PRES ? `Encore ${reste(d)}` : '', phrase: d > 0 && d < DE_PRES ? `Allez chercher ${o.remorque ? 'la remorque' : 'la charge'} : encore ${reste(d)}.` : `Allez chercher ${o.remorque ? 'la remorque' : 'la charge'} : ${o.de.label}.` }; }
   if (o.fret || o.remorque) {
     const R = !!o.remorque, quoi = R ? 'la remorque' : 'la charge', Quoi = R ? 'La remorque' : 'La charge', ecarts = s.charge.map((p) => (p ? Math.max(0, plat(p, o.vers.p) - r) : Infinity)), dehors = ecarts.filter((d) => d > 0), arrivee_ = !dehors.length && ecarts.length > 0;
+    // elle nous suit et l'on dépasse le lieu : c'est nous qui sommes trop loin
+    if (arrivee_ && moi > 0 && s.place !== 'pied' && s.charge.every((p) => p && plat(p, s.pos) < 30)) return loin(R ? 'Ramenez la remorque' : 'Livrez la charge');
     if (arrivee_ && moi > 0) return { phase: 'revenir', gps: `Encore ${reste(moi)}`, phrase: `${Quoi} est arrivée. Revenez près d’elle : encore ${reste(moi)}.` };
     // on roule encore, la place est plus loin : la route n'est pas finie, même si s'arrêter ici suffirait
     if (arrivee_ && !s.arrete && s.place !== 'pied' && jalon > APPROCHE) return { phase: 'route', gps: `Plots à ${reste(jalon)}`, phrase: `Vous arrivez : des plots marquent une place libre, encore ${reste(jalon)}.` };

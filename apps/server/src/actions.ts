@@ -12,7 +12,7 @@ import { aPortee, descelle, descendre, embarquer, maniable, nomDe, portes, poser
 import { comDe } from './communication.ts';
 import { capot, deposer, eau, deposerBoite, deposerLigne, reposer, reposerBoite, reposerLigne } from './meca.ts';
 import { equiper, garnir, revetir } from './habitacle.ts';
-import { COUPS_KLAXON, type Partie, type Session } from './partie.ts';
+import { COUPS_KLAXON, PasPret, type Partie, type Session } from './partie.ts';
 import { bordDeRoute, redresser } from './redresser.ts';
 import { choisirPseudo } from './pseudos.ts';
 import { outiller } from './recolte.ts';
@@ -23,6 +23,9 @@ type Suite = { why?: string; data?: unknown } | string | void;
 /** Actions sans effet durable : on répond sans attendre la base. */
 const LEGERES = new Set<Act['k']>(['dehors', 'recolter', 'capot', 'assoir', 'descendre', 'porte', 'module', 'pont', 'radio', 'emote', 'klaxon', 'troc', 'offre', 'verrou', 'annuler']);
 
+/** Celles qui peuvent emmener loin. */
+const LOINTAINES = new Set<Act['k']>(['degager', 'rejoindre', 'revenir']);
+
 export async function agir(p: Partie, s: Session, n: number, brut: unknown): Promise<ActResult> {
   const deja = s.actes.get(n); if (deja) return deja; // requête répétée : même réponse, aucun second effet
   const r = executer(p, s, n, brut); s.actes.set(n, r); if (s.actes.size > 256) s.actes.delete(s.actes.keys().next().value!); return r;
@@ -30,10 +33,16 @@ export async function agir(p: Partie, s: Session, n: number, brut: unknown): Pro
 async function executer(p: Partie, s: Session, n: number, brut: unknown): Promise<ActResult> {
   s.credit = Math.min(30, s.credit + Math.max(0, p.t - s.creditA) * 0.012); s.creditA = p.t; if (s.credit < 1) return { n, ok: false, why: 'Doucement, une chose à la fois' }; s.credit--;
   try {
-    const a = acte(brut), vu = a.k === 'ramasser' ? await p.decor.chercher(a) : null, x = a.k === 'ramasser' ? p.decor.prendre(s, vu) : faire(p, s, a), r: ActResult = { n, ok: true, ...(typeof x === 'string' ? { why: x } : x ?? {}) };
+    const a = acte(brut), vu = a.k === 'ramasser' ? await p.decor.chercher(a) : null, x = a.k === 'ramasser' ? p.decor.prendre(s, vu) : await auSec(p, s, a), r: ActResult = { n, ok: true, ...(typeof x === 'string' ? { why: x } : x ?? {}) };
     if (!LEGERES.has(a.k)) try { await p.etat.sauver(); } catch (e) { console.error('Sauvegarde en échec, nouvel essai à venir :', (e as Error).message); r.why ??= 'C’est fait, mais la sauvegarde a du retard'; }
     if (a.k === 'confirmer' && r.data) p.trocs.livrer(r.data as never); return r;
   } catch (e) { if (e instanceof Refus) return { n, ok: false, why: e.message, ...(e.data !== undefined && { data: e.data }) }; console.error('Action en erreur :', e); return { n, ok: false, why: 'Le serveur n’a pas pu faire ça' }; }
+}
+
+/** Une action qui emmène loin attend que le sol y soit prêt, puis se refait en entier : elle est rejugée au moment où elle a lieu. */
+async function auSec(p: Partie, s: Session, a: Act): Promise<Suite> {
+  if (!LOINTAINES.has(a.k)) return faire(p, s, a);
+  const fin = Date.now() + 4500; for (let n = 0; ; n++) try { p.patient = n < 2; return faire(p, s, a); } catch (e) { if (!(e instanceof PasPret)) throw e; p.patient = false; const L = e.ou; if (!await p.auPret(() => L.map((q) => p.pret(q)).every(Boolean), Math.max(0, fin - Date.now()))) n = 2; /* avant que le client ne cesse d'attendre sa réponse, à six secondes */ if (p.sessions.get(s.f.id) !== s || !s.liaison) refuser('Vous êtes parti entre-temps'); } finally { p.patient = false; }
 }
 
 // ---------------------------------------------------------------- aides
@@ -92,7 +101,7 @@ function faire(p: Partie, s: Session, a: Act): Suite {
     case 'voler': return seposer(p, s, a.p);
     case 'rejoindre': return rejoindre(p, s, a.player);
     case 'revenir': {
-      const r = f.retour ?? refuser('Vous êtes déjà chez vous'); if (s.siege && p.vitesse(s.siege.module) > 1.5) refuser('Attendez l’arrêt'); lacherAutrui(p, s); f.retour = null; f.hosted = null; const w = r.s;
+      const r = f.retour ?? refuser('Vous êtes déjà chez vous'); if (s.siege && p.vitesse(s.siege.module) > 1.5) refuser('Attendez l’arrêt'); lacherAutrui(p, s); { const m = e.modules.get(r.s.seat?.module ?? ''); p.exiger(m?.actif ? p.sim.pose(p.corps(m.e.id)!).p : r.monde); } f.retour = null; f.hosted = null; const w = r.s;
       const m = w.seat ? e.modules.get(w.seat.module) : null; if (m?.actif && p.droit(f.id, m) && !p.ponts.tient(m.e.id) && !p.occupant(m.e.id, w.seat!.seat)) { s.siege = { ...w.seat! }; s.walk.aboard = null; s.yaw = w.yaw; } else p.mettreAPied(s, p.placeSure(r.monde), r.cap);
       p.chargerSol(p.posMonde(s)); p.moi(f); return 'Retour à votre convoi';
     }
@@ -245,18 +254,18 @@ function degager(p: Partie, s: Session): Suite {
   const c = m && s.siege!.seat === 0 ? p.etat.convoi(m.e.id) : !m ? p.etat.convoi(p.etat.possede(s.f.id).find((q) => isCar(q.e.spec.kind) && q.actif)?.e.id ?? '') : [], b = c[0] && p.corps(c[0].e.id), la = b ? p.sim.pose(b) : null;
   if (c.some((q) => p.bac.enTraversee(q.e.id)) && s.siege) refuser('Attendez l’accostage');
   if (!la || !s.siege && (Math.hypot(la.p[0] - w[0], la.p[2] - w[2]) > PRES_DU_CONVOI || c.some((q) => p.bac.enTraversee(q.e.id) || p.vitesse(q.e.id) > 1.5 || p.aBord(q.e.id).some((o) => o !== s)))) {
-    const r = bordDeRoute(w), f = airesParDistance(w)[0]!; s.chute = null; s.dernierDegagement = p.t; s.siege = null; p.mettreAPied(s, p.placeSure(r ?? [f.x, f.y + 0.1, f.z])); return r ? 'Vous voilà au bord de la route' : `Aucune route près d’ici : vous voilà à ${f.label}`;
+    const r = bordDeRoute(w), f = airesParDistance(w)[0]!; p.exiger(r ?? [f.x, f.y + 0.1, f.z]); s.chute = null; s.dernierDegagement = p.t; s.siege = null; p.mettreAPied(s, p.placeSure(r ?? [f.x, f.y + 0.1, f.z])); return r ? 'Vous voilà au bord de la route' : `Aucune route près d’ici : vous voilà à ${f.label}`;
   }
   const g = p.gabarits(c), fixes = p.emprises(new Set(c.map((q) => q.e.id))), tout = [...fixes, ...p.dangers(c, s)], cap = yawOf(la.q), route = redresser(la.p, cap, g, tout);
   // la place existe, quelqu'un y passe : on attend plutôt que de poser le convoi devant lui
   if (!route && redresser(la.p, cap, g, fixes)) { s.dernierDegagement = p.t - 3500; refuser('Quelqu’un occupe la route à côté : réessayez dans un instant'); }
-  const poses = route ?? placeRoute(la.p, g, tout) ?? p.trouver(g, tout, la.p); s.chute = null; s.dernierDegagement = p.t; p.poserConvoi(c, poses);
+  const poses = route ?? placeRoute(la.p, g, tout) ?? p.trouver(g, tout, la.p); p.exiger(poses[0]!.p); s.chute = null; s.dernierDegagement = p.t; p.poserConvoi(c, poses);
   if (!s.siege) { const u = c[0]!; p.mettreAPied(s, p.placeSure(toWorld(u.e.pose, [-u.e.spec.wid / 2 - 0.8, 0.1, 0]))); }
   if (route || chaussee(poses[0]!.p)) return 'Convoi replacé sur la route'; return `Aucune place sur une route près d’ici : votre convoi est à ${airesParDistance(poses[0]!.p)[0]!.label}`;
 }
 function rejoindre(p: Partie, s: Session, id: string): Suite {
   const o = p.sessions.get(id); if (!o?.liaison || o === s) return refuser('Ce joueur n’est pas là'); if (!s.f.friends.includes(id)) refuser('Il faut être amis : partagez votre lien d’invitation'); if (s.siege && p.vitesse(s.siege.module) > 1.5) refuser('Arrêtez-vous d’abord'); lacherAutrui(p, s);
-  const w = p.posMonde(o), pos = p.positionDe(s); p.chargerSol(w); const m = o.siege ? p.etat.modules.get(o.siege.module) : null; let siege = -1;
+  const w = p.posMonde(o), pos = p.positionDe(s); p.exiger(w); p.chargerSol(w); const m = o.siege ? p.etat.modules.get(o.siege.module) : null; let siege = -1;
   if (m && p.droit(s.f.id, m)) for (const q of p.corps(m.e.id)!.lay.seats) if (!q.driver && !p.occupant(m.e.id, q.id)) { siege = q.id; break; }
   if (siege < 0 && m && p.vitesse(m.e.id) > 1.5) refuser(`Plus de place à bord. Attendez que ${o.f.name} s’arrête`);
   if (siege < 0) { const l = p.placeLibre(w); if (!l) return refuser('Pas de place libre à côté'); if (!s.f.retour) s.f.retour = pos; p.mettreAPied(s, l); } else { if (!s.f.retour) s.f.retour = pos; s.siege = { module: m!.e.id, seat: siege }; s.walk.aboard = null; s.yaw = 0; }

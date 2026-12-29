@@ -54,6 +54,7 @@ export class Cache<T extends object> {
     while (this.m.size > this.max) this.m.delete(this.m.keys().next().value!);
     return v;
   }
+  agrandir(n: number) { this.max = n; }
   /** Valeur déjà là, sans rien calculer. */
   voir(k: string): T | undefined { const h = this.m.get(k); if (h !== undefined) { this.m.delete(k); this.m.set(k, h); } return h; }
   mettre(k: string, v: T) { this.m.delete(k); this.m.set(k, v); while (this.m.size > this.max) this.m.delete(this.m.keys().next().value!); }

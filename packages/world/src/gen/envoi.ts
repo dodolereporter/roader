@@ -25,11 +25,14 @@ export function emballer(m: MondeGen, i: number, j: number): CantonEnvoye {
   const { nom, ...pole } = c.pole;
   return { i, j, socle: { pole: { ...pole, nom }, sig: c.sig, noeud: c.noeud, adouci: c.T.adouci }, routes: c.routes.map(({ samples, ...r }) => ({ ...r, n: samples.length })), points, reste: { carrefour: c.carrefour, plats: c.plats, lieux: c.lieux, bacs: c.bacs, bilan: c.bilan }, ponts: d?.ponts ?? [], epaves: d ? epavesDe(d) : [], lits: d ? litsDe(d) : [], gisements: gisementsDe(m, c), panneaux: panneauxDe(m, c) };
 }
-export function deballer(R: Reseau, e: CantonEnvoye): Canton {
-  const { T, pole, sig, noeud } = R.socleRecu(e.i, e.j, () => { const { adouci, ...s } = e.socle, T = new Terrain(R.H, e.i, e.j); T.adouci = adouci; return { T, ...s }; }), p = e.points, index = new Index(T.bb), routes: Route[] = []; let o = 0;
+/** D'un coup : essais, départ. */
+export function deballer(R: Reseau, e: CantonEnvoye): Canton { const s = deballerParts(R, e); for (;;) { const r = s.next(); if (r.done) return r.value; } }
+/** Par morceaux d'un millier de points, pour ne jamais arrêter l'image. */
+export function* deballerParts(R: Reseau, e: CantonEnvoye): Generator<void, Canton> {
+  const { T, pole, sig, noeud } = R.socleRecu(e.i, e.j, () => { const { adouci, ...s } = e.socle, T = new Terrain(R.H, e.i, e.j); T.adouci = adouci; return { T, ...s }; }), p = e.points, index = new Index(T.bb), routes: Route[] = []; let o = 0, vus = 0;
   for (const { n, ...r } of e.routes) {
     const samples: Echantillon[] = new Array(n); for (let k = 0; k < n; k++, o += L) { const f = p[o + 6]!, q: Echantillon = { x: p[o]!, y: p[o + 1]!, z: p[o + 2]!, tx: p[o + 3]!, tz: p[o + 4]!, s: p[o + 5]!, tunnel: (f & 1) > 0 }; if (f & 2) q.pont = true; if (f & 4) q.prof = true; if (f & 8) q.gue = true; if (f & 16) q.mur = [p[o + 7]!, p[o + 8]!]; samples[k] = q; }
-    const v: Route = { ...r, samples }; routes.push(v); index.ajouter(v);
+    const v: Route = { ...r, samples }; routes.push(v); index.ajouter(v); if ((vus += n) > 1000) { vus = 0; yield; }
   }
   return { i: e.i, j: e.j, id: `${e.i},${e.j}`, T, pole, sig, noeud, routes, index, ...e.reste, panneaux: e.panneaux };
 }

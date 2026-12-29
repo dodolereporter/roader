@@ -1,6 +1,6 @@
 /** Cœur du jeu : relie réseau, prédiction, regard, rendu et son. Boucle à pas fixe de 60 Hz, affichage libre. */
 import { fondu, saute } from './fondu.ts';
-import { premierAccueil, premiereFois } from './accueil.ts';
+import { arrete, premierAccueil, premiereFois } from './accueil.ts';
 import { Attente } from './attente.ts';
 import { viserMaille } from './visee.ts';
 import { presDuRegard } from './tolerance.ts';
@@ -91,14 +91,15 @@ export class Game {
 
   // -------------------------------------------------------------- chargement
   async start() {
-    debit.ecran = true; const say = (progress: string, avance = 0) => ui.get().status === 'erreur' /* le décor avance encore derrière : il ne doit pas recouvrir l'erreur */ || ui.set({ status: 'chargement', progress, avance: Math.max(avance, ui.get().avance) }); say('Mise en route de la physique', 0.02); ui.set({ touch: coarse() });
+    debit.ecran = true; const say = (progress: string, avance = 0) => arrete(ui.get().status) || ui.set({ status: 'chargement', progress, avance: Math.max(avance, ui.get().avance) }); say('Mise en route de la physique', 0.02); ui.set({ touch: coarse() });
     await initPhysics(); this.local = new Local(); this.local.allowed = (e) => !this.porte(e.id) && (e.owner === this.me || e.access === 'tous' || e.access === 'amis' && !!this.meP?.friends.includes(e.owner)); this.quality = settings.quality === 'auto' ? this.auto.level : settings.quality; this.auto.nettete(settings.nettete); this.resize();
-    say('Matières, routes et bâtiments', 0.06); const joined = this.net.connect(), accueil = premierAccueil(joined, () => this.wantHello);
+    say('Matières, routes et bâtiments', 0.06); const t0 = performance.now(), joined = this.net.connect(), accueil = premierAccueil(joined, () => this.wantHello);
     this.world = await this.make.world(this.scene, this.quality); say('Véhicules et personnages', 0.3);
     // le décor se fabrique dans les fils de calcul pendant que les véhicules et la physique se préparent ici
     const decor = (async () => { const h = await accueil, id = h.spawn.seat?.module ?? h.spawn.aboard; await this.world.ready(h.modules.find((m) => m.id === id)?.pose.p ?? h.spawn.p, (part, quoi) => say(quoi, 0.3 + part * 0.6)); })(); decor.catch(() => {});
     this.ents = await this.make.entities(this.scene, this.world, this.quality); this.ents.ecranGps(ecranGps); this.ents.solDesPieds?.((x, y, z) => { const h = this.local.sim.rayon([x, y + 0.6, z], [0, -1, 0], 1.25); return h ? y + 0.6 - h.t : null; }); this.places = new Places(this.scene); this.recoltes = new Recoltes(this.ents, (a, n) => this.act(a, n)); this.annonces = new Annonces(this.scene, (a, n) => this.act(a, n), () => this.open('carte'), () => this.world.panneaux?.() ?? [], () => this.world.coffrets?.() ?? [], () => { const l = this.local, s = this.self; if (!l || !s) return null; const f = this.rig.forward; return { seat: s.seat?.seat ?? null, aboard: !!l.walk?.aboard, speed: this.speed(), cap: Math.atan2(f[0], f[2]), convoi: l.convoy, items: l.items, ou: (id) => this.shown.get(id)?.p ?? null }; }); this.presentoir = new Presentoir(this.ents, this.scene);
-    const premier = await accueil, h = this.wantHello ?? premier; this.wantHello = null; this.nuanceurs.ouvert = true; this.apply(h, true); this.ents.incarner(this.me); while (this.ents.avancer(12)) await new Promise((r) => setTimeout(r, 0)); const p = this.eyeStart(); await Promise.race([actif?.preparer(p[0], p[2], 700), new Promise((ok) => setTimeout(ok, 8000))]); suivreBacs([[p[0], p[2]]]);
+    // dans un coin où personne n'est, le serveur prépare d'abord la route : l'écran le dit et continue d'avancer
+    let part = 0.3; const patience = setInterval(() => { const u = ui.get(); if (performance.now() - t0 > 2000 && u.status === 'chargement' && !/se prépare \(/.test(u.progress)) say('On prépare la route là où vous êtes', part += (0.5 - part) * 0.012); }, 250); let premier: Hello; try { premier = await accueil; } finally { clearInterval(patience); } const h = this.wantHello ?? premier; this.wantHello = null; this.nuanceurs.ouvert = true; this.apply(h, true); this.ents.incarner(this.me); while (this.ents.avancer(12)) await new Promise((r) => setTimeout(r, 0)); const p = this.eyeStart(); await Promise.race([actif?.preparer(p[0], p[2], 700), new Promise((ok) => setTimeout(ok, 8000))]); suivreBacs([[p[0], p[2]]]);
     say('Sol sous les roues'); const chauffe = setInterval(() => this.scene.isReady(), 120); while (!this.local.sim.focus([[p[0], p[2], p[1]]], 150, 1)) { const e = actif?.ratee(p[0], p[2], 150); if (e) { clearInterval(chauffe); console.error('Sol sous les roues :', e); throw new Error('Le sol n’a pas pu se charger.'); } await new Promise((r) => setTimeout(r, 0)); }
     // au premier lancement, la cabine est la première chose que l'on ouvre : elle se monte pendant que le décor finit, sans retarder l'entrée de plus de deux secondes
     const cabine = this.meP && premiereFois() ? this.presentoir.prechauffer(this.meP.avatar, () => new Promise((ok) => { setTimeout(ok, 4); })).catch(() => {}) : null;

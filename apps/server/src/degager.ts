@@ -40,7 +40,7 @@ export class Degagement {
     for (const id of this.modules) if (!this.p.sim.mods.has(id)) this.modules.delete(id);
     for (const m of [...this.p.sim.mods.values()]) {
       if (this.modules.has(m.id)) continue; const c = this.p.sim.chain(m.id); if (!c.every((q) => { const v = this.p.sim.pose(q).p; return prets.has(tuile(v[0], v[2])); })) continue;
-      for (const q of c) this.modules.add(q.id); this.convoi(c);
+      for (const q of c) this.modules.add(q.id); if (!this.convoi(c)) for (const q of c) this.modules.delete(q.id); // sa place n'est pas prête : au prochain passage
     }
     for (const s of this.p.sessions.values()) { if (this.gens.has(s)) continue; if (s.siege || s.walk.aboard) { this.gens.add(s); continue; } if (!prets.has(tuile(s.walk.p[0], s.walk.p[2]))) continue; this.gens.add(s); this.joueur(s); }
   }
@@ -61,12 +61,12 @@ export class Degagement {
   private pris(m: Mod, q: Pose) { return m.lay.hull.some((h) => this.p.sim.touche(toWorld(q, h.c), q.q, new RAPIER.Cuboid(Math.max(0.05, h.h[0] - JEU), Math.max(0.05, h.h[1] - JEU), Math.max(0.05, h.h[2] - JEU)))); }
   /** Hauteur du sol sous chaque roue, comptée depuis le bas de la roue ; null si l'une n'a rien sous elle. */
   private roues(m: Mod, q: Pose, haut: number, bas: number): number[] | null { const out: number[] = []; for (const w of m.wheels) { if (w.jockey) continue; const c = toWorld(q, [w.x, 0, w.z]), y = this.sol(c[0], c[1], c[2], haut, bas); if (y === null) return null; out.push(y - c[1]); } return out; }
-  private convoi(c: Mod[]) {
-    const P = this.p, tenu = (m: Mod) => m.carried || !!P.ponts.tient(m.id) || P.bac.enTraversee(m.id) || P.bac.surLEau(P.sim.pose(m).p) || m.immerge > 0; if (c.some(tenu)) return;
+  private convoi(c: Mod[]): boolean {
+    const P = this.p, tenu = (m: Mod) => m.carried || !!P.ponts.tient(m.id) || P.bac.enTraversee(m.id) || P.bac.surLEau(P.sim.pose(m).p) || m.immerge > 0; if (c.some(tenu)) return true;
     const poses = c.map((m) => P.sim.pose(m)), mal = c.some((m, i) => { const q = poses[i]!; if (this.pris(m, q)) return true; if (!m.frozen) return false; const r = this.roues(m, q, 1.1, 1.2); return !r || Math.max(...r) > 0.3 || Math.max(...r) < -0.45; });
-    if (!mal) return;
+    if (!mal) return true;
     const mods = c.map((m) => P.etat.modules.get(m.id)!), siens = new Set(c.map((m) => m.id)), v = this.glisser(c, poses, P.emprises(siens)) ?? P.trouver(P.gabarits(mods), P.emprises(siens), poses[0]!.p);
-    P.poserConvoi(mods, v); this.noter('convoi', c[0]!.id, poses[0]!.p, v[0]!.p); this.annoncer(mods, poses[0]!.p, v[0]!.p);
+    if (!P.pretOuTard('degager:' + c[0]!.id, v[0]!.p)) return false; P.poserConvoi(mods, v); this.noter('convoi', c[0]!.id, poses[0]!.p, v[0]!.p); this.annoncer(mods, poses[0]!.p, v[0]!.p); return true;
   }
   /** Le mot aux personnes à bord et aux propriétaires, où qu'ils soient ; loin de sa place, il dit la distance et l'endroit, et le carnet le garde. */
   private annoncer(mods: Module[], de: Vec3, vers: Vec3) {
