@@ -89,4 +89,12 @@ PAQUETS = {
         S('scier', 'd319640', 0.2, 6.25, -20, hp=90, duree=4.6, fond=0.1, plat=False), S('demonter', 'd386202', 0, None, -20, hp=60, exact=True),
         # gain, un par matière
         S('gain-ferraille', 'e348032', 1.05, 1.62, -19, 'objets renversés d’un comptoir', sortie=0.2), S('gain-bois', 'd349268', 0.28, 0.98, -19, sortie=0.15), S('gain-bois', 'd349272', 0.3, 1.0, -19, sortie=0.15), S('gain-cuivre', 'd421154', 0.02, 0.6, -21, 'petite pièce de métal agitée', hp=200, sortie=0.3), S('gain-tissu', 'd13849', 0.98, 1.5, -21, 'vêtement froissé', hp=80, entree=0.02, sortie=0.15)]},
+    # un avertisseur par famille de véhicule : attaque réelle, puis tenue en boucle. L'énergie est entre 300 et 2600 Hz, sinon la cabine l'étouffe
+    'klaxons': {'debit': 64, 'sons': [
+        S('mini', 'd379034', 1.3, 1.9, -16, 'avertisseur de voiture à deux notes, un peu relevé pour une citadine', hp=80, vitesse=1.12, attaque=0.12, duree=0.27, fond=0.04, plat=False),
+        S('sport', 'e118807', 2.16, 2.86, -16, 'Ford Mustang de 1985', hp=80, attaque=0.03, duree=0.25, fond=0.02, plat=False),
+        S('fourgon', 'd331542', 4.36, 5.0, -16, 'Dodge Charger, assez grave pour un fourgon', hp=80, attaque=0.12, duree=0.35, fond=0.04, plat=False),
+        S('pickup', 'e349922', 2.53, 2.94, -16, 'avertisseur de 4x4', hp=80, attaque=0.05, duree=0.25, fond=0.02, plat=False),
+        S('bus', 'e83465', 1.35, 1.79, -16, 'Honda Accord, abaissée pour un minibus', hp=80, vitesse=0.94, attaque=0.1, duree=0.3, fond=0.04, plat=False),
+        S('camion', 'e68999', 0.35, 1.5, -16, 'corne à air comprimé, abaissée pour un camion', hp=60, vitesse=0.72, attaque=0.25, duree=1.1, fond=0.06, plat=False)]},
 }

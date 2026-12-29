@@ -24,13 +24,18 @@ function levee(pts: Float32Array, vues: Set<string>) {
 let feuille: HTMLCanvasElement | null = null;
 /** Trois lavis de plus en plus serrés : mètres de large, part de papier ôtée. */
 const LAVIS = [[1150, 0.4], [860, 0.55], [600, 1]] as const;
+/** Tout sous le voile : quand on ne sait pas encore ce qui a été vu de près, on ne montre rien. */
+export function voileEntier(c: CanvasRenderingContext2D, X: (x: number) => number, Y: (z: number) => number) { c.save(); c.globalAlpha = 0.9; c.fillStyle = '#f4ecd8'; c.fillRect(X(MAP.x0), Y(MAP.z1), X(MAP.x1) - X(MAP.x0), Y(MAP.z0) - Y(MAP.z1)); c.restore(); }
+/** Le voile case par case, sans suivre les routes : assez pour une vue de loin ou un fond d'attente. */
+export function voileSeul(c: CanvasRenderingContext2D, vues: Set<string>, X: (x: number) => number, Y: (z: number) => number) { c.save(); c.beginPath(); c.rect(X(MAP.x0), Y(MAP.z1), X(MAP.x1) - X(MAP.x0), Y(MAP.z0) - Y(MAP.z1)); c.clip(); c.globalAlpha = 0.9; c.imageSmoothingEnabled = true; const a = X(I0 * CASE_CARTE - OX), b = Y(J1 * CASE_CARTE - OZ); c.drawImage(voile(vues), a, b, X(I1 * CASE_CARTE - OX) - a, Y(J0 * CASE_CARTE - OZ) - b); c.restore(); }
 /** Pose le voile sur le dessin ; `X` et `Y` mènent du terrain à l'écran, `traces` : routes exactes sous les yeux. De loin, les cases suffisent, lissées. */
-export function voiler(c: CanvasRenderingContext2D, vues: Set<string>, X: (x: number) => number, Y: (z: number) => number, k: number, traces: Float32Array[]) {
+export function voiler(c: CanvasRenderingContext2D, vues: Set<string>, X: (x: number) => number, Y: (z: number) => number, k: number, traces: Float32Array[], /** toutes les routes sous les yeux sont-elles là ? sinon, ce qui manque reste caché */ sues = true) {
+  if (!traces.length && !sues) { voileEntier(c, X, Y); return; }
   c.save(); c.beginPath(); c.rect(X(MAP.x0), Y(MAP.z1), X(MAP.x1) - X(MAP.x0), Y(MAP.z0) - Y(MAP.z1)); c.clip(); c.globalAlpha = 0.9; c.imageSmoothingEnabled = true;
-  if (!traces.length) { const q = voile(vues), a = X(I0 * CASE_CARTE - OX), b = Y(J1 * CASE_CARTE - OZ); c.drawImage(q, a, b, X(I1 * CASE_CARTE - OX) - a, Y(J0 * CASE_CARTE - OZ) - b); c.restore(); return; }
+  if (!traces.length) { c.restore(); voileSeul(c, vues, X, Y); return; }
   const m = c.getTransform(), W = c.canvas.width / m.a, H = c.canvas.height / m.d, p = new Path2D(), bordees = new Set<string>(); for (const t of traces) { const g = levee(t, vues); p.addPath(g.p); for (const q of g.cases) bordees.add(q); }
   // une case vue à pied, loin de toute route, garde sa tache
-  for (const q of vues) { const v = q.indexOf(','), i = +q.slice(0, v), j = +q.slice(v + 1); let pres = false; for (let a = -1; a < 2; a++) for (let b = -1; b < 2; b++) if (bordees.has(i + a + ',' + (j + b))) pres = true; if (pres) continue; const x = (i + 0.5) * CASE_CARTE - OX, z = (j + 0.5) * CASE_CARTE - OZ, a = X(x), b = Y(z), r = CASE_CARTE * k; if (a < -r || b < -r || a > W + r || b > H + r) continue; for (let n = 0; n <= 9; n++) { const t = n * 0.7, u = x + Math.cos(t) * 160 + flou(x + n * 300, z), w = z + Math.sin(t) * 160 + flou(z, x + n * 300); if (n) p.lineTo(u, -w); else p.moveTo(u, -w); } }
+  if (sues) for (const q of vues) { const v = q.indexOf(','), i = +q.slice(0, v), j = +q.slice(v + 1); let pres = false; for (let a = -1; a < 2; a++) for (let b = -1; b < 2; b++) if (bordees.has(i + a + ',' + (j + b))) pres = true; if (pres) continue; const x = (i + 0.5) * CASE_CARTE - OX, z = (j + 0.5) * CASE_CARTE - OZ, a = X(x), b = Y(z), r = CASE_CARTE * k; if (a < -r || b < -r || a > W + r || b > H + r) continue; for (let n = 0; n <= 9; n++) { const t = n * 0.7, u = x + Math.cos(t) * 160 + flou(x + n * 300, z), w = z + Math.sin(t) * 160 + flou(z, x + n * 300); if (n) p.lineTo(u, -w); else p.moveTo(u, -w); } }
   const f = feuille ??= document.createElement('canvas'); f.width = Math.ceil(W / 2); f.height = Math.ceil(H / 2); const d = f.getContext('2d')!; d.fillStyle = '#f4ecd8'; d.fillRect(0, 0, f.width, f.height);
   d.setTransform(k / 2, 0, 0, k / 2, X(0) / 2, Y(0) / 2); d.globalCompositeOperation = 'destination-out'; d.lineCap = d.lineJoin = 'round'; for (const [l, a] of LAVIS) { d.globalAlpha = a; d.lineWidth = l; d.stroke(p); }
   c.drawImage(f, 0, 0, W, H); c.restore();

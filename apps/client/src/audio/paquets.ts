@@ -2,7 +2,7 @@
 /** d, f : début et fin en secondes ; b : points de boucle ; g : gain ; r : régime réel en tr/min. */
 export interface SonDef { d: number; f: number; b?: [number, number]; g?: number; r?: number }
 export interface Paquet { version: string; octets: { ogg: number; m4a: number }; secondes: number; sons: Record<string, SonDef[]> }
-export type PaquetId = 'base' | 'habitacle' | 'meteo' | 'monde' | 'camion' | 'essence' | 'diesel' | 'six' | 'bicylindre' | 'eau' | 'pont' | 'electrique' | 'recolte';
+export type PaquetId = 'base' | 'habitacle' | 'meteo' | 'monde' | 'camion' | 'essence' | 'diesel' | 'six' | 'bicylindre' | 'eau' | 'pont' | 'electrique' | 'recolte' | 'klaxons';
 export const PAQUETS: Record<PaquetId, Paquet> = {
   "base": { version: '0221f025', octets: {"ogg": 653691, "m4a": 597798}, secondes: 75.259, sons: {
     "roule-asphalte": [{"d": 0.15, "f": 7.098458, "b": [0.15, 7.098458]}],
@@ -148,5 +148,13 @@ export const PAQUETS: Record<PaquetId, Paquet> = {
     "gain-bois": [{"d": 15.907271, "f": 16.607271}, {"d": 16.667271, "f": 17.367271}],
     "gain-cuivre": [{"d": 17.427271, "f": 18.007271}],
     "gain-tissu": [{"d": 18.067271, "f": 18.587271}],
+  } },
+  "klaxons": { version: '871fecaf', octets: {"ogg": 47105, "m4a": 32517}, secondes: 3.823, sons: {
+    "mini": [{"d": 0.05, "f": 0.36425, "b": [0.2, 0.36425]}],
+    "sport": [{"d": 0.52425, "f": 0.784792, "b": [0.58425, 0.784792]}],
+    "fourgon": [{"d": 0.944792, "f": 1.334646, "b": [1.094792, 1.334646]}],
+    "pickup": [{"d": 1.494646, "f": 1.766958, "b": [1.574646, 1.766958]}],
+    "bus": [{"d": 1.926958, "f": 2.242021, "b": [2.056958, 2.242021]}],
+    "camion": [{"d": 2.402021, "f": 3.662646, "b": [2.682021, 3.662646]}],
   } },
 };

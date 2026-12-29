@@ -12,7 +12,7 @@ import { aPortee, descelle, descendre, embarquer, maniable, nomDe, portes, poser
 import { comDe } from './communication.ts';
 import { capot, deposer, eau, deposerBoite, deposerLigne, reposer, reposerBoite, reposerLigne } from './meca.ts';
 import { equiper, garnir, revetir } from './habitacle.ts';
-import type { Partie, Session } from './partie.ts';
+import { COUPS_KLAXON, type Partie, type Session } from './partie.ts';
 import { bordDeRoute, redresser } from './redresser.ts';
 import { choisirPseudo } from './pseudos.ts';
 import { outiller } from './recolte.ts';
@@ -188,7 +188,10 @@ function faire(p: Partie, s: Session, a: Act): Suite {
       const autres = l.filter((q) => q.de !== f.id); m.e.mots = [...autres.slice(-7), { de: f.id, nom: f.name, t: a.t, le: Date.now() }]; p.majModule(m); if (autres.length === l.length) p.info(m.e.owner, `${f.name} a laissé un mot sur ${m.e.name}`); return l.length > autres.length ? 'Votre mot est remplacé' : 'Mot glissé sous l’essuie-glace';
     }
     case 'radio': comDe(p)?.radio(s, a.text); return;
-    case 'klaxon': if (s.siege?.seat === 0) p.evenement({ k: 'klaxon', module: s.siege.module, on: a.on }, p.posMonde(s), 300); return;
+    case 'klaxon': { // on salue, on prévient, on n'assourdit pas : cinq coups d'affilée, puis un par seconde. Le coup de trop reste chez celui qui le donne
+      const h = s.klaxon; if (!a.on) { if (h.module) p.evenement({ k: 'klaxon', module: h.module, on: false }, p.posMonde(s), 300); h.module = null; return; }
+      if (s.siege?.seat !== 0) return; h.n = Math.min(COUPS_KLAXON, h.n + (p.t - h.a) / 1000); h.a = p.t; if (h.n < 1) return; h.n--; h.module = s.siege.module; p.evenement({ k: 'klaxon', module: h.module, on: true }, p.posMonde(s), 300); return;
+    }
     case 'lever': s.lit = null; return;
     case 'coucher': {
       if (s.siege) refuser('Levez-vous du siège d’abord'); if (e.tenu(f.id)) refuser('Posez d’abord ce que vous tenez'); if (p.couche(s)) return;

@@ -99,7 +99,7 @@ interface Tuile { k: string; i: number; j: number; b: RAPIER.RigidBody; /** mobi
  * Chaque groupe a donc son décalage, monde = moteur + (dx, dy, dz), qui garde ses corps à quelques kilomètres du zéro du moteur. Des multiples de 64 m : la conversion est exacte.
  * Rien ne sort de `Sim` en coordonnées du moteur.
  */
-export class Groupe { dx = 0; dy = 0; dz = 0; /** milieu voulu, côté moteur */ place: Vec3 = [0, 0, 0]; pts: Point[] = []; tuiles = new Map<string, Tuile>(); /** tuiles promises à un autre groupe */ cede = new Set<string>(); mort = false }
+export class Groupe { dx = 0; dy = 0; dz = 0; /** milieu voulu, côté moteur */ place: Vec3 = [0, 0, 0]; pts: Point[] = []; tuiles = new Map<string, Tuile>(); /** tuiles promises à un autre groupe */ cede = new Set<string>(); mort = false; /** ce que ses volumes occupent encore dans le moteur jusqu'au prochain pas, points partis compris */ reste: Boite | null = null }
 /** Deux points se rejoignent sous JOINT mètres, se séparent au-delà de SEPARE ; un groupe ne s'étire pas au-delà d'ETENDUE, sauf joueurs vraiment proches. */
 const JOINT = 560, SEPARE = 880, ETENDUE = 4096, COTE = 200, DERIVE = 1024, PRES = 500, LOIN = 600, PORTEE = 700, BORD = 640, HAUT = 512;
 /** Emplacements dans le moteur, du plus proche de zéro au plus lointain. */
@@ -111,6 +111,9 @@ type Boite = [number, number, number, number, number, number];
 /** Emprise d'un groupe dans le monde : x, y, z au plus petit puis au plus grand. */
 const emprise = (g: Groupe): Boite => { const b: Boite = [Infinity, Infinity, Infinity, -Infinity, -Infinity, -Infinity]; for (const p of g.pts) { const y = p.y ?? 0; b[0] = Math.min(b[0], p.x - BORD); b[1] = Math.min(b[1], y - HAUT); b[2] = Math.min(b[2], p.z - BORD); b[3] = Math.max(b[3], p.x + BORD); b[4] = Math.max(b[4], y + HAUT); b[5] = Math.max(b[5], p.z + BORD); } return b; };
 const croise = (a: Boite, da: Vec3, m: number, b: Boite, g: Groupe) => a[0] - da[0] - m < b[3] - g.dx && a[3] - da[0] + m > b[0] - g.dx && a[1] - da[1] < b[4] - g.dy && a[4] - da[1] > b[1] - g.dy && a[2] - da[2] - m < b[5] - g.dz && a[5] - da[2] + m > b[2] - g.dz;
+const unir = (a: Boite | null, b: Boite): Boite => a ? [Math.min(a[0], b[0]), Math.min(a[1], b[1]), Math.min(a[2], b[2]), Math.max(a[3], b[3]), Math.max(a[4], b[4]), Math.max(a[5], b[5])] : b;
+/** Rotation `b` dans le repère de `a`. */
+const composer = (a: RAPIER.Rotation, b: RAPIER.Rotation) => ({ x: a.w * b.x + a.x * b.w + a.y * b.z - a.z * b.y, y: a.w * b.y - a.x * b.z + a.y * b.w + a.z * b.x, z: a.w * b.z + a.x * b.y - a.y * b.x + a.z * b.w, w: a.w * b.w - a.x * b.x - a.y * b.y - a.z * b.z });
 const placeDe = (x: number, z: number) => `${Math.round(x * 10)},${Math.round(z * 10)}`;
 export class Sim {
   /** objets posés dans le monde, pleins pour les marcheurs */ obstacles = new Map<string, Obstacle>(); private parCol = new Map<number, Obstacle>();
@@ -119,8 +122,8 @@ export class Sim {
   /** Décor emporté par un joueur, par clé donnée par le serveur : son volume n'existe plus, et une tuile rechargée ne le recrée pas. */ private retires = new Map<string, Retire>();
   world: RAPIER.World; mods = new Map<string, Mod>(); wetness = 0;
   /** groupes vivants ; dans Rives un seul, sans décalage */ private groupes: Groupe[] = []; private morts: Groupe[] = []; private seul: Groupe | null = null; private sale = false; private surf = new Map<number, Surface>(); private byCollider = new Map<number, string>();
-  /** ponts des bacs en service */ bacs = new Map<string, { b: FicheBac; corps: RAPIER.RigidBody; x: number; z: number; g: Groupe | null }>(); private vBacs = -1; events = new RAPIER.EventQueue(true);
-  hooks: RAPIER.PhysicsHooks; /** ponts élévateurs : plateau cinématique, colonnes fixes */ ponts = new Map<string, { p: Pont; corps: RAPIER.RigidBody; fixe: RAPIER.RigidBody; rampes: RAPIER.Collider[]; h: number; g: Groupe | null }>(); private vPonts = -1;
+  /** ponts des bacs en service */ bacs = new Map<string, { b: FicheBac; corps: RAPIER.RigidBody; x: number; z: number; g: Groupe | null; /** groupe du dernier pas : ailleurs, les requêtes ne le voient pas encore */ vu: Groupe | null }>(); private vBacs = -1; events = new RAPIER.EventQueue(true);
+  hooks: RAPIER.PhysicsHooks; /** ponts élévateurs : plateau cinématique, colonnes fixes */ ponts = new Map<string, { p: Pont; corps: RAPIER.RigidBody; fixe: RAPIER.RigidBody; rampes: RAPIER.Collider[]; h: number; g: Groupe | null; vu: Groupe | null }>(); private vPonts = -1;
 
   constructor() {
     this.world = new RAPIER.World({ x: 0, y: -9.81, z: 0 });
@@ -166,7 +169,7 @@ export class Sim {
     for (const x of [-1, 1]) { mettre(RAPIER.ColliderDesc.cuboid(l, e, PONT.len / 2).setTranslation(x * m, PONT.bas - e, 0), corps);
       for (const z of [-1, 1]) rampes.push(mettre(RAPIER.ColliderDesc.cuboid(l, 0.02, Math.hypot(PONT.rampe, PONT.bas) / 2).setTranslation(x * m, PONT.bas / 2 - 0.02, z * (PONT.len / 2 + PONT.rampe / 2)).setRotation({ x: Math.sin(z * pente / 2), y: 0, z: 0, w: Math.cos(pente / 2) }), corps)); }
     for (const z of [-1, 1]) mettre(RAPIER.ColliderDesc.cuboid(PONT.px - PONT.pc - 0.01, e, 0.1).setTranslation(0, PONT.bas - e - 0.004, z * PONT.pz), corps);
-    this.ponts.set(p.id, { p, corps, fixe: fixed, rampes, h: 0, g });
+    this.ponts.set(p.id, { p, corps, fixe: fixed, rampes, h: 0, g, vu: null });
   }
   /** Ponts de la région : ceux qui entrent dans `PONTS` prennent corps, les autres s'effacent. */
   suivrePonts() {
@@ -181,7 +184,7 @@ export class Sim {
     for (const b of BACS) if (!this.bacs.has(b.id)) {
       const { x: bx, z: bz } = b.west, g = this.groupeA([bx, b.deckY, bz], PRES), corps = this.world.createRigidBody(RAPIER.RigidBodyDesc.kinematicPositionBased().setTranslation(bx - (g?.dx ?? 0), b.deckY - (g?.dy ?? 0), bz - (g?.dz ?? 0)).setRotation({ x: 0, y: Math.sin(b.yaw / 2), z: 0, w: Math.cos(b.yaw / 2) }).setEnabled(!!g));
       const fc = (hx: number, hy: number, hz: number, x: number, y: number, z: number) => this.surf.set(this.world.createCollider(RAPIER.ColliderDesc.cuboid(hx, hy, hz).setTranslation(x, y, z).setCollisionGroups(groups(HW, 0xffff)).setFriction(0.5), corps).handle, 'dur');
-      fc(b.len / 2, 0.25, b.wid / 2, 0, -0.25, 0); for (const k of [-1, 1]) fc(b.len / 2 - 0.5, 0.55, 0.08, 0, 0.55, k * (b.wid / 2 - 0.1)); this.bacs.set(b.id, { b, corps, x: bx, z: bz, g });
+      fc(b.len / 2, 0.25, b.wid / 2, 0, -0.25, 0); for (const k of [-1, 1]) fc(b.len / 2 - 0.5, 0.55, 0.08, 0, 0.55, k * (b.wid / 2 - 0.1)); this.bacs.set(b.id, { b, corps, x: bx, z: bz, g, vu: null });
     }
   }
   /** Amène le plateau à la hauteur `h` au prochain pas ; `saut` l'y place d'un coup. Les rampes se relèvent dès qu'il quitte le sol. */
@@ -201,6 +204,7 @@ export class Sim {
   /** Répartit joueurs et convois en groupes. Les corps, eux, changent de repère juste avant le prochain calcul du moteur : les rayons du pas en cours restent justes. */
   private grouper(points: readonly (readonly [number, number, number?])[]) {
     const P: Point[] = points.map(([x, z, y]) => ({ x, z, y: y ?? null, sol: true })); for (const m of this.mods.values()) if (!m.kinematic && !m.frozen && !m.carried) { const p = this.pose(m).p; P.push({ x: p[0], y: p[1], z: p[2], sol: false }); }
+    for (const g of this.groupes) if (g.pts.length) g.reste = unir(g.reste, emprise(g));
     const n = P.length, L = P.map((p) => { let g: Groupe | null = null, d = SEPARE; for (const q of this.groupes) for (const o of q.pts) { const e = ecart(o, p.x, p.z); if (e < d) { d = e; g = q; if (p.y === null) p.y = o.y; } } p.y ??= ground(p.x, p.z).y; return g; });
     const A: [number, number, number][] = []; for (let i = 0; i < n; i++) for (let j = 0; j < i; j++) { const d = ecart(P[i]!, P[j]!.x, P[j]!.z); if (d < (L[i] && L[i] === L[j] ? SEPARE : JOINT)) A.push([d, i, j]); }
     // du lien le plus court au plus long : quand un groupe s'étire trop, c'est le plus grand vide qui le coupe
@@ -208,13 +212,21 @@ export class Sim {
     for (const [d, i, j] of A) { const a = de(i), b = de(j); if (a === b) continue; const u = E[a]!, v = E[b]!, w = [Math.min(u[0]!, v[0]!), Math.min(u[1]!, v[1]!), Math.max(u[2]!, v[2]!), Math.max(u[3]!, v[3]!)]; if (d >= COTE && Math.max(w[2]! - w[0]!, w[3]! - w[1]!) > (L[i] === L[j] ? ETENDUE * 1.25 : ETENDUE)) continue; chef[b] = a; E[a] = w; }
     const lots = new Map<number, number[]>(); for (let i = 0; i < n; i++) { const c = de(i), l = lots.get(c); if (l) l.push(i); else lots.set(c, [i]); }
     const choix = [...lots.values()].map((l) => { const v = new Map<Groupe, number>(); for (const i of l) if (L[i]) v.set(L[i]!, (v.get(L[i]!) ?? 0) + 1); let g: Groupe | null = null, k = 0; for (const [q, e] of v) if (e > k) { k = e; g = q; } return { l, g, k }; }).sort((a, b) => b.k - a.k), pris = new Set<Groupe>(), neufs: Groupe[] = [];
-    for (const c of choix) { let g = c.g; if (!g || pris.has(g)) neufs.push(g = new Groupe()); pris.add(g); g.pts = c.l.map((i) => P[i]!); }
+    for (const c of choix) { let g = c.g; if (!g || pris.has(g)) { g = this.revenant(c.l.map((i) => P[i]!)); if (!g) neufs.push(g = new Groupe()); } pris.add(g); g.pts = c.l.map((i) => P[i]!); }
     for (const g of this.groupes) if (!pris.has(g)) { g.mort = true; g.pts = []; this.morts.push(g); }
     this.groupes = [...pris]; for (const g of neufs) this.placer(g); this.sale = true;
   }
+  /** On revient, avant tout pas, là où un groupe vient de mourir : il reprend du service avec son décalage et ses tuiles, que les requêtes voient toujours. Un groupe neuf devrait attendre qu'on les lui passe. */
+  private revenant(l: Point[]): Groupe | null {
+    const i = this.morts.findIndex((g) => { const b = g.reste; return !!b && l.some((p) => p.x > b[0] && p.x < b[3] && p.z > b[2] && p.z < b[5]); }); if (i < 0) return null; const g = this.morts.splice(i, 1)[0]!; g.mort = false; return g;
+  }
+  /** Places prises dans le moteur, `g` mis à part. Un groupe mort en fait partie : ses volumes y restent jusqu'au pas, et le sol d'un autre s'y mêlerait. */
+  private occupes(g: Groupe): [Boite, Groupe][] {
+    const L: [Boite, Groupe][] = []; for (const q of [...this.groupes, ...this.morts]) if (q !== g) { const b = q.pts.length ? unir(q.reste, emprise(q)) : q.reste; if (b) L.push([b, q]); } return L;
+  }
   /** Choisit le décalage d'un groupe : l'emplacement libre le plus proche du zéro du moteur. */
   private placer(g: Groupe) {
-    const b = emprise(g), c: Vec3 = [(b[0] + b[3]) / 2, (b[1] + b[4]) / 2, (b[2] + b[5]) / 2], autres = this.groupes.filter((q) => q !== g && q.pts.length).map((q) => [emprise(q), q] as const); let d: Vec3 = [0, 0, 0];
+    const b = emprise(g), c: Vec3 = [(b[0] + b[3]) / 2, (b[1] + b[4]) / 2, (b[2] + b[5]) / 2], autres = this.occupes(g); let d: Vec3 = [0, 0, 0];
     for (const p of PLACES) { d = [rond(c[0] - p[0]), rond(c[1] - p[1]), rond(c[2] - p[2])]; g.place = p; if (!autres.some(([e, q]) => croise(b, d, BORD * 0.6, e, q))) break; }
     [g.dx, g.dy, g.dz] = d;
   }
@@ -225,7 +237,7 @@ export class Sim {
   }
   /** Applique ce que `grouper` a décidé : translations, passages d'un groupe à l'autre, réveils et mises en sommeil. */
   private deplacer() {
-    if (!this.sale || this.seul) return; this.sale = false;
+    if (!this.sale || this.seul) return; this.sale = false; for (const g of [...this.groupes, ...this.morts]) g.reste = null; // tout est recalé avant le pas
     for (const m of this.mods.values()) if (!m.g && !m.kinematic && !m.frozen && !m.carried && !this.groupeA(this.pose(m).p, PRES)) { const p = this.pose(m).p, g = new Groupe(); g.pts = [{ x: p[0], y: p[1], z: p[2], sol: false }]; this.groupes.push(g); this.placer(g); }
     for (const g of this.groupes) if (g.pts.length && this.deborde(g)) {
       const x = g.dx, y = g.dy, z = g.dz; this.placer(g); const ex = x - g.dx, ey = y - g.dy, ez = z - g.dz; if (!ex && !ey && !ez) continue;
@@ -260,10 +272,27 @@ export class Sim {
 
   /** Premier obstacle fixe sur un rayon, en coordonnées du monde : distance et normale. */
   rayon(o: Vec3, d: Vec3, max: number, groupes = RAY_GROUND): { t: number; n: Vec3 } | null {
-    const g = this.groupeA(o); if (!g) return null; const h = this.world.castRayAndGetNormal(new RAPIER.Ray({ x: o[0] - g.dx, y: o[1] - g.dy, z: o[2] - g.dz }, xyz(d)), max, true, undefined, groupes); return h && { t: h.timeOfImpact, n: [h.normal.x, h.normal.y, h.normal.z] };
+    const g = this.groupeA(o); if (!g) return null; const h = this.world.castRayAndGetNormal(new RAPIER.Ray({ x: o[0] - g.dx, y: o[1] - g.dy, z: o[2] - g.dz }, xyz(d)), max, true, undefined, groupes); let t = h ? h.timeOfImpact : Infinity, n = h?.normal;
+    if (this.neuves.length) { const l = Math.hypot(d[0], d[2]) * max / 2, r = new RAPIER.Ray({ x: o[0] - g.dx, y: o[1] - g.dy, z: o[2] - g.dz }, xyz(d)); for (const c of this.neufsPres(g, o[0] - g.dx + d[0] * max / 2, o[2] - g.dz + d[2] * max / 2, l, groupes)) { const q = c.castRayAndGetNormal(r, max, true); if (q && q.timeOfImpact < t) { t = q.timeOfImpact; n = q.normal; } } }
+    for (const e of this.engins(g, o, max * Math.hypot(d[0], d[2]), groupes)) { const q = e.f.castRayAndGetNormal(new RAPIER.Ray({ x: 0, y: 0, z: 0 }, xyz(d)), e.p, e.q, max, true); if (q && q.timeOfImpact < t) { t = q.timeOfImpact; n = q.normal; } }
+    return n ? { t, n: [n.x, n.y, n.z] } : null;
   }
   /** Une forme posée là touche-t-elle du solide ? */
-  touche(p: Vec3, q: Quat, forme: RAPIER.Shape, groupes = RAY_GROUND): boolean { const g = this.groupeA(p); return !!g && !!this.world.intersectionWithShape({ x: p[0] - g.dx, y: p[1] - g.dy, z: p[2] - g.dz }, { x: q[0], y: q[1], z: q[2], w: q[3] }, forme, undefined, groupes); }
+  touche(p: Vec3, q: Quat, forme: RAPIER.Shape, groupes = RAY_GROUND): boolean { const g = this.groupeA(p); if (!g) return false; const v = { x: p[0] - g.dx, y: p[1] - g.dy, z: p[2] - g.dz }, w = { x: q[0], y: q[1], z: q[2], w: q[3] };
+    return !!this.world.intersectionWithShape(v, w, forme, undefined, groupes) || (this.neuves.length > 0 && this.neufsPres(g, v.x, v.z, 8, groupes).some((c) => c.intersectsShape(forme, v, w))) || this.engins(g, p, 8, groupes).some((e) => e.f.intersectsShape(e.p, e.q, forme, { x: 0, y: 0, z: 0 }, w)); }
+  /** Tuiles posées par un chargement immédiat : Rapier ne montre leurs volumes aux requêtes qu'au pas suivant. D'ici là on les interroge un à un, sinon on placerait quelqu'un dans un mur ou un rocher. */
+  private neuves: { g: Groupe; t: Tuile }[] = []; private neufs: { g: Groupe; c: RAPIER.Collider; x: number; z: number; r: number }[] | null = null;
+  private neufsPres(g: Groupe, x: number, z: number, r: number, groupes: number): RAPIER.Collider[] {
+    const L = this.neufs ??= this.neuves.flatMap((e) => Array.from({ length: e.t.b.numColliders() }, (_, k) => { const c = e.t.b.collider(k), v = c.translation(), h = c.shape.type === RAPIER.ShapeType.Cuboid ? c.halfExtents() : null; return { g: e.g, c, x: v.x, z: v.z, r: h ? Math.hypot(h.x, h.z) : c.shape.type === RAPIER.ShapeType.TriMesh ? Infinity : 8 }; }));
+    return L.filter((e) => { if (e.g !== g || Math.hypot(e.x - x, e.z - z) > e.r + r || !e.c.isValid()) return false; const k = e.c.collisionGroups(); return !!((k >>> 16) & groupes & 0xffff) && !!((groupes >>> 16) & k & 0xffff); }).map((e) => e.c);
+  }
+  /** Ponts élévateurs et bacs proches qu'aucun pas n'a encore montrés dans ce groupe : volumes et poses, comptés depuis `o`. */
+  private engins(g: Groupe, o: Vec3, r: number, groupes: number): { f: RAPIER.Shape; p: RAPIER.Vector; q: RAPIER.Rotation }[] {
+    const L: { f: RAPIER.Shape; p: RAPIER.Vector; q: RAPIER.Rotation }[] = [], ajoute = (b: RAPIER.RigidBody, x: number, y: number, z: number, sans?: RAPIER.Collider[]) => { const w = b.rotation(), Q: Quat = [w.x, w.y, w.z, w.w]; for (let i = 0; i < b.numColliders(); i++) { const c = b.collider(i), k = c.collisionGroups(); if (sans?.includes(c) || !((k >>> 16) & groupes & 0xffff) || !((groupes >>> 16) & k & 0xffff)) continue; const t = c.translationWrtParent()!, u = c.rotationWrtParent()!, d = rot(Q, [t.x, t.y, t.z]); L.push({ f: c.shape, p: { x: x - o[0] + d[0], y: y - o[1] + d[1], z: z - o[2] + d[2] }, q: composer(w, u) }); } };
+    for (const k of this.ponts.values()) if (k.vu !== g && Math.hypot(k.p.x - o[0], k.p.z - o[2]) < r + 8) { ajoute(k.fixe, k.p.x, k.p.y, k.p.z); ajoute(k.corps, k.p.x, k.p.y + k.h, k.p.z, k.h < 0.02 ? undefined : k.rampes); }
+    for (const k of this.bacs.values()) if (k.vu !== g && Math.hypot(k.x - o[0], k.z - o[2]) < r + k.b.len) ajoute(k.corps, k.x, k.b.deckY, k.z);
+    return L;
+  }
   /** Point du moteur, près d'un module, ramené dans le monde. */
   versMonde(m: Mod, x: number, y: number, z: number): Vec3 { const g = m.g; return g ? [x + g.dx, y + g.dy, z + g.dz] : [x, y, z]; }
   /** Décalages en service, pour les mesures. */
@@ -283,7 +312,7 @@ export class Sim {
     }
     let left = budget, tout = true; if (this.sansGis.size) for (const t of [...this.sansGis].slice(0, budget > 50 ? undefined : 1)) { this.sansGis.delete(t); this.garnir(t); } // une par image ; celle qui attend son canton repasse en queue
     for (const g of this.groupes) { const want = new Set<string>(); for (const { x, z, sol } of g.pts) if (sol) for (let i = Math.floor((x - radius) / TILE); i <= Math.floor((x + radius) / TILE); i++) for (let k = Math.floor((z - radius) / TILE); k <= Math.floor((z + radius) / TILE); k++) want.add(i + ',' + k);
-      for (const k of want) { if (g.tuiles.has(k) || this.promise(k)) continue; if (left <= 0) return false; if (this.addTile(g, k, budget > 50)) left--; else tout = false; } }
+      for (const k of want) { if (g.tuiles.has(k) || this.promise(k)) continue; if (left <= 0) return false; if (this.addTile(g, k, budget > 50)) { left--; if (budget > 50) { this.neuves.push({ g, t: g.tuiles.get(k)! }); this.neufs = null; } } else tout = false; } }
     return tout;
   }
   /** Vrai si le sol est en service sous tout ce module, coins compris : sans lui, il tomberait dans le vide ou piquerait du nez au bord. */
@@ -307,7 +336,7 @@ export class Sim {
     for (let e = 0; e < S.length; e += 7) { const w = S[e + 3]! / 2, c = this.world.createCollider(RAPIER.ColliderDesc.cuboid(S[e + 4]!, S[e + 5]!, S[e + 6]!).setTranslation(S[e]!, S[e + 1]!, S[e + 2]!).setRotation({ x: 0, y: Math.sin(w), z: 0, w: Math.cos(w) }).setCollisionGroups(groups(HW, 0xffff)).setFriction(0.3), t.b); this.surf.set(c.handle, 'dur'); t.gis.push(c); }
   }
   private liberer(g: Groupe, t: Tuile) {
-    this.sansGis.delete(t);
+    this.sansGis.delete(t); if (this.neuves.length) { this.neuves = this.neuves.filter((e) => e.t !== t); this.neufs = null; }
     for (let c = 0; c < t.b.numColliders(); c++) { const h = t.b.collider(c).handle; this.surf.delete(h); this.parCol.delete(h); } const O = this.poses.get(t.k); if (O) for (const o of O) o.cols = o.cols.filter((c) => c.parent()?.handle !== t.b.handle);
     this.world.removeRigidBody(t.b); g.tuiles.delete(t.k); g.cede.delete(t.k);
   }
@@ -511,7 +540,7 @@ export class Sim {
       if (!d || d.hand) { m.still = moving ? 0 : m.still + 1; if (m.still === 50) for (const q of c) if (!q.carried) this.freeze(q, true); } else m.still = 0;
     }
     for (const m of this.mods.values()) { const v = m.body.linvel(); m.pv = [v.x, v.y, v.z]; }
-    this.deplacer(); this.world.step(this.events, this.hooks); this.renverser();
+    this.deplacer(); this.world.step(this.events, this.hooks); for (const k of this.ponts.values()) k.vu = k.g; for (const k of this.bacs.values()) k.vu = k.g; if (this.neuves.length) { this.neuves = []; this.neufs = null; } this.renverser();
   }
 
   private wheels(m: Mod, inp: Drive, head: boolean, chain: Mod[]) {

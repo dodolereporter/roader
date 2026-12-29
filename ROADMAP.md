@@ -506,5 +506,5 @@ Un seul passage joué par un script, environ 9 minutes : crédits à 0:46, épav
 ### Réseau et conduite (28/12, 23 h 54)
 - [x] Serveur en retard : la voiture n'est plus tirée en arrière (0 recul au banc de 80 à 500 ms, seule ou avec caravane) ; remorque qui rebondissait par gros délai
 - [ ] Après un choc contre une voiture garée, serveur lent et 200 ms de délai : 57 images de recul au banc, 16 cm au plus (130 avant la correction)
-- [ ] Image figée d'une demi-seconde : si les états du serveur passent avant l'image, un recalage d'environ 6 m au banc ; ordre réel dans un navigateur à vérifier
-- [ ] À pied, un client modifié marche deux fois plus vite : correction écrite, en relecture
+- [x] Image figée de 0,2 à 0,9 s au volant : vue dans Chromium, 10 gels sur 10 rattrapés sans recalage, écart d'un mètre au plus
+- [x] À pied, un client modifié qui envoie deux fois plus de commandes ne marche plus deux fois plus vite

@@ -28,13 +28,13 @@ export interface Liaison { envoyer<K extends keyof ToClient>(k: K, m: ToClient[K
 export interface Cascade { until: number; debut: number; de: Vec3; vers: Vec3; plat: boolean; convoi: Set<string> }
 export interface Session {
   f: Fiche; liaison: Liaison | null; /** instant du départ, 0 si présent */ depart: number;
-  file: { s: number; c: Cmd }[]; recu: number; ack: number; cmd: Cmd; jeune: number;
+  file: { s: number; c: Cmd }[]; recu: number; ack: number; cmd: Cmd; jeune: number; /** pas de marche permis d'avance, gagnés avec l'heure et non avec les commandes reçues */ permis: number; permisA: number;
   walk: WalkState; ctl: WalkerCtl; yaw: number; pitch: number; siege: { module: string; seat: number } | null;
   /** allongé : place prise, d'où l'on vient, et si les commandes sont revenues au repos depuis */ lit: { cle: string; item: string | null; loc: string; p: Vec3; yaw: number; aboard: string | null; de: Vec3; libre: boolean; creux?: true } | null;
   chute: Cascade | null; immun: Map<string, number>; immunTous: number; emote: number; sec: Vec3;
-  actes: Map<number, Promise<ActResult>>; credit: number; creditA: number; origine: ItemLoc | null; dernierDegagement: number;
+  actes: Map<number, Promise<ActResult>>; credit: number; creditA: number; /** avertisseur : coups encore permis, dernière recharge, véhicule qui sonne */ klaxon: { n: number; a: number; module: string | null }; origine: ItemLoc | null; dernierDegagement: number;
 }
-export const PAS = 1000 / 60, GRACE_SIEGE = 15_000, GRACE_CONVOI = 120_000;
+export const PAS = 1000 / 60, GRACE_SIEGE = 15_000, GRACE_CONVOI = 120_000, COUPS_KLAXON = 5;
 /** Convois laissés garés par des absents : assez pour croiser du monde, assez peu pour rester fluide. */
 const GARES_MAX = 24, GARES_MS = 3 * 86_400_000;
 const RIEN: Cmd = [0, 0, 0, 0, 0, 0];
@@ -117,7 +117,7 @@ export class Partie {
     return out;
   }
   /** Charge tout de suite le terrain autour d'un point où quelque chose va apparaître. */
-  chargerSol(p: Vec3) { this.bac?.region(p); this.sim.focus([...this.points(), [p[0], p[2], p[1]]], 90, 99); }
+  chargerSol(p: Vec3) { this.bac?.region(p); this.ponts?.region(p); this.sim.focus([...this.points(), [p[0], p[2], p[1]]], 90, 99); }
   /** Altitude du sol sous un point, ou null s'il n'y a rien à portée. */
   sol(p: Vec3, haut = 1.6, bas = 4): number | null {
     const h = this.sim.rayon([p[0], p[1] + haut, p[2]], [0, -1, 0], haut + bas);
@@ -285,8 +285,8 @@ export class Partie {
     for (const m of this.etat.possede(f.id)) if (!m.actif && !this.departs.enRoute(m.e.id)) this.activer(this.etat.convoi(m.e.id));
     if (s) { s.liaison?.fermer('Partie reprise sur un autre écran'); s.liaison = liaison; s.depart = 0; }
     else {
-      s = { f, liaison, depart: 0, file: [], recu: -1, ack: 0, cmd: RIEN, jeune: 0, walk: { p: [0, 0, 0], vy: 0, ground: true, crouch: false, aboard: null }, ctl: new WalkerCtl(this.sim), yaw: 0, pitch: 0, siege: null, lit: null, chute: null, immun: new Map(), immunTous: 0,
-        emote: 0, sec: [0, 0, 0], actes: new Map(), credit: 30, creditA: this.t, origine: null, dernierDegagement: -1e9 };
+      s = { f, liaison, depart: 0, file: [], recu: -1, ack: 0, cmd: RIEN, jeune: 0, permis: 0, permisA: this.t, walk: { p: [0, 0, 0], vy: 0, ground: true, crouch: false, aboard: null }, ctl: new WalkerCtl(this.sim), yaw: 0, pitch: 0, siege: null, lit: null, chute: null, immun: new Map(), immunTous: 0,
+        emote: 0, sec: [0, 0, 0], actes: new Map(), credit: 30, creditA: this.t, klaxon: { n: COUPS_KLAXON, a: this.t, module: null }, origine: null, dernierDegagement: -1e9 };
       this.replacer(s); this.sessions.set(f.id, s); if (process.env.EXPO) this.mettreAPied(s, [327, 2.3, -227], 1.2);
     }
     Object.assign(s, { file: [], recu: -1, ack: 0, cmd: RIEN, jeune: 0, actes: new Map(), credit: 30 });
@@ -341,11 +341,12 @@ export class Partie {
   private avancer(s: Session) {
     const dep = !s.siege && !s.walk.aboard ? this.bac.elan(s.walk.p) : null, surBac = !!dep;
     if (!s.siege && !s.walk.aboard) s.walk.p[1] += this.ponts.elan(s.walk.p);
-    let k = s.siege ? 1 : s.file.length > 7 ? 2 : 1, plat = dep && (dep.x || dep.z) ? dep : null;
+    // à pied, une file longue se rattrape à deux commandes par pas, dans la limite du temps perdu : en envoyer deux fois plus ne fait pas marcher deux fois plus vite. 2 % de marge : une horloge un peu rapide se vide toujours
+    s.permis = Math.min(FILE_MAX, s.permis + Math.max(0, this.t - s.permisA) / PAS * 1.02); s.permisA = this.t; let k = s.siege || s.file.length <= 7 || s.permis < 2 ? 1 : 2, plat = dep && (dep.x || dep.z) ? dep : null;
     if (plat && Math.hypot(plat.x, plat.z) > 0.5) { s.walk.p[0] += plat.x; s.walk.p[2] += plat.z; plat = null; } // horloge rattrapée après un à-coup : on suit le pont d'un bloc
     if (!s.file.length) { s.jeune++; if (s.siege || !surBac) return; if (plat && !s.chute) { s.walk.p[0] += plat.x; s.walk.p[2] += plat.z; } return; }
     while (k-- && s.file.length) {
-      const e = s.file.shift()!, c = e.c; s.ack = e.s; s.cmd = c; s.jeune = 0; s.yaw = c[4]; s.pitch = c[5];
+      const e = s.file.shift()!, c = e.c; s.permis = Math.max(0, s.permis - 1); s.ack = e.s; s.cmd = c; s.jeune = 0; s.yaw = c[4]; s.pitch = c[5];
       if (s.siege) continue;
       if (this.couche(s)) { const bouge = Math.hypot(c[1], c[2]) > 0.2 || !!(c[0] & BTN.jump); if (!bouge) { s.lit!.libre = true; continue; } if (!s.lit!.libre) continue; s.lit = null; }
       if (s.chute) { if (c[0] & BTN.jump && this.t - s.chute.debut > 700) s.chute.until = this.t; continue; }

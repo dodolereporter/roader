@@ -2,8 +2,8 @@
  * Travaux en cours : prise, charge confiée, trajet suivi, paie. Le client ne fait que demander ; ici, on relit l'annonce dans le monde, on regarde
  * où sont vraiment les choses et qui a roulé. Payer retire le travail, sa charge et ajoute les crédits d'un seul tenant : rien ne se paie deux fois.
  */
-import { ANNONCES, DUREE_TRAVAIL, itemDef, layoutOf, defaultSpec, MEMOIRE_PAIE, PAS_REPARATION, paieDe, casseDe, periodeTravaux, PHYSIQUES, specModele, tiredParts, usureDe, type ItemEnt, type LieuTravail, type Offre, type Travail, type Vec3, type VueTravaux } from '@roader/content';
-import { annonceAilleurs, noteAilleurs } from '@roader/world/annonces';
+import { ANNONCES, DUREE_TRAVAIL, itemDef, layoutOf, defaultSpec, MEMOIRE_PAIE, PAS_REPARATION, paieDe, casseDe, periodeTravaux, PHYSIQUES, specModele, tiredParts, usureDe, type ItemEnt, type LieuTravail, type Offre, type PlaceTravail, type Travail, type Vec3, type VueTravaux } from '@roader/content';
+import { annonceAilleurs, noteAilleurs, placesAilleurs } from '@roader/world/annonces';
 import { actif, arrivee, cadre, cantonDe, carcasses, distCarcasse, lieuAutour, offreDe, surfaceY } from '@roader/world';
 import { comDe } from './communication.ts';
 import { type Fiche, type Module } from './etat.ts';
@@ -11,8 +11,9 @@ import { chevauche, murs, placeDans, placeRoute } from './lieux.ts';
 import type { Partie, Session } from './partie.ts';
 import { refuser } from './valide.ts';
 
-const APPARAIT = 90, COMPAGNON = 150, MAX = 2, BULLETIN = [5 * 60_000, 9 * 60_000] as const, TENUE_ANNONCE = 90_000;
+const APPARAIT = 90, COMPAGNON = 150, MAX = 2, /** au-delà du lieu, distance où sa place se prépare */ MARQUE = 500, BULLETIN = [5 * 60_000, 9 * 60_000] as const, TENUE_ANNONCE = 90_000;
 const plat = (a: Vec3, b: Vec3) => Math.hypot(a[0] - b[0], a[2] - b[2]), dans = (p: Vec3, l: LieuTravail) => plat(p, l.p) < arrivee(l) && Math.abs(p[1] - l.p[1]) < 40;
+const encore = (p: Vec3, l: LieuTravail) => { const d = plat(p, l.p) - arrivee(l); return d > 0 ? `, encore ${d < 950 ? `${Math.max(10, Math.ceil(d / 10) * 10)} m` : `${(d / 1000).toFixed(1).replace('.', ',')} km`}` : ''; };
 /** Canaux où passe le bulletin de fret. */
 const CANAUX_FRET = [17, 19];
 
@@ -29,7 +30,18 @@ export class Travaux {
   private reprises(j: string) { return this.t.cours.filter((t) => t.par !== j && !this.p.present(t.par) && (t.o.genre === 'fragile' || t.o.genre === 'lourde' || t.o.genre === 'remorque') && !!t.aides[j]); }
   vue(j: string): VueTravaux {
     const f = this.p.etat.joueurs.get(j), usure: Record<string, number> = {}; for (const q of f?.paies ?? []) if (this.p.t - q.t < MEMOIRE_PAIE) usure[q.c] = (usure[q.c] ?? 0) + 1;
-    const l = this.lu.get(j); return { miens: [...this.de(j), ...this.reprises(j)], pris: [...Object.keys(this.t.faits), ...this.t.cours.map((t) => t.o.id)], usure, tableau: l && l.k >= ANNONCES ? { lieu: l.lieu.id, offres: l.offres.filter((o) => !(o.genre === 'photo' && f?.photos?.includes(o.vers.id))) } : null, notes: l?.notes ?? [] };
+    const l = this.lu.get(j); return { miens: [...this.de(j), ...this.reprises(j)], pris: [...Object.keys(this.t.faits), ...this.t.cours.map((t) => t.o.id)], usure, tableau: l && l.k >= ANNONCES ? { lieu: l.lieu.id, offres: l.offres.filter((o) => !(o.genre === 'photo' && f?.photos?.includes(o.vers.id))) } : null, notes: l?.notes ?? [], places: [...this.marques.values()].flatMap((m) => { const t = m.place && this.t.cours.find((q) => q.o.id === m.place!.id); return t?.pret && (t.par === j || !!t.aides[j]) ? [m.place!] : []; }) };
+  }
+  /** Place marquée à l'arrivée, cherchée quand quelqu'un de l'équipe approche ; `place` null : aucune ne convient. */
+  private marques = new Map<string, { place: PlaceTravail | null; vus: string }>();
+  private marquer() {
+    const p = this.p; for (const k of this.marques.keys()) if (!this.t.cours.some((t) => t.o.id === k)) this.marques.delete(k);
+    for (const t of this.t.cours) {
+      const o = t.o, m = this.marques.get(o.id); if (!t.pret || !o.fret && !o.remorque && o.genre !== 'convoi') continue; const gens = [...p.sessions.values()].filter((s) => s.liaison && (s.f.id === t.par || !!t.aides[s.f.id]) && plat(p.posMonde(s), o.vers.p) < o.vers.r + MARQUE);
+      if (m) { const vus = gens.map((s) => s.f.id).sort().join(); if (m.place && vus !== m.vus) { m.vus = vus; for (const s of gens) this.publier(s.f.id); } continue; } if (!gens.length || this.occupe) continue;
+      const spec = o.remorque ? (o.remorque.modele ? specModele(o.remorque.modele) : defaultSpec(o.remorque.kind)) : defaultSpec('utilitaire'), hx = spec.wid / 2 + Math.max(0, spec.fender) + 0.35, hz = spec.len / 2 + 0.5; this.occupe = true;
+      void placesAilleurs(o.vers, hx, hz).then((l) => { if (!this.t.cours.includes(t)) return; const gare = p.emprises(new Set([...(t.module ? [t.module] : [])])), q = l.find(([x, y, z, yaw]) => { const f = { x, z, hx, hz, yaw }; return ![...gare, ...murs(x, z, hz + 1, y)].some((e) => chevauche(e, f)); }); this.marques.set(o.id, { place: q ? { id: o.id, p: [q[0], q[1], q[2]], yaw: q[3], hx, hz } : null, vus: '' }); }).catch((x: Error) => { console.error('Place d’arrivée introuvable :', x.message); this.marques.set(o.id, { place: null, vus: '' }); }).finally(() => { this.occupe = false; }); return;
+    }
   }
   /** Vue à jour pour tous : un papier pris disparaît aussi sous les yeux des autres. */
   publier(j?: string) { for (const s of this.p.sessions.values()) if (!j || s.f.id === j) s.liaison?.envoyer('travaux', this.vue(s.f.id)); }
@@ -130,16 +142,16 @@ export class Travaux {
     if (o.genre !== 'fragile' && o.genre !== 'lourde' && o.genre !== 'remorque' && t.parcouru < plat(o.de.p, o.vers.p) * 0.6) refuser('Il faut y aller par la route');
     switch (o.genre) {
       case 'fragile': case 'lourde': {
-        if (!t.pret) refuser('La charge attend encore au départ'); if (!sur) refuser(`C’est à livrer à ${o.vers.label}`);
+        if (!t.pret) refuser('La charge attend encore au départ'); if (!sur) refuser(`C’est à livrer : ${o.vers.label}${encore(w, o.vers)}`);
         const loin = t.objets.filter((k) => { const i = p.etat.objets.get(k); if (!i) return true; if (i.loc.at === 'module' && p.vitesse(i.loc.module) > 0.6) return true; const q = i.loc.at === 'main' ? (p.sessions.get(i.loc.player) ? p.posMonde(p.sessions.get(i.loc.player)!) : null) : p.posObjet(i); return !q || !dans(q, o.vers); }); if (loin.length) refuser(loin.length === t.objets.length ? 'La charge n’est pas là' : `Il en manque ${loin.length} sur ${t.objets.length}`); break;
       }
-      case 'remorque': { const m = t.module && p.etat.modules.get(t.module); if (!m || !m.actif) return refuser('La remorque attend encore là-bas'); if (!dans(p.sim.pose(p.corps(m.e.id)!).p, o.vers)) refuser(`Elle est à ramener à ${o.vers.label}`); this.libre(m); break; }
+      case 'remorque': { const m = t.module && p.etat.modules.get(t.module); if (!m || !m.actif) return refuser('La remorque attend encore là-bas'); { const q = p.sim.pose(p.corps(m.e.id)!).p; if (!dans(q, o.vers)) refuser(`Elle est à ramener : ${o.vers.label}${encore(q, o.vers)}`); } this.libre(m); break; }
       case 'reparer': {
         if (!sur) refuser('Approchez-vous'); if (s.siege || s.walk.aboard) refuser('Descendez d’abord'); if (p.t - (this.coup.get(s.f.id) ?? -1e9) < 1500) refuser('Un instant, ça chauffe'); const n = Math.ceil(o.mat! * (t.pas + 1) / PAS_REPARATION) - Math.ceil(o.mat! * t.pas / PAS_REPARATION); if (s.f.mat < n) refuser(`Il faut encore ${n} matériaux. Une épave en regorge`);
         this.coup.set(s.f.id, p.t); if (n) p.etat.solde(s.f, 0, -n, { genre: 'reparation', reference: o.vers.id }); t.pas++; this.sale(); if (t.pas < PAS_REPARATION) { p.moi(s.f); this.publier(s.f.id); return ['Le coffret est ouvert, les fils sont à nu', 'Les contacts sont refaits, reste à remettre le courant'][t.pas - 1]!; } break;
       }
       case 'photo': { const non = cadre(o.vers, w, p.positionDe(s).cap); if (non) refuser(non); break; }
-      case 'convoi': if (!sur) refuser(`L’arrivée est à ${o.vers.label}`); if (s.siege?.seat !== 0) refuser('C’est au volant que l’on signe l’arrivée'); break;
+      case 'convoi': if (!sur) refuser(`L’arrivée : ${o.vers.label}${encore(w, o.vers)}`); if (s.siege?.seat !== 0) refuser('C’est au volant que l’on signe l’arrivée'); break;
     }
     // une charge ou une remorque a fait la route avec quelqu'un : amenée autrement, elle ne se paie pas
     if ((o.genre === 'fragile' || o.genre === 'lourde' || o.genre === 'remorque') && (t.trajet ?? fait(t)) < plat(o.de.p, o.vers.p) * 0.5) refuser('Cela se livre par la route : le trajet n’a pas été fait');
@@ -167,7 +179,7 @@ export class Travaux {
       if (p.tick % 600 < 20) this.sale();
     }
     if (p.tick % 1200 < 20) { const v = periodeTravaux(p.t), f = this.t.faits; for (const k of Object.keys(f)) if (Number(k.split('|')[0]) < v - 1 && p.t - f[k]! > 3600_000) { delete f[k]; this.sale(); } }
-    if (actif) { this.lire(); if (p.tick % 60 === 0) this.bulletins(); }
+    if (actif) { this.marquer(); this.lire(); if (p.tick % 60 === 0) this.bulletins(); }
   }
   /** Bulletin de fret : de temps en temps, une annonce du coin passe à la CB de ceux qui roulent les mains libres. */
   // ce que chacun a sous les yeux : une annonce calculée à la fois, tous joueurs confondus, car un canton neuf coûte cher

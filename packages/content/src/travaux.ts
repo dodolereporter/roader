@@ -12,8 +12,10 @@ export interface Offre {
 export interface Travail {
   o: Offre; par: string; /** état de la charge, 0..1 */ etat: number; objets: string[]; module: string | null; /** la charge est apparue */ pret: boolean; /** mètres faits depuis la prise */ parcouru: number; /** mètres faits par la charge ou la remorque ; absent des travaux pris avant cette mesure */ trajet?: number; /** mètres faits avec chaque compagnon, dont au volant d'un second véhicule */ aides: Record<string, { m: number; volant: number }>; /** étapes de réparation faites */ pas: number; /** temps de jeu restant avant que l'annonce soit rendue, ms */ reste: number;
 }
+/** Place marquée au sol pour ce que l'on livre : milieu, lacet, demi-largeur et demi-longueur. S'y ranger aide, sans être obligatoire. */
+export interface PlaceTravail { id: string; p: Vec3; yaw: number; hx: number; hz: number }
 /** Ce qu'un joueur sait des travaux. */
-export interface VueTravaux { miens: Travail[]; /** annonces déjà prises ou faites */ pris: string[]; /** courses payées récemment, par canton */ usure: Record<string, number>; /** papiers du lieu où l'on est */ tableau: { lieu: string; offres: Offre[] } | null; /** notes trouvées dans les carcasses proches */ notes: Offre[] }
+export interface VueTravaux { miens: Travail[]; /** annonces déjà prises ou faites */ pris: string[]; /** courses payées récemment, par canton */ usure: Record<string, number>; /** papiers du lieu où l'on est */ tableau: { lieu: string; offres: Offre[] } | null; /** notes trouvées dans les carcasses proches */ notes: Offre[]; /** arrivées proches des travaux auxquels on prend part */ places?: PlaceTravail[] }
 
 /** Les tableaux changent deux fois par jour du monde. */
 export const PERIODE_TRAVAUX = 24 * 60_000, PAS_REPARATION = 3, ANNONCES = 5;

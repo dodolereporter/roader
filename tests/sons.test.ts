@@ -3,7 +3,7 @@ import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { MOTEURS } from '@roader/content';
 import { PAQUETS, type PaquetId } from '../apps/client/src/audio/paquets.ts';
-import { AMBIANCES, C_SON, PROFILS, VITESSE_MAX, VITESSE_MIN, cloison, doppler, effort, fonduRegime, isolationDe, noyade, placeVoix, pourRepli, regimeReel, roulement, tablier, tonDe, tonnerre } from '../apps/client/src/audio/calculs.ts';
+import { AMBIANCES, C_SON, PROFILS, VITESSE_MAX, VITESSE_MIN, cloison, doppler, effort, fonduRegime, isolationDe, noyade, placeVoix, porteeAvertisseur, pourRepli, regimeReel, roulement, tablier, tonAvertisseur, tonDe, tonnerre, avertisseurDe } from '../apps/client/src/audio/calculs.ts';
 import type { EtatSon, TypeMoteur } from '../apps/client/src/audio/etat.ts';
 import { Banque } from '../apps/client/src/audio/banque.ts';
 import { DUREE, lueur, orageDe, portee, tirages, TRANCHE } from '../apps/client/src/game/foudre.ts';
@@ -102,6 +102,11 @@ describe('foudre', () => {
 describe('à bord', () => {
   it('assourdit avec les tissus, donne sa note à chaque véhicule, et ne gronde qu’au bord des grandes routes', () => {
     expect(isolationDe(1, 6)).toBeGreaterThan(isolationDe(1, 0) + 0.3); expect(isolationDe(1, 99)).toBeLessThanOrEqual(1); expect(cloison({ inside: true, isolation: isolationDe(1, 6) }).gain).toBeLessThan(cloison({ inside: true, isolation: isolationDe(0, 0) }).gain);
+    // chaque famille a son avertisseur, et deux voisins du même modèle ne sonnent pas pareil
+    for (const m of ['mini', 'sport', 'pickup', 'bus', 'camion', undefined, 'inconnu']) { const l = PAQUETS.klaxons.sons[avertisseurDe(m)]; expect(l?.length, m).toBe(1); expect(l![0]!.b, m).toBeTruthy(); }
+    // plus on est loin, moins on l'entend, mais il porte jusqu'au bout des 300 m
+    const recu = (d: number) => porteeAvertisseur(d, false) * 5 / (5 + 1.2 * (d - 5)); for (let d = 5; d < 300; d += 5) expect(recu(d + 5)).toBeLessThan(recu(d)); expect(recu(20) / recu(250)).toBeLessThan(5);
+    for (let i = 0; i < 300; i++) { expect(tonAvertisseur('v' + i)).toBeGreaterThan(0.955); expect(tonAvertisseur('v' + i)).toBeLessThan(1.045); }
     expect(tonDe('m1')).toBe(tonDe('m1')); expect(new Set(['a1', 'b2', 'c3', 'd4'].map(tonDe)).size).toBe(4); for (const d of [0, 1, 2, 3, 4, 5]) expect(surLaBande(2, 3.6, d)).toBe(false); expect(surLaBande(4, 9.5, 0)).toBe(false); expect(surLaBande(4, 9.5, 5.6)).toBe(true);
   });
 });

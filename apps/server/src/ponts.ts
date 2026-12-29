@@ -22,9 +22,9 @@ export class Ponts {
     for (const [id, l] of Object.entries(e.ponts)) { const m = e.modules.get(l.module); if (m) { m.e.pose = structuredClone(l.sol); e.sale('modules', m.e.id); } delete e.ponts[id]; e.sale('monde', 'ponts'); }
     this.region();
   }
-  /** Les ponts suivent les joueurs et les véhicules présents. Un pont levé, en mouvement ou commandé reste en service. */
-  region() {
-    const p = this.p; suivrePonts([...[...p.sessions.values()].map((s) => p.posMonde(s)), ...[...p.sim.mods.values()].map((m) => p.sim.pose(m).p)].map((w) => [w[0], w[2]] as const), (id) => { const l = this.tous.get(id); return !!l && (l.h > 0 || l.f.de !== l.f.vers || !!l.f.module); });
+  /** Les ponts suivent les joueurs et les véhicules présents ; `vers` : endroit où quelqu'un va être posé, le sien doit déjà y être. Un pont levé, en mouvement ou commandé reste en service. */
+  region(vers?: Vec3) {
+    const p = this.p; suivrePonts([...(vers ? [vers] : []), ...[...p.sessions.values()].map((s) => p.posMonde(s)), ...[...p.sim.mods.values()].map((m) => p.sim.pose(m).p)].map((w) => [w[0], w[2]] as const), (id) => { const l = this.tous.get(id); return !!l && (l.h > 0 || l.f.de !== l.f.vers || !!l.f.module); });
     if (this.vu === suiviPonts.version) return; this.vu = suiviPonts.version; p.sim.suivrePonts();
     for (const id of [...this.tous.keys()]) if (!PONTS.some((q) => q.id === id)) this.tous.delete(id);
     for (const q of PONTS) if (!this.tous.has(q.id)) this.tous.set(q.id, { p: q, f: { id: q.id, de: 0, vers: 0, t0: p.t, module: null }, h: 0, dh: 0, sol: null, par: '' });

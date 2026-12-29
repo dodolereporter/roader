@@ -6,7 +6,7 @@ import type { GesteRecolte, Matiere, Vec3 } from '@roader/content';
 import { Sound } from '../game/audio.ts';
 import { clamp, lerp } from '../game/sync.ts';
 import { Banque, type Tampon } from './banque.ts';
-import { PROFILS, airCoupure, ambianceDe, cloison, doppler, effort, fonduRegime, noyade, occlusion, placeVoix, pourRepli, rapportEstime, regimeReel, roulement, rpmEstime, tablier, tonDe, tonnerre, vitesseRapprochement } from './calculs.ts';
+import { COUP_BREF, PROFILS, airCoupure, ambianceDe, cloison, doppler, effort, fonduRegime, noyade, occlusion, placeVoix, porteeAvertisseur, pourRepli, rapportEstime, regimeReel, roulement, rpmEstime, tablier, tonAvertisseur, tonnerre, vitesseRapprochement } from './calculs.ts';
 import type { EtatSon, TypeMoteur } from './etat.ts';
 import type { PaquetId } from './paquets.ts';
 
@@ -38,7 +38,7 @@ export class Son {
   private bus!: Record<Bus, GainNode>; private filtres!: { dehors: BiquadFilterNode; moteur: BiquadFilterNode; route: BiquadFilterNode; pont: BiquadFilterNode }; private master!: GainNode; private tunnel!: GainNode; private echo!: GainNode; private autres!: GainNode; private onde!: { f: BiquadFilterNode; g: GainNode };
   private peine!: { am: GainNode; prof: GainNode; o: OscillatorNode; drive: GainNode; sec: GainNode; mord: GainNode }; private siffle!: { o: OscillatorNode; g: GainNode };
   private lits = new Map<string, Lit>(); private voix: Voix[] = []; private voisins = new Map<string, Voisin>(); private ec: Vec3 = [0, 0, 0]; private avant: EtatSon | null = null; private rapport = 1; private creux = 0; private rpm = 0;
-  private pas = 0; private grince = 0; private ressort = 0; private joint = 0; private meuble = 2; private oiseau = 5; private foudre = 8; private menage = 0; private vuEclair = ''; private refroidit = 0; private tic = 0; private flaque = 1; private turboP = 0; private klax: { l: AudioBufferSourceNode; g: GainNode } | null = null; private moteurPret = false; radioOn = false;
+  private pas = 0; private grince = 0; private ressort = 0; private joint = 0; private meuble = 2; private oiseau = 5; private foudre = 8; private menage = 0; private vuEclair = ''; private refroidit = 0; private tic = 0; private flaque = 1; private turboP = 0; private klax: { l: AudioBufferSourceNode; g: GainNode; t: number } | null = null; private moteurPret = false; radioOn = false;
   private gestes = new Map<string, { geste: GesteRecolte; p: Vec3 | null; n: AudioNode; fin: number; coup: number }>(); private brasse = 0; private gerbe = 0; private plonge = 0; private tete = 0; private lift: { pan: PannerNode; sens: number; cran: number } | null = null; private sonde: { a: AnalyserNode; b: Float32Array<ArrayBuffer> } | null = null; private lim!: AudioNode; private temps = { n: 0, s: 0, pire: 0 };
   constructor(o: OptionsSon = {}) { this.o = o; this.hasard = o.hasard ?? Math.random; if (o.repli !== false && !o.contexte) this.repli = new Sound(); }
 
@@ -111,9 +111,9 @@ export class Son {
   private tour(dt: number, s: EtatSon) {
     const c = this.c; if (!c) return; const B = this.banque, v = Math.abs(s.speed), type: TypeMoteur = s.typeMoteur ?? 'quatre16', prof = PROFILS[type], t = c.currentTime;
     // chargement à la demande
-    const base = B.veut('base'), monde = base && B.veut('monde'); if (s.running) B.veut(prof.paquet); const pluie = s.rain > 0.02 || (s.orage ?? 0) > 0.05, meteo = pluie && B.veut('meteo'), cabine = s.inside && base && B.veut('habitacle');
+    const base = B.veut('base'); if (base) B.veut('klaxons'); const monde = base && B.veut('monde'); if (s.running) B.veut(prof.paquet); const pluie = s.rain > 0.02 || (s.orage ?? 0) > 0.05, meteo = pluie && B.veut('meteo'), cabine = s.inside && base && B.veut('habitacle');
     const boucles = B.tous(prof.paquet, 'charge'); this.moteurPret = boucles.length > 0;
-    if ((this.menage += dt) > 5) { this.menage = 0; B.libere(45, new Set<PaquetId>(['base', prof.paquet])); }
+    if ((this.menage += dt) > 5) { this.menage = 0; B.libere(45, new Set<PaquetId>(['base', 'klaxons', prof.paquet])); }
     if (this.repli) { const plein = base && monde && (this.moteurPret || !s.running) && (!pluie || meteo) && !this.radioOn && c.currentTime > this.repliTient; if (plein !== this.repliDort) { this.repliDort = plein; if (plein) this.repli.update(dt, { ...pourRepli(s, { base: true, moteur: true, meteo: true, monde: true, voisins: true }), volume: 0 }); this.repli.suspend(plein); } if (!plein) { const r = pourRepli(s, { base, moteur: this.moteurPret, meteo: !pluie || meteo, monde, voisins: this.moteurPret }); if (this.radioOn && base && monde) r.volume *= clamp(s.radio ?? 1, 0, 1); this.repli.update(dt, r); } }
     for (const l of this.lits.values()) l.vu = false;
     this.vers(this.master.gain, s.volume, 0.1);
@@ -221,7 +221,7 @@ export class Son {
   private ecoute(dt: number, s: EtatSon) {
     const c = this.c!, L = c.listener, [px, py, pz] = s.listener.p, [fx, fy, fz] = s.listener.f, t = c.currentTime;
     if (L.positionX) { this.vers(L.positionX, px, 0.03); this.vers(L.positionY, py, 0.03); this.vers(L.positionZ, -pz, 0.03); this.vers(L.forwardX, fx, 0.03); this.vers(L.forwardY, fy, 0.03); this.vers(L.forwardZ, -fz, 0.03); } else { L.setPosition(px, py, -pz); L.setOrientation(fx, fy, -fz, 0, 1, 0); }
-    const loin = (p: Vec3) => Math.hypot(p[0] - px, p[1] - py, p[2] - pz), pres = [...s.others].sort((a, b) => loin(a.p) - loin(b.p)).slice(0, MAX_VOISINS).filter((o) => loin(o.p) < 260), garde = new Set(pres.map((o) => o.id));
+    const loin = (p: Vec3) => Math.hypot(p[0] - px, p[1] - py, p[2] - pz), pres = [...s.others].sort((a, b) => loin(a.p) - loin(b.p)).slice(0, MAX_VOISINS).filter((o) => loin(o.p) < (o.klaxon ? 300 : 260)), garde = new Set(pres.map((o) => o.id));
     for (const [id, n] of this.voisins) if (!garde.has(id)) { n.g.gain.setTargetAtTime(0, t, 0.1); for (const [k, l] of this.lits) if (k.startsWith(`v-${id}-`)) this.coupe(k, l); this.voisins.delete(id); }
     for (const o of pres) {
       const type = o.typeMoteur ?? 'quatre16', P = PROFILS[type], d = loin(o.p); let n = this.voisins.get(o.id); if (d < 120) this.banque.veut(P.paquet);
@@ -231,7 +231,7 @@ export class Son {
       this.vers(n.pan.positionX, o.p[0], 0.05); this.vers(n.pan.positionY, o.p[1], 0.05); this.vers(n.pan.positionZ, -o.p[2], 0.05); this.vers(n.f.frequency, Math.min(oc.coupure, airCoupure(d)), 0.1); this.vers(n.g.gain, oc.gain, 0.1);
       const v = Math.abs(o.speed); n.rpm = lerp(n.rpm || RPM0, o.rpm ?? rpmEstime(v), 1 - Math.exp(-dt * 6)); const l = this.banque.tous(P.paquet, 'charge'), rpm = regimeReel(type, n.rpm) * P.ton, parts = type === 'electro60' ? l.length ? [{ i: 0, gain: clamp(v / 12, 0.05, 1) * 0.5, vitesse: clamp(0.45 + v / 24, 0.4, 2) }] : [] : fonduRegime(rpm, l.map((x) => x.d.r ?? 1000));
       l.forEach((b, i) => { const p = parts.find((x) => x.i === i); this.lit(`v-${o.id}-m${i}`, b, n.g, p ? p.gain * s.engine * P.niveau * (0.75 + 0.35 * (o.charge ?? 0.4)) : 0, dt, { vitesse: (p?.vitesse ?? 1) * D, tau: 0.06 }); });
-      this.lit(`v-${o.id}-k`, o.klaxon ? this.banque.un('base', 'klaxon') : null, n.g, o.klaxon ? 1.5 : 0, dt, { vitesse: tonDe(o.id) * D, tau: 0.02 });
+      this.lit(`v-${o.id}-k`, o.klaxon ? this.avertisseur(o.avertisseur) : null, n.g, o.klaxon ? porteeAvertisseur(d, s.inside) : 0, dt, { vitesse: tonAvertisseur(o.id) * D, tau: 0.02 });
       this.lit(`v-${o.id}-r`, this.banque.tous('base', s.rain > 0.3 ? 'roule-mouille' : 'roule-asphalte')[0], n.g, Math.pow(clamp(v / 28, 0, 1), 0.8) * 1.1 * clamp(s.ambiance ?? 1, 0, 1), dt, { vitesse: lerp(0.8, 1.15, clamp(v / 28, 0, 1)) * D });
     }
     this.ec = [px, py, pz];
@@ -271,11 +271,13 @@ export class Son {
   /** Éclair vu à `distance` mètres : le tonnerre arrive au bon moment. Rend le retard en secondes. */
   eclair(distance: number, force = 1): number { const e = tonnerre(distance, force); this.banque.veut('meteo'); this.coup('meteo', e.loin ? 'tonnerre-loin' : 'tonnerre-pres', { bus: 'dehors', gain: e.gain, coupure: e.coupure, retard: e.retard, pr: 4, vitesse: lerp(1, 0.86, clamp(distance / 6000, 0, 1)) }); return e.retard; }
 
-  /** Avertisseur tenu : attaque réelle, tenue en boucle, relâché réel. `ton` décale la note : à chacun son klaxon. */
-  klaxon(on: boolean, ton = 1) {
-    const c = this.c; if (!c) return; const t = c.currentTime, son = this.banque.un('base', 'klaxon'); if (!son) { if (on) this.reveille(); this.repli?.klaxon(on); return; }
-    if (on && !this.klax) { const s = this.source(son, true), g = c.createGain(); s.playbackRate.value = ton; g.gain.setValueAtTime(0.55 * (son.d.g ?? 1), t); s.connect(g); g.connect(this.bus.moteur); s.start(t, son.d.d); this.klax = { l: s, g }; }
-    if (!on && this.klax) { const h = this.klax; this.klax = null; h.g.gain.setTargetAtTime(0, t, 0.03); h.l.stop(t + 0.3); h.l.onended = () => h.g.disconnect(); }
+  /** L'avertisseur de cette famille ; l'ancien, commun à tous, tant que le paquet n'est pas arrivé. */
+  private avertisseur(cle = 'fourgon') { return this.banque.un('klaxons', cle) ?? this.banque.un('base', 'klaxon'); }
+  /** Avertisseur tenu : attaque réelle, puis tenue en boucle. `ton` décale un peu la note : à chacun son klaxon. Plus fort que le moteur, qui passe par le même tablier. */
+  klaxon(on: boolean, cle?: string, ton = 1) {
+    const c = this.c; if (!c) return; const t = c.currentTime, son = this.avertisseur(cle); if (!son) { if (on) this.reveille(); this.repli?.klaxon(on); return; }
+    if (on && !this.klax) { const s = this.source(son, true), g = c.createGain(); s.playbackRate.value = ton; g.gain.setValueAtTime(1.2 * (son.d.g ?? 1), t); s.connect(g); g.connect(this.bus.moteur); s.start(t, son.d.d); this.klax = { l: s, g, t }; }
+    if (!on && this.klax) { const h = this.klax; this.klax = null; const fin = Math.max(t, h.t + COUP_BREF); h.g.gain.setTargetAtTime(0, fin, 0.03); h.l.stop(fin + 0.3); h.l.onended = () => h.g.disconnect(); }
   }
   /** Coup de klaxon venu d'un autre convoi. */
   klaxonAt(p: Vec3, ton = 1) { if (!this.coup('base', 'klaxon-court', { p, bus: 'dehors', gain: 1.6, pr: 5, vitesse: ton })) this.repli?.klaxonAt(p); }

@@ -5,7 +5,7 @@ import type { SoundState } from '../game/audio.ts';
 export type TypeMoteur = keyof typeof MOTEURS;
 /** mer : ressac ; lac : clapot ; rivière : courant */
 export type EauSon = 'mer' | 'lac' | 'riviere';
-export interface VoisinSon { id: string; p: Vec3; speed: number; wear: number; typeMoteur?: TypeMoteur; /** avertisseur tenu */ klaxon?: boolean; /** régime du jeu, 760 à 5600 ; estimé d'après la vitesse sinon */ rpm?: number; charge?: number; /** 0 en vue directe, 1 caché par le relief ou un bâtiment */ masque?: number }
+export interface VoisinSon { id: string; p: Vec3; speed: number; wear: number; typeMoteur?: TypeMoteur; /** avertisseur tenu */ klaxon?: boolean; /** famille de l'avertisseur, voir avertisseurDe */ avertisseur?: string; /** régime du jeu, 760 à 5600 ; estimé d'après la vitesse sinon */ rpm?: number; charge?: number; /** 0 en vue directe, 1 caché par le relief ou un bâtiment */ masque?: number }
 export interface EtatSon extends Omit<SoundState, 'others'> {
   others: VoisinSon[]; /** réglages du joueur, 0 à 1 : tout sauf les moteurs, l'interface et la radio */ ambiance?: number; radio?: number;
   typeMoteur?: TypeMoteur; /** rapport engagé, 1 à 8 ; estimé d'après la vitesse sinon */ rapport?: number;

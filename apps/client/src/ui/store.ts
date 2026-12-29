@@ -4,6 +4,7 @@ import type { Flanc, PlaceCarrosserie } from '@roader/content';
 import type { PosteGarniture, ZoneRevetement, VueTravaux, DonneesHumain, ItemEnt, ModuleEnt, Slot } from '@roader/content';
 import type { Act, ActResult, Bac, FerryPhase, Player, PublicPlayer, Receipt, Trade } from '@roader/protocol';
 import type { Quality } from '../render/api.ts';
+import type { Consigne } from '../game/consignes.ts';
 
 export type Panel = null | 'arrivee' | 'menu' | 'secours' | 'carte' | 'carnet' | 'garage' | 'vestiaire' | 'troc' | 'consigne' | 'radio' | 'reglages' | 'inviter' | 'telephone' | 'personnes' | 'credits' | 'mots' | 'compte' | 'pseudo';
 /** Pont élévateur le plus proche, tel que l'atelier et le viseur le voient. */
@@ -20,7 +21,7 @@ export interface UiState {
   hints: Hint[]; held: ItemEnt | null; /** façon de poser ce qu'on tient ; null : rien à poser ici */ pose: 'libre' | 'alignee' | null; toast: { id: number; text: string; action?: { nom: string; faire(): void } }[]; receipt: Receipt | null;
   /** convoi dont on lit ou laisse les mots */ motSur: string | null;
   me: Player | null; players: (PublicPlayer & { pos: [number, number, number] | null })[]; modules: ModuleEnt[]; items: ItemEnt[];
-  /** annonces en poche et papiers proches */ courses: VueTravaux | null; /** cases de carte dévoilées, clé « i,j » ; un nouvel ensemble à chaque ajout ; null : pas de voile sur ce serveur */ carteVue: Set<string> | null;
+  /** annonces en poche et papiers proches */ courses: VueTravaux | null; /** étape de chaque travail en poche, par annonce */ consignes: Record<string, Consigne>; /** cases de carte dévoilées, clé « i,j » ; un nouvel ensemble à chaque ajout ; null : pas de voile sur ce serveur */ carteVue: Set<string> | null;
   bac: Bac | null; ferry: FerryPhase | null; trade: Trade | null; invite: string; pont: PontVu | null; /** remorque atelier garée à côté : on travaille sans pont */ roulant: boolean; /** élément montré par l'atelier : la vue le cadre */ travaux: { module: string; flanc: 'gauche' | 'droite'; /** partie travaillée, cadrée de près */ vise?: Vise | null; /** l'atelier s'allume : on choisit des teintes */ clair?: boolean; /** habitacle ou caisse vus du dedans : la partie à cadrer */ dedans?: PosteGarniture | ZoneRevetement } | null; target: string | null; waypoint: [number, number] | null;
   /** test de fluidité : étape en cours, puis son résultat */ test: { etape: string; texte: string } | null;
   /** niveau de rendu réellement en service */ qualite: Quality | null; /** taille de l'image dessinée, en points */ dessin: [number, number] | null; /** viseur de l'appareil photo sorti */ viseur: boolean; /** photos prises, pour l'éclair de l'obturateur */ photos: number; /** adresse locale de la dernière photo, pour l'aperçu */ photo: string;
@@ -56,9 +57,11 @@ export interface GameApi {
   look(dx: number, dy: number): void; press(key: 'agir' | 'secondaire' | 'klaxon'): void; rotateHeld(d: number): void; /** pose libre ou alignée ; le choix est gardé */ basculerPose(): void; photo(): void; resume(): void; /** mesure ce qui coûte, de jour puis de nuit ; tout est remis en place ensuite */ fluidite(avance: (part: number, etape: string) => void, arret: AbortSignal): Promise<string>;
 }
 let state: UiState = { status: 'chargement', test: null, progress: 'Ouverture de la route', avance: 0, error: '', mode: 'volant', panel: null, touch: false, speed: 0, hand: true, convoy: [], angles: [], surface: 'asphalte',
-  hour: 17.4, rain: 0, ping: 0, fps: 0, pos: [0, 0, 0], heading: 0, place: '', hints: [], held: null, pose: null, toast: [], receipt: null, motSur: null, me: null, players: [], modules: [], items: [], courses: null, carteVue: null, bac: null, ferry: null, trade: null, invite: '', pont: null, roulant: false, travaux: null, target: null, waypoint: null, qualite: null, dessin: null, viseur: false, photos: 0, photo: '' };
+  hour: 17.4, rain: 0, ping: 0, fps: 0, pos: [0, 0, 0], heading: 0, place: '', hints: [], held: null, pose: null, toast: [], receipt: null, motSur: null, me: null, players: [], modules: [], items: [], courses: null, consignes: {}, carteVue: null, bac: null, ferry: null, trade: null, invite: '', pont: null, roulant: false, travaux: null, target: null, waypoint: null, qualite: null, dessin: null, viseur: false, photos: 0, photo: '' };
 const subs = new Set<() => void>();
 let toastId = 0;
+/** Instant du dernier geste sur la grande carte : le monde caché derrière elle attend qu'il finisse. */
+export const surCarte = { geste: -1e9 };
 export const ui = {
   get: () => state,
   set(p: Partial<UiState>) { state = { ...state, ...p }; for (const f of subs) f(); },

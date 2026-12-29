@@ -144,11 +144,13 @@ vObj=positionUpdated;
   float front=sin(om.x*.04142+om.y*.03068-uState.x*.46+1.2*sin(om.y*.02608-om.x*.01994)), gust=(.55+.45*sin(uState.x*.55+ph*.35))*(uLampK.w<-.5?1.:.6+1.05*smoothstep(.1,.95,front)), w=(.35+uState.y*.9)*gust;
   vec3 sway=vec3(sin(uState.x*1.7+ph)+.5*sin(uState.x*3.9+ph*2.3+positionUpdated.y),.25*sin(uState.x*4.3+ph*3.+positionUpdated.x*3.),cos(uState.x*1.35+ph*1.3));
   worldPos.xyz+=sway*g*w*.16;
-  // fondu tramé entre niveaux : z > 0 part de points effacés, z < 0 part de points gardés, 0 tout ; uCell : fin du modèle fin, du modèle léger, de l'herbe fine
+  // passage d'un niveau d'arbre à l'autre : z > 0 part de points effacés, z < 0 part de points gardés, 0 tout ; uCell : fin du modèle fin, du modèle léger, de l'herbe fine
   float fondu=0., voit=1., dn=distance(uVeg.xyz,o);
   if(c<7.5){ float k=mod(floor(c/2.),2.)>.5?.45:1., a=clamp((dn-uCell.x*k*.8)/max(uCell.x*k*.2,.01),0.,1.), b=clamp((dn-uCell.y*k*.88)/(uCell.y*k*.12),0.,1.);
     if(mod(c,2.)<.5){ fondu=a; voit=1.-a; } else { fondu=a<1.?-a:b; voit=a*(1.-b); } }
-  else if(c>11.5){ float a=clamp((dn-uCell.z*.7)/max(uCell.z*.3,.01),0.,1.); if(c<13.){ fondu=a; voit=1.-a; } else { fondu=a<1.?-a:0.; voit=a; }
+  else if(c>11.5){ float a=clamp((dn-uCell.z*.7)/max(uCell.z*.3,.01),0.,1.); voit=c<13.?1.-a:a;
+    // l'herbe change de modèle par la taille : la touffe légère pousse dans la fine, qui se rétracte ensuite ; à moitié transparente, la carte graphique la tramait en damier
+    worldPos.xyz=mix(o,worldPos.xyz,min(1.,2.*voit));
     worldPos.xyz=mix(o,worldPos.xyz,smoothstep(uMisc.x,uMisc.x*.72,distance(vEyePosition.xyz,o))); }
   if(voit<=0.) worldPos.xyz=o;
   vPositionW=worldPos.xyz;
@@ -398,6 +400,7 @@ ${SOL_LEGER}
 #if defined(RW_FOLIAGE)||defined(RW_BILLBOARD)
 {
   float hh=vLeaf.y, trame=fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))));
+  float pt=length(fwidth(vPositionW)); // largeur d'un point en mètres, lue avant tout effacement
   gCouv=1.;
   #if defined(ALBEDO)&&defined(ALPHATEST)
   // couverture du point, calculée avant tout effacement : les dérivées ne sont plus fiables après
@@ -415,9 +418,19 @@ ${SOL_LEGER}
   #ifdef RW_FOLIAGE
   if(distance(vPositionW,uVeg.xyz)<30.) for(int i=0;i<${SHELTERS_MAX};i++){ vec3 q=abs((uShelter[i]*vec4(vPositionW,1.)).xyz); if(smoothstep(1.,1.05,max(q.x,max(q.y,q.z)))<=trame) discard; }
   #endif
-  // l'herbe passe d'un niveau à l'autre par l'opacité, les deux se recouvrant : la trame, fixe à l'écran, y scintillait
-  if(vLeaf.w<-.5) gCouv*=min(1.,2.*(vLeaf.z>0.?1.-vLeaf.z:(vLeaf.z<0.?-vLeaf.z:1.)));
-  else if(vLeaf.z>0.?trame<vLeaf.z:(vLeaf.z<0.&&trame>=-vLeaf.z)) discard;
+  // un arbre passe d'un niveau à l'autre par plages de feuillage fixées au monde, une branche après l'autre : une trame d'écran le hachurait
+  if(vLeaf.z!=0.){
+    float pas=3.;
+    #ifdef RW_FOLIAGE
+    if(distance(vPositionW,uVeg.xyz)<.5*(uCell.x+uCell.y)) pas=10.;
+    #endif
+    vec3 q=vec3(vPositionW.x+uLampK.y,vPositionW.y,vPositionW.z+uLampK.z)*pas;
+    float n=clamp(.5+.27*(sin(q.x+1.7*sin(q.y*.61))+sin(q.y*1.13+1.5*sin(q.z*.57))+sin(q.z*.93+1.6*sin(q.x*.67))),.02,.98);
+    gCouv*=clamp((vLeaf.z>0.?n-vLeaf.z:-vLeaf.z-n)/clamp(pt*pas*.3,.02,.3)+.5,0.,1.); if(gCouv<=.02) discard;
+    #ifndef ALPHATEST
+    if(gCouv<.5) discard;
+    #endif
+  }
   #if defined(ALBEDO)&&defined(ALPHATEST)
   // brins : couleur lue un cran plus flou, le détail plus fin que le point ne ferait que scintiller
   if(vLeaf.w<-.5){ vec3 fl=texture(albedoSampler,vAlbedoUV,1.2).rgb; surfaceAlbedo*=(fl+.004)/(texture(albedoSampler,vAlbedoUV).rgb+.004); }

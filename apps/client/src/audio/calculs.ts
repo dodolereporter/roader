@@ -117,6 +117,15 @@ export const AMBIANCES: Record<string, Ambiance> = {
   toundra:      a(0.36, 0.08, 0,    0.05, 0,    0,    0,    0,    'grue corbeau', ''),
 };
 /** À chacun son avertisseur : la note vient du véhicule, la même pour tous ceux qui l'entendent. */
+/** Chaque famille a son avertisseur enregistré ; sans modèle du garage, c'est un fourgon. */
+const AVERTISSEURS = new Set(['mini', 'sport', 'pickup', 'bus', 'camion']);
+export const avertisseurDe = (modele?: string) => modele && AVERTISSEURS.has(modele) ? modele : 'fourgon';
+/** Deux véhicules du même modèle ne sonnent pas tout à fait pareil : 4 % au plus, la famille reste reconnaissable. */
+export const tonAvertisseur = (id: string) => 1 + (tonDe(id) - 1.01) * 0.23;
+/** Un avertisseur porte bien plus loin qu'un moteur : il perd moins avec la distance au-delà de 20 m. Percer une cabine fermée est son métier. */
+export const porteeAvertisseur = (d: number, dedans: boolean) => (dedans ? 4.5 : 2.4) * clamp(Math.sqrt(d / 20), 1, 3.5);
+/** Un coup bref reste audible, en secondes. */
+export const COUP_BREF = 0.22;
 export const tonDe = (id: string) => { let h = 7; for (let i = 0; i < id.length; i++) h = Math.imul(h, 31) + id.charCodeAt(i) | 0; return 0.84 + ((h >>> 0) % 1000) / 1000 * 0.34; };
 /** Meubles tendres, garnitures en bon état : la cellule s'assourdit vraiment. `mous` : tapis, coussins, rideaux et plaids à bord. */
 export const isolationDe = (garniture: number, mous: number) => clamp(0.05 + garniture * 0.25 + (1 - Math.exp(-mous / 4)) * 0.6, 0, 1);

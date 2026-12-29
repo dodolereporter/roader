@@ -17,6 +17,13 @@ import type { Choice } from './interact.ts';
 import type { Aim } from './placement.ts';
 import { prechargerObjet } from '../render/entities/catalogue.ts';
 import { peindreRegion } from './carte-murale.ts';
+import { consigne, type Consigne } from './consignes.ts';
+import { Depots } from './depot.ts';
+import { settings, ui } from '../ui/store.ts';
+import { keyName } from '../ui/touches.ts';
+
+/** Ce que le jeu sait du joueur, pour lui dire où il en est. */
+export interface Etat { seat: number | null; aboard: boolean; speed: number; cap: number; convoi: readonly string[]; items: Map<string, ItemEnt>; ou(module: string): Vec3 | null }
 
 const L = 1024, H = 696, LARGE = 1.5, HAUT = 1.02, MAIN = '"Segoe Print","Bradley Hand","Noto Sans",sans-serif', SANS = '"Roader Sans","Noto Sans",sans-serif';
 /** Place de chaque papier sur la planche, en pixels : centre, taille, inclinaison. */
@@ -27,12 +34,25 @@ const plat = (a: ArrayLike<number>, b: ArrayLike<number>) => Math.hypot(a[0]! - 
 export interface Regard { pick: Pick | null; held: ItemEnt | null; seat: number | null; aboard: string | null; speed: number; pos: Vec3; cap: number; items: Map<string, ItemEnt> }
 export class Annonces {
   vue: VueTravaux | null = null; private cb: { id: string; text: string; until: number } | null = null; private planches: Planche[] = []; private feuilles: Mesh[] = []; private matiere: PBRMaterial; private tex: DynamicTexture; private murs = new Map<string, Mesh[]>(); private montre = ''; private quand = 0; /** planches où les papiers se lisent en ce moment */ private pres: Planche[] = [];
-  constructor(private scene: Scene, private agir: (a: Act, son?: string) => void, private ouvrir: () => void, private panneaux: () => readonly { x: number; y: number; z: number; yaw: number }[], private coffrets: () => readonly { x: number; z: number }[] = () => []) {
+  constructor(private scene: Scene, private agir: (a: Act, son?: string) => void, private ouvrir: () => void, private panneaux: () => readonly { x: number; y: number; z: number; yaw: number }[], private coffrets: () => readonly { x: number; z: number }[] = () => [], private etat: () => Etat | null = () => null) {
+    this.depots = new Depots(scene);
     this.tex = new DynamicTexture('annonces', { width: L, height: H }, scene, true); this.tex.anisotropicFilteringLevel = 8; this.tex.hasAlpha = true; const m = this.mat('annonces'); m.albedoTexture = this.tex; m.transparencyMode = 1; m.alphaCutOff = 0.5; /* du papier : il ne rend que la lumière reçue, celle du jour et des lampes proches */
     this.matiere = m;
   }
   private feuille(k: number) { return this.feuilles[k] ??= (() => { const f = CreatePlane('annonces', { width: LARGE, height: HAUT }, this.scene); f.material = this.matiere; f.isPickable = false; f.setEnabled(false); f.receiveShadows = true; return f; })(); }
   private mat(n: string, hex = '#ffffff') { const m = new PBRMaterial(n, this.scene); m.albedoColor = Color3.FromHexString(hex).toLinearSpace(); m.metallic = 0; m.roughness = 0.85; m.maxSimultaneousLights = 7; /* soleil, phares et lampes de véhicule passent avant les lampadaires : à quatre, un tableau reste noir sous son applique */ return m; }
+  private depots: Depots; private consignes = new Map<string, Consigne>(); private dites = new Map<string, string>(); private publie = ''; /** étape à dire, dès que le titre du lieu s'est effacé */ private aDire: { id: string; t: number } | null = null;
+  /** Étape de chaque travail en poche, dite une fois quand elle change près du but, et répétée au carnet et au GPS. */
+  private guider(oeil: Vec3) {
+    const v = this.vue, e = this.etat(); this.depots.montrer(v?.places ?? [], oeil); if (!v || !e) return; const n = new Map<string, Consigne>();
+    for (const t of v.miens) {
+      const charge = t.module ? [e.ou(t.module)] : t.objets.map((id) => { const i = e.items.get(id), l = i?.loc; if (!l) return null; if (l.at === 'module') return e.ou(l.module); return l.at === 'monde' ? l.p : l.at === 'main' ? oeil : null; });
+      const c = consigne(t, { pos: oeil, cap: e.cap, place: e.seat === 0 ? 'volant' : e.seat !== null || e.aboard ? 'bord' : 'pied', arrete: Math.abs(e.speed) < 0.6, charge, attelee: !!t.module && e.convoi.includes(t.module), touche: { secondaire: keyName(settings.keys.secondaire!), photo: 'P' }, marque: v.places?.find((p) => p.id === t.o.id)?.p ?? null, armoire: this.coffrets().some((q) => plat([q.x, 0, q.z], t.o.vers.p) < t.o.vers.r + 30) });
+      n.set(t.o.id, c); if (this.dites.get(t.o.id) !== c.phase) { const avant = this.dites.get(t.o.id); this.dites.set(t.o.id, c.phase); if (c.phase === 'la' || c.phase === 'manque' && avant || c.phase === 'revenir') this.aDire = { id: t.o.id, t: performance.now() }; }
+    }
+    for (const k of this.dites.keys()) if (!n.has(k)) this.dites.delete(k); this.consignes = n; if (this.aDire && performance.now() - this.aDire.t > 900 && !document.querySelector('.roader-ui .lieu')) { const c = n.get(this.aDire.id); this.aDire = null; if (c && c.phase !== 'route' && (c.phase !== 'chercher' || c.gps === 'Vous y êtes')) ui.toast(c.court ?? c.phrase); }
+    const cle = JSON.stringify([...n]); if (cle !== this.publie) { this.publie = cle; ui.set({ consignes: Object.fromEntries(n) }); }
+  }
   recevoir(v: VueTravaux) { this.vue = v; this.montre = ''; for (const o of v.tableau?.offres ?? []) if (o.fret) prechargerObjet(o.fret.def); }
   entendre(id: string, text: string, until: number) { this.cb = { id, text, until }; }
   /** Halles proches : une planche de liège et une carte sur le mur qui regarde la route. */
@@ -45,7 +65,7 @@ export class Annonces {
   }
   /** Quatre fois par seconde : planches connues, et les mêmes papiers sur toutes celles du lieu. Une planche vide ferait croire qu'il n'y a rien. */
   update(oeil: Vec3) {
-    const t = performance.now(); if (t < this.quand || !actif) return; this.quand = t + 250; this.halles(); const l: Planche[] = [];
+    const t = performance.now(); if (t < this.quand || !actif) return; this.quand = t + 250; this.guider(oeil); this.halles(); const l: Planche[] = [];
     for (const p of PONTS) if (plat([p.x, 0, p.z], oeil) < 60) for (const quoi of ['annonces', 'dedans', 'carte'] as const) { const q = MURS_HALLE[quoi], H = halle(p); if (H) l.push({ quoi: quoi === 'carte' ? 'carte' : 'annonces', ...surMur(p, H, quoi, 0.03), w: q.w, h: q.t, pont: p.id }); }
     for (const o of this.panneaux()) if (Math.hypot(o.x - oeil[0], o.z - oeil[2]) < 60) l.push({ quoi: 'annonces', p: [o.x + Math.sin(o.yaw) * 0.075, o.y + 1.38, o.z + Math.cos(o.yaw) * 0.075] /* devant les vieilles affiches, qui gondolent */, yaw: o.yaw, w: LARGE, h: HAUT });
     this.planches = l; const T = this.vue?.tableau; this.pres = T ? l.filter((q) => q.quoi === 'annonces').sort((u, v) => plat(u.p, oeil) - plat(v.p, oeil)).slice(0, 4) : []; for (const [k, f] of this.feuilles.entries()) if (k >= this.pres.length) f.setEnabled(false); if (!this.pres.length || !T) return;
@@ -83,6 +103,8 @@ export class Annonces {
     if (w?.t === 'lieu' && w.what === 'carte-garage' && x.items && !this.depart(x.pos)) return { primary: { label: 'Étudier la carte murale', run: this.ouvrir }, secondary: null, pick: null };
     if (w?.t === 'lieu' && !x.held) { const o = v.notes.find((q) => q.id.endsWith('|' + w.what.replace(/^epave_/, 'epave-'))); if (o && !v.pris.includes(o.id)) return { ...c, primary: act('Garder la note du pare-soleil', 'prendre', o.id), secondary: c.primary, info: `${o.titre}. ${o.texte} ${this.prime(o)} crédits` }; }
     for (const t of v.miens) { const f = this.fin(t, x); if (f) return f(c); }
+    // à pied sur place, sans rien viser d'utile : la phrase reste sous les yeux
+    if (x.seat === null && !c.primary && !c.info) for (const t of v.miens) { const k = this.consignes.get(t.o.id); if (k?.phase === 'la') { c = { ...c, info: k.phrase }; break; } }
     // colis abîmés, revenus au départ : en les regardant, eux ou ce qui les porte, on en reprend des neufs
     for (const t of v.miens) if (t.o.fret && t.pret && t.etat < 0.995 && x.seat === null && !x.aboard && plat(x.pos, t.o.de.p) < arrivee(t.o.de)) {
       const i = w?.t === 'item' ? x.items.get(w.id) : null, m = !x.held && w && 'module' in w ? w.module : null; if (i?.fret?.travail === t.o.id || x.held?.fret?.travail === t.o.id || m && [...x.items.values()].some((q) => q.fret?.travail === t.o.id && q.loc.at === 'module' && q.loc.module === m)) return { ...c, secondary: act(t.o.fret.n > 1 ? 'Reprendre des colis neufs' : 'Reprendre une charge neuve', 'refaire', t.o.id) };
@@ -94,6 +116,8 @@ export class Annonces {
   /** Le geste qui termine ce travail, s'il est possible d'ici. */
   private fin(t: Travail, x: Regard): ((c: Choice) => Choice) | null {
     const o = t.o, la = plat(x.pos, o.vers.p) < arrivee(o.vers), faire = (label: string) => ({ label, run: () => this.agir({ k: 'travail', ordre: 'finir', id: o.id }, 'reussite') }); if (!la || Math.abs(x.speed) > 0.6) return null; const w = x.pick;
+    // assis, à l'arrêt : tout est là, on remet sans descendre
+    if (x.seat !== null && (o.fret || o.remorque)) return this.consignes.get(o.id)?.phase === 'la' ? (c) => ({ ...c, secondary: faire(o.fret ? `Livrer ${o.fret.nom}` : 'Rendre la remorque') }) : null;
     if (o.fret) { const i = w?.t === 'item' ? x.items.get(w.id) : null; if (i?.fret?.travail === o.id && !x.held) return (c) => ({ ...c, primary: faire(`Livrer ${o.fret!.nom}`), secondary: c.primary ?? c.secondary }); if (x.held?.fret?.travail === o.id) return (c) => ({ ...c, secondary: faire(`Livrer ${o.fret!.nom}`) });
       // devant la remorque ou le véhicule qui porte la charge : on la remet sans la ressortir pièce à pièce
       const m = x.seat === null && !x.held && w && 'module' in w ? w.module : null; return m && [...x.items.values()].some((q) => q.fret?.travail === o.id && q.loc.at === 'module' && q.loc.module === m) ? (c) => ({ ...c, primary: faire(`Livrer ${o.fret!.nom}`), secondary: c.primary ?? c.secondary }) : null; }

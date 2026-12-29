@@ -6,3 +6,6 @@
 }
 @media (pointer: coarse) and (max-height: 520px), (pointer: coarse) and (max-width: 700px) { .feuille .loupe .fin { display: none; } }
 .etape .arrive { font: 800 22px/1.1 var(--titre); color: var(--rouge); }
+
+/* Couches de la feuille : l'ébauche dessous, l'image nette qui glisse, puis les noms et repères */
+.feuille { overflow: hidden; } .feuille .couche { pointer-events: none; cursor: auto; } .feuille .couche.nette { inset: 0 auto auto 0; transform-origin: 0 0; will-change: transform; } .feuille > canvas:not(.couche) { z-index: 1; } .feuille .loupe, .feuille .leve { z-index: 2; }

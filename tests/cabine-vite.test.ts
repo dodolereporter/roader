@@ -16,7 +16,7 @@ describe('la cabine s’ouvre avec des images toutes faites', () => {
     expect(manque).toEqual([]);
   });
   it('chaque image annoncée est livrée avec le jeu', () => { for (const n of faites) expect(existsSync(join(import.meta.dirname, '../apps/client/public/vignettes', n + '.webp')), n).toBe(true); });
-  it('la cabine fermée ne dessine plus le monde, mais le suit toujours', () => {
-    const g = readFileSync(join(import.meta.dirname, '../apps/client/src/game/game.ts'), 'utf8'); expect(g).toMatch(/if \(suit\) this\.world\.update\(pas, env\)/); expect(g).toMatch(/!this\.presentoir\.clos \|\| this\.images % 4 === 0/);
+  it('derrière la cabine fermée ou la grande carte, le monde ne se dessine plus mais se tient prêt', () => {
+    const g = readFileSync(join(import.meta.dirname, '../apps/client/src/game/game.ts'), 'utf8'); expect(g).toMatch(/if \(suit\) this\.world\.update\(pas, env\)/); expect(g).toMatch(/!this\.presentoir\.clos && ui\.get\(\)\.panel !== 'carte' \|\| this\.images % 4 === 0/);
   });
 });
