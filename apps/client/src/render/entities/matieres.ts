@@ -21,7 +21,7 @@ export const T = { uni: 0, bois: 1, velours: 2, toile: 3, gomme: 4, livree: 5, p
 const REVETU = 13;
 /** Couleur sur 16 bits (5, 6, 5) : un seul nombre par sommet. */
 const serrer = (hex: string) => { const n = parseInt(hex.slice(1), 16); return Math.round((n >> 16) / 255 * 31) * 2048 + Math.round((n >> 8 & 255) / 255 * 63) * 32 + Math.round((n & 255) / 255 * 31); };
-/** Codes d'émission : 1 lampe de l'objet, 2 feu rouge, 3 clignotant gauche, 4 droit, 5 phare, 6 cadran rétroéclairé, 7 plafonnier. */
+/** Codes d'émission : 1 lampe de l'objet, 2 feu rouge, 3 clignotant gauche, 4 droit, 5 phare, 6 cadran rétroéclairé, 7 plafonnier, 9 fond de cadran. */
 export interface Look { c: string; /** dessin ou joint d'un revêtement (types 13 et plus) */ c2?: string; r: number; m?: number; t?: number; e?: number }
 export const LOOKS: Record<string, Look> = {
   peinture: { c: '#1f5a4c', r: 0.34, t: T.livree }, peinture_toit: { c: '#e8dcc0', r: 0.42, t: T.patine }, 'apprêt': { c: '#8a6a58', r: 0.92, t: T.patine },
@@ -38,8 +38,8 @@ export const LOOKS: Record<string, Look> = {
 const lin = (hex: string): Vec3 => { const c = Color3.FromHexString(/^#[0-9a-f]{6}$/i.test(hex) ? hex : '#888888').toLinearSpace(); return [c.r, c.g, c.b]; };
 
 /** Valeurs propres à un maillage, relues à chaque dessin. */
-export interface Hab { amb: number; glow: number; night: number; fade: number; red: number; left: number; right: number; head: number; /** feux de recul */ recul: number; lamp: number; dome: number; pivot: Vec3; dust: number }
-export const newHab = (): Hab => ({ amb: 1, glow: 0, night: 0, fade: 1, red: 0, left: 0, right: 0, head: 0, recul: 0, lamp: 1, dome: 0, pivot: [0, 0, 0], dust: 0.2 });
+export interface Hab { amb: number; glow: number; night: number; fade: number; red: number; left: number; right: number; head: number; /** feux de recul */ recul: number; lamp: number; dome: number; pivot: Vec3; dust: number; /** bas des vitres, en mètres : au-dessous, l'habitacle s'assombrit ; 0 : sans effet */ fen: number }
+export const newHab = (): Hab => ({ amb: 1, glow: 0, night: 0, fade: 1, red: 0, left: 0, right: 0, head: 0, recul: 0, lamp: 1, dome: 0, pivot: [0, 0, 0], dust: 0.2, fen: 0 });
 export interface Meta { pick?: Pick; hab?: Hab; ombre?: boolean; [k: string]: unknown }
 export const metaOf = (m: { metadata: unknown }): Meta => (m.metadata ??= {}) as Meta;
 
@@ -172,7 +172,7 @@ float ps=uHabC.w*smoothstep(1.35,.25,P.y+n1.r*.35)*(.35+.65*n2.g);if(ty==5||ty==
 #ifndef COURT
 if(h!=0.)normalW=bosse(normalW,h,vPositionW);
 #endif
-if(em==1)gEmi=col*uHabB.x;else if(em==2)gEmi=vec3(1.,.035,.012)*uHabA.w;else if(em==3)gEmi=vec3(1.,.33,.015)*uHabC.x;else if(em==4)gEmi=vec3(1.,.33,.015)*uHabC.y;else if(em==5)gEmi=vec3(1.,.86,.60)*uHabC.z;else if(em==6)gEmi=col*uHabA.z;else if(em==7)gEmi=col*uHabB.y;else if(em==8)gEmi=vec3(1.,.95,.84)*max(0.,uHabB.w);
+if(em==1)gEmi=col*uHabB.x;else if(em==2)gEmi=vec3(1.,.035,.012)*uHabA.w;else if(em==3)gEmi=vec3(1.,.33,.015)*uHabC.x;else if(em==4)gEmi=vec3(1.,.33,.015)*uHabC.y;else if(em==5)gEmi=vec3(1.,.86,.60)*uHabC.z;else if(em==6)gEmi=col*uHabA.z*1.7;else if(em==9)gEmi=vec3(.085,.055,.022)*uHabA.z;else if(em==7)gEmi=col*uHabB.y;else if(em==8)gEmi=vec3(1.,.95,.84)*max(0.,uHabB.w);
 surfaceAlbedo=col;
 }
 `;
@@ -191,7 +191,7 @@ export class Habillage extends MaterialPluginBase {
   override hasTexture(t: BaseTexture) { return t === this.noise || t === this.atlas || t === this.livree; }
   override hardBindForSubMesh(_u: UniformBuffer, _s: Scene, _e: AbstractEngine, sub: SubMesh) {
     const e = sub.effect; if (!e) return; const h = (sub.getRenderingMesh().metadata as Meta | null)?.hab ?? VOID;
-    e.setFloat4('uHabA', h.amb, h.glow, h.night, h.red); e.setFloat4('uHabB', h.lamp, h.dome, h.fade, Habillage.abri?.has(sub.getRenderingMesh()) ? -Habillage.ombre : h.recul); e.setFloat4('uHabC', h.left, h.right, h.head, h.dust); e.setFloat4('uHabD', h.pivot[0], h.pivot[1], h.pivot[2], 0);
+    e.setFloat4('uHabA', h.amb, h.glow, h.night, h.red); e.setFloat4('uHabB', h.lamp, h.dome, h.fade, Habillage.abri?.has(sub.getRenderingMesh()) ? -Habillage.ombre : h.recul); e.setFloat4('uHabC', h.left, h.right, h.head, h.dust); e.setFloat4('uHabD', h.pivot[0], h.pivot[1], h.pivot[2], h.fen);
     e.setTexture('uBruit', this.noise); e.setTexture('uAtlas', this.atlas); if (this.livree) e.setTexture('uLivree', this.livree);
   }
   override getCustomCode(type: string): { [k: string]: string } | null {
@@ -199,7 +199,8 @@ export class Habillage extends MaterialPluginBase {
       CUSTOM_FRAGMENT_DEFINITIONS: FRAG_DEF, CUSTOM_FRAGMENT_BEFORE_LIGHTS: FRAG_MAIN, CUSTOM_FRAGMENT_UPDATE_METALLICROUGHNESS: 'metallicRoughness=vec2(gMet,gRug);',
       CUSTOM_FRAGMENT_BEFORE_FINALCOLORCOMPOSITION: `
 #ifdef REFLECTION
-finalIrradiance*=uHabA.x;finalRadianceScaled*=mix(uHabA.x,1.,.15);
+float jourV=1.;if(uHabD.w>0.){float hv=smoothstep(uHabD.w-.50,uHabD.w+.12,vPo.y+uHabD.y);jourV=mix(.10,1.22,hv)*mix(.38,1.,smoothstep(-.9,.3,vNo.y))*mix(.52,1.15,.5+.5*vNo.z);} // le jour entre par les vitres : creux sombres sous la planche, faces tournées vers le pare-brise plus claires
+finalIrradiance*=uHabA.x*jourV;finalRadianceScaled*=mix(uHabA.x,1.,.15)*jourV;
 #endif
 finalDiffuse*=1.+min(0.,uHabB.w);
 #ifdef SPECULARTERM
@@ -311,9 +312,9 @@ vec4 gouttes(vec2 u,float s,float dens,float age){vec2 g=u*s;float col=floor(g.x
 void main(){vec3 V=normalize(oeil-vW);float fr=pow(1.-abs(dot(V,normalize(vN))),4.);float age=actif>.5?min(efface(vU,pivots.xy),efface(vU,pivots.zw))*1.6:9.;
 float A=0.;vec3 C=vec3(0.);float dens=pluie*.75;
 for(int i=0;i<3;i++){float s=i==0?26.:(i==1?48.:95.);vec4 g=gouttes(vU+vec2(float(i)*.37,0.),s,dens*(i==2?1.15:.8),age);if(g.z>0.){float haut=smoothstep(-.7,.9,-g.y);vec3 c=mix(vec3(.95,.97,1.),vec3(.10,.13,.14),haut);float sp=smoothstep(.28,.0,length(g.xy-vec2(-.32,.42)));c=c*mix(.10,.75,jour)+sp*mix(.3,1.5,jour);float a=g.z*(.16+.45*pow(g.w,3.)+sp*.7);C=mix(C,c,a);A=A+a*(1.-A);}}
-float film=sale*(.25+.8*v1(vU*7.)*v1(vU*31.+3.)+.25*v1(vU*120.))*(age>8.?.16:.035);C=mix(C,vec3(.55,.47,.36)*mix(.08,.8,jour),film/(A+film+1e-4));A=A+film*(1.-A);
+float film=sale*(.25+.8*v1(vU*7.)*v1(vU*31.+3.)+.25*v1(vU*120.))*(age>8.?.06:.02);C=mix(C,vec3(.55,.47,.36)*mix(.08,.8,jour),film/(A+film+1e-4));A=A+film*(1.-A);
 if(buee>.004){float bord=smoothstep(.62,0.,vU.y)*.75+.25*v1(vU*3.);float f=buee*smoothstep(.15,.9,bord+buee*.45)*(.75+.25*v1(vU*60.))*.62*(1.-A);C=mix(C,vec3(.72,.76,.79)*mix(.03,.85,jour),f/(A+f+1e-4));A+=f*(1.-A);}
-if(reflet>.01){vec3 R=reflect(-V,normalize(vN));vec2 q=vU+R.xz*vec2(.5,.35);float pl=smoothstep(.02,.0,abs(fract(q.y*3.2)-.5)-.36)*.35+.3*step(.55,fract(q.x*1.6+.2))*step(.5,fract(q.x*28.))+.35*v1(q*vec2(5.,9.));float f=(.05+.16*fr)*reflet*smoothstep(.62,.02,vU.y+.05*v1(vU*9.))*(1.-A);C=mix(C,vec3(.62,.60,.55)*pl*mix(.05,1.,jour),f/(A+f+1e-4));A+=f*(1.-A);}
+if(reflet>.01){vec3 R=reflect(-V,normalize(vN));vec2 q=vU+R.xz*vec2(.5,.35);float pl=.30+.45*v1(q*vec2(3.,5.));float f=(.012+.12*fr)*reflet*smoothstep(.62,.02,vU.y+.05*v1(vU*9.))*(1.-A);C=mix(C,vec3(.62,.60,.55)*pl*mix(.05,1.,jour),f/(A+f+1e-4));A+=f*(1.-A);}
 A=max(A,fr*.10);gl_FragColor=vec4(hdr>0.?C*hdr:pow(C,vec3(1./2.2)),A);}` },
     { attributes: ['position', 'normal', 'uv'], uniforms: ['world', 'viewProjection', 'reflet', 'coule', 'buee', 'pluie', 'vit', 'phase', 'actif', 'jour', 'sale', 'pivots', 'bras', 'oeil', 'hdr'], needAlphaBlending: true });
   m.backFaceCulling = false; m.disableDepthWrite = true; return m;

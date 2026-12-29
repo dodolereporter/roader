@@ -7,13 +7,13 @@ import { isCar, itemDef, layoutOf } from '@roader/content';
 import { FLATS, SAFE } from '@roader/world';
 import { settings, ui, type Hint } from './store.ts';
 import { feuille } from './feuille.ts';
-import { Btn, Filets, Icon, useApi, useUi, type IconName } from './commun.tsx';
+import { Btn, Filets, Grave, Icon, useApi, useUi, type IconName } from './commun.tsx';
 import { useGuide } from './suivi.ts';
 import { keyName } from './touches.ts';
 export { keyName };
+import { nomCommande } from './commandes.ts';
 import { explore, km } from './topo.ts';
 
-const hintKey = (k: string) => { const c = settings.keys[k]; return c ? keyName(c) : /^(Key|Digit|Arrow|Space|Shift|Escape|Enter)/.test(k) ? keyName(k) : k; };
 
 /** Le convoi vu de dessus, pour le téléphone ; sur ordinateur, c'est le GPS qui le montre. */
 const Convoy = memo(function Convoy() {
@@ -32,13 +32,13 @@ const Convoy = memo(function Convoy() {
 });
 
 const Hints = memo(function Hints() {
-  const hints = useUi((s) => s.hints), roule = useUi((s) => (s.mode === 'volant' || s.mode === 'passager') && Math.abs(s.speed) > 8), held = useUi((s) => s.held), touch = useUi((s) => s.touch), api = useApi();
+  const hints = useUi((s) => s.hints), roule = useUi((s) => (s.mode === 'volant' || s.mode === 'passager') && Math.abs(s.speed) > 8), held = useUi((s) => s.held), touch = useUi((s) => s.touch), manette = useUi((s) => s.manette), api = useApi(), grave = (k: string) => { const n = nomCommande(k, manette); return n && <Grave n={n} />; };
   const press = (h: Hint, i: number) => api.press(h.key === 'geste' ? 'geste' : h.key === 'secondaire' || h.key === settings.keys.secondaire || h.key.toUpperCase() === keyName(settings.keys.secondaire!) || (i > 0 && h.key !== 'agir') ? 'secondaire' : 'agir');
   return <div className="hints" aria-live="polite">
     {held && !held.fret?.feuille /* on la voit, et le mot couvrirait le dessin */ && <p className="tenu">En main : {itemDef(held.def).label}{held.part ? `, ${Math.round(held.part.cond * 100)} %` : ''}</p>}
     {hints.length > 0 && !roule && <div>{hints.filter((h) => !touch || !/la radio$/.test(h.label)).slice(0, 4).map((h, i) => touch && h.key !== '×'
-      ? <button type="button" key={h.key + h.label} onClick={() => press(h, i)}>{h.label}</button>
-      : <p key={h.key + h.label} className={h.key === '×' ? 'refuse' : ''}>{h.key !== '×' && <kbd>{hintKey(h.key)}</kbd>}<span>{h.label}</span></p>)}</div>}
+      ? <button type="button" key={h.key + h.label} onClick={() => press(h, i)}>{manette !== null && grave(h.key)}{h.label}</button>
+      : <p key={h.key + h.label} className={h.key === '×' ? 'refuse' : ''}>{h.key !== '×' && grave(h.key)}<span>{h.label}</span></p>)}</div>}
   </div>;
 });
 /** Téléphone : le boîtier du GPS est trop petit à l'écran, sa consigne passe donc ici. Un doigt dessus ouvre la carte. */
@@ -48,9 +48,9 @@ function Bandeau() {
 }
 /** Viseur de l'appareil photo : cadre, collimateur, éclair de l'obturateur, dernier tirage. */
 function Viseur() {
-  const n = useUi((s) => s.photos), photo = useUi((s) => s.photo), avant = useRef(n), touch = useUi((s) => s.touch), api = useApi();
+  const n = useUi((s) => s.photos), photo = useUi((s) => s.photo), avant = useRef(n), touch = useUi((s) => s.touch), manette = useUi((s) => s.manette), api = useApi();
   return <div className="boitier" aria-label="Viseur de l’appareil photo"><i className="mire" /><i className="coins" />{n !== avant.current && <i className="eclair" key={n} />}{photo && <figure className="tirage" key={photo}><img src={photo} alt="Dernière photo prise" /><figcaption>Dernier tirage</figcaption></figure>}
-    {touch ? <div className="declencheur"><Btn kind="vif" icon="photo" onClick={() => api.photo()}>Prendre</Btn><Btn onClick={() => ui.set({ viseur: false })}>Ranger</Btn></div> : <p><kbd>P</kbd><span>Déclencher</span><kbd>Échap</kbd><span>Ranger l’appareil</span></p>}</div>;
+    {touch && manette === null ? <div className="declencheur"><Btn kind="vif" icon="photo" onClick={() => api.photo()}>Prendre</Btn><Btn onClick={() => ui.set({ viseur: false })}>Ranger</Btn></div> : <p><Grave n={nomCommande('declencher', manette)} /><span>Déclencher</span><Grave n={nomCommande('ranger', manette)} /><span>Ranger l’appareil</span></p>}</div>;
 }
 /** Une pièce trouvée : son image, son nom, sa rareté, et où elle sert. Rien ne bloque le jeu. */
 function Gagne({ nom, cle, rarete }: { nom: string; cle: string; rarete: string }) {

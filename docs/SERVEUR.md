@@ -49,7 +49,7 @@ Aucune carte graphique sur le serveur : tout le rendu se fait chez le joueur.
 | Réseau, proche | 20 Hz jusqu'à 150 m | 20 Hz jusqu'à 160 m |
 | Réseau, moyen | allégé de 150 à 500 m | 10 Hz de 160 à 450 m |
 | Véhicules éloignés | 5 Hz de 500 m à 2 km | 1 Hz au-delà de 450 m, sans limite de distance |
-| Au-delà de 2 km | l'essentiel, dont les amis à 1 Hz | à faire : couper l'envoi, ne garder que les amis |
+| Au-delà de 2 km | l'essentiel, dont les amis à 1 Hz | 1 Hz pour qui partage sa position ; sinon rien au-delà de 800 à 900 m, ni la personne ni son convoi (`partage.ts`) |
 | Secteurs | 512 × 512 m, en veille sans joueur | mise en veille des convois immobiles ; secteurs à faire avec le grand monde |
 | Météo | toutes les 10 s | calculée des deux côtés depuis l'horloge, rien à envoyer ; à revoir pour la météo par région |
 | Sauvegarde automatique | 30 s | 5 s, seulement ce qui a changé : on perd moins en cas de coupure |

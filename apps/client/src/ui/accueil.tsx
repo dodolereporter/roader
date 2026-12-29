@@ -1,10 +1,11 @@
 /** Première arrivée : une chose à la fois, sur la scène du jeu. Chaque étape se passe, et tout se change plus tard au menu. */
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { accueil, ETAPES, revenu, useAccueil, type EtapeAccueil } from './accueil.ts';
-import { Btn, Choice, enclos, Filets, Icon, precharger, Rule, Scene3D, Toggle, useApi, usePresenter, useSettings, useUi } from './commun.tsx';
+import { Btn, Choice, enclos, Filets, Grave, Icon, precharger, Rule, Scene3D, Toggle, useApi, usePresenter, useSettings, useUi } from './commun.tsx';
 import { compte } from '../game/compte.ts';
 import { Connexions, useCompte } from './compte.tsx';
 import { keyName } from './hud.tsx';
+import { nomCommande } from './commandes.ts';
 import { Pseudo } from './pseudo.tsx';
 import { settings, type Presente } from './store.ts';
 import { Cabine } from './cabine.tsx';
@@ -32,8 +33,8 @@ function Porte() {
     {!lie && f > 0 && <section className="accueil-compte"><h3>Garder ou reprendre ma partie partout</h3><Connexions etape="pseudo" /></section>}</Volet>;
 }
 function Commandes() {
-  const doigt = useUi((s) => s.touch), [manette, setManette] = useState(false), k = settings.keys; useEffect(() => { const f = () => setManette([...(navigator.getGamepads?.() ?? [])].some((g) => g?.connected)); f(); const t = setInterval(f, 800); return () => clearInterval(t); }, []);
-  const l: [ReactNode, string][] = manette ? [['Gâchettes', 'Avancer, freiner'], ['Manche gauche', 'Diriger, marcher'], ['Manche droit', 'Regarder'], ['A', 'Agir']] : doigt ? [['Pouce gauche', 'Diriger, marcher'], ['Pouce droit', 'Regarder'], ['Boutons', 'Agir']] : [[['avant', 'gauche', 'arriere', 'droite'].map((q) => <kbd key={q}>{keyName(k[q]!)}</kbd>), 'Conduire, marcher'], ['Souris', 'Regarder'], [<kbd key="e">{keyName(k.agir!)}</kbd>, 'Agir'], [<kbd key="m">{keyName(k.menu!)}</kbd>, 'Menu']];
+  const doigt = useUi((s) => s.touch), [manette, setManette] = useState<string | null>(null), k = settings.keys; useEffect(() => { const f = () => setManette([...(navigator.getGamepads?.() ?? [])].find((g) => g?.connected)?.id ?? null); f(); const t = setInterval(f, 800); return () => clearInterval(t); }, []);
+  const l: [ReactNode, string][] = manette !== null ? [['Gâchettes', 'Avancer, freiner'], ['Manche gauche', 'Diriger, marcher'], ['Manche droit', 'Regarder'], [<Grave key="a" n={nomCommande('agir', manette)} />, 'Agir']] : doigt ? [['Pouce gauche', 'Diriger, marcher'], ['Pouce droit', 'Regarder'], ['Boutons', 'Agir']] : [[['avant', 'gauche', 'arriere', 'droite'].map((q) => <kbd key={q}>{keyName(k[q]!)}</kbd>), 'Conduire, marcher'], ['Souris', 'Regarder'], [<kbd key="e">{keyName(k.agir!)}</kbd>, 'Agir'], [<kbd key="m">{keyName(k.menu!)}</kbd>, 'Menu']];
   return <dl className="accueil-touches" aria-label="Commandes">{l.map(([a, b]) => <div key={b}><dt>{a}</dt><dd>{b}</dd></div>)}</dl>;
 }
 function Reglages() {

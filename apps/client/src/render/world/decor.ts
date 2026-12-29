@@ -1,4 +1,5 @@
 /** Objets posés des haltes et bac. Les pièces viennent de decor.glb ; chacune a une version procédurale si le fichier manque. */
+import { lampe } from './lampes.ts';
 import { BACS, FERRY, flat, HOUSES, loinDuBac, type FicheBac, type Mat } from '@roader/world';
 import { TransformNode } from '@babylonjs/core/Meshes/transformNode';
 import type { Mesh } from '@babylonjs/core/Meshes/mesh';
@@ -48,7 +49,7 @@ class Ferry {
   }
   set(p: { x: number; z: number }, active: boolean) { this.active = active; this.root.position.set(p.x, this.f.deckY, p.z); this.goal = [this.f.west, this.f.east].map((q) => (Math.hypot(p.x - q.x, p.z - q.z) < 0.4 ? 1 : 0)); }
   update(dt: number, time: number) { this.ramps.forEach((r, i) => { this.open[i] = this.open[i]! + (this.goal[i]! - this.open[i]!) * (1 - Math.exp(-dt * 1.4)); r.rotation.x = -(1 - this.open[i]!) * 0.95; }); this.root.position.y = this.f.deckY + (this.goal[0]! + this.goal[1]! ? 0 : Math.sin(time * 0.8) * 0.015); }
-  glow(): Glow[] { const p = this.root.position, k = this.active ? 1 : 0.25; return [-1, 1].map((s) => ({ x: p.x + s * 8 * Math.cos(this.f.yaw), y: p.y + 3.6, z: p.z - s * 8 * Math.sin(this.f.yaw), c: [k, 0.72 * k, 0.42 * k] as [number, number, number], r: 18, always: false })); }
+  glow(): Glow[] { const p = this.root.position, k = this.active ? 1 : 0.25; return [-1, 1].map((s) => { const g = lampe('projecteur', p.x + s * 8 * Math.cos(this.f.yaw), p.y + 3.6, p.z - s * 8 * Math.sin(this.f.yaw)); g.c = [g.c[0] * k, g.c[1] * k, g.c[2] * k]; return g; }); }
   dispose() { for (const m of this.meshes) m.dispose(); this.root.dispose(); }
 }
 /** Un bateau par bac de la région : chargé à l'approche d'un quai, rendu quand on s'en éloigne. */

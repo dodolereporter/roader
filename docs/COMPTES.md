@@ -188,7 +188,9 @@ Quand une version neuve doit changer les tables, le serveur copie d'abord la par
 Partie copiée avant sa mise à jour (017_sac, 018_casiers) : /donnees/copie-avant-017_sac-2026-12-29T10h05m12, 40 Mo, 0.4 s. …
 ```
 
-- Une seule copie est gardée, la dernière, dans le même volume que la partie. L'heure est en temps universel. Elle ne remplace donc pas une copie hors du serveur.
+- Une seule copie est gardée, la dernière, dans le même volume que la partie. Si une mise à jour s'arrête en route, celle d'avant son début reste aussi, jusqu'à la mise à jour suivante ; le journal donne son nom.
+- Une vieille copie impossible à effacer est signalée au journal, sans empêcher le jeu de démarrer.
+- L'heure du nom est en temps universel. Restée sur le même disque, cette copie n'en remplace pas une hors du serveur.
 - Sans assez de place sur le disque, le serveur refuse de démarrer et ne touche pas à la partie. Libérez de la place, ou remettez la version d'avant.
 - Avec PostgreSQL (`DATABASE_URL`), il n'y a pas de copie automatique : faites un `pg_dump` avant la mise à jour.
 
@@ -200,10 +202,10 @@ Partie copiée avant sa mise à jour (017_sac, 018_casiers) : /donnees/copie-ava
 2. Lancez ceci. La partie actuelle est gardée à côté, sous le nom `pg-ecartee-…` :
 
 ```
-docker run --rm -v "$V":/donnees debian:stable-slim sh -c 'cd /donnees && set -- copie-avant-* && [ $# = 1 ] && [ -f "$1/PG_VERSION" ] && cp -a "$1" pg.neuf && mv pg "pg-ecartee-$(date +%F-%Hh%M%S)" && mv pg.neuf pg && echo "Copie remise : $1"'
+docker run --rm -e COPIE= -v "$V":/donnees debian:stable-slim sh -c 'cd /donnees && ls -d copie-avant-* && set -- ${COPIE:-copie-avant-*} && [ $# = 1 ] && [ -f "$1/PG_VERSION" ] && cp -a "$1" pg.neuf && mv pg "pg-ecartee-$(date +%F-%Hh%M%S)" && mv pg.neuf pg && echo "Copie remise : $1"'
 ```
 
-Attendez de lire « Copie remise ». Sinon, rien n'a changé pour la partie : ne continuez pas.
+Attendez de lire « Copie remise ». Sinon, rien n'a changé pour la partie : ne continuez pas. Si plusieurs copies s'affichent, choisissez la plus ancienne des copies citées par le journal pour cette mise à jour, écrivez son nom après `-e COPIE=`, puis relancez la commande.
 
 3. Dans Dokploy, remettez la version d'avant, puis **Start**. Avec la version neuve, la partie serait simplement remise à jour, après une nouvelle copie.
 

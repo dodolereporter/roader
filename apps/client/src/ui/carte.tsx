@@ -1,6 +1,7 @@
 /** Carte topographique : relief réel, routes parcourues, amis et repère posé au doigt. */
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { actif, FLATS, type Flat } from '@roader/world';
+import { estProche } from './proches.ts';
 import { ui } from './store.ts';
 import { Btn, Icon, Sheet, useApi, useUi } from './commun.tsx';
 import { amiSuivi, lieuConnu, nomDe, nommer, retrouver, useGuide } from './suivi.ts';
@@ -15,7 +16,7 @@ const SECRET = new Set(['poste', 'belvedere']);
 export function Carte() {
   const aPied = useUi((s) => s.mode === 'pied');
   const api = useApi(), ref = useRef<HTMLCanvasElement>(null), wp = useUi((s) => s.waypoint), me = useUi((s) => s.me?.id), ferry = useUi((s) => !!s.bac?.active), journal = useUi((s) => s.me?.journal), vues = useUi((s) => s.carteVue), courses = useUi((s) => s.courses), way = useGuide((g) => g.route), metres = useGuide((g) => g.metres), secondes = useGuide((g) => g.secondes), sans = useGuide((g) => g.sans);
-  const cell = useUi((s) => Math.round(s.pos[0] / 6) + ',' + Math.round(s.pos[2] / 6)), /** les amis, tels que la fiche les montre : au plus un changement par tranche de 10 m */ amisVus = useUi((s) => s.players.filter((p) => p.pos && p.online && s.me?.friends.includes(p.id)).map((p) => p.id + p.name + km(Math.hypot(p.pos![0] - s.pos[0], p.pos![2] - s.pos[2]))).join('|')), [ready, setReady] = useState(!!topoNow()), [grainPret, setGrain] = useState(papier.complete && papier.naturalWidth > 0);
+  const cell = useUi((s) => Math.round(s.pos[0] / 6) + ',' + Math.round(s.pos[2] / 6)), /** les amis, tels que la fiche les montre : au plus un changement par tranche de 10 m */ amisVus = useUi((s) => s.players.filter((p) => p.pos && !p.tu && p.online && p.id !== s.me?.id && estProche(p.id)).map((p) => p.id + p.name + km(Math.hypot(p.pos![0] - s.pos[0], p.pos![2] - s.pos[2]))).join('|')), [ready, setReady] = useState(!!topoNow()), [grainPret, setGrain] = useState(papier.complete && papier.naturalWidth > 0);
   const [vaste, setVaste] = useState(false), avant = useRef<View | null>(null), move = useCallback((f: (v: View) => View) => plan.current?.aller(f), []);
   const leve = useSyncExternalStore(suivreReleve, enReleve);
   useEffect(() => { let on = true; void topo().then(() => { if (on) setReady(true); }); return () => { on = false; }; }, []);
@@ -44,7 +45,7 @@ export function Carte() {
   const toute = () => { if (vaste) { const p = ui.get().pos, k = avant.current?.k ?? 0.4; move(() => ({ x: p[0], z: p[2], k })); avant.current = null; } else { avant.current = plan.current?.vue ?? null; move(() => ({ x: CX, z: CZ, k: 0 })); } }, touteRef = useRef(toute); touteRef.current = toute;
   useEffect(() => { const f = (e: KeyboardEvent) => { if (e.key !== 'Home' || (e.target as HTMLElement).tagName === 'INPUT') return; e.preventDefault(); e.stopPropagation(); touteRef.current(); }; addEventListener('keydown', f, true); return () => removeEventListener('keydown', f, true); }, []);
   const goTo = (x: number, z: number, nom: string) => { const p: [number, number] = [x, z]; nommer(p, nom); api.waypoint(p); move((v) => ({ ...v, x, z })); };
-  const amis = useUi((s) => s.me?.friends) ?? [], friends = ui.get().players.filter((p) => p.pos && p.online && p.id !== me && amis.includes(p.id)).map((p) => ({ p, d: Math.hypot(p.pos![0] - ui.get().pos[0], p.pos![2] - ui.get().pos[2]) })).sort((a, b) => a.d - b.d), but = useGuide((g) => g.but);
+  const friends = ui.get().players.filter((p) => p.pos && !p.tu && p.online && p.id !== me && estProche(p.id)).map((p) => ({ p, d: Math.hypot(p.pos![0] - ui.get().pos[0], p.pos![2] - ui.get().pos[2]) })).sort((a, b) => a.d - b.d), but = useGuide((g) => g.but);
 
   const [plie, setPlie] = useState(false);
   return <Sheet title={actif ? 'Le continent' : 'Les Rives'} sub={actif ? '1 800 km d’une côte à l’autre' : 'Feuille 01, équidistance 20 m'} shape="plein"><div className={'atlas' + (plie ? ' plie' : '')}>

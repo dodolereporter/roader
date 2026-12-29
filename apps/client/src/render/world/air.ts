@@ -12,6 +12,8 @@ import type { SubMesh } from '@babylonjs/core/Meshes/subMesh';
 import type { Scene } from '@babylonjs/core/scene';
 import { depuisRepere, repere, reste } from './repere.ts';
 import { ONDES_MAX, FRAG_DEF, FRAG_FINAL, FRAG_LIT, FRAG_ROUGH, FRAG_SURFACE, LAMPS_MAX, SHELTERS_MAX, VERT_DEF, VERT_WORLD } from './glsl.ts';
+import { faisceau } from './faisceau.ts';
+faisceau(); // avant toute matière : la forme des phares est écrite dans le code partagé
 
 export type Mode = 'SKY' | 'TERRAIN' | 'ROCK' | 'ROAD' | 'STRUCT' | 'FOLIAGE' | 'BILLBOARD' | 'WATER' | 'RAIN' | 'SIGN' | 'SOL' | 'VOIE' | 'EAU';
 /** Bit de calque propre au décor : les lampes d'appoint destinées aux véhicules l'excluent. */
@@ -22,7 +24,7 @@ export class Air {
   sun = [0, 1, 0, 1]; sunCol = [0, 0, 0, 0]; /** temps, pluie, humidité, nuit */ state = [0, 0, 0, 0];
   /** voile bleuté, hauteur de la brume de vallée, sa densité, gain */ fog = [0.0002, 60, 0, 1];
   /** qualité « Légère » : nuanceurs courts, choisis au chargement */ leger = false;
-  lampP = new Array<number>(LAMPS_MAX * 4).fill(0); lampC = new Array<number>(LAMPS_MAX * 4).fill(0); lampK = [0, 0, 0, 0];
+  lampP = new Array<number>(LAMPS_MAX * 4).fill(0); lampC = new Array<number>(LAMPS_MAX * 4).fill(0); /** cap de la ligne (x, z), demi-longueur, part vers le haut */ lampA = new Array<number>(LAMPS_MAX * 4).fill(0); /** salle : écart de son milieu à la lampe (x, z), cosinus et sinus du cap */ lampS = new Array<number>(LAMPS_MAX * 4).fill(0); /** demi-largeur (0 : pas de salle), demi-profondeur, bas, haut */ lampH = new Array<number>(LAMPS_MAX * 4).fill(0); /** ouvertures : -z, +x, +z, -x */ lampO = new Array<number>(LAMPS_MAX * 4).fill(0); lampK = [0, 0, 0, 0];
   /** portée de l'herbe, éclairage permanent, zone sèche autour de l'œil, portée des arbres */ misc = [0, 1, 1.6, 2400];
   veg = [0, 0, 0, 150]; cell = [1, 1, 1, 1]; depth = [0, 0, 1, 1]; screen = [1, 1, 0, 0]; amb = [0, 0, 0, 0]; /** décalage de la trame des champs */ orig = [0, 0, 0, 0]; /** teinte du pré autour de l'œil, puis part d'herbe sèche */ pre = [0.085, 0.125, 0.035, 0]; /** teinte des rochers du pays, puis part de mousse */ roc = [0.345, 0.322, 0.278, 1];
   shelter = new Float64Array(SHELTERS_MAX * 16);
@@ -72,13 +74,13 @@ export class AirPlugin extends MaterialPluginBase {
   }
   override getUniforms() {
     return { ubo: [...VECS.map(([name]) => ({ name, size: 4, type: 'vec4' })),
-      { name: 'uLampP', size: 4, type: 'vec4', arraySize: LAMPS_MAX }, { name: 'uLampC', size: 4, type: 'vec4', arraySize: LAMPS_MAX },
+      { name: 'uLampP', size: 4, type: 'vec4', arraySize: LAMPS_MAX }, ...['uLampC', 'uLampA', 'uLampS', 'uLampH', 'uLampO'].map((name) => ({ name, size: 4, type: 'vec4', arraySize: LAMPS_MAX })),
       { name: 'uOnde', size: 4, type: 'vec4', arraySize: ONDES_MAX }, { name: 'uShelter', size: 16, type: 'mat4', arraySize: SHELTERS_MAX }] };
   }
   override bindForSubMesh(u: UniformBuffer, _s: Scene, _e: AbstractEngine, _m: SubMesh) {
     const a = this.air;
     for (const [n, k] of VECS) { const v = k === 'veg' || k === 'orig' ? a.rel[k] : a[k]; u.updateFloat4(n, v[0]!, v[1]!, v[2]!, v[3]!); }
-    u.updateArray('uLampP', a.rel.lampP); u.updateArray('uLampC', a.lampC); u.updateArray('uOnde', a.rel.onde); u.updateMatrices('uShelter', a.rel.shelter);
+    u.updateArray('uLampP', a.rel.lampP); u.updateArray('uLampC', a.lampC); u.updateArray('uLampA', a.lampA); u.updateArray('uLampS', a.lampS); u.updateArray('uLampH', a.lampH); u.updateArray('uLampO', a.lampO); u.updateArray('uOnde', a.rel.onde); u.updateMatrices('uShelter', a.rel.shelter);
     u.setTexture('tSky', a.sky); u.setTexture('tNoise', a.noise);
     if (ARRAYS.includes(this.mode)) { u.setTexture('tAlb', a.alb); u.setTexture('tNrm', a.nrm); }
     if (this.mode === 'WATER') { u.setTexture('tDepth', a.depthTex); u.setTexture('tMirror', a.mirror ?? a.noise); }

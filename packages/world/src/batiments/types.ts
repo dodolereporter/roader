@@ -3,7 +3,7 @@
  * Repère du monde : x, y en haut, z, en mètres ; lacet au sens de Babylon (l'axe +z local devient (sin, cos)).
  * Repère local d'une parcelle : +z s'éloigne de la voie, z = 0 est la limite sur rue, x vers la droite quand on regarde le fond.
  */
-import type { Slot } from '@roader/content';
+import type { NomSource, Slot } from '@roader/content';
 
 export interface Cadre { x: number; y: number; z: number; /** direction unitaire de l'axe +z local */ fx: number; fz: number; yaw: number }
 export type Teinte = readonly [number, number, number];
@@ -28,7 +28,7 @@ export interface Voie { pts: readonly (readonly [number, number])[]; demi: numbe
 export interface Sol extends Rect { genre: 'cour' | 'gravier' | 'dalle' | 'enrobe' }
 /** Porte qu'on franchit : la zone devant elle reste vide. */
 export interface Porte { x: number; y: number; z: number; /** direction de sortie */ fx: number; fz: number; w: number; h: number }
-export interface Lampe { x: number; y: number; z: number; portee: number; c: Teinte; /** allumée en permanence */ toujours?: boolean }
+export interface Lampe { x: number; y: number; z: number; portee: number; c: Teinte; /** allumée en permanence */ toujours?: boolean; /** source de la table commune (lumieres.ts) ; sinon devinée d'après l'usage */ s?: NomSource }
 export interface Enseigne { x: number; y: number; z: number; yaw: number; w: number; h: number; texte: string; sous?: string }
 export interface Place { x: number; y: number; z: number; yaw: number; long: number }
 

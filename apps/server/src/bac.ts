@@ -99,6 +99,8 @@ export class TraverseeBac extends Navette {
     const e = this.p.etat, nom = FERRY.nom.replace(/^Bac/, 'bac'); i.owner = null; i.state.on = false; this.p.deplacer(i, { at: 'installe', site: 'bac' }); e.mouvement({ genre: 'installation', joueur: s.f.id, bien: i.id, de: s.f.id, vers: 'bac' }); s.f.batteries = part; e.solde(s.f, 60, 0, { genre: 'contribution', reference: i.id });
     const fini = part >= PAR_PERSONNE; e.noter(s.f, 'rechange-bac', fini ? `Le ${nom} a deux batteries de rechange de plus, apportées par la route.` : `Le ${nom} manque de batteries de rechange. Une de rangée, encore une.`, fini); this.p.moi(s.f); return fini ? 'Réserve du bac complétée, merci' : 'Batterie de rechange rangée. Encore une';
   }
+  /** L'état du bac, à chacun selon ce qu'il peut savoir. */
+  montrer() { for (const s of this.p.sessions.values()) s.liaison?.envoyer('bac', this.p.partage.bac(s, this.p.etat.bac)); }
   installer(s: Session, i: ItemEnt) {
     const b = this.p.etat.bac, q = this.p.posMonde(s), e = this.p.etat;
     if (i.def !== 'demibatterie') refuser('Le bac attend un demi-module de batterie');
@@ -109,10 +111,10 @@ export class TraverseeBac extends Navette {
     i.owner = null; i.state.on = true; this.p.deplacer(i, { at: 'installe', site: 'bac' }); b.slots[n] = { item: i.id, by: s.f.id, name: s.f.name }; b.rev++; e.sale('monde', 'bac');
     e.mouvement({ genre: 'installation', joueur: s.f.id, bien: i.id, de: s.f.id, vers: 'bac' }); s.f.batteries = part + 1; e.solde(s.f, 60, 0, { genre: 'contribution', reference: i.id });
     e.noter(s.f, 'bac', `Le ${FERRY.nom.replace(/^Bac/, 'bac')} est hors tension. Il lui faut deux demi-modules de batterie, en réserve au poste électrique.`, false); this.p.moi(s.f);
-    if (b.slots.includes(null)) { this.p.diffuser('bac', b); this.p.diffuser('ev', { k: 'info', text: `${s.f.name} a installé un demi-module dans le bac. Il en manque un` }); return 'Un demi-module en place. Il en manque un'; }
+    if (b.slots.includes(null)) { this.montrer(); this.p.diffuser('ev', { k: 'info', text: 'Un demi-module est installé dans le bac. Il en manque un' }); return 'Un demi-module en place. Il en manque un'; }
     b.active = true; b.since = this.p.t; this.phase = { from: this.phase.from, moving: false, t0: this.p.t }; this.noter();
-    for (const j of e.joueurs.values()) if (b.slots.some((k) => k?.by === j.id) || j.journal.some((k) => k.key === 'bac')) { e.noter(j, 'bac', `Le ${FERRY.nom.replace(/^Bac/, 'bac')} a repris ses traversées ${e.merciBac()}`); this.p.moi(j); }
-    this.p.diffuser('bac', b); this.p.diffuser('ferry', this.phase); this.p.diffuser('ev', { k: 'info', text: 'Les fenêtres de la gare maritime s’allument. Le bac est de retour' }); return 'Le bac est sous tension';
+    for (const j of e.joueurs.values()) if (b.slots.some((k) => k?.by === j.id) || j.journal.some((k) => k.key === 'bac')) { e.noter(j, 'bac', `Le ${FERRY.nom.replace(/^Bac/, 'bac')} a repris ses traversées ${e.merciBac((k) => this.p.partage.voit(j.id, k))}`); this.p.moi(j); }
+    this.montrer(); this.p.diffuser('ferry', this.phase); this.p.diffuser('ev', { k: 'info', text: 'Les fenêtres de la gare maritime s’allument. Le bac est de retour' }); return 'Le bac est sous tension';
   }
 }
 /** Rectangle entièrement contenu dans le pont. */

@@ -271,12 +271,12 @@ export class Game {
   private key(k: Key) {
     if (!this.ready) return; const p = ui.get().panel;
     switch (k) {
-      case 'vol': this.voler(); break; case 'aligner': this.basculerPose(); break;
-      case 'agir': if (this.rig.fall) this.rise(); else if (this.choice.primary) this.choice.primary.run(); else if (this.choice.info) ui.toast(this.choice.info); break;
+      case 'vol': this.voler(); break; case 'aligner': this.basculerPose(); break; case 'cb': this.com.tenirCb(true); break; case 'cb-fin': this.com.tenirCb(false); break;
+      case 'agir': if (ui.get().viseur && this.input.manette) void this.photo(); /* la manette n'a pas de touche photo à elle */ else if (this.rig.fall) this.rise(); else if (this.choice.primary) this.choice.primary.run(); else if (this.choice.info) ui.toast(this.choice.info); break;
       case 'secondaire': { if (this.duos.enVue) { const i = this.duos.decliner(performance.now()); if (i) void this.send({ k: 'repondre', invitation: i, oui: false }); break; } this.choice.secondary?.run(); break; }
       case 'klaxon': if (this.self?.seat?.seat === 0) { this.sound.klaxon(true, sonAvertisseur(this.local.ents.get(this.self.seat.module)), tonAvertisseur(this.self.seat.module)); this.corne = true; this.act({ k: 'klaxon', on: true }); const t = performance.now(); this.horns = [...this.horns.filter((h) => t - h < 2600), t]; if (this.horns.length >= 3 && Math.abs(this.speed()) < 0.6) { this.horns = []; this.mood('salut'); } } break;
       case 'klaxon-fin': this.sound.klaxon(false); if (this.corne) this.corne = false, this.act({ k: 'klaxon', on: false }); break;
-      case 'main': if (this.self?.seat?.seat === 0) { this.hand = !this.hand; this.sound.play('frein-main'); } break;
+      case 'main': if (ui.get().viseur && this.input.manette) ui.set({ viseur: false }); else if (this.self?.seat?.seat === 0) { this.hand = !this.hand; this.sound.play('frein-main'); } break;
       case 'menu': if (ui.get().viseur) ui.set({ viseur: false }); else this.open(p ? null : 'menu'); break;
       case 'carte': this.open(p === 'carte' ? null : 'carte'); break; case 'carnet': this.open(p === 'carnet' ? null : 'carnet'); break; case 'radio': this.open('radio'); break;
       case 'sac': if (p === 'consigne') this.open(null); else { casierVise.soi = true; this.open('consigne'); } break;
@@ -396,7 +396,7 @@ export class Game {
     this.arriver();
     const now = performance.now(), l = this.local; this.ecoule += this.engine.getDeltaTime() / 1000; if (!this.self || !this.attente.libre(now)) return;
     const dt = Math.min(0.1, this.ecoule), perdu = this.ecoule - dt; this.ecoule = 0; if (perdu > DT) l.rattraper(Math.floor(perdu / DT), this.pending.length);
-    this.input.poll(dt); const [lx, ly] = this.input.takeLook(); if (!this.input.blocked) if (this.duos.tourne) this.duos.tourner(lx, ly); else this.rig.turn(lx, ly, !!this.self.seat && !this.vol);
+    this.input.poste = !!this.com?.auPoste(); this.input.poll(dt); const [lx, ly] = this.input.takeLook(); if (!this.input.blocked) if (this.duos.tourne) this.duos.tourner(lx, ly); else this.rig.turn(lx, ly, !!this.self.seat && !this.vol);
     const t = this.clock.received(now) - this.clock.delay(), f = this.bacsA(this.clock.now(now));
     this.remote(t, dt, f); this.acc = Math.min(this.acc + l.allure.pas(dt), 0.1); while (this.acc >= DT) { this.acc -= DT; this.step(); }
     const a = this.acc / DT; l.tick(dt); this.pose(a, dt); for (const [id, q] of f) this.world.setFerry(id, q, id !== 'bac' || !!this.bac?.active); this.lever(t);
@@ -452,11 +452,13 @@ export class Game {
   private people(t: number, now: number, a: number, f: Bacs, _dt: number) {
     const holders = new Set<string>(); for (const i of this.local.items.values()) if (i.loc.at === 'main') holders.add(i.loc.player); this.uiPlayers.length = 0;
     for (const [id, p] of this.players) {
+      // plus rien reçu alors que les nouvelles arrivent : parti au loin sans partager sa place
+      const dit = this.peds.get(id)?.last(); if (dit && this.selfT - dit.t > 6000) { this.peds.delete(id); this.ents.masquerJoueur(id); }
       const s = p.online ? this.peds.get(id)?.at(t) : null; if (!s) { if (p.online) this.uiPlayers.push({ ...p, pos: null }); continue; } const m = s.module ? this.shown.get(s.module) : null; let pos: Vec3 = [s.p[0] + (f.get(s.deck)?.x ?? 0), s.p[1], s.p[2] + (f.get(s.deck)?.z ?? 0)], yaw = s.yaw, tete = 0;
       if (s.module && !m) continue; let driver = false;
       if (m) { if (s.seat >= 0) { const e = this.local.ents.get(s.module)!, q = layoutOf(e.spec).seats[s.seat]; if (q) { pos = [q.x, q.y, q.z]; driver = q.driver; /* assis, le buste reste dans le siège : seule la tête suit le regard */ tete = wrap(yaw); yaw = q.yaw; } } pos = toWorld(m, pos); yaw += yawOf(m.q); }
       { const k = s.seat >= 0 ? `${s.module}/${s.seat}` : 'pied', o = this.assis.get(id); if (o !== k) { this.assis.set(id, k); if (o) this.passer(o, k, id); } }
-      const couche = !!(s.flags & 128), creux = !!(s.flags & 256), fall = this.falls.get(id), em = this.emotes.get(id), duo = this.duos.de(id, now); this.uiPlayers.push({ ...p, pos });
+      const couche = !!(s.flags & 128), creux = !!(s.flags & 256), fall = this.falls.get(id), em = this.emotes.get(id), duo = this.duos.de(id, now); this.uiPlayers.push({ ...p, pos, ...(s.flags & 512 && { tu: true }) });
       this.ents.posePlayer(id, { p: pos, yaw, tete, pitch: s.pitch, speed: s.flags & 32 ? 5 : s.flags & 16 ? 2.7 : 0, crouch: !!(s.flags & 2), seated: s.seat >= 0, driver, emote: em && em.until > now ? em.e : null, duo, ragdoll: fall && fall.until > now ? { t: (now - fall.t0) / 1000, flat: fall.flat, v: fall.v } : null, holding: holders.has(id) || this.com.sorti(id), visible: true, couche, creux, ...this.eauDe(pos, !!s.module), saut: !couche && s.seat < 0 && !s.module && !(s.flags & 1) });
       if (em?.e === 'dormir' && s.flags & 48) this.emotes.delete(id); if (duo && duo.t > 0.5 && s.flags & 48) this.duos.couper(id); // il est parti : sans attendre l'annonce
     }
@@ -532,7 +534,7 @@ export class Game {
     if (this.recoltes && !this.rig.fall && !this.vol && !this.input.blocked) this.choice = this.recoltes.choisir(this.choice, { pick: aim?.pick as Pick | null ?? null, at: this.rig.eye.p, regard: this.rig.forward, pied: !s.seat && !aboard && !s.lit, held: !!held, recolte: this.meP?.recolte, modules: l.ents, vitesse: Math.abs(this.speed()), droit: this.droit, ecart: (id) => this.ecart(id) });
     if (!s.seat && !aboard && !s.lit && !this.rig.fall && !this.vol && !this.input.blocked) { if (held) this.choice = versLeBord(this.choice, this.bordPour(held, aim?.pick as Pick | null ?? null), held, (a, k) => this.act(a, k)); this.choice = this.indiceEpave(this.choice, !!held); }
     if (this.coince > 1.5 && s.seat) this.choice.secondary = { label: 'Dépannage', run: () => { this.coince = 0; this.open('secours'); } };
-    if (this.prendDecor && !held && !aboard && !s.seat && !s.lit && !this.rig.fall && !this.vol && !this.input.blocked && !this.choice.primary && !this.choice.secondary) this.choice = decorVise(this.world, this.choice, this.rig.eye.p, this.rig.forward, Math.min(REACH, (aim?.dist ?? REACH) + 0.06), (a) => this.act(a, 'prendre'));
+    if (this.prendDecor && !held && !aboard && !s.seat && !s.lit && !this.rig.fall && !this.vol && !this.input.blocked) { const c = this.choice, q = c.personne?.o === c.primary ? c.personne : undefined; /* un objet visé devant quelqu'un : il garde sa touche, la personne passe en second */ if (q || !c.primary && !c.secondary) this.choice = decorVise(this.world, q ? { ...c, secondary: q.o } : c, this.rig.eye.p, this.rig.forward, Math.min(REACH, q?.d ?? REACH, (aim?.dist ?? REACH) + 0.06), (a) => this.act(a, 'prendre')); if (q && this.choice.primary === q.o) this.choice = c; }
     /* à deux, rien d'autre à faire que danser : marcher y met fin */ if (this.duos.dehors) this.choice = { primary: null, secondary: null, pick: null };
     this.ents.highlight(this.choice.primary || this.choice.secondary ? this.choice.pick : null);
   }
@@ -600,8 +602,8 @@ export class Game {
     this.frames++; this.fpsT += dt; if (this.fpsT >= 0.5) { this.fps = Math.round(this.frames / this.fpsT); this.frames = this.fpsT = 0; }
     if (!document.hidden && ui.get().panel !== 'carte' && this.auto.frame(dt, settings.quality !== 'auto')) { if (settings.quality === 'auto') { if (this.auto.level !== this.quality) retenirNiveau(this.auto.level); this.setQuality(this.auto.level); } this.retailler = true; }
     if (now - this.uiT < 100) return; this.uiT = now; { const k = this.voirPont(this.clock.now(now)), r = this.roulant(); if (JSON.stringify(k) !== JSON.stringify(this.pontVu) || r !== ui.get().roulant) { this.pontVu = k; ui.set({ pont: k, roulant: r }); } } const s = this.self!, l = this.local, c = this.choice, h = this.held(), p = this.rig.eye.p, hints: UiState['hints'] = []; if (c.primary) hints.push({ key: 'agir', label: c.primary.label }); if (c.secondary && !this.duos.enVue) hints.push({ key: 'secondaire', label: c.secondary.label });
-    if (c.info) hints.push({ key: '×', label: c.info }); if (!ui.get().touch) { if (h && this.spot && (!c.primary || c.primary.place)) hints.push({ key: 'molette', label: 'Tourner' }, ...(sansFantome(this.spot.why) || s.seat ? [] : [{ key: 'aligner', label: this.poseur.libre ? 'Aligner' : 'Pose libre' }])); }
-    { const i = this.duos.invitation(now), q = i && GESTES_DUO[i.geste]; this.com.inviter(i && q ? { cle: i.id, de: i.de, nom: this.players.get(i.de)?.name ?? 'cette personne', propose: q.nom.replace(/ à deux$/, ''), fin: this.duos.fin(i), manette: this.input.manette } : null); }
+    if (c.info) hints.push({ key: '×', label: c.info }); if (!ui.get().touch || this.input.manette) { if (h && this.spot && (!c.primary || c.primary.place)) hints.push({ key: 'molette', label: 'Tourner' }, ...(sansFantome(this.spot.why) || s.seat ? [] : [{ key: 'aligner', label: this.poseur.libre ? 'Aligner' : 'Pose libre' }])); }
+    { const i = this.duos.invitation(now), q = i && GESTES_DUO[i.geste]; this.com.inviter(i && q ? { cle: i.id, de: i.de, nom: this.players.get(i.de)?.name ?? 'cette personne', propose: q.nom.replace(/ à deux$/, ''), fin: this.duos.fin(i) } : null); }
     if (this.expo) { this.expo.tick(p); const n = !s.seat && !hints.length ? this.expo.nom(p, this.rig.forward) : null; if (n) hints.push({ key: '×', label: n }); }
     const cv = l.convoy.length ? l.convoy : s.seat ? l.chain(s.seat.module) : [], angles = cv.slice(1).map((id, i) => { const a = this.shown.get(cv[i]!), b = this.shown.get(id); return a && b ? wrap(yawOf(b.q) - yawOf(a.q)) : 0; }), fw = this.rig.forward, pick = c.pick;
     ui.set({ mode: s.seat ? s.seat.seat === 0 ? 'volant' : 'passager' : l.walk?.aboard ? 'bord' : 'pied', speed: Math.round(this.speed() * 3.6), hand: this.hand, convoy: cv, angles, surface: this.surface, hour: env.hour, rain: env.rain, ping: Math.round(this.clock.rtt), fps: this.fps, pos: [...p], heading: Math.atan2(fw[0], fw[2]), place: placeName(p), hints, held: h, pose: h && this.spot && !s.seat && !sansFantome(this.spot.why) ? this.poseur.libre ? 'libre' : 'alignee' : null, players: this.listPlayers(), target: pick ? 'id' in pick ? pick.id : 'module' in pick ? pick.module : 'what' in pick ? pick.what : null : null });

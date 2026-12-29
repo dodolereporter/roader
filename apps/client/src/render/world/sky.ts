@@ -70,7 +70,7 @@ const FACES = [[[0, 0, -1], [0, -1, 0], [1, 0, 0]], [[0, 0, 1], [0, -1, 0], [-1,
 const PROBE = 64, LODS = 7;
 
 export class Sky {
-  readonly env: BaseTexture; sunEl = 0; /** luminance moyenne du ciel */ avg = [0, 0, 0]; elapsed = 0;
+  readonly env: BaseTexture; sunEl = 0; /** part d'heure dorée : soleil bas, sans nuit */ dore = 0; /** luminance moyenne du ciel */ avg = [0, 0, 0]; elapsed = 0;
   private raw = new Float32Array(W * H * 3); private half = new Uint16Array(W * H * 4); private row = 1e9; private key = '';
   private sunT = [0, 0, 0]; private engine: AbstractEngine; private src: RenderTargetWrapper; private dst: RenderTargetWrapper;
   private er: EffectRenderer; private skyFx: EffectWrapper; private filterFx: EffectWrapper; private step = -1; private dir: number[] = [0, 1, 0]; private real: number[] = [0, 1, 0]; private rain = 0; private wasMoon = false;
@@ -105,7 +105,8 @@ export class Sky {
     // lumière dorée des heures basses
     const gold = moon ? 0 : 1 - Math.min(1, Math.max(0, (Math.sin(el) - 0.12) / 0.4)), tone = [1 + 0.22 * gold, 1 - 0.02 * gold, 1 - 0.26 * gold];
     a.sun = [this.dir[0]!, this.dir[1]!, this.dir[2]!, moon ? 0 : 1];
-    a.sunCol = [(this.sunT[0]! * tone[0]! * k + 0.62 * m) * over, (this.sunT[1]! * tone[1]! * k + 0.78 * m) * over, (this.sunT[2]! * tone[2]! * k + 1.0 * m) * over, 0];
+    this.dore = gold * k; a.sunCol = [(this.sunT[0]! * tone[0]! * k + 0.62 * m) * over, (this.sunT[1]! * tone[1]! * k + 0.78 * m) * over, (this.sunT[2]! * tone[2]! * k + 1.0 * m) * over, 0];
+    { const l = a.sunCol[0]! * 0.2126 + a.sunCol[1]! * 0.7152 + a.sunCol[2]! * 0.0722, w = 0.7 * this.dore; [1.26, 0.98, 0.64].forEach((q, c) => { a.sunCol[c]! += (l * q - a.sunCol[c]!) * w; }); } // l'œil s'habitue au soleil rouge : même force, moins de couleur ; un bitume reste gris chaud et une feuille verte
     a.state[3] = night;
     const key = `${el.toFixed(3)}|${rain.toFixed(2)}`; if (key !== this.key && this.row >= H) { this.key = key; this.row = 0; }
     const flip = moon !== this.wasMoon; this.wasMoon = moon; if (flip) this.row = 0; // astre et table changent dans la même image
@@ -119,7 +120,8 @@ export class Sky {
       // la table s'oriente sur l'astre affiché ; la nuit le résidu solaire est isotrope
       const az = (i / (W - 1)) * Math.PI; scatter(this.air.sun[3]! > 0.5 ? az : Math.PI - az, el, sunEl, o);
       const night = this.air.state[3]!, r = this.rain, n = Sky.NUIT, g = (o[0]! + o[1]! + o[2]!) / 3;
-      for (let c = 0; c < 3; c++) { let x = o[c]! * E0; const grey = g * E0 * [0.78, 0.86, 0.96][c]! * (0.42 + 0.46 * v); x = x + (grey - x) * r * 0.86; this.raw[(j * W + i) * 3 + c] = x + n[c]! * night * (1.5 - 0.6 * v) * (1 - 0.15 * r); }
+      const or = Math.min(1, Math.exp(-v * v * 3.2) * (0.25 + 0.75 * Math.pow(0.5 + 0.5 * Math.cos(az), 2))) * this.dore * (1 - r); // horizon doré, du côté du soleil bas ; la brume lointaine lit la même table
+      for (let c = 0; c < 3; c++) { let x = o[c]! * E0; const grey = g * E0 * [0.78, 0.86, 0.96][c]! * (0.42 + 0.46 * v); x = x + (grey - x) * r * 0.86; x *= 1 + ([1.12, 0.66, 0.26][c]! - 1) * or; this.raw[(j * W + i) * 3 + c] = x + n[c]! * night * (1.5 - 0.6 * v) * (1 - 0.15 * r); }
     }
   }
   private upload() {
@@ -131,15 +133,17 @@ export class Sky {
     for (let j = 0; j < NE; j++) { const y = -1 + (2 * (j + 0.5)) / NE, ho = Math.sqrt(1 - y * y); for (let i = 0; i < NA; i++) {
       const az = ((i + 0.5) / NA) * 2 * Math.PI; d.set(Math.sin(az + sa) * ho, y, Math.cos(az + sa) * ho);
       if (y > 0) { const u = Math.round((az > Math.PI ? 2 * Math.PI - az : az) / Math.PI * (W - 1)), k = (Math.round(Math.sqrt(y) * (H - 1)) * W + u) * 3; col.set(this.raw[k]!, this.raw[k + 1]!, this.raw[k + 2]!);
-        // les nuages éclairés réchauffent et égalisent le ciel
-        const cl = 0.35, s = 0.05 * (1 - this.rain); col.set(col.r * (1 - cl) + cl * (this.avg[0]! + a.sunCol[0]! * s), col.g * (1 - cl) + cl * (this.avg[1]! + a.sunCol[1]! * s), col.b * (1 - cl) + cl * (this.avg[2]! + a.sunCol[2]! * s));
+        // les nuages éclairés réchauffent un peu le ciel ; davantage égaliserait tout et les ombres perdraient leur bleu
+        const cl = 0.1 + 0.08 * this.dore, s = 0.05 * (1 - this.rain); col.set(col.r * (1 - cl) + cl * (this.avg[0]! + a.sunCol[0]! * s), col.g * (1 - cl) + cl * (this.avg[1]! + a.sunCol[1]! * s), col.b * (1 - cl) + cl * (this.avg[2]! + a.sunCol[2]! * s));
       } else col.set(gr[0]!, gr[1]!, gr[2]!);
       const dw = (4 * Math.PI) / (NE * NA); sh.addLight(d, col, dw); tot += dw; } }
     sh.scaleInPlace((4 * Math.PI) / tot); sh.convertIncidentRadianceToIrradiance(); sh.convertIrradianceToLambertianRadiance();
+    { const b = 0.45 * Math.min(1, Math.max(0, (Math.sin(this.sunEl) - 0.1) / 0.3)); // plein jour : l'œil s'habitue au bleu du ciel, une ombre lui paraît presque neutre ; le soir, elle reste bleue face au soleil doré
+      for (const k of ['l00', 'l1_1', 'l10', 'l11', 'l2_2', 'l2_1', 'l20', 'l21', 'l22'] as const) { const v = sh[k], l = v.x * 0.2126 + v.y * 0.7152 + v.z * 0.0722; v.x += (l - v.x) * b; v.y += (l - v.y) * b; v.z += (l - v.z) * b; } }
     this.env.sphericalPolynomial = SphericalPolynomial.FromHarmonics(sh);
     a.amb = [this.avg[0]!, this.avg[1]!, this.avg[2]!, 0]; this.elapsed++;
   }
-  private ground() { const a = this.air, y = Math.max(0, a.sun[1]!); return [0.10, 0.105, 0.075].map((g, c) => g * (this.avg[c]! + a.sunCol[c]! * y * 0.318)); }
+  private ground() { const a = this.air, y = Math.max(0, a.sun[1]!); return [0.19, 0.17, 0.125] /* sol et murs au soleil renvoient une lumière chaude dans les ombres */.map((g, c) => g * (this.avg[c]! + a.sunCol[c]! * y * 0.318)); }
   /** Étape 0 : dessine le ciel dans le cube source ; étapes 1 à 7 : préfiltre un niveau de rugosité. */
   private probe(step: number) {
     const e = this.engine, a = this.air, r = this.er; r.saveStates(); r.setViewport();

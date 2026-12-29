@@ -8,6 +8,9 @@ export interface GesteDuo {
 export const GESTES_DUO = {
   danse_duo: { nom: 'Danser à deux', propose: 'danser', duree: 9.6, tenu: true, ecart: 0.58, rayon: 0.95, pose: 1.2, tirage: ['danse_duo', 'danse_capt'] },
   danse_capt: { nom: 'Danser à deux', propose: 'danser', duree: 8.97, tenu: true, ecart: 1.1, rayon: 1.35, pose: 1, cache: true },
+  poignee_duo: { nom: 'Se serrer la main', propose: 'vous serrer la main', duree: 3.5, ecart: 0.92, rayon: 0.75, pose: 1.4 },
+  tape_duo: { nom: 'Taper dans la main', propose: 'taper dans la main', duree: 2.45, ecart: 1.06, rayon: 0.85, pose: 0.88 },
+  accolade_duo: { nom: 'Se prendre dans les bras', propose: 'vous prendre dans les bras', duree: 4, ecart: 0.96, rayon: 0.8, pose: 1.9 },
 } as const satisfies Record<string, GesteDuo>;
 export type CleDuo = keyof typeof GESTES_DUO;
 /** Ceux que l'on peut proposer. */

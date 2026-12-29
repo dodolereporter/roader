@@ -138,6 +138,7 @@ Combinaisons de mécanicien et de pilote, chemise saharienne, chapeau de brousse
 | Ressource | Auteur | Licence | Source |
 | --- | --- | --- | --- |
 | Danser à deux, version composée (`danse.py`) | ROADER, mouvement composé par nous, sans capture | création du projet | - |
+| Poignée de main, tape dans la main, accolade (`gestes_a_deux.py`) | ROADER, mouvements composés par nous, sans capture | création du projet | - |
 | Danser à deux, version captée, convertie et mise en boucle pour nos personnages (`danse_capt_a.bin`, `danse_capt_b.bin`), prises 60_05 et 61_05 | The data used in this project was obtained from mocap.cs.cmu.edu. The database was created with funding from NSF EIA-0196217. | propre à Carnegie Mellon (usage libre dans un jeu, revente des données interdite) | http://mocap.cs.cmu.edu/ |
 
 Notice de Carnegie Mellon, lue le 28 décembre 2026 dans l'archive du web (http://web.archive.org/web/20260103161944/http://mocap.cs.cmu.edu/, capture du 3 janvier 2026) : le site d'origine ne répondait pas ce jour-là, ni le 29 décembre 2026 (délai dépassé, avec et sans https).

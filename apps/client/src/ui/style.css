@@ -28,6 +28,7 @@
 .ic { fill: none; stroke: currentColor; stroke-width: 2.1; stroke-linecap: round; stroke-linejoin: round; flex: none; }
 .muet { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 .filets { display: block; height: 12px; background: linear-gradient(#ffca54 0 3px, transparent 3px 4.5px, #f38435 4.5px 7.5px, transparent 7.5px 9px, #ce4627 9px); }
+kbd .signe-pad { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 2.8; stroke-linecap: square; }
 .roader-ui kbd { font: 800 16px/1 var(--titre); display: inline-grid; place-items: center; min-width: 26px; height: 26px; padding: 0 7px; border-radius: 5px; background: var(--ivoire); color: #1b2a26; box-shadow: 0 2px 0 #a99a72, 0 3px 4px rgba(0, 0, 0, .4); text-shadow: none; white-space: nowrap; }
 
 /* ---- route */
@@ -225,7 +226,7 @@ footer > .btn:disabled:not(.nu), .soir .btn:disabled { color: #c6cdb8; backgroun
 .fond:has(.troc3d) { background: none; }
 @media (max-width: 700px) { .pose-tablette .tabs { padding: 0 8px; gap: 2px; } .pose-tablette .tabs button { padding-inline: 8px; font-size: 16.5px; } }
 @media (max-width: 700px) { .roader-ui:has(.pose-tablette) .toasts.sur-planche { top: calc(var(--hh) + 62px); } }
-.sortie { min-width: 46px !important; justify-content: center; }
+.sortie { min-width: 46px !important; justify-content: center; align-items: center; } .sortie > * { align-self: center; margin-block: 0; translate: none; }
 @media (max-width: 380px) { .tabs.debout button { padding-inline: 4px; font-size: 15px; min-width: 44px; } }
 /* établi : une famille à la fois, ou une recherche */
 .champ input::-webkit-search-cancel-button { display: none; }

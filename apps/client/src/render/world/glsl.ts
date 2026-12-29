@@ -49,6 +49,7 @@ vec3 skyFull(vec3 d,float disc){
   }
   // nuages : une couche de cumulus étirés et une couche haute de cirrus
   vec3 lit=uSunCol.rgb*mix(1.,.10+.80*smoothstep(.80,1.,mu),nuit), amb=textureLod(tSky,vec2(.5,.75),0.).rgb;
+  lit*=mix(vec3(1.),vec3(1.20,.90,.58),(1.-smoothstep(.06,.40,uSun.y))*uSun.w); // les nuages gardent l'or du couchant, que la scène n'a plus qu'en partie
   float k=1./(up+.11); vec2 p=d.xz*k;
 #ifdef RW_LEGER
   float hi=0.;
@@ -60,13 +61,14 @@ vec3 skyFull(vec3 d,float disc){
   float fade=smoothstep(.0,mix(.13,.42,rain),up);
   float edge=clamp(dens-toward*.72+.22,0.,1.), silver=pow(max(mu,0.),18.)*(1.-dens)*1.3;
   float phase=.16+.34*pow(max(mu*.5+.5,0.),4.);
-  vec3 cu=amb*mix(1.05,.55,dens*(.35+rain*.65))+lit*phase*(edge*(1.-.85*rain)+silver*.55);
+  vec3 cu=amb*mix(1.02,.40,dens*(.55+rain*.45))+lit*phase*(edge*edge*1.35*(1.-.85*rain)+silver*.55);
   float pl=texture(tNoise,p*.13+vec2(t*.0012,0.)).r*.6+texture(tNoise,p*.045).g*.4;
   cu=mix(cu,amb*(.80+.75*smoothstep(.25,.75,pl)),rain*.85); cu=mix(cu,cu*mix(vec3(.46,.48,.50),vec3(.62,.66,.70),rain)+vec3(1.,.66,.40)*(.0022+.0026*rain)*pol,nuit);
   vec3 ci=(amb*.9+lit*(phase*.75))*mix(1.,.40,nuit);
   c=mix(c,ci,hi*fade*(1.-rain*.7));
   if(disc>0.){ float o=(1.-dens)*(1.-hi*.6);
     c+=lit*smoothstep(.99985,.99994,mu)*60.*o*disc*(1.-night);
+    if(mu>.6&&night<.99) c+=lit*(pow(mu,1400.)*.55+vec3(1.,.82,.55)*(pow(mu,90.)*.032+pow(mu,9.)*.005))*(.35+.65*o)*disc*(1.-night)*(1.-rain); // lueur du soleil : un disque seul a l'air collé
     // lune, à l'opposé : uSun porte alors sa direction
     if(night>0.&&mu>.9997){ vec3 rx=normalize(cross(vec3(0.,1.,0.),uSun.xyz)); vec2 q=vec2(dot(d,rx),dot(d,cross(uSun.xyz,rx)))/.0212; float r2=dot(q,q), ph=abs(uSunCol.w)*6.2832, li=cos(ph)*sqrt(max(1.-q.y*q.y,0.)), cl=smoothstep(-.05,.16,(ph<3.1416?q.x:-q.x)-li);
       // mers sombres, terres claires, cratères rayonnants ; le bord s'assombrit
@@ -390,8 +392,8 @@ float wet=uState.z, eyeD=distance(vEyePosition.xyz,vPositionW);
   if(l==9.) alb*=.72+.62*m2.r*m.g*1.6;
   if(vT.w>=3.25){ gIndoor=clamp(vT.w-3.5,0.,1.); }
   else if(vT.w>2.5) gGlow=vTint*uMisc.y*3.2;
-  else if(vT.w>1.5){ float r=h21(floor(vUVw+.5)); gGlow=vec3(1.,.56,.22)*step(.38,r)*(.35+.65*fract(r*9.))*uLampK.x*.9; alb=mix(alb,vec3(.02),.3); }
-  else if(vT.w>.5) gGlow=vec3(1.,.66,.32)*uLampK.x*9.;
+  else if(vT.w>1.5){ float r=h21(floor(vUVw+.5)); gGlow=vec3(1.,.56,.22)*step(.38,r)*(.35+.65*fract(r*9.))*uLampK.x*uMisc.y*1.8; alb=mix(alb,vec3(.02),.3); }
+  else if(vT.w>.5) gGlow=vec3(1.,.66,.32)*uLampK.x*uMisc.y*6.;
   float w=wet*(1.-min(1.,gIndoor*2.))*(up>.25?1.:.45); alb*=mix(1.,.66,w*step(0.,l)); gRough=mix(gRough,min(gRough,.22+.2*m.g),w*.85);
   if(l==6.){ float pd=smoothstep(.57,.83+min(.08,length(vec2(length(dux),length(duy)))*.1),m.g+wet*.16+(m2.r-.5)*.09)*w*up, plein=smoothstep(.5,1.,pd); /* film mince : la pierre affleure et casse le reflet ; seul le creux fait miroir */
     float pierre=smoothstep(.10,.34,dot(alb,vec3(.333))); gRough=mix(gRough,.13,pd); alb*=1.-.45*pd; normalW=normalize(mix(normalW,vec3(0.,1.,0.),pd*mix(.55,.95,plein))); gAO*=1.-mix(.35,.80,plein)*pd;
@@ -445,6 +447,11 @@ ${SOL_LEGER}
   // l'herbe éloignée se fond dans le pré au lieu de s'en détacher touffe par touffe
   surfaceAlbedo=mix(surfaceAlbedo,uPre.rgb,pl*.75);
   gAO=mix(vLeaf.x,.9,pl*.6); gRough=.80; surfaceAlbedo*=mix(1.,.72,wet); gRough-=.10*wet;
+  if(abs(vLeaf.w)<.5){ surfaceAlbedo*=mix(vec3(1.),vec3(1.02,.92,.80),(1.-smoothstep(.06,.40,uSun.y))*uSun.w); // soleil bas : la feuille se réchauffe sans virer au citron
+    #if defined(RW_LEGER)&&defined(RW_BILLBOARD)
+    gAO=max(gAO,.42); // buisson de lisière, en image dès vingt mètres en « Légère » : l'ombre des cimes n'en laissait qu'une masse noire
+    #endif
+  }
   #ifdef RW_BILLBOARD
   gRough=.95;
   #endif
@@ -485,15 +492,60 @@ export const FRAG_LIT = `
   #if defined(RW_FOLIAGE)||defined(RW_BILLBOARD)
   float back=pow(clamp(dot(-viewDirectionW,uSun.xyz),0.,1.),3.); finalDiffuse+=surfaceAlbedo*vec3(1.2,1.15,.42)*uSunCol.rgb*back*.10*gAO*shadow*step(.5,uSun.w);
   #endif
-  // relief lointain : la vallée s'assombrit le soir côté ombre
-  vec3 ld=vec3(0.), ls=vec3(0.); if(uLampC[0].r>0.){ float a2=max(gRough*gRough,.012), loin=1.+8.*smoothstep(.55,.3,gRough)*smoothstep(.3,.7,uState.z)*step(.5,normalW.y); a2*=a2;
-  for(int i=0;i<${LAMPS_MAX};i++){ vec3 k=uLampC[i].rgb; if(k.r<=0.) continue; vec3 L=uLampP[i].xyz-vPositionW; float d2=dot(L,L), R=uLampP[i].w, R2=R*R*loin; if(d2>R2) continue; // sol mouillé : le reflet d'une lampe s'étire bien au-delà de sa flaque de lumière
-    float f=max(1.-d2/(R*R),0.), fs=1.-d2/R2; f=f*f/(d2+1.); fs=fs*fs/(d2+1.); L*=inversesqrt(d2); float nl=max(dot(normalW,L),0.); ld+=k*f*nl;
-    vec3 H=normalize(L+viewDirectionW); float nh=max(dot(normalW,H),0.), q=nh*nh*(a2-1.)+1.; ls+=k*fs*nl*a2/(3.14159*q*q)*.04/max(.1,dot(L,H)*dot(L,H)*4.)*3.; } }
-  finalDiffuse+=surfaceAlbedo*(1.-gMetal)*ld*.318; 
-  #ifdef SPECULARTERM
-  finalSpecularScaled+=min(ls,vec3(6.));
+  #if defined(RW_FOLIAGE)||defined(RW_BILLBOARD)
+  { float bas=(1.-smoothstep(.06,.40,uSun.y))*uSun.w; if(bas>.01){ float bo=1.-abs(dot(normalW,viewDirectionW)); finalDiffuse+=surfaceAlbedo*vec3(1.65,.88,.24)*uSunCol.g*bas*shadow*step(abs(vLeaf.w),.5)*(.10*max(dot(normalW,uSun.xyz),0.)+.45*bo*bo*(.4+.6*max(dot(-viewDirectionW,uSun.xyz),0.))); } } // soleil bas : un liseré doré sur les feuilles qu'il touche
   #endif
+  #if defined(RW_BILLBOARD)&&defined(RW_LEGER)
+  finalDiffuse+=surfaceAlbedo*dot(uSunCol.rgb,vec3(.3,.59,.11))*vec3(.95,1.,.6)*.075*(.35+.65*vLeaf.x)*(1.-max(dot(normalW,uSun.xyz),0.)*shadow)*step(abs(vLeaf.w),.5)*step(.5,uSun.w); // jour filtré par le feuillage : le buisson de lisière garde son dessin
+  #endif
+  #if defined(RW_VOIE)
+  #ifdef RW_LEGER
+  const vec3 dor=vec3(1.,.74,.36);
+  #else
+  const vec3 dor=vec3(.24,.145,.05); // le halo du post-traitement s'y ajoute : plus fort, la traînée blanchit
+  #endif
+  { // route mouillée : le soleil bas s'y étire dans son axe seulement, cassé par le grain, éteint à l'ombre
+    float film=smoothstep(.62,.26,gRough)*step(.5,uSun.w); if(film>.01){
+      #ifdef REFLECTION
+      finalRadianceScaled*=mix(1.,.35,film); // le bitume mouillé reste sombre autour de la traînée
+      #endif
+      #ifdef SPECULARTERM
+      finalSpecularScaled*=mix(1.,.12,film);
+      #endif
+      vec3 D=normalize(vPositionW-vEyePosition.xyz); float az=max(dot(normalize(D.xz),normalize(uSun.xz+1e-5)),0.), g=texture(tNoise,(vPositionW.xz+uLampK.yz)*773./4096.).g;
+      vec3 tr=uSunCol.rgb*dor*film*(pow(az,900.)*.40+pow(az,130.)*.10)*exp(-abs(D.y+uSun.y)*2.6)*(.25+1.5*smoothstep(.34,.66,g))*shadow;
+      #ifndef RW_LEGER
+      #ifdef SPECULARTERM
+      tr+=finalSpecularScaled*(.35+1.3*smoothstep(.34,.66,g)); finalSpecularScaled=vec3(0.);
+      #endif
+      { float m=max(tr.r,max(tr.g,tr.b))/uMisc.y; tr=vec3(1.,.53,.13)*uMisc.y*(.12+2.5*pow(az,200.))*m/(m+.6)*(.5+1.*smoothstep(.30,.70,g)); } // plafond réglé sur l'exposition : grain et marquage restent lisibles dans la traînée
+      #endif
+      finalEmissive+=tr; } }
+  #endif
+  // relief lointain : la vallée s'assombrit le soir côté ombre
+  // lampes : une ligne éclaire depuis son point le plus proche, un réflecteur renvoie vers le bas, une lampe de salle ne passe pas ses murs et ceux-ci rendent une part de sa lumière
+  vec3 ld=vec3(0.), ls=vec3(0.); if(uLampC[0].g>0.){ float a2=max(gRough*gRough,.012), loin=1.+8.*smoothstep(.55,.3,gRough)*smoothstep(.3,.7,uState.z)*step(.5,normalW.y), ded=step(.01,gIndoor); a2*=a2;
+  for(int i=0;i<${LAMPS_MAX};i++){ vec4 k=uLampC[i]; if(k.g<=0.) break; vec4 A=uLampA[i], H4=uLampH[i]; vec3 L0=uLampP[i].xyz-vPositionW, L=L0; L.xz-=A.xy*clamp(dot(L.xz,A.xy),-A.z,A.z); float d2=dot(L,L), R=uLampP[i].w, R2=R*R*loin; if(d2>R2) continue; // sol mouillé : le reflet d'une lampe s'étire bien au-delà de sa flaque de lumière
+    float part=k.w>0.?mix(.35,1.,ded):1.-ded, reb=k.w*ded;
+    if(H4.x>0.){ vec4 S=uLampS[i]; vec2 l=-S.xy, q=l-L0.xz, e=vec2(l.x*S.z-l.y*S.w,l.x*S.w+l.y*S.z), m=vec2(q.x*S.z-q.y*S.w,q.x*S.w+q.y*S.z);
+      if(abs(m.x)<H4.x&&abs(m.y)<H4.y) part=reb=step(H4.z,vPositionW.y)*step(vPositionW.y,H4.w);
+      else { vec2 d=m-e, v=(mix(H4.xy,-H4.xy,step(d,vec2(0.)))-e)/(abs(d)+1e-4)*sign(d+1e-6); vec4 O=uLampO[i]; bool px=v.x<v.y; float o=px?(d.x<0.?O.w:O.y):(d.y<0.?O.x:O.z), u=abs(px?e.y+d.y*v.x:e.x+d.x*v.y); part=o>0.?.35*(1.-ded)*clamp((o+.4-u)*1.25,0.,1.):0.; reb=0.; }
+      reb*=k.w; if(part+reb<=0.) continue; }
+    float f=max(1.-d2/(R*R),0.), fs=1.-d2/R2, at=1./(sqrt(d2*(d2+A.z*A.z))+.5); f*=f; L*=inversesqrt(d2); float nl=max(dot(normalW,L),0.);
+    vec3 c=k.rgb*mix(A.w,1.,smoothstep(-.15,.4,L.y))*part; ld+=c*f*at*nl+k.rgb*reb*f*gAO;
+    vec3 H=normalize(L+viewDirectionW); float nh=max(dot(normalW,H),0.), q=nh*nh*(a2-1.)+1.; ls+=c*fs*fs*at*nl*a2/(3.14159*q*q)*.04/max(.1,dot(L,H)*dot(L,H)*4.)*3.; } }
+  finalDiffuse+=surfaceAlbedo*(1.-gMetal)*ld*.318*mix(1.,gAO,.6); 
+  #ifdef SPECULARTERM
+  finalSpecularScaled+=min(ls,vec3(6.))*mix(1.,.15,smoothstep(.35,.6,gRough)); // une surface mate garde sa couleur sous la lampe, sans voile blanc
+  #endif
+  // la nuit, un mur blanc dans les phares garde son grain : c'est l'éclairement qui plafonne, jamais la matière 
+  if(uState.w>0.){
+    #if defined(RW_VOIE)||defined(RW_SOL)||defined(RW_TERRAIN)
+    const float seuil=2.6; // sol et chaussée gardent toute la portée des phares
+    #else
+    const float seuil=.85;
+    #endif
+    float e=dot(finalDiffuse,vec3(.2126,.7152,.0722))/max(dot(surfaceAlbedo,vec3(.2126,.7152,.0722)),.01)/uMisc.y, x=max(e-seuil,0.); finalDiffuse*=mix(1.,(e-x+x/(1.+x/.9))/max(e,1e-3),uState.w); }
   finalEmissive+=gGlow;
 }
 #endif

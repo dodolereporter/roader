@@ -19,7 +19,7 @@ PHARE = (0.600, 1.985, 0.800)
 MOTEUR = (0.0, 1.34, 0.450)
 SIEGE_X = 0.42
 OEIL = (-SIEGE_X, 0.19, 1.485)
-CV = (-SIEGE_X, 0.615, 1.090)
+CV = (-SIEGE_X, 0.600, 1.075)
 INCL = 0.66
 CEINT = 1.045
 
@@ -303,10 +303,11 @@ def habitacle(S):
     fy = lambda z: 0.705 + 0.035 * float(bosse(z, 1.00, 0.08))
     gouttiere_auvent(p, champ, 0.50, 0.91, 1.084, 1.100)
     I = 0.34
-    A = PENCHE((-SIEGE_X, fy(1.02) - 0.028, 1.018), I)
+    A = PENCHE((-SIEGE_X, fy(1.02) - 0.046, 1.018), I)
     # un grand cadran unique, compte-tours et jauges de part et d'autre
     for dx, r in ((0, 0.094), (-0.145, 0.056), (0.145, 0.056)):
-        p.tour([(r * 1.08, -0.08), (r * 1.10, 0.0), (r * 1.03, 0.006), (r * 0.98, 0.004)], 'chrome', 44, A @ T(dx, 0, 0))
+        # bague ouverte : un tour plein refermait le chrome devant le cadran
+        p.anneau([(r * 0.98, -0.08), (r * 1.08, -0.08), (r * 1.10, 0.0), (r * 1.03, 0.006), (r * 0.98, 0.004)], 'chrome', 44, A @ T(dx, 0, 0))
         p.tour([(r, 0.001), (0, 0.001)], 'noir', 40, A @ T(dx, 0, 0))
     autoradio(p, face_conducteur((0.02, fy(1.02) - 0.002, 1.020)))
     for k, m in enumerate(('noir', 'creme', 'noir', 'creme')):

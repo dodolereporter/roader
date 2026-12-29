@@ -2,10 +2,10 @@
 import { Component, StrictMode, useEffect, useRef, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { retour, settings, ui, type GameApi, type Panel } from './store.ts';
-import { Api, Btn, garde, useApi, useUi, useSettings } from './commun.tsx';
+import { Api, Btn, Cle, garde, useApi, useUi, useSettings } from './commun.tsx';
 import { Carte } from './carte.tsx';
 import { Garage } from './garage.tsx';
-import { Hud, keyName, Status, Toasts } from './hud.tsx';
+import { Hud, Status, Toasts } from './hud.tsx';
 import { aller, ECRIT, manette, moyen } from './nav.ts';
 import { Carnet, Inviter, Mots, Radio, Reglages } from './panneaux.tsx';
 import { Arrivee, Menu, Secours } from './pochette.tsx';
@@ -42,9 +42,11 @@ function reculer(api: GameApi) {
   if (retour.vers) api.open(retour.vers); else if (s.panel) api.resume();
 }
 /** Le monde ne se met pas en pause : on le dit, avec de quoi s'arrêter. */
+/** Menu ouvert, le frein à main garde sa touche au clavier ; à la manette, B referme d'abord le menu. */
+const Frein = () => (useUi((s) => s.manette) === null ? <Cle a="main" /> : null);
 function Roule() {
   const api = useApi(), v = useUi((s) => (s.panel && s.panel !== 'radio' && s.mode === 'volant' && Math.abs(s.speed) > 2 && !s.hand ? Math.round(Math.abs(s.speed)) : 0)); if (!v) return null;
-  return <p className="roule-encore" role="status"><span>Le convoi roule encore, {v} km/h</span><button type="button" onClick={() => api.touch({ hand: true })}><kbd>{keyName(settings.keys.main!)}</kbd>Frein à main</button></p>;
+  return <p className="roule-encore" role="status"><span>Le convoi roule encore, {v} km/h</span><button type="button" onClick={() => api.touch({ hand: true })}><Frein />Frein à main</button></p>;
 }
 function App({ api }: { api: GameApi }) {
   const etape = useAccueil().etape, debut = etape !== null, [{ texte }] = useSettings();

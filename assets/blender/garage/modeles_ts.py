@@ -11,7 +11,7 @@ AUTOS = {
     'bus':    dict(nom='Minibus', masse=1240, prix=300, roue='roue_route', enj='enjoliveur_route', base='#5f8f7a', toit='#efe6cf', moteur='quatre16', ceinture=1.05, cabine=[-2.1, 1.0], lampe=dict(p=[0, 1.965, 0.1], force=1.2)),
 }
 REMORQUES = {
-    'goutte':        dict(nom='Goutte d’eau', masse=330, prix=130, plancher=0.6, ferme=True),
+    'goutte':        dict(nom='Goutte d’eau', masse=330, prix=130, plancher=0.6, ferme=True, lampe=dict(p=[0, 1.545, 0.55], force=0.6)),
     'serre':         dict(nom='Serre roulante', masse=520, prix=160, plancher=0.56, ferme=True),
     'sauna':         dict(nom='Sauna', masse=640, prix=190, plancher=0.56, ferme=True),
     'chambre':       dict(nom='Chambre d’amis', masse=560, prix=180, plancher=0.56, ferme=True),
@@ -50,7 +50,7 @@ def table():
         f = M['remorque_' + k]; a = f['ancrages']; R = sorted(n for n in a if n.startswith('ancre_roue_'))
         y = max(q['max'][1] for n, q in f['pieces'].items() if n != 'fleche')
         out[k] = dict(auto=False, nom=d['nom'], fichier='remorque_' + k, len=round(f['longueur'], 2), wid=round(f['largeur'], 2), hei=round(f['hauteur'], 2), centre=0, masse=d['masse'], prix=d['prix'], base='#6f9aa0' if k == 'goutte' else '#5c7a6b', toit='#ece3cd', moteur=None, roue='roue_route', enjoliveur='enjoliveur_route', rayon=a[R[0]]['rayon'], rayonMax=a[R[0]]['rayon_max'],
-            roues=[r(a[n]['position']) for n in R], plancher=d['plancher'], lampe=None, places=[], plafonds=[], rayonVolant=0, pareBrise=None, oeil=None, volant=None, inclinaison=0, arriere=r(a['ancre_attelage_arriere']['position']), avant=r(a['ancre_attelage']['position']), moteurEn=None, ceinture=0, cabine=None, ferme=d['ferme'])
+            roues=[r(a[n]['position']) for n in R], plancher=d['plancher'], lampe=d.get('lampe'), places=[], plafonds=[], rayonVolant=0, pareBrise=None, oeil=None, volant=None, inclinaison=0, arriere=r(a['ancre_attelage_arriere']['position']), avant=r(a['ancre_attelage']['position']), moteurEn=None, ceinture=0, cabine=None, ferme=d['ferme'])
     return out
 if __name__ == '__main__':
     t = table(); s = '// Fichier produit par assets/blender/garage/modeles_ts.py à partir du manifeste : ne pas retoucher à la main.\n'

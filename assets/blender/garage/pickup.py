@@ -18,7 +18,7 @@ PHARE = (0.625, 2.020, 0.805)
 MOTEUR = (0.0, 1.38, 0.465)
 SIEGE_X = 0.36
 OEIL = (-SIEGE_X, 0.02, 1.420)
-CV = (-SIEGE_X, 0.455, 1.090)
+CV = (-SIEGE_X, 0.437, 1.060)
 INCL = 0.52
 
 
@@ -318,7 +318,7 @@ def habitacle(S):
     fy = lambda z: 0.550 + 0.030 * float(bosse(z, 1.02, 0.08))
     gouttiere_auvent(p, champ, 0.50, 0.735, 0.920, 1.108)
     I = 0.30
-    verser, cadrans, A = instruments(-SIEGE_X, 0.505, 1.045, I, (0.215, 0.088), [('cadran_vitesse', 0.0, 0.0, 0.068), ('cadran_tours', -0.128, 0.0, 0.048), ('cadran_jauges', 0.128, 0.0, 0.048)], limite=lambda x, y, z: baie_av(x, y, z) + 0.045, prof=0.24, fond='creme')
+    verser, cadrans, A = instruments(-SIEGE_X, 0.505, 1.065, I, (0.215, 0.088), [('cadran_vitesse', 0.0, 0.0, 0.068), ('cadran_tours', -0.128, 0.0, 0.048), ('cadran_jauges', 0.128, 0.0, 0.048)], limite=lambda x, y, z: baie_av(x, y, z) + 0.045, prof=0.24, fond='creme')
     verser(p)
     autoradio(p, face_conducteur((0.02, fy(1.05) - 0.002, 1.050)))
     for k, m in enumerate(('noir', 'creme', 'noir', 'creme')):

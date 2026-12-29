@@ -19,7 +19,7 @@ import type { Scene } from '@babylonjs/core/scene';
 import type { InternalTexture } from '@babylonjs/core/Materials/Textures/internalTexture';
 import type { RenderTargetWrapper } from '@babylonjs/core/Engines/renderTargetWrapper';
 const PROF = `uniform highp sampler2D tProf; uniform vec4 uProj; float inv(vec2 u){ return max((textureLod(tProf,u,0.).r*uProj.z+uProj.w-uProj.x)*uProj.y,1e-5); }`;
-Effect.ShadersStore.finitionReleveFragmentShader = `precision highp float; varying vec2 vUV; uniform sampler2D textureSampler; uniform vec4 uPas; ${PROF}
+Effect.ShadersStore.finitionReleveFragmentShader = `precision highp float; varying vec2 vUV; uniform sampler2D textureSampler; uniform vec4 uPas; uniform float uPlafond; ${PROF}
 void main(){
   vec3 c=textureLod(textureSampler,vUV,0.).rgb; float o=0.;
   if(uPas.z>0.){ float w=inv(vUV), z=1./w;
@@ -31,7 +31,7 @@ void main(){
     o*=.16667*(1.-smoothstep(45.,70.,z)); } }
   // seuil adouci : un seuil net dessine une marche dans la brume claire
   // une lampe est bornée d'après la pupille : sinon, la nuit, son halo devient un disque blanc
-  gl_FragColor=vec4(min(c,vec3(27.*pow(uPas.w,2.2)))*smoothstep(uPas.w*.8,uPas.w*1.35,dot(c,vec3(.2126,.7152,.0722))),1.-o); }`;
+  gl_FragColor=vec4(min(c,vec3(uPlafond))*smoothstep(uPas.w*.8,uPas.w*1.35,dot(c,vec3(.2126,.7152,.0722))),1.-o); }`;
 /** Moyenne exacte de seize points : lire un point sur deux laisserait des rayures dans le halo d'une petite lampe. */
 Effect.ShadersStore.finitionReduitFragmentShader = `precision highp float; varying vec2 vUV; uniform sampler2D textureSampler; uniform vec2 uPoint;
 void main(){ vec2 a=uPoint, b=vec2(a.x,-a.y); gl_FragColor=vec4((textureLod(textureSampler,vUV+a,0.).rgb+textureLod(textureSampler,vUV-a,0.).rgb+textureLod(textureSampler,vUV+b,0.).rgb+textureLod(textureSampler,vUV-b,0.).rgb)*.25,1.); }`;
@@ -95,21 +95,21 @@ gl_FragColor=vec4(max(TEXTUREFUNC(textureSampler,posM,0.0).rgb+net*.6,0.),1.);
 }`;
 export class Finition {
   private passes: PostProcess[]; private prof: InternalTexture | null = null;
-  /** réglages lus à chaque image */ exposition = 1; seuil = 1; force = 1; nettete = 0.16; private lissage = 1;
+  /** réglages lus à chaque image */ exposition = 1; seuil = 1; /** éclat le plus fort qu'une source donne au halo */ plafond = 40; /** ampleur du halo, plus forte sous la pluie */ halo = 0.22; force = 1; nettete = 0.16; private lissage = 1;
   constructor(private cam: Camera, scene: Scene) {
     const E = cam.getEngine(), demi = Constants.TEXTURETYPE_HALF_FLOAT, octet = Constants.TEXTURETYPE_UNSIGNED_BYTE, lin = Constants.TEXTURE_BILINEAR_SAMPLINGMODE, cfg = scene.imageProcessingConfiguration;
     const defs = new ImageProcessingConfigurationDefines(); cfg.prepareDefines(defs, true); const uni: string[] = []; PrepareUniformsForImageProcessing(uni, defs);
     const pp = (nom: string, u: string[], t: string[], taille: number, type: number, d: string | null = null, sommet?: string) => { const p = new PostProcess(nom, nom, u, t, taille, null, lin, E, false, d, type, sommet); p.autoClear = false; return p; };
     // « taille » est celle de l'image que la passe reçoit : la précédente dessine donc à cette taille
-    const a = pp('finitionReleve', ['uProj', 'uPas'], ['tProf'], 1, demi), r = pp('finitionReduit', ['uPoint'], [], 0.5, demi), h = pp('finitionFlou', ['uDir'], [], 0.25, demi), v = pp('finitionFlou', ['uDir'], [], 0.25, demi), i = pp('finitionImage', ['uProj', 'uReg', 'uHalo', ...uni], ['tScene', 'tReleve', 'tProf'], 0.25, demi, defs.toString()), c = pp('finitionContour', ['texelSize', 'uNet'], [], 1, octet, null, 'fxaa');
+    const a = pp('finitionReleve', ['uProj', 'uPas', 'uPlafond'], ['tProf'], 1, demi), r = pp('finitionReduit', ['uPoint'], [], 0.5, demi), h = pp('finitionFlou', ['uDir'], [], 0.25, demi), v = pp('finitionFlou', ['uDir'], [], 0.25, demi), i = pp('finitionImage', ['uProj', 'uReg', 'uHalo', ...uni], ['tScene', 'tReleve', 'tProf'], 0.25, demi, defs.toString()), c = pp('finitionContour', ['texelSize', 'uNet'], [], 1, octet, null, 'fxaa');
     this.passes = [a, r, h, v, i, c]; a.autoClear = true;
     const proj = (f: Effect) => { const m = this.cam.getProjectionMatrix().m, n = E.isNDCHalfZRange; f.setFloat4('uProj', m[10]!, 1 / m[14]!, n ? 1 : 2, n ? 0 : -1); f._bindTexture('tProf', this.prof); return m; };
     // la scène est dessinée dans l'entrée de la première passe : on demande que sa profondeur reste lisible
     a.onSizeChangedObservable.add(() => { const t = a.inputTexture as RenderTargetWrapper & { _depthStencilTexture: InternalTexture | null }; if (!t._depthStencilTexture) t.createDepthStencilTexture(0, false, true, 1, Constants.TEXTUREFORMAT_DEPTH24_STENCIL8); t.resolveMSAADepth = this.force > 0; this.prof = t._depthStencilTexture; });
-    a.onApply = (f) => { const m = proj(f); f.setFloat4('uPas', m[0]! * 0.5, m[5]! / m[0]!, this.force, this.seuil); };
+    a.onApply = (f) => { const m = proj(f); f.setFloat4('uPas', m[0]! * 0.5, m[5]! / m[0]!, this.force, this.seuil); f.setFloat('uPlafond', this.plafond); };
     r.onApply = (f) => f.setFloat2('uPoint', 1 / r.width, 1 / r.height);
     h.onApply = (f) => f.setFloat2('uDir', 1 / v.width, 0); v.onApply = (f) => f.setFloat2('uDir', 0, 1 / v.height);
-    i.onApply = (f) => { proj(f); f._bindTexture('tScene', a.inputTexture.texture); f._bindTexture('tReleve', r.inputTexture.texture); f.setFloat4('uReg', 1 / r.width, 1 / r.height, this.force, this.exposition); f.setFloat('uHalo', 0.22); cfg.bind(f); };
+    i.onApply = (f) => { proj(f); f._bindTexture('tScene', a.inputTexture.texture); f._bindTexture('tReleve', r.inputTexture.texture); f.setFloat4('uReg', 1 / r.width, 1 / r.height, this.force, this.exposition); f.setFloat('uHalo', this.halo); cfg.bind(f); };
     c.onApply = (f) => { f.setFloat2('texelSize', 1 / c.width, 1 / c.height); f.setFloat('uNet', this.nettete); };
     for (const p of this.passes) cam.attachPostProcess(p);
   }

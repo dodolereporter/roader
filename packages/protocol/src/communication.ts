@@ -52,6 +52,9 @@ export interface LieuPartage { x: number; z: number; nom: string }
 export type EtatMessage = 'attente' | 'envoye' | 'remis';
 export interface Message { id: string; conv: string; de: string; le: number; texte: string; photo?: PhotoRef; lieu?: LieuPartage; etat: EtatMessage }
 
+/** Qui voit ma place sur sa carte. À portée de vue, on se voit toujours dans le monde. */
+export type PartagePosition = 'tous' | 'amis' | 'personne'; export const PARTAGES: readonly PartagePosition[] = ['tous', 'amis', 'personne'];
+/** Pour qui n'a rien choisi. Un choix fait reste écrit, même s'il est égal à celui-ci. */ export const PARTAGE_DEFAUT: PartagePosition = 'tous';
 export type RaisonSignalement = 'propos' | 'photo' | 'harcelement' | 'autre';
 /** Ce que le client peut demander. Chaque demande reçoit un `ComReponse` portant le même numéro. */
 export type ComDemande =
@@ -67,17 +70,25 @@ export type ComDemande =
   | { k: 'ecrire'; conv: string; texte: string; photo?: string; lieu?: boolean }
   | { k: 'lu'; conv: string }
   | { k: 'couper'; id: string; on: boolean } | { k: 'bloquer'; id: string; on: boolean }
+  | { k: 'partage'; qui: PartagePosition }
+  /** Groupe de route. `p` : destination proposée à tous, en mètres ; null la retire. */
+  | { k: 'route-inviter'; id: string } | { k: 'route-reponse'; de: string; oui: boolean } | { k: 'route-quitter' } | /** montrer sa place à un membre entré sans qu'on l'invite */ { k: 'route-montrer'; id: string } | { k: 'route-trajet'; p: [number, number] | null }
   | { k: 'signaler'; id: string; raison: RaisonSignalement; message?: string };
 export interface ComMsg { n: number; c: ComDemande }
 export interface ComReponse { n: number; ok: boolean; why?: string; data?: unknown }
 
-export interface EtatTelephone { numero: string; contacts: Contact[]; conversations: Conversation[]; messages: Message[]; coupes: { id: string; nom: string }[]; bloques: { id: string; nom: string }[] }
+export interface EtatTelephone { numero: string; contacts: Contact[]; conversations: Conversation[]; messages: Message[]; coupes: { id: string; nom: string }[]; bloques: { id: string; nom: string }[]; /** absent : PARTAGE_DEFAUT */ partage?: PartagePosition }
+/** Personnes qui roulent ensemble et se voient sur la carte. */
+export interface GroupeRoute { id: string; membres: { id: string; nom: string; /** ne voit pas ma place, je ne l'ai pas encore accepté */ cache?: true }[]; trajet?: TrajetRoute }
+export interface TrajetRoute { p: [number, number]; nom: string; /** qui l'a proposé */ par: string }
+export interface InvitationRoute { de: string; nom: string }
 /** Ce que le serveur annonce. */
 export type ComAnnonce =
   | { k: 'tel'; tel: EtatTelephone; barres: number; postes: PosteCb[]; sortis: string[] }
-  | { k: 'gens'; contacts: Contact[]; coupes: EtatTelephone['coupes']; bloques: EtatTelephone['bloques'] }
+  | { k: 'gens'; contacts: Contact[]; coupes: EtatTelephone['coupes']; bloques: EtatTelephone['bloques']; partage?: PartagePosition }
   | { k: 'conv'; conv: Conversation } | { k: 'conv-fin'; id: string }
   | { k: 'message'; m: Message; /** arrivé à l'instant : à signaler */ neuf: boolean }
+  | { k: 'route'; groupe: GroupeRoute | null; invitations: InvitationRoute[] }
   | { k: 'barres'; barres: number }
   | { k: 'dit'; de: string; texte: string }
   | { k: 'cb'; poste: PosteCb }

@@ -1,0 +1,25 @@
+// Ombre des creux du corps : part du ciel vue par chaque sommet, d'après notre seul maillage. creux.mjs corps.json sortie.raw TAILLE
+import { readFileSync, writeFileSync } from 'node:fs';
+const [, , src, dst, T0] = process.argv, d = JSON.parse(readFileSync(src)), T = +T0, nv = d.B.length / 3, ne = d.yeux.p.length / 3;
+const P = Float64Array.from([...d.B, ...d.yeux.p]), tri = Int32Array.from([...d.tri, ...d.yeux.t.map((i) => i + nv)]), n = d.n, haut = Math.max(...Array.from({ length: n }, (_, i) => d.B[i * 3 + 1]));
+const NB = 220, dirs = Array.from({ length: NB }, (_, i) => { const y = 1 - 2 * (i + 0.5) / NB, r = Math.sqrt(1 - y * y), a = i * 2.399963; return [r * Math.cos(a), y, r * Math.sin(a)]; });
+function passe(centre, demi, R, portee, biais) {
+  const som = new Float64Array(n), pds = new Float64Array(n), Z = new Float32Array(R * R), X = new Float64Array(P.length / 3), Y = new Float64Array(P.length / 3), W = new Float64Array(P.length / 3);
+  for (const D of dirs) {
+    const u = Math.abs(D[1]) > 0.9 ? [1, 0, 0] : [0, 1, 0]; let a = [u[1] * D[2] - u[2] * D[1], u[2] * D[0] - u[0] * D[2], u[0] * D[1] - u[1] * D[0]]; const l = Math.hypot(...a); a = a.map((v) => v / l); const b = [D[1] * a[2] - D[2] * a[1], D[2] * a[0] - D[0] * a[2], D[0] * a[1] - D[1] * a[0]];
+    for (let i = 0; i < X.length; i++) { const x = P[i * 3] - centre[0], y = P[i * 3 + 1] - centre[1], z = P[i * 3 + 2] - centre[2]; X[i] = ((x * a[0] + y * a[1] + z * a[2]) / demi + 1) * R / 2; Y[i] = ((x * b[0] + y * b[1] + z * b[2]) / demi + 1) * R / 2; W[i] = x * D[0] + y * D[1] + z * D[2]; }
+    Z.fill(-9);
+    for (let t = 0; t < tri.length; t += 3) { const i = tri[t], j = tri[t + 1], k = tri[t + 2], x0 = Math.max(0, Math.ceil(Math.min(X[i], X[j], X[k]))), x1 = Math.min(R - 1, Math.floor(Math.max(X[i], X[j], X[k]))), y0 = Math.max(0, Math.ceil(Math.min(Y[i], Y[j], Y[k]))), y1 = Math.min(R - 1, Math.floor(Math.max(Y[i], Y[j], Y[k]))); if (x0 > x1 || y0 > y1) continue; const q = (Y[j] - Y[k]) * (X[i] - X[k]) + (X[k] - X[j]) * (Y[i] - Y[k]); if (Math.abs(q) < 1e-9) continue;
+      for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) { const e = ((Y[j] - Y[k]) * (x - X[k]) + (X[k] - X[j]) * (y - Y[k])) / q, f = ((Y[k] - Y[i]) * (x - X[k]) + (X[i] - X[k]) * (y - Y[k])) / q; if (e < 0 || f < 0 || e + f > 1) continue; const w = e * W[i] + f * W[j] + (1 - e - f) * W[k]; if (w > Z[y * R + x]) Z[y * R + x] = w; } }
+    for (let i = 0; i < n; i++) { const c = d.N[i * 3] * D[0] + d.N[i * 3 + 1] * D[1] + d.N[i * 3 + 2] * D[2]; if (c <= 0.02) continue; const x = Math.round(X[i]), y = Math.round(Y[i]); if (x < 0 || y < 0 || x >= R || y >= R) { continue; } const h = Z[y * R + x] - W[i] - biais; pds[i] += c; som[i] += c * (h > 0 ? 1 - Math.exp(-h / portee) * 1 : 1); }
+  }
+  return som.map((s, i) => (pds[i] ? s / pds[i] : 1));
+}
+const tete = passe([0, haut - 0.13, 0.02], 0.21, 760, 0.3, 0.0008), corps = passe([0, haut / 2, 0], haut * 0.62, 1500, 0.12, 0.003);
+const v = tete.map((t, i) => { const k = Math.min(1, Math.max(0, (d.B[i * 3 + 1] - (haut - 0.3)) / 0.05)); return corps[i] * (1 - k) + t * k; });
+// lissage sur les voisins, puis mise à plat dans la peau
+const vo = Array.from({ length: n }, () => new Set()); for (let t = 0; t < d.tri.length; t += 3) for (let a = 0; a < 3; a++) for (let b = 0; b < 3; b++) if (a !== b && d.tri[t + a] < n && d.tri[t + b] < n) vo[d.tri[t + a]].add(d.tri[t + b]);
+let L = v; for (let s = 0; s < 1; s++) L = L.map((x, i) => { let m = 0; for (const w of vo[i]) m += L[w]; return vo[i].size ? x * 0.6 + 0.4 * m / vo[i].size : x; });
+const img = new Float32Array(T * T).fill(-1), t = d.triR; for (let q = 0; q < t.length; q += 3) { const I = [t[q], t[q + 1], t[q + 2]], x = I.map((i) => d.uv[i * 2] * T - 0.5), y = I.map((i) => d.uv[i * 2 + 1] * T - 0.5), g = I.map((i) => L[d.carte[i]]), e = (y[1] - y[2]) * (x[0] - x[2]) + (x[2] - x[1]) * (y[0] - y[2]); if (Math.abs(e) < 1e-12) continue; for (let yy = Math.max(0, Math.floor(Math.min(...y)) - 1); yy <= Math.min(T - 1, Math.max(...y) + 1); yy++) for (let xx = Math.max(0, Math.floor(Math.min(...x)) - 1); xx <= Math.min(T - 1, Math.max(...x) + 1); xx++) { let a = ((y[1] - y[2]) * (xx - x[2]) + (x[2] - x[1]) * (yy - y[2])) / e, b = ((y[2] - y[0]) * (xx - x[2]) + (x[0] - x[2]) * (yy - y[2])) / e, c = 1 - a - b; const dans = a >= 0 && b >= 0 && c >= 0; if (!dans && (img[yy * T + xx] >= 0 || Math.min(a, b, c) < -0.6)) continue; a = Math.max(0, a); b = Math.max(0, b); c = Math.max(0, c); const s = a + b + c; img[yy * T + xx] = (a * g[0] + b * g[1] + c * g[2]) / s; } }
+for (let s = 0; s < 6; s++) { const o = img.slice(); for (let y = 1; y < T - 1; y++) for (let x = 1; x < T - 1; x++) if (o[y * T + x] < 0) { let m = 0, k = 0; for (const w of [-1, 1, -T, T]) if (o[y * T + x + w] >= 0) { m += o[y * T + x + w]; k++; } if (k) img[y * T + x] = m / k; } }
+writeFileSync(dst, Buffer.from(Uint8Array.from(img, (x) => Math.round(255 * (x < 0 ? 1 : Math.min(1, x)))))); const tri2 = [...L].sort((a, b) => a - b); console.log('sommets', n, 'quantiles', [0.01, 0.1, 0.25, 0.5, 0.75].map((q) => tri2[Math.floor(q * n)].toFixed(2)).join(' '));

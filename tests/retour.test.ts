@@ -1,7 +1,7 @@
 /** Sa place est prise à son retour : la personne entre sans attendre, son convoi reparaît tout près, au sec et hors des ponts, et elle retrouve son siège. */
 import { afterAll, afterEach, beforeAll, expect, test, vi } from 'vitest';
 vi.hoisted(() => { process.env.MONDE = 'continent'; delete process.env.RECOLTE; });
-import { periodeTravaux, type Offre, type Pose, type Vec3 } from '@roader/content';
+import { itemDef, periodeTravaux, type ItemKey, type Offre, type Pose, type Vec3 } from '@roader/content';
 import { alongRoad } from '@roader/physics';
 import { actif, annonces, FERRY, FLATS, lieuAutour, nearestRoad, surfaceY, type Road } from '@roader/world';
 import type { Module } from '../apps/server/src/etat.ts';
@@ -113,3 +113,10 @@ test.each([['le passager d’abord', false, 0.7], ['le propriétaire d’abord',
 test('le convoi part en rapatriement gratuit pendant l’attente : le passager resté là n’est plus lié à son siège', async () => {
   const v = await Voyageur.arriver(b.port), y = await Voyageur.arriver(b.port, v.hello.invite), c = convoi(v), u = c[0]!.e.id; await garer(c, routes(17)[16]!); session(v).siege = { module: u, seat: 0 }; session(y).siege = { module: u, seat: 1 }; await y.partir(); const s = await jusqua(() => { const q = P().sessions.get(y.id); return q && !q.liaison && q; }, 'coupé'); s.depart = -1e9; await jusqua(() => !P().sessions.has(y.id), 'libéré'); const de = await absent(v), x = occuper(de[0]!), va = gel(); await revenir(y); await revenir(v); b.placer(v, [D().x, D().y, D().z]); await pause(400); await v.faire({ k: 'ramener', biens: c.map((m) => m.e.id), payer: false }); va(); await pause(500); expect(P().departs.enRoute(u)).toBeTruthy(); await y.partir(); await jusqua(() => !P().sessions.get(y.id)?.liaison, 'coupé'); expect(E().joueurs.get(y.id)!.position!.s!.seat).toBeNull(); oter(x); await v.partir();
 }, 60_000);
+test('un meuble posé contre son fourgon ne le fait pas déménager au redémarrage ; posé en travers, si', async () => {
+  const v = await Voyageur.arriver(b.port); try { const c = convoi(v); await garer(c, routes(3)[2]!); await v.faire({ k: 'descendre' }); const s = c[0]!.e.spec, q = pose(c[0]!.e.id), yaw = 2 * Math.atan2(q.q[1], q.q[3]), T = itemDef('siege_routier' as ItemKey).size, flanc = s.wid / 2 + Math.max(0, s.fender), la = (d: number): Vec3 => { const x = q.p[0] + Math.cos(yaw) * d, z = q.p[2] - Math.sin(yaw) * d; return [x, P().sol([x, q.p[1] + 0.5, z], 1, 2) ?? q.p[1], z]; };
+    const i = E().creerObjet('siege_routier' as ItemKey, v.id, { at: 'main', player: v.id }, '#808080', 'Essai'); P().majObjet(i); P().mettreAPied(P().sessions.get(v.id)!, la(flanc + 1.8)); await pause(300); const ici = la(flanc + T[0] / 2 - 0.03); await v.faire({ k: 'poser', item: i.id, module: null, p: ici, yaw, on: null });
+    expect(i.loc.at).toBe('monde'); const l = i.loc as { p: Vec3 }; const e = pose(c[0]!.e.id).p, avant: Vec3 = [e[0], e[1], e[2]]; for (const m of c) m.e.pose = structuredClone(pose(m.e.id)); expect(P().bloque(c), 'contre la caisse').toBe(false);
+    await v.partir(); await gene.partir(); await b.redemarrer(); await v.entrer(); await gene.entrer(); const d = convoi(v); await reparu(d); expect(plat(pose(d[0]!.e.id).p, avant)).toBeLessThan(0.3); expect(dit(v, /place/)).toBeUndefined();
+    const o = P().sim.obstacles.get(i.id)!; expect(o, 'le meuble est là').toBeTruthy(); const x = o.x, z = o.z; o.x = avant[0]; o.z = avant[2]; expect(P().bloque(d), 'dans la caisse').toBe(true); o.x = x; o.z = z; void l; } finally { await v.partir().catch(() => {}); }
+}, 90_000);

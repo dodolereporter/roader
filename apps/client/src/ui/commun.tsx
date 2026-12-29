@@ -3,6 +3,7 @@ import { IMAGES_FIXES } from './images-fixes.ts';
 import { createContext, useCallback, useContext, useEffect, useId, useRef, useState, useSyncExternalStore, type CSSProperties, type KeyboardEvent, type ReactNode } from 'react';
 import type { ItemEnt, ModuleEnt } from '@roader/content';
 import type { Act, ActResult } from '@roader/protocol';
+import { nomCommande, SIGNES } from './commandes.ts';
 import { retour, settings, ui, type Cadre, type GameApi, type Presente, type Settings, type Sujet, type UiState } from './store.ts';
 
 export const Api = createContext<GameApi>(null!);
@@ -135,12 +136,16 @@ export function enclos(e: KeyboardEvent<HTMLElement>) {
   if (e.key !== 'Tab') return; const ici = e.currentTarget, f = [...ici.querySelectorAll<HTMLElement>('button:not(:disabled):not([tabindex="-1"]),input:not(:disabled),a[href],[tabindex="0"]')].filter((q) => q.offsetParent); if (!f.length) return;
   const a = document.activeElement; if (e.shiftKey && (a === f[0] || a === ici)) { e.preventDefault(); f[f.length - 1]!.focus(); } else if (!e.shiftKey && a === f[f.length - 1]) { e.preventDefault(); f[0]!.focus(); }
 }
+/** Touche ou bouton de cette commande, selon ce que le joueur a en main ; rien quand la manette n'en a pas. */
+/** Une touche ou un bouton dessiné. */
+export function Grave({ n }: { n: string | null }) { return <kbd>{n && SIGNES[n] ? <svg className="signe-pad" viewBox="0 0 16 16" role="img" aria-label={{ '✕': 'croix', '○': 'rond', '□': 'carré', '△': 'triangle' }[n]}><path d={SIGNES[n]} /></svg> : n}</kbd>; }
+export function Cle({ a }: { a: string }) { const m = useUi((s) => s.manette), n = nomCommande(a, m); return n ? <Grave n={n} /> : null; }
 /** Objet sorti de la pochette : `livre` une feuille, `double` le carnet ouvert, `plein` la carte dépliée, `tablette` la planchette posée à côté d'un modèle 3D, `poste` la radio. */
 export function Sheet({ title, sub, shape = 'livre', children, foot, onglets, onClose, vitrine }: { title: string; sub?: ReactNode; shape?: 'livre' | 'double' | 'plein' | 'tablette' | 'poste'; children: ReactNode; foot?: ReactNode; /** intercalaires, collés à la tranche */ onglets?: ReactNode; onClose?(): void; /** à côté de la planche : le vrai modèle et son étiquette */ vitrine?: ReactNode }) {
   const ref = useRef<HTMLDivElement>(null), id = useId(), fermer = useFermer(), close = onClose ?? fermer;
   useEffect(() => { const s = ref.current; (s?.querySelector<HTMLElement>('[data-premier]:not(:disabled)') ?? s)?.focus({ preventScroll: true }); }, []);
   return <div className={`pose pose-${shape}${vitrine ? ' avec-vitrine' : ''}`} role="dialog" aria-labelledby={id} tabIndex={-1} ref={ref} onKeyDown={enclos}><section className={`sheet ${shape}`}>
-    <header><div className="pan"><h2 id={id}>{title}</h2>{sub && <p>{sub}</p>}</div><Btn kind="nu" className="sortie" aria-label={retour.vers ? 'Retour' : 'Fermer'} onClick={close}><kbd>Échap</kbd><Icon n={retour.vers ? 'revenir' : 'fermer'} /></Btn><Filets /></header>
+    <header><div className="pan"><h2 id={id}>{title}</h2>{sub && <p>{sub}</p>}</div><Btn kind="nu" className="sortie" aria-label={retour.vers ? 'Retour' : 'Fermer'} onClick={close}><Cle a="retour" /><Icon n={retour.vers ? 'revenir' : 'fermer'} /></Btn><Filets /></header>
     {onglets}<div className="corps">{children}</div>{foot && <footer>{foot}</footer>}
   </section>{vitrine}</div>;
 }
@@ -153,13 +158,13 @@ export const manque = (me: { credits: number; mat: number } | null, c: { credits
 // ---------------------------------------------------------------- vrais modèles du jeu
 /** Place laissée au modèle 3D. Le jeu y cadre ce qu'on lui montre ; ici on ne fait que tourner et approcher. */
 export function Scene3D({ children, aide = 'Glisser pour tourner, molette pour approcher', onViser, onToucher }: { children?: ReactNode; aide?: string | null; /** souris au-dessus du modèle, ou null dès qu'elle le quitte */ onViser?(x: number | null, y: number): void; /** appui bref, sans glisser */ onToucher?(x: number, y: number): void }) {
-  const api = useApi(), ref = useRef<HTMLDivElement>(null), pts = useRef(new Map<number, [number, number]>()), touch = useUi((s) => s.touch), [vu, setVuRaw] = useState(() => { try { return !!onToucher && !!localStorage.getItem('roader.aide'); } catch { return false; } }), setVu = (v: boolean) => { if (vu === v) return; setVuRaw(v); if (onToucher) try { localStorage.setItem('roader.aide', '1'); } catch { /* stockage refusé */ } }; // la consigne ne sert qu'une fois
+  const api = useApi(), ref = useRef<HTMLDivElement>(null), pts = useRef(new Map<number, [number, number]>()), touch = useUi((s) => s.touch), manette = useUi((s) => s.manette), [vu, setVuRaw] = useState(() => { try { return !!onToucher && !!localStorage.getItem('roader.aide'); } catch { return false; } }), setVu = (v: boolean) => { if (vu === v) return; setVuRaw(v); if (onToucher) try { localStorage.setItem('roader.aide', '1'); } catch { /* stockage refusé */ } }; // la consigne ne sert qu'une fois
   useEffect(() => { const e = ref.current!, w = (v: WheelEvent) => { v.preventDefault(); api.zoomer(Math.exp(v.deltaY * 0.0012)); }; e.addEventListener('wheel', w, { passive: false }); return () => e.removeEventListener('wheel', w); }, [api]);
   const parti = useRef<{ x: number; y: number; loin: boolean } | null>(null), fin = (e: React.PointerEvent) => { pts.current.delete(e.pointerId); };
   return <div className="scene3d" ref={ref} onPointerDown={(e) => { if (e.target !== e.currentTarget) return; e.currentTarget.setPointerCapture(e.pointerId); pts.current.set(e.pointerId, [e.clientX, e.clientY]); parti.current = { x: e.clientX, y: e.clientY, loin: pts.current.size > 1 }; }}
     onPointerMove={(e) => { const m = pts.current, a = m.get(e.pointerId); if (!a) { if (e.pointerType === 'mouse') onViser?.(e.target === e.currentTarget ? e.clientX : null, e.clientY); return; } { const q = parti.current; if (q && Math.hypot(e.clientX - q.x, e.clientY - q.y) > 6) { if (!q.loin) onViser?.(null, 0); q.loin = true; setVu(true); } } const o = [...m].find(([i]) => i !== e.pointerId)?.[1], b: [number, number] = [e.clientX, e.clientY]; m.set(e.pointerId, b);
       if (o) { const d0 = Math.hypot(a[0] - o[0], a[1] - o[1]), d1 = Math.hypot(b[0] - o[0], b[1] - o[1]); if (d0 > 10 && d1 > 10) api.zoomer(d0 / d1); } else api.tourner(b[0] - a[0], b[1] - a[1]); }}
-    onPointerLeave={() => onViser?.(null, 0)} onPointerUp={(e) => { const q = parti.current; if (pts.current.has(e.pointerId) && q && !q.loin && onToucher) { setVu(true); onToucher(e.clientX, e.clientY); } parti.current = null; fin(e); }} onPointerCancel={fin} onLostPointerCapture={fin}>{children}{aide && !vu && <p className="scene-aide">{touch && !onToucher ? 'Glisser pour tourner, pincer pour approcher' : aide}</p>}</div>;
+    onPointerLeave={() => onViser?.(null, 0)} onPointerUp={(e) => { const q = parti.current; if (pts.current.has(e.pointerId) && q && !q.loin && onToucher) { setVu(true); onToucher(e.clientX, e.clientY); } parti.current = null; fin(e); }} onPointerCancel={fin} onLostPointerCapture={fin}>{children}{aide && !vu && <p className="scene-aide">{manette !== null ? `Manche droit pour tourner, ${nomCommande('arriere', manette)} et ${nomCommande('avant', manette)} pour approcher` : touch && !onToucher ? 'Glisser pour tourner, pincer pour approcher' : aide}</p>}</div>;
 }
 /** Montre un modèle tant que l'écran est ouvert ; le range ensuite. */
 export function usePresenter(p: Presente | null) {

@@ -306,7 +306,7 @@ function degager(p: Partie, s: Session): Suite {
   if (route || chaussee(poses[0]!.p)) return 'Convoi replacé sur la route'; return `Aucune place sur une route près d’ici : votre convoi est à ${airesParDistance(poses[0]!.p)[0]!.label}`;
 }
 function rejoindre(p: Partie, s: Session, id: string): Suite {
-  const o = p.sessions.get(id); if (!o?.liaison || o === s) return refuser('Ce joueur n’est pas là'); if (!s.f.friends.includes(id)) refuser('Il faut être amis : partagez votre lien d’invitation'); if (s.siege && p.vitesse(s.siege.module) > 1.5) refuser('Arrêtez-vous d’abord'); lacherAutrui(p, s);
+  const o = p.sessions.get(id); if (!o?.liaison || o === s) return refuser('Ce joueur n’est pas là'); if (!s.f.friends.includes(id)) refuser('Il faut être amis : partagez votre lien d’invitation'); if (!p.partage.voit(s.f.id, id)) refuser(`${o.f.name} ne partage pas sa position`); if (s.siege && p.vitesse(s.siege.module) > 1.5) refuser('Arrêtez-vous d’abord'); lacherAutrui(p, s);
   const w = p.posMonde(o), pos = p.positionDe(s); p.exiger(w); p.chargerSol(w); const m = o.siege ? p.etat.modules.get(o.siege.module) : null; let siege = -1;
   if (m && p.droit(s.f.id, m)) for (const q of p.corps(m.e.id)!.lay.seats) if (!q.driver && !p.occupant(m.e.id, q.id)) { siege = q.id; break; }
   if (siege < 0 && m && p.vitesse(m.e.id) > 1.5) refuser(`Plus de place à bord. Attendez que ${o.f.name} s’arrête`);

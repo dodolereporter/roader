@@ -4,29 +4,32 @@
  */
 import { randomInt } from 'node:crypto';
 import { isBox, isCar, type Vec3 } from '@roader/content';
-import { APPEL, APPEL_MS, CANAL_DEPART, CANAUX, CB_TENUE_MS, CONTACTS_MAX, DIRE_MAX, forceCb, GARDE, GROUPE_MAX, NOM_GROUPE_MAX, porteeCb, PORTEE_CLOISON, PORTEE_DEUX_CLOISONS, PORTEE_NUMERO, PORTEE_VOIX, SMS_MAX, trameDescendante, VOIX, VOIX_FIN, VOIX_TRAME_MAX, CODEC, type ComAnnonce, type ComDemande, type ComReponse, type Conversation, type EtatTelephone, type LieuPartage, type Message, type PosteCb, type RadioLine, type RaisonSignalement } from '@roader/protocol';
+import { APPEL, APPEL_MS, CANAL_DEPART, CANAUX, CB_TENUE_MS, CONTACTS_MAX, DIRE_MAX, forceCb, GARDE, GROUPE_MAX, NOM_GROUPE_MAX, PARTAGE_DEFAUT, PARTAGES, porteeCb, PORTEE_CLOISON, PORTEE_DEUX_CLOISONS, PORTEE_NUMERO, PORTEE_VOIX, SMS_MAX, trameDescendante, VOIX, VOIX_FIN, VOIX_TRAME_MAX, CODEC, type ComAnnonce, type ComDemande, type ComReponse, type Conversation, type EtatTelephone, type LieuPartage, type Message, type PartagePosition, type PosteCb, type RadioLine, type RaisonSignalement } from '@roader/protocol';
 import { FLATS } from '@roader/world';
 import type { Requete } from './bd.ts';
 import { nouvelId } from './etat.ts';
 import type { PhotoSaine } from './jpeg.ts';
 import type { Partie, Session } from './partie.ts';
 import { barres } from './reseau.ts';
+import { Routes } from './equipage.ts';
 import { Refus, refuser, texte } from './valide.ts';
 
-interface Tel { numero: string; contacts: Set<string>; coupes: Set<string>; bloques: Set<string> }
+interface Tel { numero: string; contacts: Set<string>; coupes: Set<string>; bloques: Set<string>; /** qui voit ma position ; absent : PARTAGE_DEFAUT */ partage?: PartagePosition }
+type DonneesTel = { contacts: string[]; coupes: string[]; bloques: string[]; partage?: PartagePosition };
+const ecrit = (t: Tel): DonneesTel => ({ contacts: [...t.contacts], coupes: [...t.coupes], bloques: [...t.bloques], ...(t.partage && { partage: t.partage }) });
 /** `vu` : la conversation est déjà apparue sur ce téléphone. */
 interface Conv { id: string; nom: string; groupe: boolean; membres: Record<string, { depuis: number; vu: boolean; lu: number }>; maj: number; messages: Msg[] }
 interface Msg { id: string; conv: string; de: string; le: number; texte: string; photo?: { id: string; w: number; h: number }; lieu?: LieuPartage; /** a trouvé du réseau */ parti: boolean; remis: string[]; /** ne leur arrivera jamais : blocage au moment de la remise */ perdu: string[] }
 interface Photo { id: string; auteur: string; le: number; w: number; h: number; utile: boolean }
 /** Téléphone d'une partie à la corbeille. */
-export interface CopieCom { tel: { numero: string; contacts: string[]; coupes: string[]; bloques: string[] } | null; convs: Conv[]; ailleurs: { j: string; l: (typeof LISTES)[number][] }[] }
+export interface CopieCom { tel: DonneesTel & { numero: string } | null; convs: Conv[]; ailleurs: { j: string; l: (typeof LISTES)[number][] }[] }
 const LISTES = ['contacts', 'coupes', 'bloques'] as const;
 export interface Fil { json(k: 'com', m: ComAnnonce): void; json(k: 'comres', m: ComReponse): void; octets(t: Uint8Array): void }
 interface Present { s: Session; fil: Fil; ouvert: boolean; barres: number; sorti: boolean; seaux: Map<string, { v: number; t: number }>; /** derniers mots reçus, pour un éventuel signalement ; perdus au départ */ entendus: { de: string; texte: string; le: number }[] }
 interface Prise { module: string; canal: number; debut: number; dernier: number; coupe: boolean }
 
 /** Seaux de débit : réserve, puis regain par seconde. */
-const DEBITS = { demande: [30, 6], dire: [4, 0.5], ecrire: [8, 0.7], numero: [6, 0.1], signaler: [4, 0.01], photo: [8, 0.02], trames: [40, 55], octets: [16_000, 12_000] } as const;
+const DEBITS = { demande: [30, 6], dire: [4, 0.5], ecrire: [8, 0.7], numero: [6, 0.1], route: [8, 0.2], signaler: [4, 0.01], photo: [8, 0.02], trames: [40, 55], octets: [16_000, 12_000] } as const;
 const JOUR = 86_400_000, ATTENTE_MAX = 20, CONVS_MAX = 60, SILENCE_MS = 700, LISTE_MS = 200, SIGNALEMENT_JOURS = 180;
 const LEGERES = new Set<ComDemande['k']>(['bonjour', 'dire', 'sortir', 'numero', 'lu', 'cb']);
 const dist = (a: Vec3, b: Vec3) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
@@ -39,12 +42,13 @@ export class Communication {
   private parNumero = new Map<string, string>(); private de = new Map<string, Set<Conv>>(); private postes = new Map<string, { allume: boolean; canal: number; volume: number }>(); private antennes = new Map<string, string>();
   private prises = new Map<string, Prise>(); private listes = new Map<string, { t: number; l: { p: Present; canal: number; force: number }[] }>(); private demandes = new Map<string, number>(); private signalees = new Set<string>(); /** ceux pour qui quelque chose attend peut-être le réseau */ private attendus = new Set<string>();
   private sales = { tels: new Set<string>(), convs: new Set<string>(), messages: new Map<string, Msg>(), postes: new Set<string>(), messagesMorts: new Set<string>(), convsMortes: new Set<string>(), photosMortes: new Set<string>() }; private neufs: Requete[] = []; /** numéro du dernier effacement à attendre, 0 quand les fiches sont écrites */ private apresEtat = 0; private effacements = 0; private encours: Promise<void> | null = null; private purge = 0; /** parties à la corbeille : leurs photos attendent, sans que personne ne les voie */ readonly cachees = new Set<string>();
+  readonly routes = new Routes(this);
   constructor(public p: Partie) { parPartie.set(p, this); }
 
   // -------------------------------------------------------------- lecture et sauvegarde
   async charger() {
     const bd = this.p.etat.bd; for (const r of await bd.lire<{ joueur: string }>('select joueur from corbeille')) this.cachees.add(r.joueur);
-    for (const r of await bd.lire<{ joueur: string; numero: string; donnees: { contacts: string[]; coupes: string[]; bloques: string[] } }>('select * from telephones')) { this.tels.set(r.joueur, { numero: r.numero, contacts: new Set(r.donnees.contacts), coupes: new Set(r.donnees.coupes), bloques: new Set(r.donnees.bloques) }); this.parNumero.set(r.numero, r.joueur); }
+    for (const r of await bd.lire<{ joueur: string; numero: string; donnees: DonneesTel }>('select * from telephones')) { this.tels.set(r.joueur, { numero: r.numero, contacts: new Set(r.donnees.contacts), coupes: new Set(r.donnees.coupes), bloques: new Set(r.donnees.bloques), ...(PARTAGES.includes(r.donnees.partage!) && { partage: r.donnees.partage }) }); this.parNumero.set(r.numero, r.joueur); }
     for (const r of await bd.lire<{ id: string; maj: string | number; donnees: Pick<Conv, 'nom' | 'groupe' | 'membres'> }>('select * from conversations')) this.indexer({ id: r.id, maj: Number(r.maj), ...r.donnees, messages: [] });
     for (const r of await bd.lire<{ id: string; conversation: string; auteur: string; le: string | number; donnees: Omit<Msg, 'id' | 'conv' | 'de' | 'le'> }>('select * from messages order by le, id')) this.convs.get(r.conversation)?.messages.push({ ...r.donnees, id: r.id, conv: r.conversation, de: r.auteur, le: Number(r.le) });
     for (const r of await bd.lire<{ id: string; auteur: string; le: string | number; largeur: number; hauteur: number }>('select id, auteur, le, largeur, hauteur from photos')) this.photos.set(r.id, { id: r.id, auteur: r.auteur, le: Number(r.le), w: r.largeur, h: r.hauteur, utile: false });
@@ -62,7 +66,7 @@ export class Communication {
     // les messages d'une partie effacée ne s'en vont qu'une fois leur copie écrite à la corbeille
     if (this.apresEtat) { const n = this.apresEtat; await this.p.etat.sauver(); if (this.apresEtat === n) this.apresEtat = 0; return this.sauver(); } // en cas de panne, personne ne passe devant
     const s = this.sales, lots: Requete[] = [], neufs = this.neufs, json = (t: string, cols: string, l: unknown[], suite: string) => { if (l.length) lots.push({ sql: `insert into ${t} select * from jsonb_to_recordset($1::text::jsonb) as t(${cols}) ${suite}`, params: [JSON.stringify(l)] }); }, oter = (t: string, l: Set<string>) => { if (l.size) lots.push({ sql: `delete from ${t} where id in (select jsonb_array_elements_text($1::text::jsonb))`, params: [JSON.stringify([...l])] }); };
-    json('telephones', 'joueur text, numero text, donnees jsonb', [...s.tels].sort().map((id) => { const t = this.tels.get(id)!; return { joueur: id, numero: t.numero, donnees: { contacts: [...t.contacts], coupes: [...t.coupes], bloques: [...t.bloques] } }; }), 'on conflict (joueur) do update set donnees = excluded.donnees, numero = excluded.numero');
+    json('telephones', 'joueur text, numero text, donnees jsonb', [...s.tels].sort().map((id) => { const t = this.tels.get(id)!; return { joueur: id, numero: t.numero, donnees: ecrit(t) }; }), 'on conflict (joueur) do update set donnees = excluded.donnees, numero = excluded.numero');
     json('conversations', 'id text, maj bigint, donnees jsonb', [...s.convs].sort().flatMap((id) => { const c = this.convs.get(id); return c ? [{ id, maj: c.maj, donnees: { nom: c.nom, groupe: c.groupe, membres: c.membres } }] : []; }), 'on conflict (id) do update set maj = excluded.maj, donnees = excluded.donnees');
     json('messages', 'id text, conversation text, auteur text, le bigint, donnees jsonb', [...s.messages.values()].filter((m) => this.convs.has(m.conv) && !s.messagesMorts.has(m.id)).map(({ id, conv, de, le, ...donnees }) => ({ id, conversation: conv, auteur: de, le, donnees })), 'on conflict (id) do update set donnees = excluded.donnees');
     json('postes_cb', 'module text, donnees jsonb', [...s.postes].sort().map((module) => ({ module, donnees: this.postes.get(module) })), 'on conflict (module) do update set donnees = excluded.donnees');
@@ -86,18 +90,18 @@ export class Communication {
   arrivee(s: Session, fil: Fil) { this.presents.set(s.f.id, { s, fil, ouvert: false, barres: -1, sorti: false, seaux: new Map(), entendus: [] }); }
   depart(id: string, fil: Fil) { const q = this.presents.get(id); if (!q || q.fil !== fil) return; this.presents.delete(id); this.prises.delete(id); this.listes.clear(); if (q.sorti) this.tous({ k: 'sorti', id, on: false }); }
   /** S'est-on servi du téléphone : quelqu'un au carnet, bloqué, ou une conversation. */
-  sert(id: string) { const t = this.tels.get(id); return !!t && t.contacts.size + t.coupes.size + t.bloques.size > 0 || !!this.de.get(id)?.size; }
+  sert(id: string) { const t = this.tels.get(id); return !!t && (t.contacts.size + t.coupes.size + t.bloques.size > 0 || !!t.partage) || !!this.de.get(id)?.size; }
   /** Reste-t-il quoi que ce soit d'elle : numéro, conversation, message, photo ? */
   reste(id: string) { return this.tels.has(id) || !!this.de.get(id)?.size || [...this.convs.values()].some((c) => c.messages.some((m) => m.de === id)) || [...this.photos.values()].some((f) => f.auteur === id && !this.signalees.has(f.id)); }
   /** Ce qu'`effacer` va retirer. La conversation part entière : à deux, elle disparaît aussi chez l'autre. */
   copier(id: string): CopieCom {
-    const t = this.tels.get(id); return structuredClone({ tel: t ? { numero: t.numero, contacts: [...t.contacts], coupes: [...t.coupes], bloques: [...t.bloques] } : null, convs: [...this.convsDe(id)], ailleurs: [...this.tels].flatMap(([j, o]) => { const l = LISTES.filter((k) => o[k].has(id)); return l.length ? [{ j, l }] : []; }) });
+    const t = this.tels.get(id); return structuredClone({ tel: t ? { numero: t.numero, ...ecrit(t) } : null, convs: [...this.convsDe(id)], ailleurs: [...this.tels].flatMap(([j, o]) => { const l = LISTES.filter((k) => o[k].has(id)); return l.length ? [{ j, l }] : []; }) });
   }
   /** Rend ce que `copier` a gardé. Se répète sans rien doubler. Tout ce qui attendait doit déjà être écrit. */
   rendre(id: string, c: CopieCom) {
     this.cachees.delete(id); const la = (k: string) => !this.p.etat.parti(k); c = structuredClone(c);
-    if (c.tel) { const v = this.tels.get(id), libre = !this.parNumero.has(c.tel.numero), t = v ?? this.tel(id); if (!v && libre) { this.parNumero.delete(t.numero); t.numero = c.tel.numero; this.parNumero.set(t.numero, id); } for (const k of LISTES) for (const q of c.tel[k]) if (la(q)) t[k].add(q); this.sales.tels.add(id); }
-    for (const { j, l } of c.ailleurs) { const o = this.tels.get(j); if (!o || !la(j)) continue; for (const k of l) o[k].add(id); this.sales.tels.add(j); if (this.presents.has(j)) this.direGens(j); }
+    if (c.tel) { const v = this.tels.get(id), libre = !this.parNumero.has(c.tel.numero), t = v ?? this.tel(id); if (!v && libre) { this.parNumero.delete(t.numero); t.numero = c.tel.numero; this.parNumero.set(t.numero, id); } for (const k of LISTES) for (const q of c.tel[k]) if (la(q)) t[k].add(q); if (c.tel.partage) t.partage = c.tel.partage; this.secret = null; this.sales.tels.add(id); }
+    for (const { j, l } of c.ailleurs) { const o = this.tels.get(j); if (!o || !la(j)) continue; for (const k of l) o[k].add(id); this.secret = null; this.sales.tels.add(j); if (this.presents.has(j)) this.direGens(j); }
     for (const v of c.convs) {
       let q = this.convs.get(v.id); const neuve = !q; if (!q) { const membres = Object.fromEntries(Object.entries(v.membres).filter(([k]) => la(k))); if (Object.keys(membres).length < (v.groupe ? 1 : 2)) continue; q = this.indexer({ ...v, membres, messages: [] }); } else if (!q.membres[id] && v.membres[id]) { q.membres[id] = v.membres[id]; this.convsDe(id).add(q); }
       const vus = new Set(q.messages.map((m) => m.id)), plus = v.messages.filter((m) => !vus.has(m.id) && (neuve ? la(m.de) : m.de === id)); q.messages = [...q.messages, ...plus].sort((a, b) => a.le - b.le); this.sales.convs.add(q.id); for (const m of plus) this.sales.messages.set(m.id, m);
@@ -109,7 +113,7 @@ export class Communication {
   oublierPhotos(id: string) { this.cachees.delete(id); for (const f of [...this.photos.values()]) if (f.auteur === id && !this.signalees.has(f.id)) this.oterPhoto(f); }
   /** Partie effacée : numéro, contacts et messages écrits s'en vont, les photos aussi si rien n'attend à la corbeille. Un signalement garde sa durée propre. */
   effacer(id: string) {
-    this.apresEtat = ++this.effacements; this.presents.delete(id); this.prises.delete(id); this.listes.clear(); this.attendus.delete(id); this.appels.delete(id); for (const k of this.demandes.keys()) if (k.split('|').includes(id)) this.demandes.delete(k);
+    this.apresEtat = ++this.effacements; this.secret = null; this.routes.effacer(id); this.presents.delete(id); this.prises.delete(id); this.listes.clear(); this.attendus.delete(id); this.appels.delete(id); for (const k of this.demandes.keys()) if (k.split('|').includes(id)) this.demandes.delete(k);
     for (const c of [...this.convsDe(id)]) { for (const m of c.messages) if (m.de === id) this.sales.messagesMorts.add(m.id); c.messages = c.messages.filter((m) => m.de !== id); delete c.membres[id]; if (Object.keys(c.membres).length < (c.groupe ? 1 : 2)) { this.convs.delete(c.id); this.sales.convsMortes.add(c.id); for (const m of Object.keys(c.membres)) { this.convsDe(m).delete(c); this.vers(m, { k: 'conv-fin', id: c.id }); } } else { this.sales.convs.add(c.id); this.revoir(c); } } this.de.delete(id);
     for (const c of this.convs.values()) for (const m of c.messages) if (m.de === id) { this.sales.messagesMorts.add(m.id); c.messages = c.messages.filter((q) => q !== m); }
     if (!this.cachees.has(id)) this.oublierPhotos(id);
@@ -120,7 +124,7 @@ export class Communication {
     let t = this.tels.get(id); if (t) return t; let numero = ''; do numero = String(randomInt(10_000_000, 100_000_000)); while (this.parNumero.has(numero));
     t = { numero, contacts: new Set(), coupes: new Set(), bloques: new Set() }; this.tels.set(id, t); this.parNumero.set(numero, id); this.sales.tels.add(id); return t;
   }
-  private nom(id: string) { return this.p.etat.joueurs.get(id)?.name ?? 'Un voyageur'; }
+  nom(id: string) { return this.p.etat.joueurs.get(id)?.name ?? 'Un voyageur'; }
   private vers(id: string, m: ComAnnonce) { const q = this.presents.get(id); if (q?.ouvert) q.fil.json('com', m); }
   private tous(m: ComAnnonce) { for (const q of this.presents.values()) if (q.ouvert) q.fil.json('com', m); }
   private pos(q: Present) { return this.p.posMonde(q.s); }
@@ -128,6 +132,11 @@ export class Communication {
   private prend(q: Present, k: keyof typeof DEBITS, n = 1) { const [max, regain] = DEBITS[k], t = performance.now(), s = q.seaux.get(k) ?? { v: max, t }; s.v = Math.min(max, s.v + (t - s.t) / 1000 * regain); s.t = t; q.seaux.set(k, s); if (s.v < n) return false; s.v -= n; return true; }
   /** Un blocage vaut dans les deux sens : ni l'un ni l'autre ne se parle ni ne s'entend. */
   bloque(a: string, b: string) { return !!this.tels.get(a)?.bloques.has(b) || !!this.tels.get(b)?.bloques.has(a); }
+  /** Quelqu'un cache-t-il sa place, ou bloque-t-il quelqu'un ? Sinon, rien à vérifier à chaque instantané. */
+  private secret: boolean | null = null;
+  discret() { if (this.secret === null) { this.secret = PARTAGE_DEFAUT !== 'tous'; for (const t of this.tels.values()) if ((t.partage ?? 'tous') !== 'tous' || t.bloques.size) { this.secret = true; break; } } return this.secret; }
+  partage(id: string): PartagePosition { return this.tels.get(id)?.partage ?? PARTAGE_DEFAUT; }
+  contact(de: string, qui: string) { return !!this.tels.get(de)?.contacts.has(qui); }
   private sourd(ecoute: string, parle: string) { return this.bloque(ecoute, parle) || !!this.tels.get(ecoute)?.coupes.has(parle); }
 
   // -------------------------------------------------------------- proximité
@@ -146,10 +155,12 @@ export class Communication {
     if (!a.allume || !b.allume || a.canal !== b.canal) return 0; const x = this.p.corps(a.module), y = this.p.corps(b.module); if (!x || !y) return 0;
     const p = this.p.sim.pose(x).p, q = this.p.sim.pose(y).p; return forceCb(dist(p, q), porteeCb({ antenne: a.antenne, y: p[1] }, { antenne: b.antenne, y: q[1] }));
   }
+  /** Une réception exacte dirait la distance : de qui ne partage pas sa place, on n'entend que cinq qualités. */
+  private jauge(ecoute: string, parle: string, f: number) { return this.p.partage.voit(ecoute, parle) ? f : Math.ceil(f * 5) / 5; }
   /** Message radio tout fait : par la CB depuis un véhicule, de vive voix sinon. */
   private appels = new Map<string, number>();
   radio(s: Session, text: RadioLine) {
-    const id = s.f.id, p = this.p.posMonde(s), mien = this.posteDe(s), dire = (o: Session, force: number, voie: 'cb' | 'voix') => o.liaison?.envoyer('ev', { k: 'radio', from: id, text, p, force, voie, ...(general && voie === 'cb' ? { canal: mien!.canal } : {}) }), general = text === APPEL;
+    const id = s.f.id, p = this.p.posMonde(s), mien = this.posteDe(s), dire = (o: Session, force: number, voie: 'cb' | 'voix') => o.liaison?.envoyer('ev', { k: 'radio', from: id, text, ...((o === s || voie === 'voix' || this.p.partage.voit(o.f.id, id)) && { p }), force: this.jauge(o.f.id, id, force), voie, ...(general && voie === 'cb' ? { canal: mien!.canal } : {}) }), general = text === APPEL;
     if (mien && !mien.allume) refuser('La CB est éteinte');
     if (general) { if (!mien) refuser('L’appel général part de la CB, depuis un véhicule'); const t = performance.now(), n = APPEL_MS - (t - (this.appels.get(id) ?? -1e9)); if (n > 0) refuser(`Laissez le temps de répondre : ${Math.ceil(n / 1000)} s`); this.appels.set(id, t); }
     for (const o of this.p.sessions.values()) {
@@ -185,7 +196,7 @@ export class Communication {
       if (o === q || !o.ouvert || this.sourd(o.s.f.id, id)) continue; const leur = this.posteDe(o.s); if (!leur || leur.module === poste.module) continue; const f = this.liaison(poste, leur); if (f <= 0) continue;
       // un poste qui émet n'entend rien ; entre deux voix qui se couvrent, la plus forte l'emporte
       let couvert = false; for (const [k, x] of this.prises) if (k !== id && !x.coupe && t - x.dernier < SILENCE_MS && (x.module === leur.module || !this.bloque(k, o.s.f.id) && this.liaison(this.poste(x.module), leur) > f)) couvert = true; if (couvert) continue;
-      l.push({ p: o, canal: VOIX.cb, force: f }); pris.add(o);
+      l.push({ p: o, canal: VOIX.cb, force: this.jauge(o.s.f.id, id, f) }); pris.add(o);
     }
     for (const o of this.proches(q)) if (!pris.has(o)) l.push({ p: o, canal: VOIX.proche, force: 1 }); if (!muet) this.listes.set(id, { t, l }); return l;
   }
@@ -196,8 +207,9 @@ export class Communication {
   private lisible(m: Msg, c: Conv, pour: string) { const q = c.membres[pour]; return !!q && m.le >= q.depuis && (m.de === pour || m.remis.includes(pour)); }
   private gens(l: Iterable<string>) { return [...l].map((id) => ({ id, nom: this.nom(id) })); }
   private carnet(t: Tel) { return this.gens(t.contacts).map((c) => ({ ...c, numero: this.tels.get(c.id)?.numero ?? '' })).sort((a, b) => a.nom.localeCompare(b.nom, 'fr')); }
-  private etatTel(id: string): EtatTelephone { const t = this.tel(id), l = [...this.convsDe(id)].filter((c) => c.membres[id]?.vu); return { numero: t.numero, contacts: this.carnet(t), conversations: l.map((c) => this.vueConv(c, id)), messages: l.flatMap((c) => c.messages.filter((m) => this.lisible(m, c, id)).slice(-60).map((m) => this.vueMessage(m, id))), coupes: this.gens(t.coupes), bloques: this.gens(t.bloques) }; }
-  private direGens(id: string) { const t = this.tel(id); this.sales.tels.add(id); this.vers(id, { k: 'gens', contacts: this.carnet(t), coupes: this.gens(t.coupes), bloques: this.gens(t.bloques) }); }
+  private etatTel(id: string): EtatTelephone { const t = this.tel(id), l = [...this.convsDe(id)].filter((c) => c.membres[id]?.vu); return { numero: t.numero, contacts: this.carnet(t), conversations: l.map((c) => this.vueConv(c, id)), messages: l.flatMap((c) => c.messages.filter((m) => this.lisible(m, c, id)).slice(-60).map((m) => this.vueMessage(m, id))), coupes: this.gens(t.coupes), bloques: this.gens(t.bloques), ...(t.partage && { partage: t.partage }) }; }
+  private direGens(id: string) { const t = this.tel(id); this.secret = null; this.sales.tels.add(id); this.vers(id, { k: 'gens', contacts: this.carnet(t), coupes: this.gens(t.coupes), bloques: this.gens(t.bloques), ...(t.partage && { partage: t.partage }) }); }
+  direRoute(id: string) { this.vers(id, { k: 'route', groupe: this.routes.vue(id), invitations: this.routes.invitations(id) }); }
   private montrer(c: Conv, id: string) { const m = c.membres[id]; if (!m) return; if (!m.vu) { m.vu = true; this.sales.convs.add(c.id); } this.vers(id, { k: 'conv', conv: this.vueConv(c, id) }); }
 
   // -------------------------------------------------------------- téléphone : réseau
@@ -215,7 +227,7 @@ export class Communication {
   }
   private capter(q: Present) { const b = barres(this.pos(q)); if (b !== q.barres) { q.barres = b; this.vers(q.s.f.id, { k: 'barres', barres: b }); } }
   /** Deux fois par seconde : réseau de chacun, messages en route, purge horaire. */
-  battre() { for (const q of this.presents.values()) if (q.ouvert) this.capter(q); for (const q of this.presents.values()) this.acheminer(q); if (Date.now() - this.purge > 3_600_000) this.purger(); }
+  battre() { for (const q of this.presents.values()) if (q.ouvert) this.capter(q); for (const q of this.presents.values()) this.acheminer(q); if (Date.now() - this.purge > 3_600_000) { this.purger(); this.routes.passer(); } }
 
   // -------------------------------------------------------------- photos
   /** `null` si le dépôt est refusé pour excès. Le fichier a déjà été contrôlé et reconstruit. */
@@ -243,7 +255,7 @@ export class Communication {
   private faire(q: Present, d: ComDemande): unknown {
     const id = q.s.f.id, t = this.tel(id), maintenant = Date.now();
     switch (d.k) {
-      case 'bonjour': { q.ouvert = true; q.barres = barres(this.pos(q)); const l = new Set([...this.postes.keys(), ...this.antennes.keys()]); q.fil.json('com', { k: 'tel', tel: this.etatTel(id), barres: q.barres, postes: [...l].map((m) => this.poste(m)), sortis: [...this.presents.values()].filter((o) => o.sorti && o !== q).map((o) => o.s.f.id) }); this.acheminer(q); for (const [c, fin] of this.demandes) { const [de, pour] = c.split('|') as [string, string]; if (pour === id && fin > maintenant) this.vers(id, { k: 'demande', de, nom: this.nom(de) }); } return; }
+      case 'bonjour': { q.ouvert = true; q.barres = barres(this.pos(q)); const l = new Set([...this.postes.keys(), ...this.antennes.keys()]); q.fil.json('com', { k: 'tel', tel: this.etatTel(id), barres: q.barres, postes: [...l].map((m) => this.poste(m)), sortis: [...this.presents.values()].filter((o) => o.sorti && o !== q).map((o) => o.s.f.id) }); this.routes.revenir(id); this.direRoute(id); this.acheminer(q); for (const [c, fin] of this.demandes) { const [de, pour] = c.split('|') as [string, string]; if (pour === id && fin > maintenant) this.vers(id, { k: 'demande', de, nom: this.nom(de) }); } return; }
       case 'dire': { const x = texte(d.texte, DIRE_MAX, true) || refuser('Message vide'); if (!this.prend(q, 'dire')) refuser('Laissez-leur le temps de lire'); this.dire(q, x); return; }
       case 'cb': { const p = this.posteDe(q.s) ?? refuser('La CB est dans votre véhicule'), v = { allume: d.allume ?? p.allume, canal: d.canal ?? p.canal, volume: d.volume ?? p.volume }; this.postes.set(p.module, v); this.sales.postes.add(p.module); this.listes.clear(); this.tous({ k: 'cb', poste: this.poste(p.module) }); return; }
       case 'antenne': return this.antenne(q, d.module, d.poser);
@@ -276,6 +288,12 @@ export class Communication {
       }
       case 'lu': { const c = this.conv(q, d.conv); c.membres[id]!.lu = Math.max(maintenant, c.maj); this.sales.convs.add(c.id); return; }
       case 'couper': { const a = this.autre(q, d.id); if (d.on) t.coupes.add(a); else t.coupes.delete(a); this.listes.clear(); this.direGens(id); return; }
+      case 'route-inviter': { const a = this.autre(q, d.id); if (!t.contacts.has(a) && !q.s.f.friends.includes(a)) refuser('Invitez un ami ou un contact'); if (this.bloque(id, a)) refuser('Invitation impossible'); if (!this.prend(q, 'route')) refuser('Attendez un peu avant de réinviter'); if (!this.sourd(a, id)) this.routes.inviter(id, a); return; }
+      case 'route-reponse': this.routes.repondre(id, d.de, d.oui); return;
+      case 'route-quitter': this.routes.quitter(id); return;
+      case 'route-montrer': this.routes.montrer(id, d.id); return;
+      case 'route-trajet': if (!this.prend(q, 'route')) refuser('Attendez un peu avant de changer'); this.routes.trajet(id, d.p && { p: d.p, nom: this.lieu([d.p[0], 0, d.p[1]]).nom }); return;
+      case 'partage': t.partage = d.qui; this.direGens(id); this.direRoute(id); return;
       case 'bloquer': this.bloquer(t, id, this.autre(q, d.id), d.on); return;
       case 'signaler': {
         const a = this.autre(q, d.id); if (!this.prend(q, 'signaler')) refuser('Vos signalements sont bien arrivés, patientez avant le suivant'); let cite: Msg | null = null; if (d.message) for (const c of this.convsDe(id)) cite ??= c.messages.find((m) => m.id === d.message && m.de === a && this.lisible(m, c, id)) ?? null;
@@ -286,9 +304,9 @@ export class Communication {
     }
   }
   /** Le nouveau pseudo se lit tout de suite dans les carnets et les conversations. */
-  renommer(id: string) { for (const q of this.presents.values()) { const o = q.s.f.id, t = this.tels.get(o); if (o !== id && t && (t.contacts.has(id) || t.coupes.has(id) || t.bloques.has(id))) this.direGens(o); } for (const c of this.convsDe(id)) this.revoir(c); }
+  renommer(id: string) { for (const q of this.presents.values()) { const o = q.s.f.id, t = this.tels.get(o); if (o !== id && t && (t.contacts.has(id) || t.coupes.has(id) || t.bloques.has(id))) this.direGens(o); if (this.routes.ensemble(o, id)) this.direRoute(o); } for (const c of this.convsDe(id)) this.revoir(c); }
   private revoir(c: Conv) { for (const [m, k] of Object.entries(c.membres)) if (k.vu) this.vers(m, { k: 'conv', conv: this.vueConv(c, m) }); }
-  private bloquer(t: Tel, id: string, a: string, on: boolean) { if (on) { t.bloques.add(a); t.contacts.delete(a); this.demandes.delete(`${a}|${id}`); this.demandes.delete(`${id}|${a}`); } else t.bloques.delete(a); this.listes.clear(); this.direGens(id); }
+  private bloquer(t: Tel, id: string, a: string, on: boolean) { if (on) { t.bloques.add(a); t.contacts.delete(a); this.demandes.delete(`${a}|${id}`); this.demandes.delete(`${id}|${a}`); this.routes.separer(id, a); } else t.bloques.delete(a); this.listes.clear(); this.direGens(id); }
   private lieu(p: Vec3): LieuPartage { const f = FLATS.map((q) => ({ q, d: Math.hypot(q.x - p[0], q.z - p[2]) - q.r })).sort((a, b) => a.d - b.d)[0]; return { x: Math.round(p[0]), z: Math.round(p[2]), nom: f && f.d < 20 ? f.q.label : f && f.d < 600 ? `Près de : ${f.q.label}` : 'Sur la route' }; }
   private antenne(q: Present, module: string, poser: boolean) {
     const s = q.s, e = this.p.etat, m = e.modules.get(module), b = m?.actif ? this.p.corps(module) : null; if (!m || !b || !isCar(m.e.spec.kind)) return refuser('Une antenne se fixe sur un véhicule'); if (m.e.owner !== s.f.id) refuser('Ce véhicule n’est pas à vous'); if (s.siege || this.p.distModule(this.pos(q), b) > 3) refuser('Approchez-vous à pied');
@@ -315,6 +333,9 @@ function demande(v: unknown): ComDemande {
     case 'oublier': return { k, id: ident(o.id) }; case 'ouvrir': return { k, avec: Array.isArray(o.avec) && o.avec.length <= GROUPE_MAX ? o.avec.map(ident) : refuser('Trop de monde'), ...(o.nom === undefined ? {} : { nom: chaine(o.nom) }) };
     case 'renommer': return { k, conv: ident(o.conv), nom: chaine(o.nom) }; case 'ajouter': return { k, conv: ident(o.conv), id: ident(o.id) }; case 'quitter': case 'lu': return { k, conv: ident(o.conv) };
     case 'ecrire': return { k, conv: ident(o.conv), texte: chaine(o.texte), ...(o.photo === undefined ? {} : { photo: ident(o.photo) }), ...(o.lieu === undefined ? {} : { lieu: oui(o.lieu) }) };
+    case 'route-inviter': case 'route-montrer': return { k, id: ident(o.id) }; case 'route-reponse': return { k, de: ident(o.de), oui: oui(o.oui) }; case 'route-quitter': return { k };
+    case 'route-trajet': { const p = o.p; return { k, p: p === null ? null : Array.isArray(p) && p.length === 2 && p.every((x) => typeof x === 'number' && Math.abs(x) < 1e6) ? [Math.round(p[0] as number), Math.round(p[1] as number)] : refuser('Destination illisible') }; }
+    case 'partage': return { k, qui: PARTAGES.includes(o.qui as PartagePosition) ? o.qui as PartagePosition : refuser('Choix inconnu') };
     case 'couper': case 'bloquer': return { k, id: ident(o.id), on: oui(o.on) }; case 'signaler': return { k, id: ident(o.id), raison: RAISONS.includes(o.raison as RaisonSignalement) ? o.raison as RaisonSignalement : refuser('Raison inconnue'), ...(o.message === undefined ? {} : { message: ident(o.message) }) };
     default: { const jamais: never = k; void jamais; return refuser('Demande inconnue'); }
   }

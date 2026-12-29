@@ -14,7 +14,7 @@ export function peindreCarte(c: CanvasRenderingContext2D, w: number, h: number, 
     if (w === h) { const l = Math.hypot(u, v), q = R - m; if (l > q) { a = X + u * q / l; b = h / 2 + v * q / l; } } else { a = Math.max(m, Math.min(w - m, a)); b = Math.max(m, Math.min(h - m, b)); }
     c.save(); c.translate(a, b); if (square) c.rotate(Math.PI / 4); c.fillStyle = col; c.strokeStyle = '#17221f'; c.lineWidth = 2 * e; c.beginPath(); if (square) c.rect(-4.5 * e, -4.5 * e, 9 * e, 9 * e); else c.arc(0, 0, 5 * e, 0, 7); c.fill(); c.stroke(); c.restore(); };
   if (s.waypoint) mark(...s.waypoint, '#e8622f', false);
-  for (const p of s.players) if (p.pos && p.id !== s.me?.id && p.online) mark(p.pos[0], p.pos[2], '#f2c12e', true);
+  for (const p of s.players) if (p.pos && !p.tu && p.id !== s.me?.id && p.online) mark(p.pos[0], p.pos[2], '#f2c12e', true);
   c.save(); c.translate(X, cy); c.scale(e, e); c.fillStyle = '#f2c12e'; c.strokeStyle = '#17221f'; c.lineWidth = 1.5; c.beginPath(); c.moveTo(0, -9); c.lineTo(6.5, 7); c.lineTo(0, 3.5); c.lineTo(-6.5, 7); c.closePath(); c.fill(); c.stroke(); c.restore();
   c.restore();
 }

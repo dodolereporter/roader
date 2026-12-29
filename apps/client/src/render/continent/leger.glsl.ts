@@ -56,7 +56,7 @@ export const SOL_LEGER = `
   float sf=dis>.5?0.:smoothstep(.16,.46,frais+(m2.b-.5)*.22+(m3.r-.5)*.26-tr*.42)*(1.-hb)*(1.-gIndoor)*step(.01,frais); a=mix(a,vec3(.74,.78,.84),sf*.86); gr*=1.-.8*sf;
   vec3 d=mix(vec3(1.),matiere(l,c1,l2,c2,kk,pp),gr*(1.-.6*paint)); a*=d;
   float film=wet*(1.-gIndoor)*(1.-sf), pud=smoothstep(.57,.75,m2.b*.55+m3.g*.12+tr*.16+film*.22)*film*(1.-gk); a*=mix(1.,mix(.5,.7,gk),film)*(1.-.7*pud); ro=mix(ro,mix(.24,.82,gk),film*.9); gRough=mix(ro,.12,pud); gAO=mix(1.,clamp(d.g,.55,1.),.4)*(1.-.95*pud); surfaceAlbedo=a;
-  if(film>.01&&gk<.99){ vec3 V=normalize(vEyePosition.xyz-vPositionW); float F=.04+.70*pow(1.-clamp(V.y,0.,1.),3.); gGlow+=skyBase(normalize(vec3(-V.x,V.y+.04,-V.z)))*F*mix(.35*film,.85,pud)*(1.-gk); } // ciel dans l'eau : une lecture, sans nuages
+  if(film>.01&&gk<.99){ vec3 V=normalize(vEyePosition.xyz-vPositionW); float F=.04+.42*pow(1.-clamp(V.y,0.,1.),4.); gGlow+=skyBase(normalize(vec3(-V.x,V.y+.20,-V.z)))*F*mix(.30*film*(.35+1.1*d.g)*(1.-.5*paint),.80,pud)*(1.-gk); } // ciel dans l'eau : une lecture, sans nuages
 }
 #endif
 `;

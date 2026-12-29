@@ -21,12 +21,13 @@ export class Post {
   /** Chaîne fixée au chargement, réglée ensuite sans la refaire : la refaire salit toutes les matières et arrête l'image. */
   setQuality(q: Quality) { this.q = q; }
   private drop() { this.pipe?.dispose(); this.pipe = null; this.cam = null; const c = this.scene.imageProcessingConfiguration; if (c.colorCurvesEnabled) c.colorCurvesEnabled = false; if (c.applyByPostProcess) c.applyByPostProcess = false; }
-  update(exposure: number) {
+  /** `plein` : 1 sous un soleil haut, où seul un vrai reflet doit déborder ; un toit blanc ne luit pas. */
+  update(exposure: number, pluie = 0, plein = 0) {
     const s = this.scene, cam = s.activeCamera; // le mutateur public invaliderait tous les matériaux à chaque image ; la valeur est relue à chaque liaison
     (s.imageProcessingConfiguration as unknown as { _exposure: number })._exposure = exposure;
     if (this.sans || !cam) return;
     if (this.cam !== cam) { this.pipe?.dispose(); this.cam = cam; this.pipe = new Finition(cam, s); }
-    const p = this.pipe!, h = this.q === 'haut'; p.exposition = exposure; p.seuil = Math.pow(1.5 / exposure, 1 / 2.2); p.nettete = h ? 0.16 : 0; p.regler(h ? 4 : 1, h && this.recoins);
+    const p = this.pipe!, h = this.q === 'haut'; p.exposition = exposure; p.seuil = Math.min(Math.pow(1.5 / exposure, 1 / 2.2), 1.5 / exposure) * (1 + 0.4 * plein); p.plafond = (6 + 34 * Math.exp(-((exposure / 1.5) ** 2))) / exposure; p.halo = 0.42 - 0.22 * plein + 0.25 * pluie; p.nettete = h ? 0.16 : 0; p.regler(h ? 4 : 1, h && this.recoins);
   }
   dispose() { this.drop(); }
 }

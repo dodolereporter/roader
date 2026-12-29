@@ -5,6 +5,7 @@ import { FreeCamera } from '../apps/client/node_modules/@babylonjs/core/Cameras/
 import { NullEngine } from '../apps/client/node_modules/@babylonjs/core/Engines/nullEngine.js';
 import { Matrix, Vector3 } from '../apps/client/node_modules/@babylonjs/core/Maths/math.vector.js';
 import { Scene } from '../apps/client/node_modules/@babylonjs/core/scene.js';
+import { rotQ } from '../apps/client/src/render/humains/math.ts';
 import { GESTES_DUO, humainParDefaut, type CleDuo, type DonneesHumain, type Vec3 } from '@roader/content';
 import { animerJoueurs, oublierJoueurs, PlayerView } from '../apps/client/src/render/entities/personnage.ts';
 
@@ -25,6 +26,11 @@ async function danser(cle: CleDuo, a: DonneesHumain, b: DonneesHumain) {
   for (let k = -60, dt = 1 / 60; k < (C.boucle ? D * 1.6 : D - 0.3) * 60; k++) {
     const t = k / 60; pas(t, dt); if (t < 0.5) continue;
     for (const [m, l, a, b, dessus] of C.contacts!) { if (l[0] !== 'm' || !(b - a < 0.1 ? t >= a && t <= b : tenue(t, a, b))) continue; const c = (q: string) => (q[1] === 'd' ? '.R' : '.L') as '.L' | '.R', p = main(0, c(m)), q = main(1, c(l)), e = Vector3.Distance(p, q); E.push(e); if (e > r.mains) { r.mains = e; r.ou = t; } if (dessus && p.y > os(1, 'eye.L').y - 0.02) for (const i of [1]) { const h = os(i, 'eye.L'), P = i ? q : p; if (Math.hypot(P.x - h.x, P.z - h.z) < 0.13) r.tete = Math.min(r.tete, P.y - h.y); } }
+    for (const i of [0, 1]) for (const c of ['.L', '.R'] as const) { // à quelle distance du dos, comptée vers l'extérieur ; et la main devant son propre visage
+      const f = Vector3.Center(os(i, 'eye.L'), os(i, 'eye.R')), m = main(i, c), T = r as unknown as Record<string, number>; T.visage = Math.min(T.visage ?? 9, Vector3.Distance(f, m)); if (cle !== 'accolade_duo' || t < 1.5 || t > 2.55) continue; const h = V[1 - i]!.h!, o = h.sq, j = o.idx[c === '.R' ? 'spine01' : 'spine03']!, W = M(1 - i), n = Vector3.TransformNormal(new Vector3(...rotQ(o.q(j), [0, 0, -1])), W).normalize(), b = w(1 - i, o.p(j)), z = (p: Vector3) => Vector3.Dot(p.subtract(b), n), x = Vector3.Cross(n, Vector3.Up()), l = (p: Vector3) => Vector3.Dot(p.subtract(b), x);
+      for (const [k, p] of [['paume', m], ['poignet', os(i, 'wrist' + c)], ['bout', os(i, 'finger3-3' + c)]] as const) { T[k + c] = z(p); T['lat ' + k + c] = l(p); } }
+    if (cle === 'accolade_duo' && t > 1.5 && t < 2.55) for (const i of [0, 1]) for (const c of ['.L', '.R'] as const) { // le bras contourne le tronc : écart au tronc, vu comme une ellipse de sa vraie largeur et de sa vraie épaisseur
+      const h = V[1 - i]!.h!, o = h.sq, T = r as unknown as Record<string, number>, W = M(1 - i), E = os(i, 'lowerarm01' + c), Q = os(i, 'wrist' + c), S = os(i, 'upperarm01' + c); for (const [nom, p] of [['bras', Vector3.Lerp(S, E, 0.7)], ['coude', E], ['av1', Vector3.Lerp(E, Q, 0.33)], ['av2', Vector3.Lerp(E, Q, 0.66)]] as [string, Vector3][]) { const n = Math.abs(p.y - os(1 - i, 'spine01').y) < Math.abs(p.y - os(1 - i, 'spine03').y) ? 0 : 1, j = o.idx[n ? 'spine03' : 'spine01']!, u = (d: number[]) => Vector3.TransformNormal(new Vector3(...rotQ(o.q(j), d as [number, number, number])), W), ax = u([1, 0, 0]), az = u([0, 0, 1]), k = ax.length(), b = p.subtract(w(1 - i, o.p(j)).add(az.scale(0.02))), x = Vector3.Dot(b, ax) / k / k / h.anim.flancE[n]!, z = Vector3.Dot(b, az) / k / k / (h.anim.dosE[n]! + 0.02), e = (Math.hypot(x, z) - 1) * h.anim.flancE[n]! * k, cl = 'flanc ' + nom + c; if (p.y > os(1 - i, 'upperarm01.L').y - 0.03) continue; T[cl] = Math.min(T[cl] ?? 9, e); } }
     const A = os(0, 'spine03'), B = os(1, 'spine03'); r.torses = Math.min(r.torses, Math.hypot(A.x - B.x, A.z - B.z));
     for (const i of [0, 1]) for (const c of ['.L', '.R']) for (const [n, q] of [['coude', os(i, 'lowerarm01' + c)], ['avant-bras', Vector3.Center(os(i, 'lowerarm01' + c), os(i, 'wrist' + c))], ['main', main(i, c as '.L')]] as [string, Vector3][]) { const b = os(1 - i, 'spine05'), h = os(1 - i, 'spine01'), u = h.subtract(b), k = Math.max(0, Math.min(1, Vector3.Dot(q.subtract(b), u) / u.lengthSquared())), d = 0.12 - Vector3.Distance(q, b.add(u.scale(k))); if (d > r.dedans) { r.dedans = d; r.ouDedans = `${n}${c} de ${i ? 'b' : 'a'} à ${t.toFixed(2)}`; } }
     const P = [0, 1].flatMap((i) => suivis.map((s) => os(i, s))); if (av) P.forEach((p, i) => { const d = Vector3.Distance(p, av![i]!); if (d > r.saut) { r.saut = d; r.ouSaut = `${i < suivis.length ? 'a' : 'b'} ${suivis[i % suivis.length]} à ${t.toFixed(2)}`; } }); av = P;
@@ -34,4 +40,10 @@ async function danser(cle: CleDuo, a: DonneesHumain, b: DonneesHumain) {
 /** Les deux danses que le serveur tire. Captée : ils se croisent de près, et la pirouette est vive. */
 for (const [cle, titre, torses, saut] of [['danse_duo', 'composée', 0.3, 0.12], ['danse_capt', 'captée', 0.24, 0.17]] as const) for (const [nom, a, b] of COUPLES) it(`${titre} : ${nom}`, async () => {
   const r = await danser(cle, a, b); expect(r.mains95).toBeLessThan(0.03); expect(r.mains).toBeLessThan(0.06); expect(r.tete).toBeGreaterThan(0); if (cle === 'danse_capt') expect(r.dedans).toBeLessThan(0.02); expect(r.torses).toBeGreaterThan(torses); expect(r.saut).toBeLessThan(saut);
+}, 90000);
+/** Gestes courts : les mains se trouvent, les corps restent dehors l'un de l'autre, rien ne saute d'une image à la suivante. */
+for (const cle of ['poignee_duo', 'tape_duo', 'accolade_duo'] as const) for (const [nom, a, b] of COUPLES) it(`${cle} : ${nom}`, async () => {
+  const r = await danser(cle, a, b); 
+  if (cle === 'accolade_duo') for (const [k, v] of Object.entries(r)) if (k.startsWith('flanc ')) expect(v, k).toBeGreaterThan(-0.01); /* le bras contourne le tronc */
+  if (cle !== 'accolade_duo') { expect(r.mains).toBeLessThan(0.04); expect(r.dedans).toBeLessThan(0.02); } expect(r.torses).toBeGreaterThan(cle === 'accolade_duo' ? 0.22 : 0.4); expect(r.saut).toBeLessThan(0.17);
 }, 90000);

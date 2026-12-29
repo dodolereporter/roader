@@ -1,4 +1,5 @@
 /** Chaussées, glissières, tunnel et ses têtes rocheuses. La géométrie du ruban est celle des collisions (roadMesh). */
+import { type Glow, lampe } from './lampes.ts';
 import { roadMesh } from '@roader/physics';
 import { fbm, ground, RAILS, ROADS, smooth, type Road } from '@roader/world';
 import { VertexBuffer } from '@babylonjs/core/Buffers/buffer';
@@ -9,7 +10,7 @@ import type { Scene } from '@babylonjs/core/scene';
 import { type Air, WORLD_LAYER, worldMaterial } from './air.ts';
 import { Builder, flip, hex, type Skin, type V3 } from './build.ts';
 
-export interface Glow { x: number; y: number; z: number; c: V3; r: number; /** allumée aussi le jour */ always: boolean; /** dans une petite salle meublée */ salle?: boolean }
+export type { Glow };
 
 function vertexMesh(name: string, scene: Scene, pos: Float32Array | number[], idx: Uint32Array | number[], mat: PBRMaterial, tdata: Float32Array, uv?: Float32Array) {
   const m = new Mesh(name, scene), v = new VertexData(), nor: number[] = []; VertexData.ComputeNormals(pos, idx, nor);
@@ -69,7 +70,7 @@ function vault(b: Builder, r: Road, i: number) {
 function tunnelLamp(b: Builder, r: Road, i: number): Glow {
   const q = r.samples[i]!, sd = (i / 7) % 2 ? 1 : -1, o = sd * (r.half + 0.35); b.at(q.x + q.tz * o, q.y, q.z - q.tx * o, Math.atan2(q.tx, q.tz));
   b.box(0, 4.42, 0, 0.3, 0.12, 1.5, { l: -1, c: [0.12, 0.12, 0.12], r: 0.6, g: 4.5 }); b.box(0, 4.38, 0, 0.2, 0.05, 1.3, { l: -1, c: [1, 0.55, 0.2], g: 3 });
-  return { x: b.ox, y: q.y + 4.1, z: b.oz, c: [1, 0.52, 0.18], r: 26, always: true };
+  return lampe('lampadaire_sodium', b.ox, q.y + 4.1, b.oz, { always: true, galerie: [r.half * 2 + 2, 14, 5] });
 }
 function milestone(b: Builder, r: Road, i: number) { // borne kilométrique à tête jaune
   const q = r.samples[i]!, o = -(r.half + 1.15); b.at(q.x + q.tz * o, q.y - 0.25, q.z - q.tx * o, Math.atan2(q.tx, q.tz));

@@ -324,6 +324,98 @@ def _(p, o):
         if k > 0: q.boite((.030, .012, .010), (0, .012, .190), 'chrome', .002); q.lisse([(-.075, .012, .188), (-.070, .010, .226), (-.05, .008, .240), (.05, .008, .240), (.070, .010, .226), (.075, .012, .188)], .006, 'acier', 8, 4); q.cyl(.010, .09, (0, .008, .240), 'caoutchouc', 12, 'X', b=.003)
 
 
+def scie_metaux(p, M_, m='orange'):
+    """Scie à métaux : arc en tube plat, lame tendue entre deux tenons, poignée fermée."""
+    with p.en(M_):
+        p.lisse([(-.165, 0, -.004), (-.168, 0, .050), (-.150, 0, .082), (.110, 0, .088), (.135, 0, .070), (.138, 0, .012)], .0068, m, 8, 5); p.boite((.300, .0014, .013), (-.014, 0, .000), 'acier', 0)
+        for x in (-.163, .136): p.cyl(.0052, .020, (x, 0, .000), 'chrome', 10, 'Y')
+        p.cyl(.0045, .032, (-.182, 0, .000), 'chrome', 8, 'X'); p.boite((.012, .030, .006), (-.196, 0, .000), 'chrome', .002)
+        p.lisse([(.140, 0, .074), (.200, 0, .070), (.226, 0, .030), (.214, 0, -.024), (.180, 0, -.036), (.158, 0, -.018), (.142, 0, .010)], .0115, 'noir', 9, 4)
+
+
+def coupe_boulons(p, M_, L=.60, m='rouge'):
+    """Coupe-boulons, mâchoires vers +x : becs trapus, biellettes boulonnées, longs bras à poignées de caoutchouc."""
+    with p.en(M_):
+        for k in (-1, 1):
+            with p.en(XZ @ T(0, 0, k * .0035 - .004)): p.plaque([(-v[0], k * v[1]) for v in ((.105, .002), (.098, .024), (.060, .034), (.010, .026), (-.020, .012), (-.018, -.006), (.050, -.004), (.070, .004))][::-k], .010, 'fonte', .001, 1)
+            p.lisse([(-.010, 0, k * .012), (-.060, 0, k * .030), (-.140, 0, k * .042), (.105 - L * .75, 0, k * .062), (.105 - L, 0, k * .070)], .0092, m, 10, 4); p.cyl(.0135, L * .24, (.105 - L * .87, 0, k * .0665), 'caoutchouc', 12, 'X', b=.004); p.cyl(.008, .024, (-.012, 0, k * .013), 'acier', 6, 'Y')
+        p.boite((.052, .005, .030), (.034, .011, 0), 'acier', .002); p.cyl(.0085, .030, (.046, 0, 0), 'chrome', 6, 'Y')
+
+
+def rebuts(p, w, d, z, g, n=9):
+    """Métal en vrac dans un bac : chutes de tube, fers plats, tôles et une roue dentée ; tout touche le fond ou le bord."""
+    p.boite((w * .96, d * .94, .010), (0, 0, z - .030), 'rouille', 0)
+    for i in range(n):
+        x, y, a, t = g.uniform(-.30, .30) * w, g.uniform(-.28, .28) * d, g.uniform(-40, 40), g.uniform(-16, 16); l = g.uniform(.45, .72) * w; k = i % 3
+        with p.en(T(x * .5, y, z + .004 * i - .012) @ R('Z', a * (d / w)) @ R('Y', t)):
+            if k == 0: p.tube([(-l / 2, 0, 0), (l / 2, 0, 0)], .013, ('acier', 'cuivre', 'rouille')[i // 3 % 3], 12); [p.cyl(.0100, .003, (e * l / 2, 0, 0), 'noir', 12, 'X') for e in (-1, 1)]
+            elif k == 1: p.boite((l, .034, .005), (0, 0, 0), ('rouille', 'alu', 'acier')[i // 3 % 3], .001)
+            else: p.nappe(lambda u, v: ((u - .5) * l, (v - .5) * d * .42, .012 * sin(u * 7) + .030 * max(0, u + v - 1.3)), 8, 3, ('acier', 'rouille', 'cuivre')[i // 3 % 3], ep=.0022)
+
+
+@fiche('caisse_ferrailleur', 'Caisse de ferrailleur', (.55, .57, .46), 14, 150, 'atelier', 'rare', PARTOUT, 'bleu', ['bleu', 'olive', 'ocre', 'rouge'], decor=True)
+def _(p, o):
+    w, d, h, e = .52, .22, .165, .003
+    cuve(p, w, d, h, (0, 0, .012), 'bleu', e, .001, 'rouille'); p.boite((w - .008, d - .008, .002), (0, 0, .075), 'noir', 0)
+    for k in (-1, 1):  # bas mangé par la rouille, bord roulé usé jusqu'au métal, équerres rivetées
+        p.boite((w + .004, .0035, .022), (0, k * d / 2, .024), 'rouille', .001); p.boite((.0035, d + .004, .022), (k * w / 2, 0, .024), 'rouille', .001); p.tube([(-w / 2, k * d / 2, .012 + h), (w / 2, k * d / 2, .012 + h)], .0042, 'acier', 7); p.tube([(k * w / 2, -d / 2, .012 + h), (k * w / 2, d / 2, .012 + h)], .0042, 'acier', 7)
+        for s in (-1, 1):
+            p.boite((.034, .0035, .034), (s * (w / 2 - .017), k * (d / 2 + .001), .154), 'acier', .001); p.cyl(.013, .010, (s * .21, k * .080, .005), 'caoutchouc', 12)
+            for x in (.010, .024): p.cyl(.0032, .004, (s * (w / 2 - x), k * (d / 2 + .003), .154), 'laiton', 8, 'Y')
+        p.boite((w * .72, .004, .012), (0, k * (d / 2 + .001), .100), 'bleu', .002)
+        for x, z, l, a, m in ((-.150, .060, .052, 12, 'rouille'), (.095, .135, .040, -8, 'rouille'), (.170, .052, .034, 30, 'rouille'), (-.045, .148, .026, 5, 'rouille'), (-.205, .120, .018, 60, 'rouille')):  # éclats de peinture, à bords rompus
+            with p.en(T(x * k, k * (d / 2 + .0008), z) @ R('Y', a)): p.brut([(l * (.55 + .45 * abs(sin(2.3 * i + z * 90))) * cos(i * pi / 5.5), 0, l * .36 * (.5 + .5 * abs(cos(1.7 * i + x * 40))) * sin(i * pi / 5.5)) for i in range(11)], [list(range(11))[::-k]], m)  # une seule face, posée sur la tôle
+        with p.en(T(0, k * .172, .250)):  # plateau déployé sur ses bras
+            cuve(p, w - .010, .112, .050, (0, 0, 0), 'bleu', .0025, .0008, 'noir'); [p.tube([(-w / 2 + .005, s * .056, .050), (w / 2 - .005, s * .056, .050)], .0034, 'acier', 6) for s in (-1, 1)]; p.boite((.002, .104, .040), (-.045, 0, .022), 'acier', 0); p.boite((.002, .104, .040), (.105, 0, .022), 'acier', 0)
+        for s in (-1, 1):
+            for a, b in ((.030, .140), (.090, .200)): p.tube([(s * (w / 2 + .004), k * a, .135), (s * (w / 2 + .004), k * b, .270)], .0050, 'acier', 6); p.cyl(.0075, .010, (s * (w / 2 + .004), k * a, .135), 'laiton', 8, 'X'); p.cyl(.0075, .010, (s * (w / 2 + .004), k * b, .270), 'laiton', 8, 'X')
+    # plateau avant : douilles, tournevis, boulons ; arrière : clés et burins
+    for i in range(6): p.cyl(.0105 + .0014 * i, .036, (-.225 + .031 * i, .200, .271), 'chrome', 14); p.cyl(.0065 + .001 * i, .002, (-.225 + .031 * i, .200, .290), 'noir', 6)
+    for i, m in enumerate(('rouge', 'ocre')): p.cyl(.0125, .085, (-.180 + .012 * i, .146 + .026 * i, .268), m, 10, 'X', b=.004); p.cyl(.0036, .080, (-.098 + .012 * i, .146 + .026 * i, .268), 'acier', 8, 'X')
+    g = random.Random(5)
+    for i in range(9): p.cyl(.0095, .009, (-.020 + g.uniform(0, .100), .140 + g.uniform(0, .062), .259 + .004 * (i % 3)), ('laiton', 'acier', 'rouille')[i % 3], 6)
+    tenaille(p, T(.180, .172, .262) @ R('Z', 6), 'rouge')
+    for i in range(3): p.boite((.170 - .02 * i, .014, .005), (-.150, -.200 + .026 * i, .262), 'chrome', .002); [p.cyl(.0135, .007, (-.150 + s * (.085 - .01 * i), -.200 + .026 * i, .262), 'chrome', 10) for s in (-1, 1)]
+    p.cyl(.008, .130, (.180, -.170, .264), 'fonte', 8, 'X')
+    # corps : les trois gros outils, dressés pour être lus de loin
+    pied_biche(p, T(-.075, -.055, .255) @ R('Y', -52) @ S(1.3, 1.3, 1.3)); coupe_boulons(p, T(.120, -.008, .385) @ R('Y', -58), .48); scie_metaux(p, T(-.055, .052, .318) @ R('Y', 7), 'orange')
+    p.boite((.080, .046, .046), (.190, .070, .105), 'fonte', .005, 1); p.cyl(.011, .180, (.100, .070, .105), 'bois', 10, 'X', b=.003)
+
+
+@fiche('chariot_demontage', 'Chariot de démontage', (.66, 1.10, .60), 34, 340, 'atelier', 'épique', PARTOUT, 'ocre', ['ocre', 'rouge', 'bleu', 'vert'], decor=True)
+def _(p, o):
+    for k in (-1, 1):  # diable en tube cintré, montants et poignées
+        p.lisse([(k * .195, -.115, .030), (k * .195, -.115, .45), (k * .195, -.120, .80), (k * .192, -.150, .92), (k * .188, -.235, .985)], .0155, 'ocre', 12, 5); p.lisse([(k * .188, -.205, .963), (k * .187, -.300, 1.02)], .0205, 'caoutchouc', 12, 3)
+        with p.en(T(k * .275, -.185, .155)):  # roue : pneu, jante de tôle, moyeu
+            p.cyl(.153, .064, (0, 0, 0), 'caoutchouc', 32, 'X', b=.020); p.cyl(.092, .068, (0, 0, 0), 'ocre', 24, 'X', b=.004); p.cyl(.054, .072, (0, 0, 0), 'acier', 20, 'X', b=.003); p.cyl(.019, .090, (0, 0, 0), 'chrome', 12, 'X', b=.003); [p.cyl(.006, .076, (0, .038 * cos(a), .038 * sin(a)), 'laiton', 6, 'X') for a in (pi / 4 + i * pi / 2 for i in range(4))]
+        p.boite((.010, .085, .100), (k * .206, -.150, .150), 'acier', .003); p.tube([(k * .195, -.112, .38), (k * .206, -.182, .180)], .0085, 'ocre', 8)
+    p.cyl(.011, .55, (0, -.185, .155), 'acier', 12, 'X')
+    for z in (.20, .40, .60, .82): p.tube([(-.195, -.117, z), (.195, -.117, z)], .0115, 'ocre', 10)
+    p.boite((.48, .335, .007), (0, .055, .022), 'acier', .002); p.boite((.48, .010, .075), (0, -.108, .055), 'acier', .002); p.boite((.46, .012, .006), (0, .226, .024), 'rouille', .002)
+    # bac de tôle nervuré, plein de métal
+    z0, w, d, h = .027, .46, .310, .250; cuve(p, w, d, h, (0, .064, z0), 'alu', .004, .001, 'rouille'); y0, y1 = .064 - d / 2, .064 + d / 2
+    for z in (.085, .185): p.boite((w + .006, .007, .014), (0, y1, z0 + z), 'alu', .003); [p.boite((.007, d, .014), (k * w / 2, .064, z0 + z), 'alu', .003) for k in (-1, 1)]
+    p.tube([(-w / 2, y0, z0 + h), (w / 2, y0, z0 + h), (w / 2, y1, z0 + h), (-w / 2, y1, z0 + h)], .0072, 'acier', 8, ferme=True)
+    with p.en(T(0, .064, 0)): rebuts(p, w - .02, d - .02, z0 + h + .006, random.Random(9), 12)
+    p.cyl(.052, .016, (.130, .150, z0 + h + .040), 'rouille', 20, 'Y'); p.cyl(.017, .020, (.130, .150, z0 + h + .040), 'noir', 12, 'Y'); [p.boite((.014, .015, .014), (.130 + .055 * cos(a), .150, z0 + h + .040 + .055 * sin(a)), 'rouille', .001) for a in (i * pi / 5 for i in range(10))]
+    # deux sangles à cliquet : du plateau aux montants, tendues sur la face du bac
+    for x in (-.140, .030):
+        C = [(y1 + .004, .030), (y1 + .010, .10), (y1 + .010, z0 + h - .01), (y1 + .006, z0 + h + .012), (y0 + .02, .395), (-.128, .402)]
+        def ruban(u, v, C=C, x=x): i = min(len(C) - 2, int(u * (len(C) - 1))); t = u * (len(C) - 1) - i; return (x + .034 * (v - .5), C[i][0] + (C[i + 1][0] - C[i][0]) * t, C[i][1] + (C[i + 1][1] - C[i][1]) * t)
+        p.nappe(ruban, len(C) - 1, 1, 'orange_tissu', ep=.003); p.boite((.044, .016, .062), (x, y1 + .017, .165), 'acier', .003); p.cyl(.008, .052, (x, y1 + .026, .182), 'chrome', 10, 'X')
+    # tablette haute : douilles, marteau, tenaille et pied-de-biche
+    with p.en(T(0, .018, .485)):
+        cuve(p, .43, .225, .075, (0, 0, 0), 'ocre', .003, .001, 'noir'); p.tube([(-.215, -.1125, .075), (.215, -.1125, .075), (.215, .1125, .075), (-.215, .1125, .075)], .0045, 'acier', 7, ferme=True)
+        for k in (-1, 1): p.tube([(k * .195, -.133, -.120), (k * .195, .080, -.004)], .0075, 'ocre', 8)
+        for i in range(6): p.cyl(.0120 + .0014 * i, .050, (-.165 + .034 * i, .082, .030), 'chrome', 14)
+        pied_biche(p, T(.010, .020, .062) @ R('Z', 8) @ R('Y', -8)); tenaille(p, T(-.060, -.030, .058) @ R('Z', -10)); p.cyl(.0125, .190, (.060, -.070, .052), 'bois', 12, 'X', b=.004); p.boite((.036, .086, .036), (.158, -.066, .062), 'fonte', .005, 1)
+    # accrochés aux montants : coupe-boulons à gauche, scie en travers, corde de sangle à droite
+    coupe_boulons(p, T(-.150, -.086, .710) @ R('Y', 90), .48); scie_metaux(p, T(.060, -.088, .690) @ S(.94, 1, 1), 'orange')
+    for z in (.640, .820): p.boite((.120, .022, .012), (-.150, -.102, z), 'cuir', .003)
+    for i in range(4): p.tube([(.205 + .050 * cos(t) * (1 + .05 * i), -.092 + .010 * i, .690 + .092 * sin(t) * (1 + .03 * i)) for t in (2 * pi * j / 20 for j in range(20))], .0075, 'orange_tissu', 6, ferme=True)
+    p.cyl(.0065, .070, (.205, -.080, .778), 'acier', 8, 'Y')
+
+
 # ------------------------------------------------------------------ matières en vignette : petites, lisibles à 48 points, une couleur franche chacune
 def vignette(cle, nom, taille, m): return fiche(cle, nom, taille, 3, 1, 'atelier', 'commun', PARTOUT, m, [m], decor=True)
 

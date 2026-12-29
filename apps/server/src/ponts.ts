@@ -73,7 +73,7 @@ export class Ponts {
       const a = l.attente; if (!a || l.f.de !== l.f.vers) continue; l.attente = null; if (l.h > 0 || !a.s.liaison || !a.m.actif) continue; let dit: string; try { dit = this.amener(a.s, l.p.id, a.m); } catch (x) { if (!(x instanceof Refus)) throw x; dit = x.message; } this.p.info(a.s.f.id, dit);
     }
   }
-  private fixer(l: Levage, de: number, vers: number, module = l.f.module) { l.f = { id: l.p.id, de, vers, t0: this.p.t, module }; this.p.diffuser('pont', l.f); }
+  private fixer(l: Levage, de: number, vers: number, module = l.f.module) { l.f = { id: l.p.id, de, vers, t0: this.p.t, module }; for (const s of this.p.sessions.values()) s.liaison?.envoyer('pont', this.p.partage.pont(s, l.f)); }
   private annoncer(l: Levage, text: string) { this.p.diffuser('ev', { k: 'info', text }, (s) => Math.hypot(this.p.posMonde(s)[0] - l.p.x, this.p.posMonde(s)[2] - l.p.z) < VEILLE); }
   private noter(l: Levage) { const e = this.p.etat; if (l.f.module && l.sol) e.ponts[l.p.id] = { module: l.f.module, sol: l.sol }; else delete e.ponts[l.p.id]; e.sale('monde', 'ponts'); }
   /** Retour au sol : le module redevient un véhicule comme les autres, à sa pose d'origine. */

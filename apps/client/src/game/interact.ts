@@ -9,7 +9,7 @@ import { aLaSoute } from './placement.ts';
 import { casierVise, ui, type Panel, type PontVu } from '../ui/store.ts';
 
 export interface Option { label: string; run: () => void; /** Pose de l'objet tenu : la silhouette reste visible. */ place?: boolean; /** s'asseoir, entrer, ouvrir : les bras pris, cela passe après le rangement */ passage?: boolean; /** action de quête : le rangement ne prend pas sa place */ garde?: boolean }
-export interface Choice { primary: Option | null; secondary: Option | null; pick: Pick | null; info?: string }
+export interface Choice { primary: Option | null; secondary: Option | null; pick: Pick | null; info?: string; /** ce que l'on propose parce qu'une personne est en face, et sa distance : un objet visé devant elle passe avant */ personne?: { o: Option; d: number } }
 export interface Ctx {
   /** allongé */ couche: boolean; me: string; pick: Pick | null; at: Vec3; seated: boolean; aboard: string | null; speed: number; held: ItemEnt | null; /** pont élévateur proche */ pont: PontVu | null; /** même règle que le serveur : sur le pont, ou près d'une remorque atelier */ travail: (module: string) => boolean; /** comme `travail`, et au sol quand un autre occupe le pont : remettre en état, monter une pièce */ reparable: (module: string) => boolean; /** module levé sous lequel on se tient : le capot et le moteur s'y attraperont par en dessous */ dessous: string | null; radio: boolean; seat: { module: string; seat: number } | null;
   modules: Map<string, ModuleEnt>; items: Map<string, ItemEnt>; bac: Bac | null; pose: (id: string) => Pose | null; occupied: (module: string, seat: number) => string | null; read: Set<string>;

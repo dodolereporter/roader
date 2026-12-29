@@ -19,8 +19,8 @@ import { prechargerObjet } from '../render/entities/catalogue.ts';
 import { peindreRegion } from './carte-murale.ts';
 import { consigne, consigneQuete, type Consigne } from './consignes.ts';
 import { Depots } from './depot.ts';
-import { settings, ui } from '../ui/store.ts';
-import { keyName } from '../ui/touches.ts';
+import { ui } from '../ui/store.ts';
+import { direCommande } from '../ui/commandes.ts';
 
 /** Ce que le jeu sait du joueur, pour lui dire où il en est. */
 export interface Etat { seat: number | null; aboard: boolean; speed: number; cap: number; convoi: readonly string[]; items: Map<string, ItemEnt>; ou(module: string): Vec3 | null }
@@ -54,7 +54,7 @@ export class Annonces {
     const v = this.vue, e = this.etat(); this.depots.montrer(v?.places ?? [], oeil); if (!v || !e) return; const n = new Map<string, Consigne>();
     for (const t of v.miens) {
       const charge = t.module ? [e.ou(t.module)] : t.objets.map((id) => { const i = e.items.get(id), l = i?.loc; if (!l) return null; if (l.at === 'module') return e.ou(l.module); return l.at === 'monde' ? l.p : l.at === 'main' ? oeil : null; });
-      const c = consigne(t, { pos: oeil, cap: e.cap, place: e.seat === 0 ? 'volant' : e.seat !== null || e.aboard ? 'bord' : 'pied', arrete: Math.abs(e.speed) < 0.6, charge, attelee: !!t.module && e.convoi.includes(t.module), touche: { secondaire: keyName(settings.keys.secondaire!), photo: 'P' }, marque: v.places?.find((p) => p.id === t.o.id)?.p ?? null, armoire: this.coffrets().some((q) => plat([q.x, 0, q.z], t.o.vers.p) < t.o.vers.r + 30) });
+      const c = consigne(t, { pos: oeil, cap: e.cap, place: e.seat === 0 ? 'volant' : e.seat !== null || e.aboard ? 'bord' : 'pied', arrete: Math.abs(e.speed) < 0.6, charge, attelee: !!t.module && e.convoi.includes(t.module), touche: { secondaire: direCommande('secondaire'), photo: direCommande('photo') }, marque: v.places?.find((p) => p.id === t.o.id)?.p ?? null, armoire: this.coffrets().some((q) => plat([q.x, 0, q.z], t.o.vers.p) < t.o.vers.r + 30) });
       n.set(t.o.id, c); if (this.dites.get(t.o.id) !== c.phase) { const avant = this.dites.get(t.o.id); this.dites.set(t.o.id, c.phase); if (c.phase === 'la' || c.phase === 'manque' && avant || c.phase === 'revenir') this.aDire = { id: t.o.id, t: performance.now() }; }
     }
     if (v.quete) { const id = v.quete.q.o.id, c = consigneQuete(v.quete, { pos: oeil, place: e.seat === 0 ? 'volant' : e.seat !== null || e.aboard ? 'bord' : 'pied', arrete: Math.abs(e.speed) < 0.6 }), etape = v.quete.but + c.phase + toutesLa(v.quete.q); n.set(id, c); if (this.dites.get(id) !== etape) { this.dites.set(id, etape); if ((c.gps === 'Vous y êtes' || c.phase === 'revenir') && !this.ditesQuete.has(id + etape)) { this.ditesQuete.add(id + etape); this.aDire = { id, t: performance.now() }; } } }
@@ -124,7 +124,7 @@ export class Annonces {
   private invites = new Map<string, number>();
   /** Quête à plusieurs : répondre à une invitation, décrocher le papier, tenir un contact, inviter qui l'on regarde. */
   private quete(c: Choice, x: Regard): Choice | null {
-    const v = this.vue!, w = x.pick, Q = v.quete, R = v.route, t = performance.now(), inv = v.invitations?.[0]; if (inv && !Q && !R && Math.abs(x.speed) < 8) { const rep = (ordre: 'rejoindre' | 'refuser') => () => this.agir({ k: 'quete', ordre, id: inv.id }, 'page'); return { primary: { label: `Rejoindre l’équipe de ${inv.nom}`, run: rep('rejoindre') }, secondary: { label: 'Non merci', run: rep('refuser') }, pick: null, info: inv.titre }; }
+    const v = this.vue!, w = x.pick, Q = v.quete, R = v.route, t = performance.now(), inv = v.invitations?.[0]; if (inv && !Q && !R && Math.abs(x.speed) < 8) { const rep = (ordre: 'rejoindre' | 'refuser') => () => this.agir({ k: 'quete', ordre, id: inv.id }, 'page'); return { primary: { label: `Rejoindre l’équipe de ${inv.nom}`, run: rep('rejoindre') }, secondary: { label: 'Non merci', run: rep('refuser') }, pick: null, info: `${inv.titre}. L’équipe verra où en sont vos caisses` }; }
     if (w?.t === 'lieu' && w.what === 'annonce:' + QUETE) { const o = v.tableau?.quete, seul = { primary: null, secondary: null, pick: null }; if (!o) return seul; if (v.pris.includes(o.id)) return { ...seul, info: (Q?.q.o.id ?? R?.id) === o.id ? 'Celle-ci est à votre équipe' : 'Une autre équipe s’en charge' }; return Q || R ? { ...seul, info: 'Votre équipe a déjà une quête' } : { ...seul, primary: { label: estRoute(o) ? 'Décrocher, seul ou à plusieurs' : 'Décrocher pour une équipe', run: () => this.agir({ k: 'quete', ordre: 'prendre', id: o.id }, 'page') } }; }
     if (R) return this.feuilleTenue(c, x, R);
     if (!Q || x.seat !== null || x.aboard) return null; const i = w?.t === 'item' ? x.items.get(w.id) : null;

@@ -1,4 +1,5 @@
 /** Bâti : boîtes de collision habillées, maisons, toits de tuiles, lampadaires et panneaux. */
+import { lampe } from './lampes.ts';
 import { BOXES, HOUSES, HOUSE_BOX_START, LAMPS, nearestRoad, ROOFS, SIGNS, type Sign } from '@roader/world';
 import { DynamicTexture } from '@babylonjs/core/Materials/Textures/dynamicTexture';
 import { Constants } from '@babylonjs/core/Engines/constants';
@@ -31,7 +32,7 @@ export function signs(scene: Scene, air: Air, b: Builder, SIGNS: Sign[], H = 204
 export function buildStructures(scene: Scene, air: Air, struct: PBRMaterial) {
   const cells = new Map<string, Builder>(), glows: Glow[] = [], at = (x: number, z: number) => { const k = Math.floor(x / 110) + ',' + Math.floor(z / 110); let b = cells.get(k); if (!b) cells.set(k, (b = new Builder())); return b; };
   BOXES.slice(0, HOUSE_BOX_START).forEach((q) => { const k = SKINS[q.mat], b = at(q.x, q.z).at(q.x, q.y, q.z, q.yaw); b.box(0, -q.hy, 0, q.hx * 2, q.hy * 2, q.hz * 2, k, q.hy < 0.1 ? '' : '');
-    if (q.mat === 'lumiere') { b.box(0, q.hy, 0, q.hx * 2 + 0.06, 0.05, q.hz * 2 + 0.06, SKINS.metal); glows.push({ x: q.x, y: q.y - 0.15, z: q.z, c: [1, 0.7, 0.4], r: 12, always: true }); }
+    if (q.mat === 'lumiere') { b.box(0, q.hy, 0, q.hx * 2 + 0.06, 0.05, q.hz * 2 + 0.06, SKINS.metal); glows.push(lampe('ampoule', q.x, q.y - 0.15, q.z, { always: true, n: 3 })); }
     if (q.mat === 'metal' && Math.abs(q.hx - 0.18) < 1e-6 && q.hy > 0.3 && q.hy < 0.4) { b.at(q.x, q.y + q.hy, q.z); b.tube([0, -0.05, 0], [0, 0.06, 0], 0.27, 0.24, 10, SKINS.metal, true); } });
   for (const r of ROOFS) roof(at(r.x, r.z), r); HOUSES.forEach((h, i) => house(at(h.x, h.z), h, i + 1)); for (const l of LAMPS) glows.push(lamp(at(l.x, l.z), l));
   const first = [...cells.values()][0]!, sign = signs(scene, air, first, SIGNS), out: Mesh[] = [];

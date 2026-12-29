@@ -4,9 +4,8 @@ import { useCom } from './com.ts';
 import { useMotCompte } from './compte.tsx';
 import { useState } from 'react';
 import { FLATS, garageProche } from '@roader/world';
-import { settings, ui, type Panel } from './store.ts';
-import { Btn, Filets, Icon, Note, Sheet, Vignette, useAct, useApi, useUi, type IconName, enclos } from './commun.tsx';
-import { keyName } from './hud.tsx';
+import { ui, type Panel } from './store.ts';
+import { Btn, Cle, Filets, Icon, Note, Sheet, Vignette, useAct, useApi, useUi, type IconName, enclos } from './commun.tsx';
 import { nomDe, useGuide } from './suivi.ts';
 import { km, mins } from './topo.ts';
 
@@ -15,7 +14,7 @@ const moment = (h: number) => (h < 5.5 || h > 21.5 ? 'Nuit' : h < 9 ? 'Matin' : 
 export const proche = (p: [number, number, number]) => FLATS.reduce((a, f) => { const d = Math.hypot(f.x - p[0], f.z - p[2]) - f.r; return d < a.d ? { f, d } : a; }, { f: FLATS[0]!, d: Infinity });
 /** Ligne de la pochette : ce qu'elle ouvre, où l'on en est, la touche directe. */
 function Ligne({ icon, nom, etat, touche, premier, fort, faire }: { icon: IconName; nom: string; etat?: string | null | false; touche?: string; premier?: boolean; fort?: boolean; faire(): void }) {
-  return <li><button type="button" className={'ligne' + (fort ? ' forte' : '')} data-premier={premier || undefined} onClick={faire}><Icon n={icon} /><b>{nom}</b>{etat && <small>{etat}</small>}{touche && <kbd>{touche}</kbd>}</button></li>;
+  return <li><button type="button" className={'ligne' + (fort ? ' forte' : '')} data-premier={premier || undefined} onClick={faire}><Icon n={icon} /><b>{nom}</b>{etat && <small>{etat}</small>}{touche && <Cle a={touche} />}</button></li>;
 }
 /** En-tête commun : l'enseigne peinte sur la toile. */
 const Enseigne = ({ children }: { children?: React.ReactNode }) => <header className="enseigne"><h1>Roader</h1><Filets />{children}</header>;
@@ -30,15 +29,16 @@ export function Arrivee() {
       <Ligne icon="reglages" nom="Réglages" faire={() => api.open('reglages')} /></ul></div><Ici /></div>;
 }
 export function Menu() {
-  const api = useApi(), k = settings.keys, amis = useUi((s) => s.players.filter((p) => p.online && p.id !== s.me?.id).length), ping = useUi((s) => Math.round(s.ping)), fps = useUi((s) => Math.round(s.fps)), trade = useUi((s) => !!s.trade), etape = useGuide((g) => g.etape), total = useGuide((g) => g.total), wp = useUi((s) => s.waypoint), name = useUi((s) => s.me?.name), pris = useUi((s) => !!s.me?.pseudoPris);
+  const api = useApi(), amis = useUi((s) => s.players.filter((p) => p.online && p.id !== s.me?.id).length), ping = useUi((s) => Math.round(s.ping)), fps = useUi((s) => Math.round(s.fps)), trade = useUi((s) => !!s.trade), etape = useGuide((g) => g.etape), total = useGuide((g) => g.total), wp = useUi((s) => s.waypoint), name = useUi((s) => s.me?.name), pris = useUi((s) => !!s.me?.pseudoPris);
   const bord = useUi((s) => s.items.filter((i) => i.owner === s.me?.id && i.loc.at === 'module').length), pont = useUi((s) => s.modules.find((m) => m.id === s.pont?.module && m.owner === s.me?.id)?.name), roulant = useUi((s) => s.roulant), garage = garageProche(ui.get().pos), dg = useUi((s) => Math.round(Math.hypot(garage.x - s.pos[0], garage.z - s.pos[2]) / 50) * 50);
+  /* menu ouvert, la croix choisit une ligne : elle n'ouvre plus la radio */ const pad = useUi((s) => s.manette) !== null;
   const mot = useMotCompte(), lire = useCom(nonLus), va = (p: Panel) => () => api.open(p);
   return <div className="pochette" role="dialog" aria-label="Pochette" tabIndex={-1} onKeyDown={enclos} onPointerDown={(e) => { if (e.target === e.currentTarget) api.resume(); }}><div className="rabat"><Enseigne><p>{name}</p></Enseigne>
     <ul className="lignes">
-      <Ligne icon="devant" nom="Reprendre la route" fort premier touche="Échap" faire={() => api.resume()} />
-      <Ligne icon="carte" nom="Carte" etat={wp ? nomDe(wp) ?? 'Repère posé' : 'Aucun repère'} touche={keyName(k.carte!)} faire={va('carte')} /><Ligne icon="carnet" nom="Carnet" etat={etape ? `Étape ${etape.rang} sur ${total}` : 'À jour'} touche={keyName(k.carnet!)} faire={va('carnet')} />
-      <Ligne icon="garage" nom="Atelier" etat={pont ? `${pont} sur le pont` : roulant ? 'Remorque atelier à côté' : dg < 100 ? 'Vous y êtes' : `À ${km(dg)}`} touche={keyName(k.garage!)} faire={va('garage')} /><Ligne icon="consigne" nom="Rangement" etat={bord ? `${bord} à bord` : 'Rien à bord'} faire={va('consigne')} /><Ligne icon="tenue" nom="Vestiaire" faire={va('vestiaire')} />
-      <Ligne icon="inviter" nom="Convoi" etat={amis ? `${amis} en ligne` : 'Inviter un ami'} faire={va('inviter')} /><Ligne icon="troc" nom="Troc" etat={trade && 'En cours'} faire={va('troc')} /><Ligne icon="telephone" nom="Téléphone" etat={lire ? `${lire} à lire` : null} touche={keyName(k.telephone!)} faire={va('telephone')} /><Ligne icon="radio" nom="Radio et gestes" touche={keyName(k.radio!)} faire={va('radio')} /><Ligne icon="photo" nom="Photo" touche="P" faire={() => { api.resume(); ui.set({ viseur: true }); }} />
+      <Ligne icon="devant" nom="Reprendre la route" fort premier touche="retour" faire={() => api.resume()} />
+      <Ligne icon="carte" nom="Carte" etat={wp ? nomDe(wp) ?? 'Repère posé' : 'Aucun repère'} touche="carte" faire={va('carte')} /><Ligne icon="carnet" nom="Carnet" etat={etape ? `Étape ${etape.rang} sur ${total}` : 'À jour'} touche="carnet" faire={va('carnet')} />
+      <Ligne icon="garage" nom="Atelier" etat={pont ? `${pont} sur le pont` : roulant ? 'Remorque atelier à côté' : dg < 100 ? 'Vous y êtes' : `À ${km(dg)}`} touche="garage" faire={va('garage')} /><Ligne icon="consigne" nom="Rangement" etat={bord ? `${bord} à bord` : 'Rien à bord'} faire={va('consigne')} /><Ligne icon="tenue" nom="Vestiaire" faire={va('vestiaire')} />
+      <Ligne icon="inviter" nom="Convoi" etat={amis ? `${amis} en ligne` : 'Inviter un ami'} faire={va('inviter')} /><Ligne icon="troc" nom="Troc" etat={trade && 'En cours'} faire={va('troc')} /><Ligne icon="telephone" nom="Téléphone" etat={lire ? `${lire} à lire` : null} touche="telephone" faire={va('telephone')} /><Ligne icon="radio" nom="Radio et gestes" touche={pad ? undefined : 'radio'} faire={va('radio')} /><Ligne icon="photo" nom="Photo" touche="photo" faire={() => { api.resume(); ui.set({ viseur: true }); }} />
       <Ligne icon="secours" nom="Dépannage" faire={va('secours')} />
       <Ligne icon="personnes" nom="Pseudo" etat={pris ? 'Déjà porté, à changer' : name} faire={va('pseudo')} />
       {mot && <Ligne icon="verrou" nom="Compte" etat={mot} faire={va('compte')} />}

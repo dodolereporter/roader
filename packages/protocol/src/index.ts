@@ -71,7 +71,7 @@ export interface SelfState { p: Vec3; vy: number; ground: boolean; aboard: strin
 
 /** id, px,py,pz, qx,qy,qz,qw, vx,vy,vz, wx,wy,wz, angle de braquage, feux : 1 frein, 2 marche arrière, 0 rien */
 export type ModSnap = [string, number, number, number, number, number, number, number, number, number, number, number, number, number, number, number];
-/** id, x,y,z (repère monde ou module), lacet, tangage, module à bord|'' , siège|-1, drapeaux (1 sol, 2 accroupi, 4 cascade, 8 aplati, 16 marche, 32 court, 64 émote, 128 allongé) */
+/** id, x,y,z (repère monde ou module), lacet, tangage, module à bord|'' , siège|-1, drapeaux (1 sol, 2 accroupi, 4 cascade, 8 aplati, 16 marche, 32 court, 64 émote, 128 allongé, 256 au creux, 512 hors de la carte) */
 export type PlaySnap = [string, number, number, number, number, number, string, number, number];
 export interface Snap { t: number; ack: number; /** commandes reçues et pas encore jouées, une fois assis : trop longue, le client ralentit ses pas */ file?: number; self: SelfState; mods: ModSnap[]; pl: PlaySnap[] }
 
@@ -79,7 +79,7 @@ export interface Snap { t: number; ack: number; /** commandes reçues et pas enc
 export type Ev =
   | { k: 'chute'; player: string; module: string; v: Vec3; p: Vec3; flat: boolean; until: number }
   | { k: 'choc'; module: string; other: string | null; force: number; p: Vec3; kept: boolean }
-  | { k: 'radio'; from: string; text: RadioLine; p: Vec3; /** qualité de réception 0..1 */ force: number; voie: 'cb' | 'voix'; /** appel général : canal où répondre */ canal?: number }
+  | { k: 'radio'; from: string; text: RadioLine; /** absent : cette personne ne partage pas sa position */ p?: Vec3; /** qualité de réception 0..1 */ force: number; voie: 'cb' | 'voix'; /** appel général : canal où répondre */ canal?: number }
   | { k: 'emote'; player: string; emote: Emote }
   | { /** à l'invité seul */ k: 'invitation'; id: string; de: string; geste: CleDuo; /** heure du serveur */ fin: number }
   | { k: 'invitation-close'; id: string; /** refusee : dit à celui qui propose, seulement si l'autre a choisi « non merci » ; un blocage ou une sourdine finit en expiree */ raison: 'expiree' | 'annulee' | 'fermee' | 'refusee' }

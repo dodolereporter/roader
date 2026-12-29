@@ -6,29 +6,31 @@ import { enRoute } from './relance.ts';
 import type { FreeCamera } from '@babylonjs/core/Cameras/freeCamera';
 import type { Room } from '@colyseus/sdk';
 import { isCar, type ItemEnt, type ModuleEnt, type Pose, type Vec3 } from '@roader/content';
-import { CANAL_DEPART, CANAUX, lireTrame, PORTEE_NUMERO, trameMontante, VOIX, type CanalVoix, type ComAnnonce, type ComDemande, type ComReponse, type Ev, type EtatTelephone, type Message, type PosteCb } from '@roader/protocol';
+import { CANAL_DEPART, CANAUX, lireTrame, PORTEE_NUMERO, trameMontante, VOIX, type CanalVoix, type ComAnnonce, type ComDemande, type ComReponse, type Ev, type EtatTelephone, type GroupeRoute, type InvitationRoute, type Message, type PosteCb } from '@roader/protocol';
 import { toWorld } from '@roader/physics';
 import type { Pick } from '../render/api.ts';
 import type { EntityViewPlus } from '../render/entities/index.ts';
 import { PosteVue } from '../render/entities/cb.ts';
 import { Telephone3d } from '../render/entities/telephone3d.ts';
 import { Voix, type Micro, type Parleur } from '../audio/voix.ts';
+import { duTelephone } from '../ui/proches.ts';
+import { guiderVers } from '../ui/suivi.ts';
 import { settings, ui, type Panel } from '../ui/store.ts';
 import type { Choice } from './interact.ts';
 
 export interface Bulle { id: number; de: string; texte: string }
 export interface Cliche { n: number; url: string; blob: Blob }
-export interface Invite { cle: string; de: string; nom: string; propose: string; fin: number; /** on joue à la manette : montrer ses boutons */ manette: boolean }
+export interface Invite { cle: string; de: string; nom: string; propose: string; fin: number }
 /** repère de la bulle d'invitation parmi les bulles */ export const BULLE_INVITE = -1;
 export interface EtatCom {
-  /** liaison établie et téléphone reçu */ pret: boolean; barres: number; tel: EtatTelephone; postes: Record<string, PosteCb>; bulles: Bulle[]; /** geste à deux proposé par quelqu'un, montré près de sa tête ; `fin` : horloge de l'écran */ invite: Invite | null; demandes: { de: string; nom: string; fin: number }[];
+  /** liaison établie et téléphone reçu */ pret: boolean; barres: number; tel: EtatTelephone; postes: Record<string, PosteCb>; bulles: Bulle[]; /** geste à deux proposé par quelqu'un, montré près de sa tête ; `fin` : horloge de l'écran */ invite: Invite | null; demandes: { de: string; nom: string; fin: number }[]; /** groupe de route ; absent : pas encore reçu */ route?: GroupeRoute | null; invitesRoute: InvitationRoute[];
   /** ce que le micro local envoie */ parle: CanalVoix | null; micro: Micro; micOuvert: boolean; volume: number; /** voix entendues en ce moment */ voix: { id: string; canal: CanalVoix; force: number }[]; /** personnes entendues ou lues récemment, la dernière d'abord */ entendus: { id: string; moyen: 'voix' | 'cb'; quand: number }[]; refus: string;
   notif: { id: string; conv: string; de: string; texte: string } | null; /** saisie d'un mot à voix haute */ ecrire: boolean; album: Cliche[]; /** photo jointe au message en cours */ joint: Cliche | null; /** le viseur est sorti pour une conversation */ pourConv: string | null; /** écran du téléphone */ vue: Vue;
 }
-export type Vue = { e: 'messages' } | { e: 'contacts' } | { e: 'conv'; id: string } | { e: 'infos'; id: string } | { e: 'personne'; id: string; retour: Vue } | { e: 'photo'; id: string; retour: Vue };
+export type Vue = { e: 'messages' } | { e: 'contacts' } | { e: 'route' } | { e: 'conv'; id: string } | { e: 'infos'; id: string } | { e: 'personne'; id: string; retour: Vue } | { e: 'photo'; id: string; retour: Vue };
 const VIDE: EtatTelephone = { numero: '', contacts: [], conversations: [], messages: [], coupes: [], bloques: [] };
 const REGLAGES = 'roader.voix', lus = (() => { try { return JSON.parse(localStorage.getItem(REGLAGES) ?? '{}') as { volume?: number }; } catch { return {}; } })();
-let etat: EtatCom = { pret: false, barres: 0, tel: VIDE, postes: {}, bulles: [], invite: null, demandes: [], parle: null, micro: 'repos', micOuvert: false, volume: lus.volume ?? 1, voix: [], entendus: [], refus: '', notif: null, ecrire: false, album: [], joint: null, pourConv: null, vue: { e: 'messages' } };
+let etat: EtatCom = { pret: false, barres: 0, tel: VIDE, postes: {}, bulles: [], invite: null, demandes: [], invitesRoute: [], parle: null, micro: 'repos', micOuvert: false, volume: lus.volume ?? 1, voix: [], entendus: [], refus: '', notif: null, ecrire: false, album: [], joint: null, pourConv: null, vue: { e: 'messages' } };
 const abonnes = new Set<() => void>();
 export const com = { get: () => etat, set(p: Partial<EtatCom>) { etat = { ...etat, ...p }; for (const f of abonnes) f(); }, sub(f: () => void) { abonnes.add(f); return () => { abonnes.delete(f); }; } };
 export const posteDe = (module: string | null | undefined, postes = etat.postes): PosteCb | null => module ? postes[module] ?? { module, allume: true, canal: CANAL_DEPART, volume: 0.7, antenne: false } : null;
@@ -68,7 +70,7 @@ export class Communication implements CommandesCom {
     const s = etat, t = s.tel; moiId = this.h.me();
     switch (m.k) {
       case 'tel': this.sortis = new Set(m.sortis); com.set({ pret: true, tel: m.tel, barres: m.barres, postes: Object.fromEntries(m.postes.map((p) => [p.module, p])) }); break;
-      case 'gens': com.set({ tel: { ...t, contacts: m.contacts, coupes: m.coupes, bloques: m.bloques }, demandes: s.demandes.filter((d) => !m.contacts.some((c) => c.id === d.de)) }); break;
+      case 'gens': com.set({ tel: { ...t, contacts: m.contacts, coupes: m.coupes, bloques: m.bloques, partage: m.partage }, demandes: s.demandes.filter((d) => !m.contacts.some((c) => c.id === d.de)) }); break;
       case 'conv': com.set({ tel: { ...t, conversations: [...t.conversations.filter((c) => c.id !== m.conv.id), m.conv] } }); break;
       case 'conv-fin': com.set({ tel: { ...t, conversations: t.conversations.filter((c) => c.id !== m.id), messages: t.messages.filter((q) => q.conv !== m.id) }, ...('id' in s.vue && s.vue.id === m.id ? { vue: { e: 'messages' } } : {}) }); break;
       case 'message': this.message(m.m, m.neuf); break;
@@ -77,6 +79,11 @@ export class Communication implements CommandesCom {
       case 'cb': com.set({ postes: { ...s.postes, [m.poste.module]: m.poste } }); break;
       case 'cb-refus': if (etat.parle === VOIX.cb || this.touche) { this.vx.occupe(); com.set({ refus: m.why }); setTimeout(() => com.set({ refus: '' }), 2200); } break;
       case 'demande': com.set({ demandes: [...s.demandes.filter((d) => d.de !== m.de), { de: m.de, nom: m.nom, fin: Date.now() + 58_000 }] }); this.vx.bourdonner(); break;
+      case 'route': {
+        // une nouveauté se dit une fois, pas ce qu'on savait déjà en revenant
+        const su = s.route !== undefined, T = m.groupe?.trajet, V = s.route?.trajet; com.set({ route: m.groupe, invitesRoute: m.invitations }); if (!su) break; /* l'écran ouvert le montre déjà */ const lu = ui.get().panel === 'telephone' && s.vue.e === 'route', n = m.invitations.find((i) => !s.invitesRoute.some((k) => k.de === i.de)); if (n) this.vx.bourdonner(); if (n && !lu) { ui.toast(`${n.nom} vous invite à rouler ensemble`, { nom: 'Voir', faire: () => this.telephone({ e: 'route' }) }); }
+        if (!lu && T && T.par !== moiId && (!V || V.p[0] !== T.p[0] || V.p[1] !== T.p[1])) ui.toast(`${nomDe(T.par)} propose : ${T.nom}`, { nom: 'Y aller', faire: () => guiderVers(T.nom, T.p) }); break;
+      }
       case 'sorti': if (m.on) this.sortis.add(m.id); else this.sortis.delete(m.id); break;
     }
   }
@@ -90,9 +97,9 @@ export class Communication implements CommandesCom {
   radio(e: Extract<Ev, { k: 'radio' }>): boolean { if (e.from !== this.h.me()) this.entendu(e.from, e.voie === 'cb' ? 'cb' : 'voix'); if (e.canal && e.from !== this.h.me()) { this.appel(e.from, e.canal, e.p); return true; } if (e.voie !== 'voix') return false; if (e.from === this.h.me()) return false; this.dit(e.from, e.text); return true; }
 
   /** Appel général : d'où il vient à peu près, et de quoi se caler sur son canal. */
-  private appel(de: string, canal: number, p: Vec3) {
-    const e = this.h.eye(), dx = p[0] - e[0], dz = p[2] - e[2], d = Math.hypot(dx, dz), ou = ['au nord', 'au nord-est', 'à l’est', 'au sud-est', 'au sud', 'au sud-ouest', 'à l’ouest', 'au nord-ouest'][(Math.round(Math.atan2(dx, dz) / (Math.PI / 4)) + 8) % 8], loin = d < 1000 ? `${Math.max(1, Math.round(d / 100)) * 100} m` : `${(d / 1000).toFixed(1).replace('.', ',')} km`, mien = posteDe(this.auPoste());
-    this.h.son('radio-ondes'); ui.toast(`${nomDe(de)} appelle à la CB, à ${loin} ${ou} : « Quelqu’un dans le coin ? » Canal ${canal}`, mien && mien.canal !== canal ? { nom: `Passer au canal ${canal}`, faire: () => this.cb({ canal }) } : undefined);
+  private appel(de: string, canal: number, p?: Vec3) {
+    const e = this.h.eye(), dx = (p ?? e)[0] - e[0], dz = (p ?? e)[2] - e[2], d = Math.hypot(dx, dz), ou = ['au nord', 'au nord-est', 'à l’est', 'au sud-est', 'au sud', 'au sud-ouest', 'à l’ouest', 'au nord-ouest'][(Math.round(Math.atan2(dx, dz) / (Math.PI / 4)) + 8) % 8], loin = d < 1000 ? `${Math.max(1, Math.round(d / 100)) * 100} m` : `${(d / 1000).toFixed(1).replace('.', ',')} km`, mien = posteDe(this.auPoste());
+    this.h.son('radio-ondes'); ui.toast(`${nomDe(de)} appelle à la CB${p ? `, à ${loin} ${ou}` : ''} : « Quelqu’un dans le coin ? » Canal ${canal}`, mien && mien.canal !== canal ? { nom: `Passer au canal ${canal}`, faire: () => this.cb({ canal }) } : undefined);
   }
 
   // -------------------------------------------------------------- touches
@@ -102,6 +109,8 @@ export class Communication implements CommandesCom {
     if (e.code === k.parler) { this.touche = e.code; this.parler(VOIX.proche); } else if (e.code === k.micro) { if (!this.auPoste()) ui.toast('La CB est dans les véhicules'); else { this.touche = e.code; this.parler(VOIX.cb); } }
     else if (e.code === k.ecrire && !p) { e.preventDefault(); this.ecrire(true); } else if (e.code === k.telephone && !p) { e.preventDefault(); this.telephone(); }
   }
+  /** Bouton de la manette tenu, puis relâché. */
+  tenirCb(on: boolean) { if (!on) this.lacher(); else if (this.libre() && this.auPoste()) this.parler(VOIX.cb); }
   private lacher() { this.touche = null; if (etat.parle !== null || this.vx.micro === 'attente') this.parler(null); }
   /** Véhicule où l'on est assis, s'il porte un poste. */
   auPoste(): string | null { const s = this.h.seat(), m = s && this.h.modules().get(s.module); return m && isCar(m.spec.kind) ? m.id : null; }
@@ -117,7 +126,7 @@ export class Communication implements CommandesCom {
   ecrire(on: boolean) { if (on === etat.ecrire) return; com.set({ ecrire: on }); this.h.bloque(on); if (!on) this.h.resume(); }
   async dire(texte: string) { const r = await this.demander({ k: 'dire', texte }); if (!r.ok) ui.toast(r.why!); else this.dit(this.h.me(), texte); return r.ok; }
   private dit(de: string, texte: string) { const id = ++this.bulleN; com.set({ bulles: [...etat.bulles.filter((b) => b.de !== de), { id, de, texte }].slice(-6) }); setTimeout(() => com.set({ bulles: etat.bulles.filter((b) => b.id !== id) }), 4500 + texte.length * 45); }
-  /** Geste à deux proposé, ou null dès qu'il ne l'est plus. */ inviter(i: Invite | null) { if (i?.cle !== etat.invite?.cle || i?.manette !== etat.invite?.manette) com.set({ invite: i }); }
+  /** Geste à deux proposé, ou null dès qu'il ne l'est plus. */ inviter(i: Invite | null) { if (i?.cle !== etat.invite?.cle) com.set({ invite: i }); }
   bulle(id: number, e: HTMLElement | null) { if (e) this.els.set(id, e); else this.els.delete(id); }
 
   // -------------------------------------------------------------- téléphone
@@ -153,7 +162,7 @@ export class Communication implements CommandesCom {
     if (quoi.startsWith('antenne:')) { const id = quoi.slice(8), m = this.h.modules().get(id); c.primary = null; c.secondary = null; delete c.info; if (m?.owner === this.h.me() && !this.h.seat() && !held) c.primary = { label: 'Démonter l’antenne', run: () => this.antenne(id, false) }; else c.info = 'Antenne de CB'; return; }
     if (held?.def === 'antenne' && !this.h.seat()) { const id = pick && 'module' in pick ? pick.module : null, m = id ? this.h.modules().get(id) : null; if (m && isCar(m.spec.kind) && m.owner === this.h.me() && !posteDe(id)!.antenne) { c.secondary = c.primary; c.primary = { label: `Fixer l’antenne sur ${m.name}`, run: () => this.antenne(id!, true) }; delete c.info; } return; }
     if (held || roule || !etat.pret || c.primary && c.secondary) return; const vu = this.enFace(); if (!vu || c.primary && vu.d > loin) return; const q = vu.id, connu = etat.tel.contacts.some((k) => k.id === q);
-    const o: NonNullable<Choice['primary']> = connu ? { label: `Écrire à ${nomDe(q)}`, run: () => { void this.ecrireA(q); } } : { label: `Échanger vos numéros avec ${nomDe(q)}`, run: () => { void this.demander({ k: 'numero', a: q }).then((r) => ui.toast(r.ok ? 'Demande envoyée' : r.why!)); } }; if (c.primary) { c.secondary = o; return; } /* quelqu'un devant une porte : la porte garde sa touche */ c.primary = o; c.secondary ??= { label: 'Couper, bloquer, signaler', run: () => this.telephone({ e: 'personne', id: q, retour: { e: 'contacts' } }) }; c.pick = null;
+    const o: NonNullable<Choice['primary']> = connu ? { label: `Écrire à ${nomDe(q)}`, run: () => { void this.ecrireA(q); } } : { label: `Échanger vos numéros avec ${nomDe(q)}`, run: () => { void this.demander({ k: 'numero', a: q }).then((r) => ui.toast(r.ok ? 'Demande envoyée' : r.why!)); } }; if (c.primary) { c.secondary = o; return; } /* quelqu'un devant une porte : la porte garde sa touche */ c.primary = o; c.personne = { o, d: vu.d }; c.secondary ??= { label: 'Couper, bloquer, signaler', run: () => this.telephone({ e: 'personne', id: q, retour: { e: 'contacts' } }) }; c.pick = null;
   }
   async ecrireA(id: string) { const r = await this.demander({ k: 'ouvrir', avec: [id] }); if (r.ok) this.telephone({ e: 'conv', id: (r.data as { conv: string }).conv }); else ui.toast(r.why!); }
   private antenne(module: string, poser: boolean) { void this.demander({ k: 'antenne', module, poser }).then((r) => { if (r.ok) { this.h.son('attelage'); ui.toast(poser ? 'Antenne fixée : la CB porte plus loin' : 'Antenne démontée'); } else { this.h.son('refus'); ui.toast(r.why!); } }); }
@@ -187,4 +196,5 @@ export class Communication implements CommandesCom {
   /** Pour les essais. */
   debug() { return { ...this.vx.mesures, micro: this.vx.micro, parle: etat.parle, voix: etat.voix, pret: etat.pret, barres: etat.barres, poste: posteDe(this.auPoste()) }; }
 }
+duTelephone.est = (id) => etat.tel.contacts.some((c) => c.id === id) || !!etat.route?.membres.some((m) => m.id === id);
 export const nomDe = (id: string) => { const s = ui.get(); if (id === moiId) return s.me?.name ?? 'Vous'; for (const c of etat.tel.contacts) if (c.id === id) return c.nom; for (const c of etat.tel.conversations) for (const m of c.membres) if (m.id === id) return m.nom; return s.players.find((p) => p.id === id)?.name ?? etat.tel.bloques.find((b) => b.id === id)?.nom ?? etat.tel.coupes.find((b) => b.id === id)?.nom ?? 'Un voyageur'; };

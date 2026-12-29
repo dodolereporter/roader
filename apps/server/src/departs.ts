@@ -9,6 +9,7 @@ import { actif, ground, lieuAutour, nearestRoad, passagesAutour } from '@roader/
 import type { Bilan, Fiche, Module, Retour } from './etat.ts';
 import { accotement, aireSure, barre, caler, type Emprise, chaussee, courDe, emprise, endroit, lieu, lieuxAutour, chercherBord, chevauche, placeDans } from './lieux.ts';
 import { descendre, nomDe } from './objets.ts';
+import { poseCache } from './prets.ts';
 import { GRACE_CONVOI, GRACE_SIEGE, type Partie, type Session } from './partie.ts';
 import { refuser } from './valide.ts';
 
@@ -256,8 +257,8 @@ export class Departs {
     for (const m of e.possede(j)) { const r = this.enRoute(m.e.id); if (r) { out.push({ id: m.e.id, type: 'module', nom: m.e.name, spec: m.e.spec, parts: m.e.parts, arrive: r.arrive }); continue; } const q = this.pose(m).p, d = plat(q, w); if (d < CHEZ_LUI) continue; const non = this.refusModule(m); out.push({ id: m.e.id, type: 'module', nom: m.e.name, spec: m.e.spec, parts: m.e.parts, p: q, lieu: endroit(q), depuis: this.d.usage[m.e.id], prix: prixRetour('module', d), ...(non && { refus: non }) }); }
     for (const i of e.objets.values()) {
       if (i.owner !== j || i.butin) continue; const r = this.route.size ? this.enRoute(i.id) : null; if (r) { out.push({ id: i.id, type: 'item', nom: itemDef(i.def).label, def: i.def, color: i.color, arrive: r.arrive }); continue; }
-      const m = i.loc.at === 'module' ? e.modules.get(i.loc.module) : null, autrui = m && m.e.owner !== j ? m.e.owner : i.loc.at === 'main' && i.loc.player !== j ? i.loc.player : null; if (i.loc.at !== 'monde' && !autrui) continue;
-      const q = i.loc.at === 'monde' ? i.loc.p : m ? this.pose(m).p : w, d = plat(q, w); if (!autrui && d < CHEZ_LUI) continue; const non = this.refusObjet(i);
+      const m = i.loc.at === 'module' ? e.modules.get(i.loc.module) : null, autrui = m && m.e.owner !== j ? m.e.owner : i.loc.at === 'main' && i.loc.player !== j ? i.loc.player : poseCache(p, i); if (i.loc.at !== 'monde' && !autrui) continue;
+      const q = i.loc.at === 'monde' ? i.loc.p : m ? this.pose(m).p : w, /* chez quelqu'un, le prix ne dépend pas de la distance : il la dirait */ d = autrui ? 0 : plat(q, w); if (!autrui && d < CHEZ_LUI) continue; const non = this.refusObjet(i);
       out.push({ id: i.id, type: 'item', nom: itemDef(i.def).label, def: i.def, color: i.color, depuis: this.d.dehors[i.id], prix: prixRetour('item', d), ...(autrui ? { chez: nomDe(p, autrui) } : { p: q, lieu: endroit(q) }), ...(non && { refus: non }) });
     }
     return out;

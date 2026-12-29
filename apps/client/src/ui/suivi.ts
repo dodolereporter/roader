@@ -2,8 +2,8 @@
 import { useSyncExternalStore } from 'react';
 import { CASE_CARTE, isCar, paieDe } from '@roader/content';
 import { actif, FLATS, halle, PONTS, surMur } from '@roader/world';
-import { settings, ui, type GameApi } from './store.ts';
-import { keyName } from './touches.ts';
+import { ui, type GameApi } from './store.ts';
+import { direCommande } from './commandes.ts';
 import { danslaRegion, isSeen, route, type Route } from './topo.ts';
 import { TrajetLong } from './trajet-long.ts';
 
@@ -14,7 +14,11 @@ let g: Guide = { route: null, metres: 0, secondes: 0, virage: null, etape: null,
 /** Ami que l'on va retrouver : le repère se déplace avec lui. Poser un autre repère y met fin. */
 let ami: { id: string; wp: [number, number] } | null = null;
 export const amiSuivi = () => ami?.id ?? null;
-export function retrouver(api: GameApi, id: string): boolean { const p = ui.get().players.find((q) => q.id === id && q.online); if (!p?.pos) return false; ami = { id, wp: [p.pos[0], p.pos[2]] }; api.waypoint(ami.wp); return true; }
+/** Dernière place connue de chacun, et son heure : elle reste quand quelqu'un cesse de partager, ou s'en va. */
+const vus = new Map<string, { p: [number, number]; le: number }>();
+export const dernierVu = (id: string) => vus.get(id) ?? null;
+/** Instantanés sans nouvelle de l'ami suivi : au retour d'une coupure, sa place met une seconde à revenir. */ let muets = 0;
+export function retrouver(api: GameApi, id: string): boolean { const p = ui.get().players.find((q) => q.id === id && q.online), la = p?.pos && !p.tu ? [p.pos[0], p.pos[2]] as [number, number] : vus.get(id)?.p; if (!la) return false; muets = p?.pos && !p.tu ? 0 : 99; ami = { id, wp: [...la] }; api.waypoint(ami.wp); return true; }
 const subs = new Set<() => void>();
 export const guide = () => g;
 export const suivre = (f: () => void) => { subs.add(f); return () => { subs.delete(f); }; };
@@ -86,7 +90,7 @@ export function etapes(): (Etape & { fait: boolean })[] {
   return [
     ...courses.filter((e) => !loin(e)),
     { id: 'epave', fait: fait('premiere-epave'), titre: 'Fouiller une épave', lieu: nomLieu('garage'), aide: 'À pied, dans la cour. Une pièce vous y attend.', ou: 'garage' },
-    { id: 'retape', fait: fait('retape'), titre: 'Retaper le fourgon', lieu: nomLieu('garage'), aide: s.pont && autrui(s) ? `Le pont est pris par ${autrui(s)}. Garez-vous dans la cour, descendez et restez à côté du fourgon : il se répare au sol, touche ${keyName(settings.keys.garage!)}.` : `${s.convoy.length > 1 ? 'Dételez dans le cadre peint « Remorque », puis avancez' : 'Avancez-le'} sur le pont élévateur du garage, puis montez une pièce ou restaurez-en une, touche ${keyName(settings.keys.garage!)}.`, ou: 'garage' },
+    { id: 'retape', fait: fait('retape'), titre: 'Retaper le fourgon', lieu: nomLieu('garage'), aide: s.pont && autrui(s) ? `Le pont est pris par ${autrui(s)}. Garez-vous dans la cour, descendez et restez à côté du fourgon : il se répare au sol, ${direCommande('garage')}.` : `${s.convoy.length > 1 ? 'Dételez dans le cadre peint « Remorque », puis avancez' : 'Avancez-le'} sur le pont élévateur du garage, puis montez une pièce ou restaurez-en une, ${direCommande('garage')}.`, ou: 'garage' },
     { id: 'annonce', fait: choisie, titre: 'Décrocher une annonce', lieu: nomLieu('garage'), aide: 'Des papiers sont épinglés dans la halle, près de l’établi, et sur les panneaux de la cour. Le premier travail tient dans les bras.', ou: 'garage', ...tableau() },
     ...courses.filter(loin),
     // déjà réparé par d'autres : chaque nouveau venu a sa propre part, au même salaire
@@ -108,11 +112,14 @@ export function demarrerSuivi(api: GameApi): () => void {
   const pas = () => {
     timer = 0; quand = performance.now(); const s = ui.get(); if (!s.pos[0] && !s.pos[1] && !s.pos[2]) return; /* place du joueur pas encore connue : un trajet parti d'ici resterait faux */ oubli(); let etape: Etape | null = null, total = 4;
     if (s.me && s.bac) { const l = etapes(); total = l.length; const e = l.find((q) => !q.fait); etape = e ? (g.etape && g.etape.id === e.id && g.etape.titre === e.titre && g.etape.lieu === e.lieu && g.etape.aide === e.aide && g.etape.charge === e.charge ? g.etape : e) : null; const but = e ? (e.p ? e.id + e.ou : e.ou) : null; if (e && but !== signale) { signale = but; api.waypoint(lieuDe(e)); } }
+    for (const p of s.players) if (p.pos && !p.tu && p.online && p.id !== s.me?.id) vus.set(p.id, { p: [p.pos[0], p.pos[2]], le: Date.now() });
     if (ami) {
-      const p = s.players.find((q) => q.id === ami!.id && q.online), w = ui.get().waypoint; if (w !== ami.wp) ami = null; else if (p?.pos) { const loin = Math.hypot(p.pos[0] - s.pos[0], p.pos[2] - s.pos[2]);
+      const p = s.players.find((q) => q.id === ami!.id && q.online), w = ui.get().waypoint, nom = s.players.find((q) => q.id === ami!.id)?.name ?? 'Votre ami'; if (w !== ami.wp) ami = null; else if (p?.pos && !p.tu) { muets = 0; const loin = Math.hypot(p.pos[0] - s.pos[0], p.pos[2] - s.pos[2]);
         if (loin < 30) { ui.toast(`${p.name} est là.`); ami = null; signale = null; api.waypoint(null); } // la mission reprend sa place
         else if (Math.hypot(p.pos[0] - ami.wp[0], p.pos[2] - ami.wp[1]) > Math.max(25, loin * 0.04)) { ami = { id: ami.id, wp: [p.pos[0], p.pos[2]] }; api.waypoint(ami.wp); } }
-      else if (!p) { ui.toast('Votre ami a quitté la route.'); ami = null; signale = null; api.waypoint(null); }
+      // le repère reste où on l'a vu en dernier ; s'il partage de nouveau, il repart avec lui
+      else if (Math.hypot(ami.wp[0] - s.pos[0], ami.wp[1] - s.pos[2]) < 30) { ui.toast(p?.tu ? `${nom} est là.` : `C’est ici que vous avez vu ${nom} en dernier.`); ami = null; signale = null; api.waypoint(null); }
+      else if (++muets === 5) ui.toast(p ? `${nom} ne partage plus sa position. Le repère reste où vous l’avez vu en dernier.` : `${nom} a quitté la route. Le repère reste où vous l’avez vu en dernier.`);
     }
     if (bien) { if (ui.get().waypoint !== bien) bien = null; else if (Math.hypot(bien[0] - s.pos[0], bien[1] - s.pos[2]) < 20) { bien = null; signale = null; api.waypoint(null); } }
     const wp = ui.get().waypoint, x = s.pos[0], z = s.pos[2], n = Math.max(0, s.convoy.length - 1); let metres = 0, secondes = 0, virage: Virage | null = null;

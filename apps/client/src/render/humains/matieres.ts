@@ -111,6 +111,7 @@ ${GLSL_REPERE}`,
 float ha=albedoTexture.a;hVar=.5;float prof=1.;
 #else
 float ha=albedoTexture.r;hVar=albedoTexture.g;float prof=albedoTexture.b*mix(.42,1.,clamp(floor(vAlbedoUV.x)/3.,0.,1.));
+if(fract(vAlbedoUV.x)>.75)prof*=.22+.95*smoothstep(.12,.85,abs(dot(normalize(vNormalW),viewDirectionW))); // tresse et dreadlock sont rondes : le bord tourne et s'assombrit, sinon elles se fondent en ruban
 #endif
 ha=clamp(ha*hG.y*(1.+.10*max(0.,hNiv())+.55*max(0.,hNiv()-3.2)),0.,1.);if(ha<.10)discard;alpha=ha;
 {float ni=hNiv();hVar=mix(.5,hVar,clamp(1.25-ni*.45,.12,1.));}float bout=1.-vAlbedoUV.y;vec3 c=mix(hC.rgb,hP.rgb,smoothstep(.2,1.,bout));float gr=smoothstep(1.-hC.a-.12,1.-hC.a+.12,fract(hVar*7.31+.13));if(hC.a>.01)c=mix(c,vec3(.44,.43,.42),gr*.85);

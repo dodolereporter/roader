@@ -2,9 +2,9 @@
 import { useEffect, useState, useSyncExternalStore, type CSSProperties } from 'react';
 import type { Emote } from '@roader/protocol';
 import './roue.css';
-import { settings, type GameApi } from './store.ts';
+import { type GameApi } from './store.ts';
 import { Btn, Icon, imageFixe, useApi, useUi } from './commun.tsx';
-import { keyName } from './touches.ts';
+import { nomCommande } from './commandes.ts';
 import { aDeux, type Choix, gestes, iconeGeste, liste, nomGeste, pages, PAR_PAGE, parts, rang, secteur } from './gestes.ts';
 
 export const useGestes = () => useSyncExternalStore(gestes.sub, gestes.get);
@@ -40,8 +40,8 @@ export function Roue() {
 }
 /** Tous ses gestes en images ; on y range aussi sa roue, en échangeant deux places. */
 export function MesGestes({ jouer }: { jouer(e: Emote): void }) {
-  const api = useApi(), { ordre } = useGestes(), i = useImages(true), touch = useUi((s) => s.touch), [range, setRange] = useState(false), [pris, setPris] = useState<Choix | null>(null);
+  const api = useApi(), { ordre } = useGestes(), i = useImages(true), touch = useUi((s) => s.touch), manette = useUi((s) => s.manette), [range, setRange] = useState(false), [pris, setPris] = useState<Choix | null>(null);
   return <><div className="rangee entre"><h3>Gestes</h3><Btn aria-pressed={range} onClick={() => { setRange(!range); setPris(null); }}>{range ? 'Terminé' : 'Ranger la roue'}</Btn></div>
-    <p className="aide">{range ? pris ? `Touchez la place où mettre « ${nomGeste(pris)} ».` : 'Touchez un geste, puis la place qu’il doit prendre.' : touch ? 'Le bouton de la main ouvre la roue.' : `Tenez ${keyName(settings.keys.geste!)} pour ouvrir la roue, un appui bref refait le dernier geste.`}</p>
+    <p className="aide">{range ? pris ? `Touchez la place où mettre « ${nomGeste(pris)} ».` : 'Touchez un geste, puis la place qu’il doit prendre.' : touch && manette === null ? 'Le bouton de la main ouvre la roue.' : `Tenez ${nomCommande('geste', manette)} pour ouvrir la roue, un appui bref refait le dernier geste.`}</p>
     <div className="gestes-images">{ordre.map((e) => <button type="button" key={e} disabled={!range && !gestes.permis(e)} aria-pressed={pris === e} onClick={() => { if (!range) { if (aDeux(e)) { api.resume(); gestes.lancer(e); } else jouer(e); return; } if (pris && pris !== e) { gestes.echanger(pris, e); setPris(null); } else setPris(pris ? null : e); }}><i>{(i[e] ?? imageFixe(`h-geste-${e}`)) && <img src={i[e] ?? imageFixe(`h-geste-${e}`)} alt="" draggable={false} />}{aDeux(e) && !imageFixe(`h-geste-${e}`) && <Icon n={iconeGeste(e)} size={42} />}</i><b>{nomGeste(e)}</b></button>)}</div></>;
 }

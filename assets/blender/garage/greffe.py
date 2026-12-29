@@ -34,6 +34,8 @@ def greffer(origine, refait, noms, sortie, bouge=()):
         r = neufs[q['name']]
         if q['name'] in bouge:
             q['translation'] = r['translation']
+            if 'mesh' not in q:            # une ancre : seule sa place change
+                continue
         assert {k: v for k, v in q.items() if k != 'mesh'} == {k: v for k, v in r.items() if k != 'mesh'}, 'pivot ou réglage différent : ' + q['name']
         M = json.loads(json.dumps(K['meshes'][r['mesh']]))
         for p in M['primitives']:
@@ -145,7 +147,8 @@ if __name__ == '__main__':
             J, _ = lire(os.path.join(o, m + niveau))
             greffer(os.path.join(o, m + niveau), os.path.join(r, m + niveau), [n for n in noms if any(q.get('name') == n for q in J['nodes'])], os.path.join(s, m + niveau), bouge)
         for n in noms:
-            F['familles'][m]['pieces'][n] = N['familles'][m]['pieces'][n]
+            k = 'ancrages' if n.startswith('ancre_') else 'pieces'
+            F['familles'][m][k][n] = N['familles'][m][k][n]
         rendre_net(os.path.join(s, m + '.glb'), os.path.join(s, m + '.n1.glb'), os.path.join(s, m + '.n1.glb'))
         for i, f in enumerate(F['familles'][m]['fichiers']):
             c = compter(os.path.join(s, f['nom']))

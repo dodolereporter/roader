@@ -443,6 +443,7 @@ export * from './quetes.ts';
 export * from './route.ts';
 export * from './sherlock.ts';
 export * from './recolte.ts';
+export * from './lumieres.ts';
 export * from './garnitures.ts';
 export * from './habitacle.ts';
 export * from './revetements.ts';

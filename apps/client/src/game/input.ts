@@ -1,9 +1,9 @@
 /** Entrées : clavier par codes physiques, souris capturée, manette et tactile, fondus en un seul état à chaque pas. */
-import { settings } from '../ui/store.ts';
+import { settings, ui } from '../ui/store.ts';
 import { aiderRecul, butee, cadenceAidee, cadenceVolant, doser, gazRecul, RETOUR } from './aide-conduite.ts';
 import { clamp } from './sync.ts';
 
-export type Key = 'agir' | 'secondaire' | 'klaxon' | 'klaxon-fin' | 'main' | 'menu' | 'carte' | 'carnet' | 'garage' | 'radio' | 'photo' | 'geste' | 'geste-fin' | 'vol' | 'aligner' | 'sac';
+export type Key = 'agir' | 'secondaire' | 'klaxon' | 'klaxon-fin' | 'main' | 'menu' | 'carte' | 'carnet' | 'garage' | 'radio' | 'photo' | 'geste' | 'geste-fin' | 'vol' | 'aligner' | 'sac' | 'cb' | 'cb-fin';
 export interface Touch { steer: number; throttle: number; brake: number; hand: boolean; fwd: number; side: number; run: boolean; jump: boolean; crouch: boolean }
 export interface Axes { throttle: number; brake: number; steer: number; fwd: number; side: number; run: boolean; jump: boolean; crouch: boolean }
 const NONE: Touch = { steer: 0, throttle: 0, brake: 0, hand: false, fwd: 0, side: 0, run: false, jump: false, crouch: false };
@@ -19,7 +19,7 @@ export class Input {
   detour: { glisse(dx: number, dy: number): void; tourner(d: number): void; manche(x: number, y: number): void } | null = null;
   constructor(private canvas: HTMLCanvasElement, private press: (k: Key) => void, private first: () => void) {
     const go = () => { if (!this.used) { this.used = true; this.first(); } };
-    for (const t of ['keydown', 'pointerdown', 'wheel'] as const) window.addEventListener(t, () => { this.manette = false; }, { passive: true });
+    for (const t of ['keydown', 'pointerdown', 'wheel'] as const) window.addEventListener(t, (e) => { if (e.isTrusted && this.manette) this.sert(null); /* les menus à la manette simulent des touches : elles ne comptent pas */ }, { passive: true });
     window.addEventListener('keydown', (e) => {
       const el = e.target as HTMLElement; if (el?.closest?.('input,textarea,select,[contenteditable]')) return;
       go(); if (e.ctrlKey || e.metaKey || e.altKey) return;
@@ -62,22 +62,26 @@ export class Input {
   takeWheel() { const w = this.wheel; this.wheel = 0; return w; }
   private is(name: string) { const c = settings.keys[name]; return !!c && this.down.has(c); }
 
-  private croix = false; /** la manette est ce qui sert en ce moment : les aides montrent alors ses boutons */ manette = false;
+  /** assis dans un véhicule qui porte une CB : posé par le jeu */ poste = false; private emet = false;
+  private croix = false; /** la manette est ce qui sert en ce moment : les aides montrent alors ses boutons */ get manette() { return ui.get().manette !== null; }
+  private sert(m: string | null) { if (ui.get().manette !== m) ui.set({ manette: m }); }
   /** Lit la manette une fois par image. */
   poll(dt: number) {
     if (this.libre && !this.blocked && !this.detour) { const [x, y] = this.souris, b = (v: number) => v < 0.04 ? -1 : v > 0.96 ? 1 : 0; this.look(b(x) * 900 * dt, b(y) * 500 * dt); }
-    const g = navigator.getGamepads?.().find((p) => p && p.connected && p.mapping === 'standard'); if (!g) { this.padAx = { sx: 0, sy: 0, gas: 0, rev: 0, run: false }; this.pad = []; return; }
+    const g = navigator.getGamepads?.().find((p) => p && p.connected && p.mapping === 'standard'); if (!g) { if (this.emet) { this.emet = false; this.press('cb-fin'); } this.sert(null); this.padAx = { sx: 0, sy: 0, gas: 0, rev: 0, run: false }; this.pad = []; return; }
     const b = g.buttons.map((q) => q.pressed), hit = (i: number) => b[i] && !this.pad[i], up = (i: number) => !b[i] && this.pad[i];
-    { const sert = b.some(Boolean) || g.axes.some((v) => Math.abs(v) > 0.5); if (sert) this.manette = true; }
+    if (b.some(Boolean) || g.axes.some((v) => Math.abs(v) > 0.5)) this.sert(g.id);
     this.padAx = { sx: dead(g.axes[0] ?? 0), sy: dead(g.axes[1] ?? 0), gas: g.buttons[7]?.value ?? 0, rev: g.buttons[6]?.value ?? 0, run: !!b[10] };
+    const cb = settings.boutonCb; if (this.emet && (!b[cb] || this.blocked || !this.poste)) { this.emet = false; this.press('cb-fin'); }
+    if (!this.blocked && !this.detour && this.poste && hit(cb)) { this.emet = true; this.press('cb'); }
     if (!this.blocked) {
       const k = 1150 * dt; if (hit(14)) { this.press('geste'); this.croix = true; } if (up(14)) { this.press('geste-fin'); this.croix = false; }
       if (this.detour) { if (this.croix) this.detour.manche(g.axes[2] ?? 0, g.axes[3] ?? 0); if (hit(4)) this.detour.tourner(-1); if (hit(5)) this.detour.tourner(1); this.pad = b; return; }
       this.look(dead(g.axes[2] ?? 0) * k, dead(g.axes[3] ?? 0) * k * 0.7);
-      if (hit(0)) this.press('agir'); if (hit(2)) this.press('secondaire'); if (hit(3)) this.press('klaxon'); if (up(3)) this.press('klaxon-fin'); if (hit(12)) this.press('radio'); if (hit(8)) this.press('carte');
-      if (b[4]) this.wheel -= dt * 30; if (b[5]) this.wheel += dt * 30; if (hit(1)) this.press('main'); if (hit(15)) this.press('aligner');
+      if (hit(0)) this.press('agir'); if (hit(2)) this.press('secondaire'); if (hit(3)) this.press('klaxon'); if (up(3)) this.press('klaxon-fin'); if (hit(12)) this.press('radio');
+      if (b[4]) this.wheel -= dt * 30; if (b[5]) this.wheel += dt * 30; if (hit(1)) this.press('main'); if (hit(15) && !this.poste) this.press('aligner');
     }
-    if (hit(9)) this.press('menu'); if (b.some(Boolean) && !this.used) { this.used = true; this.first(); }
+    if (hit(8)) this.press('carte'); if (hit(9)) this.press('menu'); if (b.some(Boolean) && !this.used) { this.used = true; this.first(); }
     this.pad = b;
   }
   /** sens de la commande et temps depuis lequel elle est tenue */ private sens = 0; private tenu = 0;

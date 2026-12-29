@@ -7,8 +7,10 @@ import { refuser } from './valide.ts';
 const nomObjet = (i: ItemEnt) => i.nom ?? itemDef(i.def).label;
 /** Cette place met-elle fin au prêt ? Chez son propriétaire, dans ses mains, ou de retour dans un meuble. Reposé dehors par un ami qui aidait, aussi. */
 function finDuPret(p: Partie, i: ItemEnt, l: ItemLoc): boolean {
-  switch (l.at) { case 'main': case 'poche': case 'dos': return l.player === i.owner; case 'module': return !i.emprunt!.m || p.etat.modules.get(l.module)?.e.owner === i.owner; case 'monde': return !i.emprunt!.m; default: return true; }
+  switch (l.at) { case 'main': case 'poche': case 'dos': return l.player === i.owner; case 'module': return !i.emprunt!.m || p.etat.modules.get(l.module)?.e.owner === i.owner; case 'monde': return !i.emprunt!.m && !p.partage.cache(i.owner!, i.emprunt!.q, l.p); default: return true; }
 }
+/** Mon bien, posé au loin par quelqu'un qui se cache : on dit qui l'a, pas où. */
+export function poseCache(p: Partie, i: ItemEnt): string | null { return i.loc.at === 'monde' && i.owner && i.emprunt && p.partage.cache(i.owner, i.emprunt.q, i.loc.p) ? i.emprunt.q : null; }
 /** À chaque changement de place : dès qu'un bien passe dans les mains d'un autre, on sait à qui, et d'où il vient. */
 export function noterPret(p: Partie, i: ItemEnt, l: ItemLoc) {
   if (i.emprunt && finDuPret(p, i, l)) delete i.emprunt; if (l.at !== 'main' || !i.owner || i.owner === l.player || i.fret || i.butin || i.emprunt?.q === l.player) return;

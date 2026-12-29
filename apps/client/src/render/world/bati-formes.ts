@@ -1,4 +1,5 @@
 /** Formes du bâti (toits, façades, lampadaires), sans moteur de rendu : partagées avec le Web Worker du continent. */
+import { lampe } from './lampes.ts';
 import type { House, Mat, Roof } from '@roader/world';
 import { hex, type Geometrie, type Skin, type V3 } from './geometrie.ts';
 import type { Glow } from './routes.ts';
@@ -64,5 +65,5 @@ export function lampadaire(b: Geometrie, l: { x: number; y: number; z: number },
   b.at(l.x, l.y, l.z, yaw); const k = SKINS.metal, H = 4.7;
   b.tube([0, -0.4, 0], [0, 0.55, 0], 0.13, 0.1, 8, k); b.tube([0, 0.55, 0], [0, H, 0], 0.065, 0.045, 8, k); b.tube([0, H, 0], [0, H + 0.42, 0.32], 0.035, 0.03, 6, k); b.tube([0, H + 0.42, 0.32], [0, H + 0.34, 0.78], 0.03, 0.03, 6, k); b.tube([0, H - 0.5, 0], [0, H + 0.2, 0.42], 0.018, 0.018, 4, k);
   b.tube([0, H + 0.36, 0.78], [0, H + 0.2, 0.78], 0.06, 0.24, 10, k); b.tube([0, H + 0.2, 0.78], [0, H + 0.02, 0.78], 0.15, 0.11, 8, { l: -1, c: [0.8, 0.7, 0.5], r: 0.3, g: 1 }, true);
-  const [x, , z] = b.w([0, 0, 0.78]); return { x, y: l.y + H - 0.1, z, c: [1, 0.6, 0.27], r: 24, always: false };
+  const [x, , z] = b.w([0, 0, 0.78]); return lampe('lampadaire_sodium', x, l.y + H - 0.1, z);
 }

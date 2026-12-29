@@ -25,7 +25,7 @@ Cette liste fait foi. Les cases des étapes plus bas datent parfois du 27/12 et 
    - [ ] Entités envoyées par secteurs ; essai sur un vrai téléphone ; mesure en 1080p « haut »
 2. **Pas commencé**
    - [ ] Menu filmé en direct dans le vrai monde ; arrivée dans une grange avec un véhicule à remonter
-   - [ ] Groupe de route, rejoindre, ami suivi en direct sur le GPS ; trajets panoramiques ou sans autoroute
+   - [~] Groupe de route, partage de position, rejoindre et ami suivi sur le GPS : posés le 29/12 ; reste : trajets panoramiques ou sans autoroute
    - [ ] Marché, prêts, contrats ; mode photo ; 134 effets sur 329 (21 partiels)
    - [ ] **Récolte** (demande du 28/12) : ressources à ramasser, découper et démonter dans le monde, outils à améliorer, ateliers de transformation, revente ; repousse, et de plus en plus rare en s'éloignant
    - [ ] **Exploration** (demande du 28/12) : lieux cachés, coffres, indices à suivre, points de vue, carte qui se dévoile en roulant, trouvailles propres à chaque région, collections au carnet
@@ -177,12 +177,12 @@ Demande du 27/12/2026. Déjà écrit, pas encore vérifié en jeu : amitié cré
 Amis :
 - [ ] Liste d'amis : en ligne, position si partagée, véhicule du moment ; ajout par lien, code court ou en visant quelqu'un en jeu, toujours avec son accord
 - [ ] Retirer, bloquer, signaler ; un joueur bloqué ne me voit plus sur sa carte et ne peut plus m'inviter
-- [ ] Partage de position : jamais, groupe, amis, pour une durée ; coupé d'un seul geste. Contrôle fait par le serveur : une position non partagée n'est jamais envoyée
-- [ ] Groupe de route : chef facultatif, destination commune, arrivée estimée de chacun, retardataires signalés
+- [~] Partage de position : tout le monde, mes amis ou personne, dans le téléphone (29/12). Contrôle fait par le serveur : au loin, une position non partagée n'est jamais envoyée ; de près, on se voit toujours. Reste : partage pour une durée
+- [~] Groupe de route : inviter, quitter, trajet commun (29/12). Reste : arrivée estimée de chacun, retardataires signalés
 - [x] Rejoindre : tracer la route ou rassemblement rapide sur une aire sûre, avec position de retour
 
 GPS :
-- [ ] Point sur un ami : l'itinéraire le suit en direct ; s'il coupe le partage, garder sa dernière position connue avec l'heure
+- [x] Point sur un ami : l'itinéraire le suit en direct ; s'il coupe le partage, sa dernière position connue reste, avec l'heure
 - [ ] Points sur lieu, remorque, véhicule garé, mission ou n'importe où ; nom, couleur et icône ; étapes à réordonner ; favoris
 - [ ] Partager un point : privé, groupe ou public temporaire ; pointer un endroit du regard pour le groupe
 - [ ] Trajets : rapide, panoramique, tranquille ou piste ; adaptés au convoi réel (pente, longueur, hauteur, chauffe), avec avertissement mais jamais d'interdiction
@@ -428,6 +428,25 @@ Demandes ajoutées le 27 décembre au soir :
 - [x] Objets rangés visibles dans les meubles ; objets fixes ni portés ni vendus ; essai de migration 011 sur une ancienne partie
 - [x] Neuf vêtements retirés pour licence douteuse : chapeau de paille, gavroche et lunettes à refaire maison
 - [ ] Ombres : disparition vue une fois par un agent, non reproduite sur trois allers-retours ; changement automatique de qualité suspecté
+
+## Version de 13 h 14 le 29/12
+
+- [x] Partage de position (tout le monde, mes amis, personne) et groupe de route, dans le téléphone
+- [x] Manette Xbox et PlayStation : bons noms de boutons, photo, CB ; la voix elle-même n'a pas été essayée à la manette
+- [x] À deux : poignée de main, tape dans la main, accolade
+- [x] Compteurs lisibles depuis le siège : minibus, pickup, camion
+- [x] Nouvelles lumières et teints de peau ; plein jour recalé pour ne plus brûler les blancs
+- [x] Clé rangée à bord reconnue, convoi stable au redémarrage, objet proposé avant la personne
+
+### Commencé, pas dans cette version
+
+- [~] Vente de la récolte et outils des lots 1 et 2 : dans le code du projet, `recolte-rythme`, `farm-equilibre` et `butin` à rejouer
+- [~] Tête par la fenêtre : bonne dans le fourgon, reste cinq véhicules
+- [~] Magasins : achat et vente marchent ; restent les salles, le comptoir à deux, un seul exemplaire des légendaires
+- [~] « Ramener l'épave » : écrite et corrigée ; reste le film à deux joueurs et l'antenne CB montée sur l'épave
+- [~] Protection de la sauvegarde contre une référence cassée : écrite ; restent ses derniers essais et la fusion
+- [~] Cabine de nuit en « Légère » : 28 dessins de moins, images à vérifier ; ombres de lune redessinées moins souvent, film à juger
+- [~] Murs de soutènement : deux couleurs à calmer ; plafonnier des véhicules ; objets lourds au diable ; dépôts sur place ; bandeaux à côté du téléphone
 
 ## Version de 10 h 52 le 29/12
 

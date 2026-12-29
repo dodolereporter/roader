@@ -28,7 +28,9 @@ import { Chevre, ecartChevre, suspendu } from './moteur.ts';
 import { Gps, type EcranGps } from './gps.ts';
 import { RetroDebout } from './retro-debout.ts';
 import { SherlockPoses } from './sherlock.ts';
+import { salle } from '../world/lampes.ts';
 import { Relais, type Source } from '../world/relais.ts';
+import { forceCadrans, lueurCadrans } from './cadrans.ts';
 import { ModuleView, type Ctx, type Lampe, type Motion } from './vehicule.ts';
 
 export { Sherlock, SherlockPoses, SherlockCaches } from './sherlock.ts';
@@ -177,7 +179,7 @@ class Entities implements EntityViewPlus {
     }
     (this.world as WorldView & { setShelters?(s: { m: ArrayLike<number>; d: number }[]): void }).setShelters?.(shelters.sort((a, b) => a.d - b.d).slice(0, 4));
     for (const m of this.mods.values()) m.lueur = 0;
-    { const id = this.seat?.seat === 0 ? this.seat.module : '', m = this.mods.get(id); if (m && m.motion.lights && env.day < 0.6) { const o = m.oeil(0), p = Vector3.TransformCoordinates(new Vector3(o[0], o[1] - 0.16, o[2] + 0.5), m.root.getWorldMatrix()); demander({ p: [p.x, p.y, p.z], color: [1, 0.72, 0.42], power: 0.09 * (1 - env.day), range: 1.5 }, 'cadrans ' + id); } } // la lueur des cadrans éclaire mains, bras et volant : entre deux lampadaires, ils devenaient noirs
+    { const id = this.seat?.seat === 0 ? this.seat.module : '', m = this.mods.get(id); if (m?.built && m.motion.lights && env.day < 0.6) { const p = Vector3.TransformCoordinates(new Vector3(...lueurCadrans(m.centre)), m.root.getWorldMatrix()); demander({ p: [p.x, p.y, p.z], color: [1, 0.84, 0.52], power: forceCadrans(m.ent.spec.modele) * (1 - env.day), range: 1.5 }, 'cadrans ' + id); } } // la lueur des cadrans éclaire mains, bras et volant : entre deux lampadaires, ils devenaient noirs
     for (const v of this.items.values()) { const l = v.ent.loc; v.tick(dt, l.at === 'module' ? inside.get(l.module) ?? 1 : l.at === 'main' && l.player === this.localId ? 0.8 : 1, env.day); for (const m of v.meshes) { const h = metaOf(m).hab; if (h) h.lamp *= gain; } const q = v.lampe(); if (q) { demander(q, v.ent.id); const m = l.at === 'module' ? this.mods.get(l.module) : null; if (m) m.lueur += q.power; } }
     this.hand.position.copyFrom(camera.globalPosition); setRot(this.hand, camera); this.porter(camera, dt);
     { const m = this.seat?.seat === 0 && !this.studio ? this.mods.get(this.seat.module) : null, o = m?.built ? Vector3.TransformCoordinates(new Vector3(...m.oeil(0)), m.root.getWorldMatrix()) : null; this.debout.update(camera, o && Vector3.DistanceSquared(o, camera.globalPosition) < 0.8 ? this.cockpit.glaces.find((g) => g.nom === 'C') : undefined); } // seulement depuis le siège, jamais dans une vitrine
@@ -185,6 +187,7 @@ class Entities implements EntityViewPlus {
     this.vie.animer({ dt, oeil: e, camera, exposition: ex, dedans: inside, moi: this.localId, siege: this.seat, dans: (m, p) => this.within(m, p) });
     if (this.seat) { const m = this.mods.get(this.seat.module); if (m) { const v = this.drive.speed; this.acc += ((dt > 0 ? (v - this.lastV) / dt : 0) - this.acc) * (1 - Math.exp(-dt * 9)); this.lastV = v; } } else { this.lastV = this.acc = 0; }
     { const m = this.seat ? this.mods.get(this.seat.module) : null; this.sherlock.update(dt, [...this.items.values()].filter((v) => v.ent.def === 'sherlock'), { speed: m ? this.drive.speed : 0, accel: this.acc, steer: m ? this.drive.steer : 0, pente: m ? m.root.getWorldMatrix().m[9]! : 0, eye: e, quality: this.q, indice: this.clue }, this.seat?.module ?? null, (id, p) => this.bord(id, p), (id) => inside.get(id) ?? 1); this.poserBord(dt); }
+    if (salle.force && !this.studio) demander({ p: salle.p, color: salle.c, power: salle.force, range: 12 }, 'parois'); // en « bas », la lumière rendue par les murs passe par la lampe d'objet
     if (this.studio) { if (Array.isArray(this.studio)) { req.length = 0; this.studio.forEach((q, i) => demander(q, 'studio ' + i)); } else demander(this.studio, 'studio'); } this.lamps(req, e, gain, env, near, dt); const pulse = 0.55 + 0.2 * Math.sin(env.time * 4.2); for (const m of this.lit) { const h = metaOf(m).hab; if (h) h.glow = pulse * gain * 0.5; } if (this.sil) { const k = gain * 0.55; this.lignes?.regler(k); this.c.mats.ghostOk.emissiveColor.set(0.08 * k, 0.72 * k, 0.24 * k); this.c.mats.ghostNo.emissiveColor.set(0.85 * k, 0.07 * k, 0.03 * k); }
   }
   private within(m: ModuleView, p: Vec3) { const l = Vector3.TransformCoordinates(new Vector3(...p), Matrix.Invert(m.root.getWorldMatrix())), s = m.ent.spec; return Math.abs(l.x) < s.wid / 2 && Math.abs(l.z) < s.len / 2 && l.y > 0.2 && l.y < s.hei; }
@@ -193,11 +196,11 @@ class Entities implements EntityViewPlus {
   /** places des lampes d'objet, passées en fondu */ private objets = new Relais<Demande>(3, 0.4); private vuLampes: { q: Quality; e: Vec3; studio: boolean } | null = null;
   private lamps(req: Demande[], e: Vec3, gain: number, env: Env, near: ModuleView | null, dt: number) {
     const k = Math.pow(gain, 0.82) * 0.9; const vu = this.vuLampes, net = !vu || vu.q !== this.q || !!this.studio || vu.studio || d2(vu.e, e) > 1600; this.vuLampes = { q: this.q, e, studio: !!this.studio };
-    const places = this.objets.suivre(req.map((g) => ({ g, rang: d2(g.p, e) / g.power })).sort((a, b) => a.rang - b.rang), dt, net, this.presente ? this.lights.length /* un modèle présenté garde ses trois lampes, même en « bas » : une seule le faisait de plâtre */ : POOL[this.q]); this.lights.forEach((l, i) => { const p = places[i]; if (!p) { l.intensity = 0; l.position.y = -900; return; } const r = p.g; l.position.set(...r.p); l.diffuse.set(...r.color); l.specular.set(...r.color); l.range = r.range; l.intensity = r.power * k * p.part; });
+    const places = this.objets.suivre(req.map((g) => ({ g, rang: g.cle === 'parois' ? 0 : d2(g.p, e) / g.power })).sort((a, b) => a.rang - b.rang), dt, net, this.presente ? this.lights.length /* un modèle présenté garde ses trois lampes, même en « bas » : une seule le faisait de plâtre */ : POOL[this.q]); this.lights.forEach((l, i) => { const p = places[i]; if (!p) { l.intensity = 0; l.position.y = -900; return; } const r = p.g, paroi = r.cle === 'parois'; l.position.set(...r.p); l.diffuse.set(...r.color); if (paroi) l.specular.set(0, 0, 0); else l.specular.set(...r.color); l.range = r.range; l.intensity = r.power * (paroi ? 1 : k) * p.part; });
     const dark = Math.max(1 - env.day, env.rain * 0.25), on = near ? smooth(0.15, 0.6, dark) : 0; if (!near || on <= 0) { this.recul = 1; this.spot.intensity = 0; this.spot.position.y = -900; return; } const W = near.root.getWorldMatrix(), L = near.ent.spec.len / 2; Vector3.TransformCoordinatesToRef(new Vector3(0, 0.95, L + 0.05), W, this.spot.position); Vector3.TransformNormalToRef(new Vector3(0, -0.055, 1), W, this.spot.direction); 
     let proche = 26; for (const m of this.mods.values()) if (m !== near) { const v = m.root.getAbsolutePosition().subtract(this.spot.position), f = Vector3.Dot(v, this.spot.direction), r = m.ent.spec.len / 2; if (f > 0 && Math.sqrt(Math.max(0, v.lengthSquared() - f * f)) < 1.6 + f * 0.5) proche = Math.min(proche, Math.max(0.5, f - r)); }
     const vise = Math.max(0.05, Math.pow(proche / 26, 1.4)); this.recul += (vise - this.recul) * (1 - Math.exp(-dt * (vise < this.recul ? 8 : 3))); // un véhicule croisé sort du faisceau d'un coup : sans ce délai, la route s'illuminait vingt fois plus en une image
-    this.spot.intensity = on * gain * (this.q === 'bas' ? 60 : 160) * this.recul; // l'œil se ferme devant une carrosserie proche, sinon elle brûle en blanc. // au-delà, rochers et feuillages proches brûlent en blanc
+    this.spot.intensity = on * gain * (this.q === 'bas' ? 135 : 200) * this.recul; // l'œil se ferme devant une carrosserie proche, sinon elle brûle en blanc. // au-delà, rochers et feuillages proches brûlent en blanc
   }
   studio: Lampe | Lampe[] | null = null; get ctx() { return this.c; }
   meshesOf(id: string): AbstractMesh[] { return this.mods.get(id)?.meshes ?? this.items.get(id)?.meshes ?? this.peds.get(id)?.v.all() ?? []; }

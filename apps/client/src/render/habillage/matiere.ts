@@ -12,7 +12,6 @@ import type { Scene } from '@babylonjs/core/scene';
 import type { Quality } from '../api.ts';
 import { type Air, worldMaterial } from '../world/air.ts';
 import { lot, planDecor } from '../world/couches.ts';
-import { LAMPS_MAX } from '../world/glsl.ts';
 
 /** Mêmes conventions que loadLayers : couleur linéaire divisée par sa moyenne, sur 2 ; normale xy, rugosité, occlusion. */
 export async function couches(scene: Scene, noms: string[], q: Quality) {
@@ -43,7 +42,7 @@ const SURFACE = `
     float m=smoothstep(.70,1.05,b1.b*.7+max(normalW.y,0.)*.28+creux*.5+us*.25); alb=mix(alb,vec3(.075,.088,.030)*(.7+.7*b2.r),m*us*.85); alb*=mix(1.,.62+.5*b3.b,us*.7*(1.-abs(normalW.y)));
   } else if(g==4.){ alb=mix(alb,vec3(lu)*vec3(1.12,1.07,.96),us*.42*(.6+.6*b1.r)); alb*=1.-us*.28*smoothstep(.5,.85,b2.b); }
   alb=mix(alb,alb*vec3(.50,.44,.37),clamp(creux*1.15-.12,0.,.8)*(.45+.45*us));
-  if(dep>3.5){ gIndoor=.5; vec3 rb=vec3(0.); for(int i=0;i<${LAMPS_MAX};i++){ vec3 L=uLampP[i].xyz-vPositionW; float d2=dot(L,L), R=uLampP[i].w; if(uLampC[i].r>0.&&d2<R*R){ float f=1.-d2/(R*R); rb+=uLampC[i].rgb*f*f/(d2+1.5); } } gGlow+=alb*rb*mix(.15,.03,uLampK.x)*ao*(1.-gMetal); if(vT.w>.05&&vT.w<1.5) gGlow=max(gGlow,mix(vec3(1.,.66,.32),alb,.4)*vT.w*2.4); } // dans une salle : le ciel compte moitié moins, et les murs renvoient la lumière des lampes jusque dans le dos des bancs ; ses lampes restent allumées en plein jour
+  if(dep>3.5){ gIndoor=.5; if(vT.w>.05&&vT.w<1.5) gGlow=max(gGlow,mix(vec3(1.,.66,.32),alb,.4)*vT.w*uMisc.y*4.); } // dans une salle : le ciel compte moitié moins, la lumière rendue par les murs vient avec les lampes (glsl.ts), et ses lampes restent allumées en plein jour
   else if(dep>.5){
     float k=smoothstep(.38,.74,normalW.y+(b1.g-.5)*.55+(b2.b-.5)*.2-(dep>1.5?.10:0.));
     vec3 c=dep<1.5?vec3(.80,.85,.92):dep<2.5?vec3(.48,.345,.20):vec3(.080,.098,.030)*(.6+.9*b2.r); if(dep>2.5) k*=smoothstep(.45,.75,b1.b);
@@ -58,7 +57,7 @@ const TRACE = `
 {
   float g=floor(vTr.x+.5), gr=vTr.y; vec2 q=vUVw*2.-1.; vec3 p=vPositionW+vec3(uLampK.y,0.,uLampK.z); vec4 b1=texture(tNoise,p.xz*2409./4096.+gr), b2=texture(tNoise,p.xz*9526./4096.+gr*3.), b3=texture(tNoise,p.xz*37236./4096.); float a=0.; vec3 c=vec3(.03); gRough=.9; gMetal=0.; gGlow=vec3(0.); gAO=1.;
   float r=length(q);
-  if(g<.5){ vec2 d=max(abs(q)-vec2(.42),0.)/.58; float k=clamp(1.-length(d),0.,1.); a=k*k*(3.-2.*k)*.62; c=vec3(.012,.011,.010); }
+  if(g<.5){ vec2 d=max(abs(q)-vec2(.36),0.)/.64; float k=clamp(1.-length(d),0.,1.); a=k*k*(3.-2.*k)*.55+k*.27; c=vec3(.012,.011,.010); }
   else if(g<1.5){ float f=r+(b1.r-.5)*.75+(b2.g-.5)*.22; a=smoothstep(.72,.42,f)*.80*(.7+.5*b2.r); a+=smoothstep(.93,.90,b2.b+(1.-r)*.16)*0.; c=vec3(.016,.014,.013); gRough=mix(.62,.40,smoothstep(.6,.2,f)); }
   else if(g<2.5){ vec2 m=vUVw*vTr.zw; float x=abs(abs(m.x-vTr.z*.5)-(vTr.z*.5-.14)); float pav=.5+.5*smoothstep(.35,.55,fract(m.y*7.+x*3.)); a=smoothstep(.115,.075,x)*pav*(.22+.40*b1.r)*smoothstep(0.,.18,vUVw.y)*smoothstep(1.,.72,vUVw.y)*smoothstep(.30,.60,b2.g+.25); c=vec3(.022,.020,.019); }
   else if(g<3.5){ vec2 m=vUVw*vTr.zw; for(int i=0;i<3;i++){ vec2 z=m*(7.+float(i)*2.3)+float(i)*13.7+gr*50., k=floor(z), f=fract(z)-.5; float h=h21(k+gr), w=h*6.283; f+=vec2(fract(h*17.)-.5,fract(h*31.)-.5)*.5; vec2 e=mat2(cos(w),sin(w),-sin(w),cos(w))*f; float l=length(e*vec2(1.,1.75+.8*abs(e.x))); float o=step(fract(h*53.),.62*smoothstep(1.,.15,r+(b1.r-.5)*.7)); float s=smoothstep(.34,.30,l)*o; if(s>a){ a=s; c=mix(vec3(.20,.085,.020),vec3(.30,.19,.045),fract(h*91.))*(.55+.6*fract(h*7.))*(1.-.35*smoothstep(.03,.0,abs(e.y))); normalW=normalize(normalW+vec3(e.x,0.,e.y)*.8); } } gRough=.8; }
