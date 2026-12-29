@@ -1,9 +1,8 @@
 /** Échanges entre joueurs : deux offres, deux verrous, deux confirmations, une seule exécution. */
-import { estSecret } from './secrets.ts';
-import { estFixe, isCar, itemDef, MAX_TRAILERS, PLAFOND_DECOR, type ItemEnt } from '@roader/content';
+import { isCar, itemDef, MAX_TRAILERS, PLAFOND_DECOR, vehiculeDe, type ItemEnt } from '@roader/content';
 import type { Receipt, Trade, TradeOffer } from '@roader/protocol';
 import { nouvelId, type Module } from './etat.ts';
-import { descendre, nomDe } from './objets.ts';
+import { incessible, descendre, nomDe } from './objets.ts';
 import type { Partie, Session } from './partie.ts';
 import { refuser } from './valide.ts';
 
@@ -35,8 +34,8 @@ export class Trocs {
   private verifier(j: string, o: TradeOffer): { items: ItemEnt[]; modules: Module[] } {
     const f = this.p.etat.joueurs.get(j)!; if (o.credits > f.credits) refuser('Pas assez de crédits');
     const items = o.items.map((k) => {
-      const i = this.p.etat.objets.get(k); if (!i || i.owner !== j) return refuser('Un objet de l’offre n’est plus à son propriétaire'); this.p.departs.arrive(this.p.etat.porteur(i).id); const d = itemDef(i.def);
-      if (i.def === 'demibatterie' || i.def === 'sherlock' || estSecret(i.def) || estFixe(i.def) || i.loc.at === 'installe') refuser(`${d.label} ne s’échange pas`);
+      const i = this.p.etat.objets.get(k); if (!i || i.owner !== j) return refuser('Un objet de l’offre n’est plus à son propriétaire'); { const q = this.p.etat.porteur(i), v = vehiculeDe(q.loc); this.p.departs.arrive(q.id); if (v) this.p.departs.arrive(v); } const d = itemDef(i.def);
+      if (incessible(i)) refuser(`${d.label} ne s’échange pas`);
       const porte = this.p.etat.porteur(i); if (porte !== i && porte.loc.at === 'main' && porte.loc.player !== j) refuser(`${d.label} est dans un meuble que porte ${nomDe(this.p, porte.loc.player)}`);
       if (i.loc.at === 'main' && i.loc.player !== j) refuser(`${d.label} est dans les mains de ${nomDe(this.p, i.loc.player)}`); return i;
     });
@@ -74,19 +73,20 @@ export class Trocs {
     const net = ob.credits - oa.credits, donnes = new Set([...oa.items, ...ob.items]); this.en.delete(e.t.id);
     const ordre = net > 0 ? [[b, -net], [a, net]] as const : [[a, net], [b, -net]] as const; if (net) for (const [j, c] of ordre) p.etat.solde(p.etat.joueurs.get(j)!, c, 0, { genre: 'echange', reference: e.t.id });
     for (const [de, vers, l] of [[a, b, ba], [b, a, bb]] as const) {
-      const livres = new Set(l.modules.map((m) => m.e.id));
+      const livres = new Set(l.modules.map((m) => m.e.id)), cedes = new Set(l.items.map((i) => i.id)); // ce qui part dans ce sens-ci, et lui seul, voyage ensemble
       for (const m of l.modules) {
         const s = p.etat.suivant(m.e.id); if (m.e.tow) { p.sim.unhitch(m.e.id); m.e.tow = null; } if (s) { p.sim.unhitch(s.e.id); s.e.tow = null; p.majModule(s); }
         // ce qui n'est pas dans l'offre retourne au dépôt à son propriétaire
         for (const i of p.etat.objetsDe(m.e.id)) if (!donnes.has(i.id) && i.owner && i.owner !== vers) { descendre(p, i); p.deplacer(i, { at: 'consigne', player: i.owner }); }
+        for (const i of p.etat.toutDe(m.e.id)) if (i.emprunt && i.owner === vers) { delete i.emprunt; p.majObjet(i); } // le sien, prêté à bord : il est rentré
         m.e.owner = vers; m.e.access = 'amis'; delete m.e.conduite; p.corps(m.e.id)!.owner = vers; p.dernierPilote.delete(m.e.id); p.majModule(m, true); p.etat.mouvement({ genre: 'echange', bien: m.e.id, de, vers, reference: e.t.id });
       }
       for (const i of l.items) {
-        i.owner = vers; p.etat.mouvement({ genre: 'echange', bien: i.id, de, vers, reference: e.t.id });
+        i.owner = vers; delete i.partage; delete i.emprunt; delete i.prete; p.etat.mouvement({ genre: 'echange', bien: i.id, de, vers, reference: e.t.id });
         // un meuble cédé ne garde que ce qui est aussi dans l'offre ; le reste revient au dépôt de l'ancien propriétaire
-        for (const q of p.etat.objetsDe(i.id)) if (!donnes.has(q.id)) p.deplacer(q, { at: 'consigne', player: de });
-        if (i.loc.at === 'meuble' && donnes.has(i.loc.meuble)) { p.majObjet(i); continue; }
-        if (i.loc.at === 'module' && livres.has(i.loc.module)) { p.majObjet(i); continue; } // livré avec sa caravane, à sa place
+        for (const q of p.etat.objetsDe(i.id)) if (!cedes.has(q.id)) p.deplacer(q, { at: 'consigne', player: donnes.has(q.id) ? de : q.owner ?? de });
+        if (i.loc.at === 'meuble' && cedes.has(i.loc.meuble)) { p.majObjet(i); continue; }
+        if (livres.has(vehiculeDe(i.loc) ?? '')) { p.majObjet(i); continue; } // livré avec sa caravane, à sa place
         descendre(p, i); const main = p.etat.tenu(vers); p.deplacer(i, i.loc.at === 'main' && (!main || donnes.has(main.id)) ? { at: 'main', player: vers } : { at: 'consigne', player: vers });
       }
     }

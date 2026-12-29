@@ -9,7 +9,7 @@ import type { Assises } from './world/assises.ts';
 export type Quality = 'bas' | 'moyen' | 'haut';
 /** Ce que vise le regard : posé dans `mesh.metadata.pick` sur tout maillage interactif ou servant de support. */
 export type Pick =
-  | { t: 'item'; id: string } | { t: 'porte'; module: string; /** portière avant d'un véhicule */ cote?: 'G' | 'D' } | { t: 'siege'; module: string; seat: number } | { t: 'rideau'; module: string }
+  | { t: 'item'; id: string } | { t: 'porte'; module: string; /** portière avant d'un véhicule */ cote?: 'G' | 'D' } | { t: 'siege'; module: string; seat: number } | { t: 'rideau'; module: string } | { t: 'casier'; module: string }
   | { t: 'attelage'; module: string; end: 'avant' | 'arriere' } | { t: 'module'; module: string } | { t: 'capot'; module: string } | { t: 'organe'; module: string; quoi: GenrePiece } | { t: 'sol' } | { t: 'lieu'; what: string };
 
 export interface Env { hour: number; rain: number; wetness: number; /** 0 nuit, 1 plein jour */ day: number; time: number; camera: Vec3; quality: Quality; /** 0 : il pleut ; 1 : il neige ; -1 : rafales et neige coupées */ froid?: number; /** 0 nouvelle lune, 0,5 pleine lune ; négatif : ciel simple */ lune?: number; /** couleurs du pays : chaleur de la lumière (−1 froide, 1 chaude), puis vivacité */ region?: readonly [number, number] }

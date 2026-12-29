@@ -1,5 +1,5 @@
 /** Interaction par le regard : une cible, une action principale, une action secondaire, annoncées avant d'agir. */
-import { fitsThrough, itemSize, posteBord, aPorte } from '@roader/content';
+import { casierDe, nonCasier, dansCasier, placeCasier, masseDe, type Casier, type CleCasier, estSac, fitsThrough, itemSize, deplie, placeSurSoi, posteBord, aPorte, surLeDos } from '@roader/content';
 import { LIGNE_ECHAPPEMENT, echappementDe, couchagesDe, estFixe, seBoit, dedans, placeLibre, rangeDe, mecaDe, objetDe, ORGANE_LABEL, pieceMeca, placeOrgane, prevenir, prevenirBoite, type CleBoite, type CleMoteur, eclaireEnOuvrant, isBox, isCar, itemDef, sAllume, KIND_LABEL, layoutOf, SLOT_LABEL, slotsOf, type ItemEnt, type ModuleEnt, type Pose, type Vec3 } from '@roader/content';
 import type { Act, Bac } from '@roader/protocol';
 import { FOUILLABLES, GUIDE, pontLocal, PONTS } from '@roader/world';
@@ -87,7 +87,15 @@ export function versLeBord(c: Choice, m: ModuleEnt | null, h: ItemEnt, act: (a: 
   if (!c.primary) return { ...c, primary: o, info: c.info?.startsWith('Avancez') ? c.info : undefined }; if (c.primary.passage) return { ...c, primary: o, secondary: c.primary };
   return !c.secondary || c.secondary.label === 'Remettre à sa place' ? { ...c, secondary: o } : c;
 }
+/** Cet objet tient dans une poche ou dans le sac porté. */
+const surSoi = (x: Ctx, i: ItemEnt) => (!i.owner || i.owner === x.me) && !('non' in placeSurSoi(x.items.values(), x.me, i));
+const empocher = (x: Ctx, i: ItemEnt): Option => { const p = placeSurSoi(x.items.values(), x.me, i); return { label: `${'at' in p && p.at === 'poche' ? 'Mettre en poche' : 'Mettre dans le sac'} ${avecArticle(itemDef(i.def).label)}`, run: () => x.act({ k: 'empocher', item: i.id }, 'prendre') }; };
+/** Casier ouvrable d'ici : même règle que le serveur. */
+function casierIci(x: Ctx, m: ModuleEnt | undefined, cle: CleCasier): Casier | null { const c = m && casierDe(m.spec, cle), q = c && x.pose(m.id); if (!c || !q || x.droit && !x.droit(m)) return null; return nonCasier(c, m.spec, { siege: x.seat?.module === m.id ? x.seat.seat : null, dehors: !x.seated && !x.aboard, p: toLocal(q, x.at), vitesse: Math.abs(x.speed) }) ? null : c; }
+const nomCasier = (c: Casier) => (c.cle === 'gants' ? 'la boîte à gants' : 'le coffre');
+const ouvrirCasier = (x: Ctx, m: ModuleEnt, c: Casier): Option => { const n = dansCasier(x.items.values(), m.id, c.cle).length; return { label: `${m.state[c.cle] ? 'Regarder dans' : 'Ouvrir'} ${nomCasier(c)}${n ? ` (${n})` : ''}`, run: () => { casierVise.id = `${m.id}:${c.cle}`; x.open('consigne'); } }; };
 export function choose(x: Ctx): Choice {
+  if (x.pick?.t === 'casier' && x.pick.module !== x.seat?.module) return choose({ ...x, pick: { t: 'module', module: x.pick.module } }); // vue de dehors, la planche n'est que le véhicule
   const out: Choice = { primary: null, secondary: null, pick: x.pick }, p = x.pick, opt = (label: string, a: Act, sound?: string): Option => ({ label, run: () => x.act(a, sound) });
   if (x.held) {
     const h = x.held, d = itemDef(h.def);
@@ -106,7 +114,9 @@ export function choose(x: Ctx): Choice {
     if (h.part && p && 'module' in p) { const m = x.modules.get(p.module); if (m && slotsOf(m.spec.kind).includes(h.part.slot) && m.owner === x.me && !x.reparable(m.id)) out.info = `Avancez ${m.name} sur le pont élévateur pour y monter cette pièce`; else if (m && slotsOf(m.spec.kind).includes(h.part.slot)) { const o = opt(`Monter : ${SLOT_LABEL[h.part.slot].toLowerCase()}`, { k: 'monter', module: m.id, slot: h.part.slot, item: h.id }, 'outil'); /* celle qu'on vient d'ôter passe après : on la range, on ne la remonte pas d'un geste distrait */ if ((m.parts[h.part.slot]?.cond ?? 0) > h.part.cond) out.secondary = o; else out.primary = o; return out; } }
     // un meuble de rangement visé, ouvert ou sans porte : l'objet tenu va dedans
     const meuble = p?.t === 'item' ? x.items.get(p.id) : null; if (meuble?.butin?.boite && !meuble.state.open && !x.seated) { out.primary = ouvrirBoite(x, meuble); if (meuble.butin.serrure) out.info = COINCE[meuble.butin.serrure]; if (x.canPlace === null) out.secondary = { label: 'Poser à côté', run: x.place, place: true }; return out; }
-    if (meuble && !meuble.butin && rangeDe(meuble.def) && (meuble.state.open || !itemDef(meuble.def).open)) { const r = placeLibre(meuble, h, dedans(x.items.values(), meuble.id)); if ('non' in r) out.info = r.non; else { out.primary = opt(`Ranger dans ${avecArticle(itemDef(meuble.def).label)}`, { k: 'ranger', item: h.id, meuble: meuble.id }, 'poser'); if (x.canPlace === null) out.secondary = { label: 'Poser à côté', run: x.place, place: true }; return out; } }
+    if (meuble && !meuble.butin && rangeDe(meuble.def) && (meuble.state.open || !itemDef(meuble.def).open)) { const autre = !!meuble.owner && !!h.owner && h.owner !== meuble.owner, groupe = autre && !!meuble.partage?.groupe && (h.owner === x.me || h.emprunt?.m === meuble.id), r = autre && !groupe || meuble.owner !== x.me && meuble.partage?.a === 'moi' ? { non: 'Ce meuble n’est pas à vous' } : placeLibre(meuble, h, dedans(x.items.values(), meuble.id)); if ('non' in r) out.info = r.non; else { out.primary = opt(groupe && h.owner === x.me ? 'Déposer pour le groupe' : `Ranger dans ${avecArticle(itemDef(meuble.def).label)}`, { k: 'ranger', item: h.id, meuble: meuble.id }, 'poser'); if (x.canPlace === null) out.secondary = { label: 'Poser à côté', run: x.place, place: true }; return out; } }
+    { const m = p && 'module' in p ? x.modules.get(p.module) : undefined, c = p?.t === 'casier' ? casierIci(x, m, 'gants') : m && auCul(x, m) ? casierIci(x, m, 'coffre') : null; if (m && c && h.owner === m.owner) {
+      const r = placeCasier(c, h, dansCasier(x.items.values(), m.id, c.cle), (q) => [q, ...dedans(x.items.values(), q.id)].reduce((a, o) => a + masseDe(o), 0)); if ('non' in r) out.info = r.non; else { out.primary = opt(`Ranger dans ${nomCasier(c)}`, { k: 'caser', item: h.id, module: m.id, casier: c.cle }, 'poser'); if (x.canPlace === null) out.secondary = { label: 'Poser à côté', run: x.place, place: true }; else if (estSac(h.def) && !x.seated && !surLeDos(x.items.values(), x.me)) out.secondary = opt('Mettre sur le dos', { k: 'porter', item: h.id }, 'poser'); return out; } } }
     // les mains pleines, on ouvre encore une porte, on tire un rideau et on s'assied
     const other = x.canPlace !== null && !x.seated && p && (p.t === 'porte' || p.t === 'rideau' || p.t === 'siege') ? choose({ ...x, held: null }) : null;
     if (other?.primary) out.primary = { ...other.primary, passage: true }; else if (x.canPlace === null) out.primary = { label: h.def === 'sherlock' ? x.seated ? 'Poser Sherlock sur le tableau de bord' : 'Poser Sherlock' : x.seated && posteBord(h.def) === 'retro' ? 'Accrocher au rétroviseur' : x.seated && posteBord(h.def) ? 'Poser sur le tableau de bord' : `Poser ${avecArticle(d.label)}`, run: x.place, place: true }; else if (x.canPlace) out.info ??= x.canPlace;
@@ -114,6 +124,8 @@ export function choose(x: Ctx): Choice {
     else if (seBoit(h.def)) out.secondary = opt('Boire', { k: 'emote', emote: 'boire' });
     else if (d.feet) out.secondary = opt(h.state.feet ? 'Démonter les pieds' : 'Remonter les pieds', { k: 'utiliser', item: h.id, set: { feet: !h.state.feet } }, 'outil');
     if (x.seated && Math.abs(x.speed) < 0.6) { const sortir = opt('Descendre', { k: 'descendre' }, 'porte'); if (!out.primary) out.primary = sortir; else out.secondary ??= sortir; }
+    // une main de plus : le petit objet visé va droit sur soi, sinon c'est celui qu'on tient
+    if (meuble && !meuble.butin?.boite && meuble.id !== h.id && surSoi(x, meuble)) out.secondary = empocher(x, meuble); else if (estSac(h.def)) { if (!x.seated && !surLeDos(x.items.values(), x.me)) out.secondary = opt('Mettre sur le dos', { k: 'porter', item: h.id }, 'poser'); } else if (!out.secondary && surSoi(x, h)) out.secondary = empocher(x, h);
     // une pose refusée laisse toujours une sortie
     if (x.retour) { const rendre: Option = { label: 'Remettre à sa place', run: x.retour }; if (!out.secondary) out.secondary = rendre; else if (!out.primary) out.primary = rendre; }
     return out;
@@ -125,6 +137,7 @@ export function choose(x: Ctx): Choice {
     else if (still) out.primary = opt('Descendre', { k: 'descendre' }, 'porte');
     // ce qui est posé sur la planche ou pend au rétroviseur s'allume et se reprend depuis son siège
     { const i = p?.t === 'item' ? x.items.get(p.id) : null; if (i && i.loc.at === 'module' && posteBord(i.def)) { if (sAllume(i.def)) out.primary = opt(i.state.on ? 'Éteindre' : 'Allumer', { k: 'utiliser', item: i.id, set: { on: !i.state.on } }, 'lampe'); if (still) out.secondary = opt(`Prendre ${avecArticle(itemDef(i.def).label)}`, { k: 'prendre', item: i.id }, 'prendre'); if (still || out.primary) return out; } }
+    { const m = p?.t === 'casier' ? x.modules.get(p.module) : undefined, c = casierIci(x, m, 'gants'); if (m && c) { out.secondary = out.primary; out.primary = ouvrirCasier(x, m, c); return out; } }
     // la manivelle se tourne en regardant sa portière, en roulant comme à l'arrêt
     const S = x.seat, tete = x.tete ?? 0, cote = p?.t === 'porte' && p.cote && p.module === S?.module ? p.cote : /* vitre baissée : le regard passe au travers */ S && p?.t !== 'item' && (S.seat === 0 ? tete < -0.75 && tete > -2 : S.seat === 1 && tete > 0.75 && tete < 2) ? (S.seat ? 'D' : 'G') : null;
     if (S && cote) { const m = x.modules.get(S.module), k = cote === 'G' ? 'vitreG' : 'vitreD'; if (m && isCar(m.spec.kind)) { const bas = !!m.state[k]; out.secondary = opt(bas ? 'Remonter la vitre' : 'Baisser la vitre', { k: 'module', module: m.id, set: { [k]: !bas } }); return out; } }
@@ -148,9 +161,10 @@ export function choose(x: Ctx): Choice {
       else if (sAllume(i.def) && i.def !== 'radio' && !eclaireEnOuvrant(i.def)) { out.primary = opt(i.state.on ? (d.light ? 'Éteindre' : 'Arrêter') : d.light ? 'Allumer' : 'Mettre en marche', { k: 'utiliser', item: i.id, set: { on: !i.state.on } }, 'lampe'); out.secondary = take; }
       else if (d.open) { out.primary = opt(i.state.open ? d.open.unverb : d.open.verb, { k: 'utiliser', item: i.id, set: { open: !i.state.open } }, 'poser'); if (!i.state.open) out.secondary = take; else if (rangeDe(i.def)) { const n = dedans(x.items.values(), i.id).length; out.secondary = { label: n ? `Voir dedans (${n})` : 'Voir dedans', run: () => { casierVise.id = i.id; x.open('consigne'); } }; } }
       else if (i.fret) { if (take) take.label = `Prendre : ${i.fret.nom}`; out.primary = take; } // charge confiée : on l'emporte, on ne fouille pas dedans
+      else if (estSac(i.def) && !surLeDos(x.items.values(), x.me) && (!i.owner || i.owner === x.me)) { const n = dedans(x.items.values(), i.id).length; out.primary = opt('Mettre sur le dos', { k: 'porter', item: i.id }, 'prendre'); out.secondary = n ? { label: `Voir dedans (${n})`, run: () => { casierVise.id = i.id; x.open('consigne'); } } : take; }
       else if (rangeDe(i.def)) { const n = dedans(x.items.values(), i.id).length; out.primary = { label: n ? `Voir dedans (${n})` : 'Voir dedans', run: () => { casierVise.id = i.id; x.open('consigne'); } }; out.secondary = take; }
       else if (i.def === 'radio') { out.primary = opt(i.state.on ? 'Éteindre la radio' : 'Allumer la radio', { k: 'utiliser', item: i.id, set: { on: !i.state.on } }, 'lampe'); out.secondary = take; }
-      else out.primary = take;
+      else { out.primary = take; if (take && surSoi(x, i) && !deplie(i)) out.secondary = empocher(x, i); }
       // un lit prêt : s'allonger passe avant, le replier ou l'emporter reste possible
       if (couchagesDe(i).length && (i.loc.at === 'module' ? i.loc.module : null) === x.aboard) { out.secondary = out.primary; out.primary = opt('S’allonger', { k: 'coucher', item: i.id }, 'poser'); }
       if (estFixe(i.def) && i.loc.at === 'monde') { if (out.primary === take) out.primary = null; if (out.secondary === take) out.secondary = null; out.info = `${d.label}, scellé au sol`; }
@@ -190,6 +204,7 @@ export function choose(x: Ctx): Choice {
       if (isCar(m.spec.kind) && auNez(x, m) && Math.abs(x.speed) < 0.6) { const o = mecaDe(m).capot; if (o) return choose({ ...x, pick: { t: 'organe', module: m.id, quoi: organeProche(x, m) } }); out.pick = { t: 'capot', module: m.id }; out.primary = opt('Ouvrir le capot', { k: 'capot', module: m.id, open: true }, 'porte'); const mot = motPour(x, m); if (mot) out.secondary = mot; else if (mine && x.travail(m.id)) out.secondary = { label: 'Ouvrir l’atelier', run: () => x.open('garage') }; break; }
       // soute : on reprend par l'arrière ce qu'on y a chargé, le plus proche du regard
       const q = x.pose(m.id), charge = q && Math.abs(x.speed) < 0.6 && aLaSoute(m, q, x.at) ? [...x.items.values()].filter((i) => i.loc.at === 'module' && i.loc.module === m.id && !i.loc.on) : []; if (charge.length) { const vx = toLocal(q!, x.vise ?? x.at)[0], bx = (i: ItemEnt) => i.loc.at === 'module' ? Math.abs(i.loc.p[0] - vx) : 9, i = charge.reduce((a, b) => bx(b) < bx(a) ? b : a); out.primary = opt(`Prendre ${avecArticle(itemDef(i.def).label)}`, { k: 'prendre', item: i.id }, 'prendre'); out.info = charge.length > 1 ? `${charge.length} objets dans la soute` : undefined; }
+      { const c = auCul(x, m) ? casierIci(x, m, 'coffre') : null; if (c) out.primary = ouvrirCasier(x, m, c); }
       if (mine && x.reparable(m.id)) {
         const o: Option = { label: 'Ouvrir l’atelier', run: () => x.open('garage') }; if (out.primary) out.secondary = o; else out.primary = o;
         // une pièce meilleure attend dans le convoi : on la monte d'ici, sans aller la chercher derrière l'attelage

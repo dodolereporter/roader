@@ -21,5 +21,7 @@ const PROPRES: Record<string, RareteJeu> = {
   ...de('peu commun', 'radio carte demibatterie pneuneige phare canard antenne mec_alternateur mec_radiateur_moyen mec_radiateur_grand mec_boite_cinq moteur_bicylindre moteur_quatre11'),
   ...de('rare', 'mec_boite_cinqCourte mec_boite_six mec_boite_huitCamion mec_boite_reducteur moteur_quatre16 moteur_diesel21 moteur_turbo25'),
 };
+/** Rare ou unique : un dépôt de groupe ne l'offre à personne tant que son propriétaire ne l'a pas ouvert. Une rareté inconnue compte comme rare. */
+export function precieux(i: { def: string; nom?: string; acquis?: string; tenue?: string; tag: { origin: string } }): boolean { const r = rareteObjet(i.def); return !!i.nom || !!i.acquis || !!i.tenue || i.def === 'sherlock' || i.tag.origin === 'Carrosserie rare' || !r || RARETES.indexOf(r) >= 2; }
 /** Rareté d'un objet ; null : à demander au serveur. Un objet qui porte `acquis` a la rareté de ce qu'il fait acquérir, pas celle-ci. */
 export const rareteObjet = (k: string): RareteJeu | null => PROPRES[k] ?? (Object.hasOwn(CATALOGUE, k) ? (CATALOGUE as Record<string, { rarete?: RareteJeu }>)[k]!.rarete ?? null : null);

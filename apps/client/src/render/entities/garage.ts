@@ -75,6 +75,46 @@ export function pedales(l: Grp[], p: Pedales): { reste: Grp[]; p: [Grp[], Grp[],
   }
   return { reste, p: out };
 }
+type Trappe = { r: [number, number, number, number, number, number]; /** place creusée derrière */ fond: number; plus?: true };
+/** Trappe de la boîte à gants dans chaque planche : gauche, droite, bas, haut, puis avant et arrière de la pièce. `plus` : la planche n'en a pas, on la fabrique sur son panneau de bois. */
+export const TRAPPES: Partial<Record<CleModele, Trappe>> & { origine: Trappe } = { origine: { r: [-0.028, 0.678, 1.122, 1.278, 0.765, 0.8], fond: 0.1 }, mini: { r: [0.343, 0.581, 0.72, 0.836, 0.39, 0.435], fond: 0.15 }, sport: { r: [0.275, 0.585, 0.705, 0.796, 0.135, 0.185], fond: 0.15, plus: true }, bus: { r: [0.268, 0.632, 0.926, 1.074, 0.7, 0.76], fond: 0.13 }, pickup: { r: [0.238, 0.562, 0.949, 1.091, 0.545, 0.6], fond: 0.11 }, camion: { r: [0.329, 0.711, 1.479, 1.638, 0.925, 0.987], fond: 0.085 } };
+/** Sépare la trappe, poignée et lettres comprises, du reste de la planche : les îlots qui tiennent entiers entre les deux coins. */
+export function trappe(l: Grp[], a: Vec3, b: Vec3): { reste: Grp[]; porte: Grp[] } {
+  const reste: Grp[] = [], porte: Grp[] = [], j = 0.004;
+  for (const g of l) {
+    const tete = ilots(g), dehors = new Set<number>(); for (const i of g.idx) for (let k = 0; k < 3; k++) { const v = g.pos[i * 3 + k]!; if (v < a[k]! - j || v > b[k]! + j) dehors.add(tete(i)); }
+    const I: [number[], number[]] = [[], []]; for (let i = 0; i < g.idx.length; i += 3) I[dehors.has(tete(g.idx[i]!)) ? 0 : 1].push(g.idx[i]!, g.idx[i + 1]!, g.idx[i + 2]!);
+    if (!I[1].length) { reste.push(g); continue; } if (I[0].length) reste.push(extraire({ ...g, idx: I[0] })); porte.push(extraire({ ...g, idx: I[1] }));
+  }
+  return { reste, porte };
+}
+/** Ouvre la façade de la planche derrière la trappe : ce qui tombe dans le cadre, à cette profondeur, est découpé au bord. */
+export function percer(l: Grp[], a: Vec3, b: Vec3): Grp[] {
+  type S = number[]; const cotes = [[0, a[0], 1], [0, b[0], -1], [1, a[1], 1], [1, b[1], -1]] as const;
+  return l.map((g) => {
+    const n = g.pos.length / 3, champs = (['pos', 'nor', 'uv', 'ao', 'us'] as const).filter((k) => g[k]?.length).map((k) => ({ k, w: g[k]!.length / n })), q: Grp = { ...g, idx: [] }; let touche = false;
+    const lire = (i: number): S => champs.flatMap(({ k, w }) => g[k]!.slice(i * w, (i + 1) * w)), poser = (p: S[]) => { const d = q.pos.length / 3; for (const s of p) { let o = 0; for (const { k, w } of champs) { q[k]!.push(...s.slice(o, o + w)); o += w; } } for (let i = 1; i + 1 < p.length; i++) q.idx.push(d, d + i, d + i + 1); };
+    for (let t = 0; t < g.idx.length; t += 3) {
+      const T = [g.idx[t]!, g.idx[t + 1]!, g.idx[t + 2]!], v = (k: number) => T.map((i) => g.pos[i * 3 + k]!), x = v(0), y = v(1), z = v(2);
+      if (Math.max(...x) <= a[0] || Math.min(...x) >= b[0] || Math.max(...y) <= a[1] || Math.min(...y) >= b[1] || Math.max(...z) < a[2] || Math.min(...z) > b[2]) { q.idx.push(...T); continue; }
+      if (!touche) { touche = true; for (const { k } of champs) q[k] = [...g[k]!]; }
+      // à chaque côté du cadre, le morceau de dehors est gardé, le reste passe au côté suivant ; ce qui reste à la fin est le trou
+      let p = T.map(lire); for (const [k, c, s] of cotes) { const dedans: S[] = [], dehors: S[] = []; p.forEach((A, i) => { const B = p[(i + 1) % p.length]!, da = (A[k]! - c) * s, db = (B[k]! - c) * s; (da >= 0 ? dedans : dehors).push(A); if (da * db < 0) { const m = A.map((u, j) => u + (B[j]! - u) * da / (da - db)); dedans.push(m); dehors.push(m); } }); if (dehors.length > 2) poser(dehors); p = dedans; if (p.length < 3) break; }
+    }
+    return touche ? q : g;
+  });
+}
+/** L'intérieur de la boîte : quatre parois et un fond, vus par l'ouverture. */
+export function niche(mat: string, a: Vec3, b: Vec3): Grp {
+  const g: Grp = { mat, pos: [], nor: [], uv: [], idx: [] };
+  for (const [k, v, s] of [[0, a[0], 1], [0, b[0], -1], [1, a[1], 1], [1, b[1], -1], [2, b[2], -1]] as const) {
+    const i = (k + 1) % 3, j = (k + 2) % 3, d = g.pos.length / 3; for (const [u, w] of [[a[i]!, a[j]!], [b[i]!, a[j]!], [b[i]!, b[j]!], [a[i]!, b[j]!]] as const) { const p = [0, 0, 0], n = [0, 0, 0]; p[k] = v; p[i] = u; p[j] = w; n[k] = s; g.pos.push(...p); g.nor.push(...n); g.uv.push(u, w); }
+    g.idx.push(d, d + 1, d + 2, d, d + 2, d + 3);
+  }
+  return orient(g);
+}
+/** Hayon des voitures à coffre : angle ouvert, et la plaque qui le suit. */
+export const HAYONS: Partial<Record<CleModele, { ouvert: number; plaque?: true }>> = { mini: { ouvert: 1.15, plaque: true }, sport: { ouvert: 1 }, bus: { ouvert: 1.35, plaque: true } };
 /** Ne garde que les sommets utilisés. */
 function extraire(g: Grp): Grp {
   const vu = new Map<number, number>(), l: number[] = [], idx = g.idx.map((i) => { let n = vu.get(i); if (n === undefined) { vu.set(i, n = l.length); l.push(i); } return n; }), n = g.pos.length / 3, q: Grp = { ...g, idx };

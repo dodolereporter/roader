@@ -1,14 +1,15 @@
 /** Toutes les actions des joueurs. Chacune vérifie droits, portée et état, puis modifie le monde d'un seul tenant : pas d'attente au milieu, donc pas de course. */
 import { randomInt } from 'node:crypto';
 import { estSecret } from './secrets.ts';
-import { tirerButin, teinteButin, aPorte, solDe, surPlanche, TENUE_LABEL, tenueCachee, volumeDe, monter, prixPlan } from '@roader/content';
+import { deplie, rangeDe, casierDe, estSac, placeSurSoi, surLeDos, surSoi, type ItemLoc, tirerButin, teinteButin, aPorte, solDe, surPlanche, TENUE_LABEL, tenueCachee, volumeDe, monter, prixPlan } from '@roader/content';
 import { estAvertisseur, pieceMeca, LIGNE_ECHAPPEMENT, couchagesDe, estFixe, eclaireEnOuvrant, etatNeuf, MOTEURS, planDe, sAllume, craftCost, defaultSpec, isBox, isCar, itemDef, itemSize, KIND_LABEL, layoutOf, MAX_TRAILERS, newParts, nomSpec, openingConflict, prixSpec, RESTORE_STEP, restoreCost, SLOT_LABEL, slotsOf, specModele, validateSpec, type ItemEnt, type ItemKey, type ModuleSpec, type Slot, type Vec3 } from '@roader/content';
 import { REACH, type Act, type ActResult } from '@roader/protocol';
 import { actif, auGarage, cachettes, carcasses, distCarcasse, FERRY, litsBatis, surfaceY } from '@roader/world';
 import { checkPlace, courseDe, toWorld, wrap, yawOf } from '@roader/physics';
 import type { Fiche, Module } from './etat.ts';
 import { aireSure, airesParDistance, chaussee, chevauche, dansLieu, emprise, lieu, murs, placeDans, placeRoute, quais } from './lieux.ts';
-import { aPortee, descelle, descendre, embarquer, maniable, nomDe, portes, poser, ranger } from './objets.ts';
+import { donner, rappeler, rendreAuxAutres } from './prets.ts';
+import { reserve, meublePartage, passage, aPortee, caser, derrierePorte, toutRanger, ouvrable, descelle, descendre, embarquer, maniable, nomDe, portes, poser, ranger } from './objets.ts';
 import { comDe } from './communication.ts';
 import { capot, deposer, eau, deposerBoite, deposerLigne, reposer, reposerBoite, reposerLigne } from './meca.ts';
 import { equiper, garnir, revetir } from './habitacle.ts';
@@ -57,12 +58,14 @@ function mien(p: Partie, s: Session, id: string) { const m = module(p, id); if (
 const pres = (p: Partie, s: Session, m: Module, r = PORTEE) => { if (s.siege?.module !== m.e.id && s.walk.aboard !== m.e.id && p.distModule(p.posMonde(s), p.corps(m.e.id)!) > r) refuser('Approchez-vous'); };
 const arrete = (p: Partie, m: Module, quoi = 'Arrêtez d’abord le convoi') => { if (p.vitesse(m.e.id) > 0.6) refuser(quoi); if (p.bac.enTraversee(m.e.id)) refuser('Attendez l’accostage'); };
 const objet = (p: Partie, id: string): ItemEnt => { const i = p.etat.objets.get(id) ?? refuser('Cet objet n’est plus là'); p.departs.arrive(p.etat.porteur(i).id); return i; };
+/** Sur soi : dans une poche, sur le dos ou dans le sac qu'on porte. */
+const surMoi = (p: Partie, i: ItemEnt, j: string) => surSoi(p.etat.porteur(i), j);
 const enMain = (i: ItemEnt, s: Session) => i.loc.at === 'main' && i.loc.player === s.f.id;
 /** Objet tenu, ou posé à portée et qu'on a le droit de manier. */
 function saisissable(p: Partie, s: Session, id: string) {
-  const i = objet(p, id); if (enMain(i, s)) return i; if (i.loc.at === 'main') refuser(`${itemDef(i.def).label} est dans les mains de ${nomDe(p, i.loc.player)}`); const l = p.etat.porteur(i).loc; if (l.at === 'main') refuser('Posez d’abord le meuble'); if (l.at === 'consigne' || l.at === 'installe') refuser('Cet objet n’est pas à portée');
+  const i = objet(p, id); if (enMain(i, s)) return i; if (i.loc.at === 'main') refuser(`${itemDef(i.def).label} est dans les mains de ${nomDe(p, i.loc.player)}`); const l = p.etat.porteur(i).loc; if (l.at === 'poche' || l.at === 'dos') return l.player === s.f.id ? i : refuser(`C’est dans les affaires de ${nomDe(p, l.player)}`); if (l.at === 'main') refuser('Posez d’abord le meuble'); if (l.at === 'consigne' || l.at === 'installe') refuser('Cet objet n’est pas à portée');
   if (l.at === 'module') { const m = module(p, l.module); if (!p.droit(s.f.id, m)) refuser(`${m.e.name} appartient à ${nomDe(p, m.e.owner)}`); }
-  if (!aPortee(p, s, i, PORTEE)) refuser('Trop loin'); if (!maniable(p, s.f.id, i)) refuser(`C’est à ${nomDe(p, i.owner)}`); return i;
+  if (l.at === 'casier') ouvrable(p, s, module(p, l.module), l.casier); else if (!aPortee(p, s, i, PORTEE)) refuser('Trop loin'); if (!maniable(p, s.f.id, i)) refuser(i.owner && reserve(i) && meublePartage(p, i)?.partage!.groupe ? `${nomDe(p, i.owner)} garde cet objet rare pour soi` : `C’est à ${nomDe(p, i.owner)}`); return i;
 }
 /** Un établi : le garage, ou une remorque atelier garée à côté. */
 function atelier(p: Partie, s: Session) {
@@ -83,6 +86,22 @@ function travail(p: Partie, s: Session, m: Module, /** remettre en état ou mont
 const payer = (p: Partie, f: Fiche, credits: number, mat: number, genre: string, reference: string) => { if (f.credits < credits) refuser(`Il faut ${credits} crédits, vous en avez ${f.credits}`); if (f.mat < mat) refuser(`Il faut ${mat} matériaux, vous en avez ${f.mat}. La casse en regorge`); if (credits || mat) p.etat.solde(f, -credits, -mat, { genre, reference }); p.moi(f); };
 const recevoir = (p: Partie, s: Session, i: ItemEnt) => { if (!p.etat.tenu(s.f.id) && !(s.siege?.seat === 0)) { s.origine = null; p.deplacer(i, { at: 'main', player: s.f.id }); return ''; } p.deplacer(i, { at: 'consigne', player: s.f.id }); return ', rangé au dépôt'; };
 
+/** Prend un objet à portée. `vers` : droit dans une poche ou sur le dos, les mains gardent ce qu'elles tiennent. */
+function saisir(p: Partie, s: Session, id: string, vers?: ItemLoc): string | void {
+  const e = p.etat, f = s.f;
+  const secret = p.secrets.prendre(s, id, refuser, (i) => recevoir(p, s, i)); if (secret !== false) return secret || undefined;
+  const i = saisissable(p, s, id); if (enMain(i, s)) return; if (i.loc.at === 'dos') refuser('Ôtez d’abord le sac'); if (surMoi(p, i, f.id)) { if (e.tenu(f.id)) refuser('Vous avez déjà les mains pleines'); s.origine = null; p.deplacer(i, { at: 'main', player: f.id }); return; } descelle(i); if (!vers && e.tenu(f.id)) refuser('Vous avez déjà les mains pleines'); const ou = e.porteur(i).loc, m = ou.at === 'module' ? e.modules.get(ou.module)! : null;
+  if (deplie(i)) refuser('Repliez-le d’abord'); if (s.siege?.seat === 0 && Math.max(...itemSize(i)) > 0.53) refuser('Trop encombrant au volant');
+  if (m && s.walk.aboard !== m.e.id && aPorte(m.e.spec) && !m.e.state.door) refuser('La porte est fermée');
+  if (i.def === 'demibatterie' && !i.owner && !p.bac.peutPrendre(f.id)) refuser('Laissez-en pour les autres : deux par personne');
+  if (m && i.loc.at === 'module' && surPlanche(m.e.spec.kind, i.def, i.loc.p) && p.vitesse(m.e.id) > 1.5) refuser('Attendez l’arrêt');
+  if (i.butin) p.butin.peutPrendre(s, i); if (vers) { i.state.open = false; i.state.on = false; } // plus rien ne refuse : ce qui se range s'éteint
+  let dit: string | void = undefined; if (i.butin) { const dans = i.loc.at === 'meuble'; dit = p.butin.pris(s, i); if (dans) { i.owner = f.id; e.mouvement({ genre: 'trouvaille', joueur: f.id, bien: i.id, vers: f.id }); p.deplacer(i, vers ?? { at: 'main', player: f.id }); if (!vers) s.origine = null; return dit; } }
+  const g = meublePartage(p, i); if (g) passage(p, g, f.id, i, -1);
+  if (!i.fret && i.owner && i.owner !== f.id && g) i.emprunt = { q: f.id, t: Date.now(), m: g.id }; // il s'y rendra ; `deplacer` note le reste
+  if (!vers) s.origine = i.loc; descendre(p, i); if (!i.owner && !i.fret) { i.owner = f.id; e.mouvement({ genre: 'trouvaille', joueur: f.id, bien: i.id, vers: f.id }); } p.deplacer(i, vers ?? { at: 'main', player: f.id }); return dit;
+}
+
 function faire(p: Partie, s: Session, a: Act): Suite {
   const f = s.f, e = p.etat; if (s.chute && !['radio', 'emote', 'reglage', 'avatar', 'pseudo', 'annuler', 'degager'].includes(a.k)) refuser('Relevez-vous d’abord');
   switch (a.k) {
@@ -91,7 +110,7 @@ function faire(p: Partie, s: Session, a: Act): Suite {
       const m = usage(p, s, a.module), b = p.corps(a.module)!, q = b.lay.seats[a.seat] ?? refuser('Ce siège n’existe pas'), o = p.occupant(a.module, a.seat); if (o === s) return; auSol(p, m); if (o) refuser(o.liaison ? `Place occupée par ${o.f.name}` : `${o.f.name} revient peut-être, un instant`); if (q.driver && !p.volant(f.id, m)) refuser(`${nomDe(p, m.e.owner)} garde le volant : montez côté passager`);
       if (s.siege?.module !== a.module) { if (p.vitesse(a.module) > 1.5) refuser('Attendez l’arrêt'); const w = p.posMonde(s), d = p.poseSiege(b, a.seat); if (Math.hypot(w[0] - d[0], w[2] - d[2]) > PORTEE && p.distModule(w, b) > 1.6) refuser('Trop loin'); }
       const i = e.tenu(f.id); if (q.driver && i && Math.max(...itemSize(i)) > 0.53) refuser('Posez d’abord ce que vous tenez');
-      s.siege = { module: a.module, seat: a.seat }; s.walk.aboard = null; s.walk.vy = 0; s.yaw = 0; s.cmd = [q.driver && p.vitesse(a.module) < 0.3 ? 8 : 0, 0, 0, 0, 0, 0]; if (q.driver) p.dernierPilote.set(p.sim.head(a.module)!.id, f.id); e.sale('joueurs', f.id); void m; return;
+      s.siege = { module: a.module, seat: a.seat }; s.walk.aboard = null; s.walk.vy = 0; s.yaw = 0; s.cmd = [q.driver && p.vitesse(a.module) < 0.3 ? 8 : 0, 0, 0, 0, 0, 0]; if (q.driver && (m.e.state.coffre || m.e.state.gants)) { delete m.e.state.coffre; delete m.e.state.gants; p.majModule(m); } if (q.driver) p.dernierPilote.set(p.sim.head(a.module)!.id, f.id); e.sale('joueurs', f.id); void m; return;
     }
     case 'descendre': {
       const k = s.siege?.module ?? s.walk.aboard ?? refuser('Vous êtes déjà à pied'); if (p.vitesse(k) > 1.5 && !p.bac.enTraversee(k)) refuser('Attendez l’arrêt'); const etait = s.siege;
@@ -116,6 +135,8 @@ function faire(p: Partie, s: Session, a: Act): Suite {
       const m = usage(p, s, a.module), st = m.e.state; pres(p, s, m); if (a.set.deployed !== undefined) { if (isCar(m.e.spec.kind)) refuser('Rien à déployer ici'); if (a.set.deployed) { arrete(p, m); auSol(p, m); } st.deployed = a.set.deployed; }
       if (a.set.curtain !== undefined) { if (!isBox(m.e.spec.kind)) refuser('Il n’y a pas de rideau'); st.curtain = a.set.curtain; } if (a.set.lamp !== undefined) st.lamp = a.set.lamp;
       if (a.set.vitreG !== undefined || a.set.vitreD !== undefined) { if (!isCar(m.e.spec.kind)) refuser('Il n’y a pas de vitre à baisser'); if (s.siege?.module !== m.e.id) refuser('La manivelle est à l’intérieur : montez à bord'); if (a.set.vitreG !== undefined) st.vitreG = a.set.vitreG; if (a.set.vitreD !== undefined) st.vitreD = a.set.vitreD; }
+      // ouvrir demande d'être à la bonne place ; refermer, seulement d'être encore à côté
+      for (const cle of ['gants', 'coffre'] as const) { const v = a.set[cle]; if (v === undefined) continue; if (v) { ouvrable(p, s, m, cle); st[cle] = true; } else delete st[cle]; }
       p.majModule(m); return;
     }
     case 'atteler': return atteler(p, s, a.front, a.rear);
@@ -134,7 +155,7 @@ function faire(p: Partie, s: Session, a: Act): Suite {
     case 'construire': return construire(p, s, a);
     case 'acces': {
       const m = mien(p, s, a.module); m.e.access = a.access; if (a.conduite && isCar(m.e.spec.kind)) { if (a.conduite === a.access) delete m.e.conduite; else m.e.conduite = a.conduite; } const intrus = p.aBord(m.e.id).filter((q) => !p.droit(q.f.id, m)); if (intrus.length && p.vitesse(m.e.id) > 0.6) refuser('Arrêtez-vous pour laisser descendre vos passagers');
-      for (const q of intrus) { p.sortir(q); p.info(q.f.id, `${f.name} referme ${m.e.name}`); } p.majModule(m); return { moi: 'Réservé à vous', amis: 'Ouvert à vos amis', tous: 'Ouvert à tous' }[a.access];
+      for (const q of intrus) { p.sortir(q); p.info(q.f.id, `${f.name} referme ${m.e.name}`); } p.majModule(m); for (const i of e.toutDe(m.e.id)) if (e.porteur(i).loc.at === 'casier') p.portee.dire(i); return { moi: 'Réservé à vous', amis: 'Ouvert à vos amis', tous: 'Ouvert à tous' }[a.access];
     }
     case 'nommer': { const m = mien(p, s, a.module); m.e.name = a.name; p.majModule(m); return; }
     // ------------------------------------------------------------ restaurer
@@ -157,33 +178,44 @@ function faire(p: Partie, s: Session, a: Act): Suite {
     }
     case 'garder': { const m = mien(p, s, a.module), k = m.e.marks.find((q) => q.id === a.mark) ?? refuser('Cette marque a disparu'); k.keep = !k.keep; p.majModule(m); return k.keep ? 'C’était déjà là' : 'Cette marque pourra être redressée'; }
     // ------------------------------------------------------------ objets
-    case 'prendre': {
-      const secret = p.secrets.prendre(s, a.item, refuser, (i) => recevoir(p, s, i)); if (secret !== false) return secret || undefined;
-      const i = saisissable(p, s, a.item); if (enMain(i, s)) return; descelle(i); if (e.tenu(f.id)) refuser('Vous avez déjà les mains pleines'); const ou = e.porteur(i).loc, m = ou.at === 'module' ? e.modules.get(ou.module)! : null;
-      if (i.state.open && itemDef(i.def).open && i.def !== 'placard') refuser('Repliez-le d’abord'); if (s.siege?.seat === 0 && Math.max(...itemSize(i)) > 0.53) refuser('Trop encombrant au volant');
-      if (m && s.walk.aboard !== m.e.id && aPorte(m.e.spec) && !m.e.state.door) refuser('La porte est fermée');
-      if (i.def === 'demibatterie' && !i.owner && !p.bac.peutPrendre(f.id)) refuser('Laissez-en pour les autres : deux par personne');
-      if (m && i.loc.at === 'module' && surPlanche(m.e.spec.kind, i.def, i.loc.p) && p.vitesse(m.e.id) > 1.5) refuser('Attendez l’arrêt');
-      let dit: string | void = undefined; if (i.butin) { p.butin.peutPrendre(s, i); const dans = i.loc.at === 'meuble'; dit = p.butin.pris(s, i); if (dans) { i.owner = f.id; e.mouvement({ genre: 'trouvaille', joueur: f.id, bien: i.id, vers: f.id }); p.deplacer(i, { at: 'main', player: f.id }); s.origine = null; return dit; } }
-      s.origine = i.loc; descendre(p, i); if (!i.owner && !i.fret) { i.owner = f.id; e.mouvement({ genre: 'trouvaille', joueur: f.id, bien: i.id, vers: f.id }); } p.deplacer(i, { at: 'main', player: f.id }); return dit;
+    case 'prendre': return saisir(p, s, a.item);
+    case 'poser': { const i = objet(p, a.item); if (!enMain(i, s)) refuser('Vous ne tenez pas cet objet'); const mot = poser(p, s, i, a); s.origine = null; const rendu = i.ramasse && i.owner === f.id ? p.decor.rendre(i) : undefined; return rendu ?? mot; }
+    case 'empocher': {
+      const i = saisissable(p, s, a.item); if (surMoi(p, i, f.id)) return refuser('C’est déjà sur vous'); if (i.fret || i.def === 'demibatterie') return refuser(i.fret ? 'La charge confiée se porte à la main ou en véhicule' : 'Le fret du bac voyage par la route'); if (i.owner && i.owner !== f.id) return refuser(`C’est à ${nomDe(p, i.owner)}`); const place = placeSurSoi(e.objets.values(), f.id, i); if ('non' in place) return refuser(place.non);
+      const vers: ItemLoc = place.at === 'poche' ? { at: 'poche', player: f.id, rang: place.rang } : { at: 'meuble', meuble: place.sac.id, rang: place.rang }; let dit: string | void = undefined;
+      if (enMain(i, s)) { s.origine = null; i.state.open = false; i.state.on = false; p.deplacer(i, vers); } else dit = saisir(p, s, i.id, vers); return dit ?? (place.at === 'poche' ? 'Dans votre poche' : 'Dans votre sac');
     }
-    case 'poser': { const i = objet(p, a.item); if (!enMain(i, s)) refuser('Vous ne tenez pas cet objet'); const mot = poser(p, s, i, a); s.origine = null; const rendu = i.ramasse ? p.decor.rendre(i) : undefined; return rendu ?? mot; }
+    case 'porter': {
+      const i = saisissable(p, s, a.item); if (!estSac(i.def)) refuser('Ça ne se porte pas sur le dos'); if (i.loc.at === 'dos') return; if (i.owner && i.owner !== f.id) refuser(`C’est à ${nomDe(p, i.owner)}`); if (surLeDos(e.objets.values(), f.id)) refuser('Vous portez déjà un sac'); if (s.siege) refuser('Levez-vous d’abord');
+      const vers: ItemLoc = { at: 'dos', player: f.id }; if (enMain(i, s)) { s.origine = null; p.deplacer(i, vers); return 'Sac sur le dos'; } return saisir(p, s, i.id, vers) ?? 'Sac sur le dos';
+    }
+    case 'toutranger': return toutRanger(p, s, PORTEE);
+    case 'oter': { const i = surLeDos(e.objets.values(), f.id) ?? refuser('Vous ne portez pas de sac'); if (e.tenu(f.id)) refuser('Vous avez déjà les mains pleines'); if (s.siege?.seat === 0) refuser('Pas en conduisant'); s.origine = null; p.deplacer(i, { at: 'main', player: f.id }); return; }
     case 'ramasser': return refuser('Action inconnue'); // traitée plus haut : la graine se consulte hors de la simulation
     case 'embarquer': return embarquer(p, s, objet(p, a.item), a.module);
     case 'utiliser': return utiliser(p, s, a.item, a.set);
     case 'teinter': { const i = saisissable(p, s, a.item); if (i.owner !== f.id) refuser(i.owner ? `C’est à ${nomDe(p, i.owner)}` : 'Prenez-le d’abord'); if (i.def === 'demibatterie' || i.def === 'sherlock') refuser('Ça ne se teinte pas'); if (i.color === a.color) return; i.color = a.color; if (i.part) i.part.color = a.color; i.tag.restored++; p.majObjet(i); return; }
     case 'consigne': {
       const i = objet(p, a.item); if (i.owner !== f.id) refuser(i.owner ? `C’est à ${nomDe(p, i.owner)}` : 'Prenez-le d’abord'); if (i.def === 'demibatterie') refuser('Le fret du bac voyage par la route'); if (i.loc.at === 'consigne') return; descelle(i); if (i.loc.at === 'installe') refuser('Il est installé'); if (i.loc.at === 'main' && i.loc.player !== f.id) refuser(`${nomDe(p, i.loc.player)} l’a en main`);
-      if (i.loc.at === 'meuble' && !p.posObjet(i)) refuser('Son meuble est déjà au dépôt, ou dans des mains'); if ((i.loc.at === 'module' || i.loc.at === 'meuble') && !aPortee(p, s, i, PORTEE)) refuser('Trop loin'); if (i.state.open) i.state.open = false; descendre(p, i); if (enMain(i, s)) s.origine = null; p.deplacer(i, { at: 'consigne', player: f.id }); return 'Rangé au dépôt';
+      const moi = surMoi(p, i, f.id); if (!moi && i.loc.at === 'meuble' && !p.posObjet(i)) refuser('Son meuble est déjà au dépôt, ou dans des mains'); { const l = e.porteur(i).loc; if (l.at === 'casier') { p.departs.arrive(l.module); const m = e.modules.get(l.module); if (m?.actif) ouvrable(p, s, m, l.casier); } } if (!moi && (i.loc.at === 'module' || i.loc.at === 'meuble') && !aPortee(p, s, i, PORTEE)) refuser('Trop loin'); if (i.state.open) i.state.open = false; descendre(p, i); if (enMain(i, s)) s.origine = null; p.deplacer(i, { at: 'consigne', player: f.id }); return 'Rangé au dépôt';
     }
     case 'dehors': return { data: p.departs.lister(s) };
     case 'ramener': return p.departs.ramener(s, a.biens, a.payer, !!aireSure(p.posMonde(s), 6) || atelier(p, s));
     case 'sortir': { const i = objet(p, a.item), l = e.porteur(i).loc; if (l.at !== 'consigne' || l.player !== f.id) refuser('Cet objet n’est pas dans votre dépôt'); if (e.tenu(f.id)) refuser('Vous avez déjà les mains pleines'); if (!aireSure(p.posMonde(s), 6) && !atelier(p, s)) refuser('Le dépôt se retire sur une aire, au garage, au motel ou au quai'); s.origine = null; p.deplacer(i, { at: 'main', player: f.id }); return; }
     case 'ranger': {
       const q = saisissable(p, s, a.meuble), i = saisissable(p, s, a.item); if (q.loc.at === 'main') refuser('Posez d’abord le meuble');
-      for (const l of [e.porteur(i).loc, q.loc]) if (l.at === 'module' && s.walk.aboard !== l.module && s.siege?.module !== l.module && aPorte(e.modules.get(l.module)!.e.spec) && !e.modules.get(l.module)!.e.state.door) refuser('La porte est fermée');
+      for (const l of [e.porteur(i).loc, q.loc]) if (derrierePorte(p, s, l)) refuser('La porte est fermée');
       ranger(p, s, i, q); return;
     }
+    case 'partage': {
+      const m = objet(p, a.meuble); if (!rangeDe(m.def) || estSac(m.def)) refuser('Seul un meuble de rangement se partage'); if (m.owner !== f.id) refuser('Seul son propriétaire en décide'); if (a.groupe && a.a === 'moi') refuser('Un dépôt de groupe s’ouvre au moins aux amis');
+      const vus = m.partage?.vus; m.partage = { a: a.a, ...(a.groupe && { groupe: true as const }), ...(vus && { vus }) }; p.majObjet(m); if (!a.groupe) rendreAuxAutres(p, m); return a.groupe ? 'Dépôt de groupe : chacun garde ses objets et les prête' : a.a === 'moi' ? 'Vous seul pouvez vous servir' : a.a === 'tous' ? 'Tout le monde peut se servir, et rend ce qu’il emprunte' : 'Vos amis peuvent se servir, et rendent ce qu’ils empruntent';
+    }
+    case 'rappeler': return rappeler(p, s, objet(p, a.item));
+    case 'preter': { const i = objet(p, a.item); if (i.owner !== f.id) refuser(`C’est à ${nomDe(p, i.owner)}`); if (a.on) i.prete = true; else delete i.prete; p.majObjet(i); return a.on ? 'Le groupe peut s’en servir' : 'Vous seul pouvez vous en servir'; }
+    case 'donner': { const i = saisissable(p, s, a.item); return donner(p, s, i, objet(p, a.meuble)); }
+    case 'passages': { const m = objet(p, a.meuble); if (m.owner !== f.id) refuser('Seul son propriétaire peut le savoir'); return { data: (m.partage?.vus ?? []).map((q) => ({ nom: q.q === f.id ? 'Vous' : nomDe(p, q.q), objet: q.o, sens: q.s, le: q.t })).reverse() }; }
+    case 'caser': return caser(p, s, saisissable(p, s, a.item), module(p, a.module), a.casier);
     case 'signer': { const i = saisissable(p, s, a.item); if (i.owner !== f.id) refuser('Seul son propriétaire signe l’étiquette'); const t = i.tag, l = (t.signataires ??= t.signed.map(() => '')), k = l.findIndex((q, n) => q === f.id || !q && t.signed[n] === f.name); if (k >= 0) { t.signed.splice(k, 1); l.splice(k, 1); } else { if (l.length >= 12) { t.signed.shift(); l.shift(); } t.signed.push(f.name); l.push(f.id); } p.majObjet(i); return k >= 0 ? 'Votre nom est effacé' : 'Étiquette signée'; }
     case 'fabriquer': {
       if (a.def === 'demibatterie' || a.def === 'sherlock' || a.def === 'piece' || estSecret(a.def) || estAvertisseur(a.def) || estFixe(a.def)) refuser('Ça ne se fabrique pas'); if (!atelier(p, s)) refuser('Il faut un établi : au garage, ou près d’une remorque atelier'); let n = 0; for (const i of e.objets.values()) if (i.owner === f.id && !i.ramasse) n++; if (n >= 200) refuser('Vous avez déjà deux cents objets');
@@ -292,7 +324,7 @@ function plan(p: Partie, s: Session, id: string, rev: number, spec: ModuleSpec):
   // on ne paie qu'une fois tout vérifié ; un jeu déjà acheté se remonte sans frais, dans l'état où on l'a laissé
   const prix = prixPlan(m.e, spec), regler = () => { if (prix) payer(p, s.f, prix, 0, 'atelier', `${id} pièces`); const n = monter(m.e, spec); m.e.parts = n.parts; if (n.acquis) m.e.acquis = n.acquis; };
   if (!forme) { const change = rb?.cle !== ra?.cle, pieces = JSON.stringify(v.carrosserie) !== JSON.stringify(spec.carrosserie); regler(); m.e.spec = spec; b.spec = spec; p.majModule(m, true); return change || pieces ? `${pieces ? 'Pièces' : 'Roues'} montées${prix ? ` : ${prix} crédits` : ''}` : 'Peinture appliquée'; }
-  const l = p.ponts.tient(id); if (l && courseDe(l.p, spec) < l.h) refuser('Plus haut, il toucherait la charpente : baissez d’abord le pont'); const items = p.etat.objetsDe(id);
+  const l = p.ponts.tient(id); if (l && courseDe(l.p, spec) < l.h) refuser('Plus haut, il toucherait la charpente : baissez d’abord le pont'); const tout = p.etat.objetsDe(id), items = tout.filter((i) => i.loc.at === 'module'); for (const i of tout) if (i.loc.at === 'casier' && !casierDe(spec, i.loc.casier)) refuser('Videz d’abord le coffre : il disparaît à cette longueur');
   for (const o of spec.openings) if (!v.openings.some((q) => JSON.stringify(q) === JSON.stringify(o))) { const g = openingConflict(spec, o, items, id); if (g) refuser(`${itemDef(g.def).label} masque la baie`); }
   // ce qui est fixé aux parois suit la paroi ; tout le reste doit encore tenir
   const ia = volumeDe(layoutOf(v)), ib = volumeDe(layoutOf(spec)), places = new Map<string, Vec3>();
@@ -321,7 +353,7 @@ function construire(p: Partie, s: Session, a: Extract<Act, { k: 'construire' }>)
   payer(p, f, prix, 0, 'construction', a.kind); const m = p.creerModule(a.kind, f.id, [nomSpec(spec), KIND_LABEL[a.kind]].includes(a.name) ? p.nommer(a.kind) : a.name, poses[0]!, newParts(a.kind), a.color, undefined, a.modele); p.activer([m]); p.sim.wake(m.e.id); return { why: `${nomSpec(spec)} : ${prix ? prix + ' crédits' : 'offert, on ne laisse personne à pied'}`, data: m.e.id };
 }
 function utiliser(p: Partie, s: Session, id: string, set: Partial<{ on: boolean; open: boolean; feet: boolean }>): Suite {
-  const i = saisissable(p, s, id), d = itemDef(i.def), l = i.loc; if (l.at === 'meuble') return refuser('Sortez-le d’abord du meuble'); if (set.on !== undefined && !sAllume(i.def)) refuser('Rien à allumer'); if (set.open !== undefined && eclaireEnOuvrant(i.def)) set = { ...set, on: set.open }; if (set.open !== undefined && !d.open) refuser('Rien à ouvrir'); if (set.feet !== undefined && !d.feet) refuser('Pas de pieds à démonter');
+  const i = saisissable(p, s, id), d = itemDef(i.def), l = i.loc; if (l.at === 'meuble' || l.at === 'poche' || l.at === 'dos' || l.at === 'casier') return refuser(l.at === 'casier' ? 'Sortez-le d’abord' : l.at === 'meuble' && !surMoi(p, i, s.f.id) ? 'Sortez-le d’abord du meuble' : 'Prenez-le d’abord en main'); if (set.on !== undefined && !sAllume(i.def)) refuser('Rien à allumer'); if (set.open !== undefined && eclaireEnOuvrant(i.def)) set = { ...set, on: set.open }; if (set.open !== undefined && !d.open) refuser('Rien à ouvrir'); if (set.feet !== undefined && !d.feet) refuser('Pas de pieds à démonter');
   const dit = i.butin && set.open !== undefined ? p.butin.avantOuvrir(s, i, set.open) : undefined; if (set.open && l.at === 'main') refuser('Posez-le d’abord'); if (set.feet !== undefined && i.state.open && set.open !== false) refuser('Repliez-le d’abord'); const futur = { ...i.state, ...set }, avant = itemSize(i), apres = itemSize({ def: i.def, state: futur });
   if (avant.some((v, k) => v !== apres[k])) {
     const dessus = portes(p, i); if (l.at === 'module') {

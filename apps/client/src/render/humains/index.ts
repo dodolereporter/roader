@@ -23,7 +23,7 @@ import { Corps, normales } from './corps.ts';
 import { Envois } from './envoi.ts';
 import { type DonneesHumain, type EmplacementHumain, type PieceHumain, validerHumain } from './donnees.ts';
 import { Piece } from './habit.ts';
-import { borne, doux, hex, lin, type V } from './math.ts';
+import { borne, doux, hex, lin, type Q, rotQ, type V } from './math.ts';
 import { matiereCornee, matiereOeil, matierePoil, matiereSimple, matiereTissu, matiereVerre, Textures } from './matieres.ts';
 import { lingeDe, Peaux, PluginPeau, tonPeau } from './peau.ts';
 import { Poupee } from './poupee.ts';
@@ -271,6 +271,12 @@ export class Humain {
   private noeuds: Partial<Record<'g' | 'd', TransformNode>> = {};
   /** Nœud placé dans le creux de la main : y attacher l'objet tenu. Axe z vers les doigts, y vers le pouce. */
   prise(c: 'g' | 'd') { let n = this.noeuds[c]; if (!n) { n = this.noeuds[c] = new TransformNode('prise_' + c, this.usine.scene); n.parent = this.racine; n.rotationQuaternion = Quaternion.Identity(); this.prises(); } return n; }
+  private creuxDos: { B: Float32Array; o: V } | null = null;
+  /** Point du dos où s'appuie un sac, au bas du sac, dans le repère du personnage : il suit la colonne et la carrure. */
+  dos(): { p: V; q: Q } {
+    const s = this.sq, i = s.idx['spine02']!, r = s.r(i), B = this.B; if (this.creuxDos?.B !== B) { let z = r[2]; for (let k = 0; k < this.usine.corps.nCorps; k++) if (Math.abs(B[k * 3]!) < 0.07 && Math.abs(B[k * 3 + 1]! - r[1]) < 0.14) z = Math.min(z, B[k * 3 + 2]!); this.creuxDos = { B, o: [0, s.r(s.idx['upperarm01.L']!)[1] - 0.44 - r[1], z - r[2] - (this.donnees.tenue.veste ? 0.035 : 0.015)] }; }
+    const q = s.q(i), o = rotQ(q, this.creuxDos.o), p = s.p(i); return { p: [p[0] + o[0], p[1] + o[1] + this.semelle * this.anim.debout, p[2] + o[2]], q };
+  }
   private prises() { for (const c of ['g', 'd'] as const) { const n = this.noeuds[c]; if (!n) continue; const s = this.sq, k = c === 'g' ? '.L' : '.R', w = s.idx['wrist' + k]!, r = this.anim.creux(k); n.position.set(r.p[0], r.p[1] + (this.etat.assis ? 0 : this.semelle * this.anim.debout), r.p[2]); n.rotationQuaternion!.set(...r.q); void w; } }
 
   // ---------------------------------------------------------------- chute

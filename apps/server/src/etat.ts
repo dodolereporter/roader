@@ -152,6 +152,7 @@ export class Etat {
     }
     for (const m of this.modules.values()) { const mots = m.e.mots?.filter((q) => q.de !== id); if (m.e.owner === id) { m.e.name = 'Sans nom'; m.e.spec.paint.text = ''; } else if (mots?.length === m.e.mots?.length) continue; if (m.e.mots) m.e.mots = mots; m.revPlan = m.e.rev + 1; this.sale('modules', m.e.id); vus.modules.push(m); }
     for (const i of this.objets.values()) {
+      if (i.partage?.vus?.some((q) => q.q === id)) { i.partage.vus = i.partage.vus.filter((q) => q.q !== id); this.sale('objets', i.id); }
       const t = i.tag; if (!t.signed.length) continue; const l = t.signataires ?? t.signed.map(() => ''), garde = l.map((q, k) => !this.signe(i, k, id, nom)); if (garde.every(Boolean)) continue; // dans le doute, sur un objet à soi, la vieille signature part
       t.signed = t.signed.filter((_, k) => garde[k]); t.signataires = l.filter((_, k) => garde[k]); this.sale('objets', i.id); vus.objets.push(i);
     }
@@ -233,7 +234,7 @@ export class Etat {
   /** Trouvaille jamais prise : elle quitte la mémoire sans laisser de trace, la base ne l'a pas connue. */
   effacer(i: ItemEnt) { const c = this.ou(i.loc); if (c) this.casier(c).delete(i.id); this.objets.delete(i.id); this.sales.objets.delete(i.id); }
   /** Véhicule, meuble ou secteur du monde qui contient l'objet : une seule table, les identifiants ne se croisent pas. */
-  private ou(l: ItemLoc) { return l.at === 'module' ? l.module : l.at === 'meuble' ? l.meuble : l.at === 'monde' ? secteur(l.p[0], l.p[2]) : null; }
+  private ou(l: ItemLoc) { return l.at === 'module' || l.at === 'casier' ? l.module : l.at === 'meuble' ? l.meuble : l.at === 'monde' ? secteur(l.p[0], l.p[2]) : null; }
   private casier(m: string) { let s = this.contenu.get(m); if (!s) this.contenu.set(m, s = new Set()); return s; }
   /** Change l'unique emplacement d'un objet. */
   deplacer(i: ItemEnt, loc: ItemLoc) { const de = this.ou(i.loc), vers = this.ou(loc); if (de) this.casier(de).delete(i.id); i.loc = loc; if (vers) this.casier(vers).add(i.id); this.sale('objets', i.id); }
@@ -262,7 +263,7 @@ export class Etat {
     const lots: Requete[] = [], tri = (x: Set<string>) => [...x].sort();
     const j = tri(s.joueurs).flatMap((k) => { const f = this.joueurs.get(k); if (!f) return []; const { id, name, empreinte, code, credits, mat, ...donnees } = f; return [{ id, nom: name, empreinte, invitation: code, credits, materiaux: mat, donnees }]; });
     const m = tri(s.modules).flatMap((k) => { const q = this.modules.get(k); return q ? [{ id: k, proprietaire: q.e.owner, rev: q.e.rev, attele_a: q.e.tow, donnees: { e: q.e, revPlan: q.revPlan, marque: q.marque } }] : []; });
-    const o = tri(s.objets).flatMap((k) => { const i = this.objets.get(k); return i && !i.butin ? [{ id: k, proprietaire: i.owner, rev: i.rev, lieu: i.loc.at, porteur: i.loc.at === 'main' ? i.loc.player : null, module: i.loc.at === 'module' ? i.loc.module : null, donnees: i }] : []; });
+    const o = tri(s.objets).flatMap((k) => { const i = this.objets.get(k); return i && !i.butin ? [{ id: k, proprietaire: i.owner, rev: i.rev, lieu: i.loc.at, porteur: i.loc.at === 'main' ? i.loc.player : null, module: i.loc.at === 'module' || i.loc.at === 'casier' ? i.loc.module : null, donnees: i }] : []; });
     if (j.length) lots.push(ecrire('joueurs', j)); if (m.length) lots.push(ecrire('modules', m)); if (o.length) lots.push(ecrire('objets', o));
     for (const [t, l, vivants] of [['objets', s.objets, this.objets], ['modules', s.modules, this.modules]] as const) { const morts = tri(l).filter((k) => !vivants.has(k)); if (morts.length) lots.push({ sql: `delete from ${t} where id in (select jsonb_array_elements_text($1::text::jsonb))`, params: [JSON.stringify(morts)] }); }
     if (rc.length) lots.push(ecrire('recus', rc.map((r) => ({ id: r.id, le: r.at, a: r.a, b: r.b, offres: r.offers })))); if (mv.length) lots.push(ecrire('mouvements', mv));

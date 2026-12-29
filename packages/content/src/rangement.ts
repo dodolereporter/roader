@@ -2,10 +2,11 @@
 import { CATALOGUE, type CatalogueDef } from './catalogue.ts';
 import { estFixe, itemDef, itemSize, type ItemEnt, type ItemKey, type Vec3 } from './index.ts';
 
-export interface Range { /** poids total accepté */ kg: number; /** taille d'une place : largeur, hauteur, profondeur */ dim: Vec3; /** dessous de chaque place, dans le repère du meuble : au centre, posé au sol, façade vers z positif */ places: Vec3[]; /** tiroir qui emporte la place, ou null */ parties?: (string | null)[] }
+export interface Range { /** poids total accepté */ kg: number; /** taille d'une place : largeur, hauteur, profondeur */ dim: Vec3; /** dessous de chaque place, dans le repère du meuble : au centre, posé au sol, façade vers z positif */ places: Vec3[]; /** tiroir qui emporte la place, ou null */ parties?: (string | null)[]; /** contenu jamais montré */ cache?: true }
 /** Places mesurées dans les modèles (assets/blender/catalogue/rangement.py) ; celles du catalogue arrivent avec ses fiches. Celles du placard évitent la vaisselle figée dans son modèle ouvert. */
 export const RANGEMENTS: Partial<Record<ItemKey, Range>> = {
   ...Object.fromEntries(Object.entries(CATALOGUE as Record<string, CatalogueDef>).flatMap(([k, d]) => (d.range ? [[k, d.range]] : []))),
+  /* sac à dos : douze petites places, son contenu ne se voit pas */ sac_dos: { kg: 15, dim: [0.3, 0.3, 0.22], places: Array.from({ length: 12 }, (_, k): Vec3 => [((k % 2) - 0.5) * 0.12, 0.08 + (k >> 1) * 0.08, 0]), cache: true },
   placard: { kg: 40, dim: [0.3, 0.28, 0.31], places: [[-0.175, 0.08, -0.015], [0.155, 0.08, -0.015], [0.105, 1.217, -0.025]] },
 };
 export const rangeDe = (k: ItemKey): Range | null => RANGEMENTS[k] ?? null;

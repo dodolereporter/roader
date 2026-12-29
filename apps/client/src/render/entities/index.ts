@@ -10,7 +10,7 @@ import { PointLight } from '@babylonjs/core/Lights/pointLight.js';
 import { SpotLight } from '@babylonjs/core/Lights/spotLight.js';
 import { TransformNode } from '@babylonjs/core/Meshes/transformNode.js';
 import type { AbstractMesh, Camera, Mesh, Node, Scene } from '@babylonjs/core';
-import { isBox, isCar, itemDef, pieceMeca, seBoit, surPlanche, montageHabitacle, posteBord, type CleMoteur, type DonneesHumain, type ItemEnt, type ModuleEnt, type Pose, type Vec3 } from '@roader/content';
+import { dansCasier, dispoCoffre, itemSize, isBox, isCar, itemDef, pieceMeca, seBoit, surPlanche, montageHabitacle, posteBord, type CleMoteur, type DonneesHumain, type ItemEnt, type ModuleEnt, type Pose, type Vec3 } from '@roader/content';
 import type { CreateEntityView, EntityView, Env, Pick, Quality, WorldView } from '../api.ts';
 import { Cockpit } from './cockpit.ts';
 import { smooth } from './geo.ts';
@@ -18,6 +18,7 @@ import { materialsOf, metaOf } from './matieres.ts';
 import { Lignes } from './reperes.ts';
 import { Library } from './models.ts';
 import { batir, ItemView } from './objets.ts';
+import { coucher } from './ranges.ts';
 import { deuxMains } from './prises.ts';
 import { Joueurs } from './joueurs.ts';
 import { oublierJoueurs, PlayerView, qualiteJoueurs, type PlayerPose, prechargerJoueurs } from './personnage.ts';
@@ -69,9 +70,16 @@ class Entities implements EntityViewPlus {
   removeModule(id: string) { const m = this.mods.get(id); if (!m) return; if (this.cockpit.module === m) this.cockpit.set(null, 0, this.drive); if (this.seat?.module === id) this.seat = null; for (const i of this.items.values()) if (i.root.parent === m.root) { i.root.parent = null; i.root.setEnabled(false); } m.dispose(); this.mods.delete(id); this.mots.pose.delete(id); }
   poseModule(id: string, pose: Pose, motion: Motion) { this.mods.get(id)?.poser(pose, motion); }
   // -------------------------------------------------------------- objets
+  /** Coffre levé, boîte à gants ouverte : le contenu se voit, couché à sa place ; refermé ou loin, on ne le dessine plus. */
+  private casiers(m: ModuleView, d2: number) {
+    for (const c of ['gants', 'coffre'] as const) {
+      const V = d2 < (c === 'gants' ? 36 : 400) ? m.casierOuvert(c) : null; if (!V && !m.charge[c]) continue; const l = dansCasier([...this.items.values()].map((v) => v.ent), m.ent.id, c), k = V ? '|' + l.map((i) => i.id + i.rev).join() : ''; if (k === m.charge[c]) continue; m.charge[c] = k; const D = V && l.length ? dispoCoffre(l, V) : null, q = D?.vues ?? [];
+      l.forEach((i, n) => { const v = this.items.get(i.id)!, g = q[n]; v.root.setEnabled(!!g); if (g) { v.auCoffre = true; coucher(v.root, itemSize({ def: i.def, state: { ...i.state, open: false } }).map((n) => n * g.e), g.o, g.p, m.root, true); v.root.scaling.setAll(g.e); } }); m.caisseCasier(c, D?.caisse ?? null); this.c.dirty++;
+    }
+  }
   setItem(e: ItemEnt) {
     { const a = this.items.get(e.id)?.ent?.loc; this.sortie = a?.at === 'installe' && a.site.startsWith('capot:') && e.loc.at === 'main' ? this.mods.get(a.site.slice(6))?.departMoteur() ?? null : null; }
-    this.vie.objet(e); let v = this.items.get(e.id); if (!v) this.items.set(e.id, v = new ItemView(this.c, e.id)); const l = e.loc, par = l.at === 'module' ? this.mods.get(l.module)?.root ?? null : null; if (l.at === 'meuble') v.hote = this.items.get(l.meuble) ?? null; v.set(e, par); this.garnir(e.id, v); if (l.at === 'module' && !par) v.root.setEnabled(false); if (l.at === 'main') this.carry(v, l.player); if (this.hot) this.highlight(this.hot, true);
+    this.vie.objet(e); let v = this.items.get(e.id); if (!v) this.items.set(e.id, v = new ItemView(this.c, e.id)); const l = e.loc, par = l.at === 'module' ? this.mods.get(l.module)?.root ?? null : null; if (l.at === 'meuble') v.hote = this.items.get(l.meuble) ?? null; v.set(e, par); this.garnir(e.id, v); this.sacs(e.id, l.at === 'dos' ? l.player : null, e.color); if (l.at === 'module' && !par) v.root.setEnabled(false); if (l.at === 'main') this.carry(v, l.player); if (this.hot) this.highlight(this.hot, true);
   }
   /** Couche un objet posé au sol selon la pente : hauteur gagnée par mètre vers +x et vers +z. */
   coucher(id: string, px: number, pz: number) { const v = this.items.get(id), l = v?.ent.loc; if (!v || l?.at !== 'monde') return; const n = Math.hypot(px, 1, pz); v.root.rotationQuaternion = Quaternion.FromUnitVectorsToRef(new Vector3(0, 1, 0), new Vector3(-px / n, 1 / n, -pz / n), new Quaternion()).multiply(Quaternion.RotationAxis(new Vector3(0, 1, 0), l.yaw)); this.c.dirty++; }
@@ -87,7 +95,7 @@ class Entities implements EntityViewPlus {
   }
   travaillerSous(id: string | null) { for (const [k, v] of this.mods) v.dessous(k === id); }
   /** L'atelier regarde le moteur : le capot de ce véhicule se lève, chez ce joueur seulement. */ montrerMoteur(id: string | null) { for (const [k, v] of this.mods) v.montrer(k === id); }
-  private carry(v: ItemView, player: string) { if (pieceMeca(v.ent.def)?.genre === 'moteur') { if (!this.chevres.has(v.ent.id)) { this.chevres.set(v.ent.id, { c: new Chevre(this.c), depuis: this.sortie, t: 0, b: 0 }); this.sortie = null; v.root.parent = null; v.root.setEnabled(false); } return; } const p = this.peds.get(player), d = itemDef(v.ent.def), big = Math.max(...d.size), deux = deuxMains(v.ent.def), r = v.root; if (player === this.localId || !p) { if (!this.localId && !p) { r.setEnabled(false); return; } r.parent = this.hand; const k = Math.min(1, 0.34 / big); r.scaling.setAll(k); if (deux) r.position.set(big > 0.4 ? 0.3 : 0.24, -0.24 - d.size[1] * k * 0.55, 0.52); else r.position.set(0.2, -0.19 - d.size[1] * k * 0.55, 0.38); /* petit objet : à portée de bras, la main l'entoure vraiment */ r.rotation.set(0, big > 0.4 ? 2.5 : Math.PI, 0); } else { r.parent = deux ? p.v.prise : p.v.main; r.scaling.setAll(Math.min(1, 1.1 / big)); r.position.set(0, -d.size[1] * r.scaling.x * 0.5, deux ? d.size[2] * r.scaling.x * 0.2 : 0); r.rotation.set(0, 0, 0); } r.setEnabled(true); }
+  private carry(v: ItemView, player: string) { if (pieceMeca(v.ent.def)?.genre === 'moteur') { if (!this.chevres.has(v.ent.id)) { this.chevres.set(v.ent.id, { c: new Chevre(this.c), depuis: this.sortie, t: 0, b: 0 }); this.sortie = null; v.root.parent = null; v.root.setEnabled(false); } return; } const p = this.peds.get(player), d = itemDef(v.ent.def), big = Math.max(...d.size), deux = deuxMains(v.ent.def), r = v.root; if (player === this.localId || !p) { if (player !== this.localId) { r.setEnabled(false); return; } r.parent = this.hand; const k = Math.min(1, 0.34 / big); r.scaling.setAll(k); if (deux) r.position.set(big > 0.4 ? 0.3 : 0.24, -0.24 - d.size[1] * k * 0.55, 0.52); else r.position.set(0.2, -0.19 - d.size[1] * k * 0.55, 0.38); /* petit objet : à portée de bras, la main l'entoure vraiment */ r.rotation.set(0, big > 0.4 ? 2.5 : Math.PI, 0); } else { r.parent = deux ? p.v.prise : p.v.main; r.scaling.setAll(Math.min(1, 1.1 / big)); r.position.set(0, -d.size[1] * r.scaling.x * 0.5, deux ? d.size[2] * r.scaling.x * 0.2 : 0); r.rotation.set(0, 0, 0); } r.setEnabled(true); }
   /** Pendant une pose, l'objet tenu descend : il laisse voir la place où il ira. */ private efface = 0;
   /** Objet à deux mains : tenu devant soi par ses vrais flancs. Il suit le regard vers le bas, mais reste à hauteur de ventre quand on lève les yeux : les bras ne s'allongent pas. */
   private porter(camera: Camera, dt: number) {
@@ -109,12 +117,14 @@ class Entities implements EntityViewPlus {
   private soif = false;
   /** Objets rangés dans ce meuble : ils peuvent arriver avant lui, et lui survivent. */
   private garnir(id: string, hote: ItemView | null) { for (const i of this.items.values()) { const l = i.ent.loc; if (l.at === 'meuble' && l.meuble === id && i.hote !== hote) { i.hote = hote; i.set(i.ent, null); } } }
-  removeItem(id: string) { this.sherlock.oublier(id); this.garnir(id, null); this.items.get(id)?.dispose(); this.items.delete(id); }
+  /** Sac porté : il fait partie de la silhouette de celui qui le porte. */ private portes = new Map<string, { j: string; c: string }>();
+  private sacs(id: string, j: string | null, c: string) { const a = this.portes.get(id); if (a && a.j !== j) { this.portes.delete(id); this.peds.get(a.j)?.v.porterSac(null); } if (j) { this.portes.set(id, { j, c }); this.peds.get(j)?.v.porterSac(c, this.items.get(id) ?? null); } }
+  removeItem(id: string) { this.sacs(id, null, ''); this.sherlock.oublier(id); this.garnir(id, null); this.items.get(id)?.dispose(); this.items.delete(id); }
   // -------------------------------------------------------------- personnages
-  setPlayer(id: string, avatar: DonneesHumain, name: string) { let p = this.peds.get(id); if (!p) this.peds.set(id, p = { v: new PlayerView(this.c, id) }); p.v.set(avatar, name); for (const i of this.items.values()) if (i.ent.loc.at === 'main' && i.ent.loc.player === id) this.carry(i, id); }
+  setPlayer(id: string, avatar: DonneesHumain, name: string) { let p = this.peds.get(id); if (!p) this.peds.set(id, p = { v: new PlayerView(this.c, id) }); p.v.set(avatar, name); for (const [k, q] of this.portes) if (q.j === id) p.v.porterSac(q.c, this.items.get(k) ?? null); for (const i of this.items.values()) if (i.ent.loc.at === 'main' && i.ent.loc.player === id) this.carry(i, id); }
   batirJoueur(id: string) { this.peds.get(id)?.v.preparer(); }
   masquerJoueur(id: string) { this.peds.get(id)?.v.cacher(); this.vie.debouts.delete(id); this.pieds.delete(id); }
-  removePlayer(id: string) { for (const i of this.items.values()) if (i.ent.loc.at === 'main' && i.ent.loc.player === id) { i.root.parent = null; i.root.setEnabled(false); } this.peds.get(id)?.v.dispose(); this.peds.delete(id); this.vie.debouts.delete(id); this.pieds.delete(id); }
+  removePlayer(id: string) { for (const i of this.items.values()) if (i.ent.loc.at === 'main' && i.ent.loc.player === id) { i.root.parent = null; i.root.setEnabled(false); } this.peds.get(id)?.v.porterSac(null); this.peds.get(id)?.v.dispose(); this.peds.delete(id); this.vie.debouts.delete(id); this.pieds.delete(id); }
   /** Quelqu'un vient de prendre ou de quitter une place. */
   portiere(module: string, place: number, qui: string, entre: boolean) { const m = this.mods.get(module); if (!m) return; m.portiere(place); this.peds.get(qui)?.v.passer(m, place, entre); }
   /** Le joueur local veut déjà partir. */ presser(oui: boolean) { this.vie.presse = oui; } /** Où est le sol, pour que chaque pied s'y pose. */ solDesPieds(f: (x: number, y: number, z: number) => number | null) { this.vie.sol = f; }
@@ -154,7 +164,7 @@ class Entities implements EntityViewPlus {
     for (const [id, m] of this.mods) {
       if (!m.built) continue; const p = m.root.position, d2 = (p.x - e[0]) ** 2 + (p.y - e[1]) ** 2 + (p.z - e[2]) ** 2, W = m.root.computeWorldMatrix(true), s = m.ent.spec; let mine = this.seat?.module === id;
       if (d2 < 60) { const l = Vector3.TransformCoordinates(new Vector3(...e), Matrix.Invert(W)); mine ||= Math.abs(l.x) < s.wid / 2 && Math.abs(l.z) < s.len / 2 && l.y > m.lay.floorY - 0.2 && l.y < s.hei; } if (d2 < 500 && (isBox(s.kind) || isCar(s.kind)) && p.y > -m.lay.floorY - 0.7) { const bas = Math.min(0.35, m.lay.floorY - 0.05) /* sous le plancher, sinon l'herbe le traverse */, I = Matrix.Scaling(s.wid / 2 - 0.03, (s.hei - bas) / 2, s.len / 2 - 0.05).multiply(Matrix.Translation(0, (s.hei + bas) / 2, 0)).multiply(W).invert(); shelters.push({ m: I.m, d: d2 }); }
-      m.tick(dt, env, d2, mine); if (m.ent.mots?.length || this.mots.pose.has(id)) this.mots.suivre(m.root, id, m.ent.mots?.length ?? 0, d2); inside.set(id, m.amb); if (d2 < 3600) m.lampes().forEach((q, i) => demander(q, id + '/' + i)); if (isCar(s.kind) && m.motion.lights && d2 < nd) { nd = d2; near = m; } m.eclat(gain);
+      m.tick(dt, env, d2, mine); this.casiers(m, d2); if (m.ent.mots?.length || this.mots.pose.has(id)) this.mots.suivre(m.root, id, m.ent.mots?.length ?? 0, d2); inside.set(id, m.amb); if (d2 < 3600) m.lampes().forEach((q, i) => demander(q, id + '/' + i)); if (isCar(s.kind) && m.motion.lights && d2 < nd) { nd = d2; near = m; } m.eclat(gain);
     }
     (this.world as WorldView & { setShelters?(s: { m: ArrayLike<number>; d: number }[]): void }).setShelters?.(shelters.sort((a, b) => a.d - b.d).slice(0, 4));
     for (const m of this.mods.values()) m.lueur = 0;

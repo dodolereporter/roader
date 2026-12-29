@@ -1,0 +1,19 @@
+/* Rangement : le cadre de l'atelier, avec des contenants et leur remplissage. */
+.contenants button { display: grid; align-content: center; gap: 4px; } .contenants small { font: 600 15px/1 var(--titre); opacity: .8; margin-left: 3px; }
+.contenants i { display: block; height: 4px; border-radius: 2px; background: rgba(255, 248, 223, .2); overflow: hidden; } .contenants i i { background: #7fc08c; } .contenants [data-n=presque] i { background: var(--jaune); } .contenants [data-n=plein] i { background: #e8663c; }
+.ranger-poids { flex: none; font: 600 16px/1 var(--titre); color: #c3d2c1; white-space: nowrap; } .studio-etage .btn { flex: none; }
+.ranger-cherche input { width: min(280px, 52vw); }
+.ranger-actes { display: flex; align-items: center; gap: 10px; flex: 1 1 auto; justify-content: flex-end; }
+.ranger-vers { position: absolute; right: var(--hd); bottom: calc(100% + 8px); z-index: 4; display: grid; gap: 2px; min-width: 240px; max-width: calc(100vw - 32px); max-height: 46vh; overflow-y: auto; padding: 6px; background: rgba(12, 33, 31, .96); border-radius: 6px; box-shadow: 0 10px 26px rgba(0, 0, 0, .5); }
+.ranger-vers button { width: 100%; min-height: 48px; display: grid; align-content: center; gap: 2px; padding: 6px 14px; text-align: left; color: var(--ivoire); border-radius: 4px; } .ranger-vers b { font: 700 19px/1.1 var(--titre); } .ranger-vers small { font: 600 15px/1.2 var(--titre); color: #ffc6a8; } .ranger-vers button:disabled b { opacity: .55; }
+@media (hover: hover) { .ranger-vers button:enabled:hover { background: rgba(255, 248, 223, .14); } }
+.ranger-rail { min-width: 0; } .ranger-rail .studio-rail { -webkit-touch-callout: none; user-select: none; } .ranger-vide { min-height: 148px; justify-content: center; font-size: 19px; }
+.ranger-suite { font-style: normal; } @media (max-width: 480px) { .ranger-suite, .ranger-poids { display: none; } } /* téléphone debout : la barre du contenant dit déjà s’il est plein, de poids comme de place */
+.studio-titre p > span { display: block; max-width: min(560px, calc(100vw - 110px)); }
+/* rien sur le présentoir : rien à tourner */
+.studio:has(.ranger-vide.nu) .scene-aide { display: none; }
+/* on lâche un objet au-dessus de la bande, sans la cacher */
+.bacs.en-scene { bottom: auto; top: max(24vh, 110px); flex-wrap: wrap; } @media (max-width: 700px) { .bacs.en-scene { gap: 8px; top: 96px; } .bacs.en-scene > div { min-height: 72px; } .ranger-vide { min-height: 124px; } .ranger-vers { bottom: calc(100% + 54px); } }
+/* écran bas : l'étiquette cacherait l'objet, ses points et le liseré suffisent */
+@media (max-height: 520px) { .ranger-rail .studio-rarete { font-size: 0; } .ranger-rail .studio-rarete i { margin: 0; font-size: 13px; } .ranger-vide { min-height: 60px; } .bacs.en-scene { top: 60px; } }
+.partage { display: grid; gap: 8px; } .partage .choix { display: flex; flex-wrap: wrap; gap: 6px; } .partage .choix [aria-pressed=true] { background: var(--surligne); box-shadow: inset 0 0 0 2.5px var(--encre); color: var(--encre); } .passages { display: grid; gap: 2px; font-size: 16px; } .passages small { color: var(--sourd); }

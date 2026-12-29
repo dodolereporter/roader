@@ -134,7 +134,7 @@ export class Presentoir {
       const m = new StandardMaterial('fond-presentoir', this.scene); m.disableLighting = true; m.emissiveColor = new Color3(0.012, 0.034, 0.031); m.diffuseColor = m.specularColor = Color3.Black(); m.opacityTexture = t; m.disableDepthWrite = true; m.fogEnabled = false; m.backFaceCulling = false;
       const f = this.fond = CreatePlane('fond-presentoir', { size: 1 }, this.scene); f.material = m; f.renderingGroupId = 1; f.isPickable = false; f.alwaysSelectAsActiveMesh = true; f.alphaIndex = -50; f.rotationQuaternion = Quaternion.Identity();
     }
-    const uni = p.genre === 'module' && p.seul, mf = this.fond.material as StandardMaterial; this.voileT ??= mf.opacityTexture; if (uni === !!mf.opacityTexture) { mf.opacityTexture = uni ? null : this.voileT; mf.emissiveColor = uni ? new Color3(0.13, 0.27, 0.25) : new Color3(0.012, 0.034, 0.031); }
+    const uni = p.genre === 'module' && p.seul, mf = this.fond.material as StandardMaterial; this.voileT ??= mf.opacityTexture; if (uni === !!mf.opacityTexture) { mf.opacityTexture = uni ? null : this.voileT; } mf.emissiveColor.copyFromFloats(...(uni ? [0.13, 0.27, 0.25] : p.genre === 'objet' ? [0.21, 0.36, 0.33] : [0.012, 0.034, 0.031]) as [number, number, number]); // un objet sombre se détache du fond
     const z = d + this.cadre.l + this.cadre.h; this.fond.position.copyFrom(au(x * z, y * z, z)); this.fond.rotationQuaternion!.copyFrom((this.scene.activeCamera as FreeCamera).rotationQuaternion!); const e = z * Math.tan((this.scene.activeCamera as FreeCamera).fov / 2) * 5.2; this.fond.scaling.set(e, e, 1);
   }
 

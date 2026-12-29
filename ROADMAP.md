@@ -429,6 +429,14 @@ Demandes ajoutées le 27 décembre au soir :
 - [x] Neuf vêtements retirés pour licence douteuse : chapeau de paille, gavroche et lunettes à refaire maison
 - [ ] Ombres : disparition vue une fois par un agent, non reproduite sur trois allers-retours ; changement automatique de qualité suspecté
 
+## Inventaire, version de 10 h 06 le 29/12
+
+- [x] Quatre poches, sac à dos à trouver ou à fabriquer, boîte à gants, coffre
+- [x] Meubles ouverts à soi, aux amis, à tous ou au groupe ; prêts qui reviennent seuls ; « Tout ranger » ; piles
+- [x] Copie de la partie avant chaque migration ; retour à la version précédente sans perte
+- [ ] Environ 1 à 2 ms de plus par image, processeur ralenti : cause à chercher
+- [ ] Dépôts sur la carte (décision en attente)
+
 ## Nuit du 27 au 28 décembre : version du continent de 4 h 00
 En service (168 essais sur 168, sauvegarde réelle convertie sur une copie, jouée au départ, au garage, à 50 et 204 km).
 - [x] Origine flottante : image nette loin du départ (vue de 5 à 1 104 km). Reste à voir : changement de repère au volant, garage à 12 km, sons au loin

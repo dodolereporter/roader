@@ -1,6 +1,7 @@
 /** La partie : simulation à 60 Hz, joueurs présents, sièges, instantanés. Ne connaît ni Colyseus ni la base, seulement `Liaison` et `Etat`. */
+import { chezAutrui, noterPret, rendreAuxAutres, rendrePrets, veillerPrets } from './prets.ts';
 import { Renverses } from './renverses.ts';
-import { chargement, chargeVrac, couchagesDe, defaultSpec, isCar, itemDef, TOUS_OBJETS, layoutOf, masseDe, mecaOrigine, modeleDe, slotsOf, specModele, tiredParts, type CleModele, type CleMoteur, type ItemEnt, type ItemKey, type ItemLoc, type ModuleEnt, type ModuleKind, type ModuleSpec, type Parts, type Pose, type Vec3 } from '@roader/content';
+import { casierDe, chargement, chargeVrac, dansCasier, vehiculeDe, couchagesDe, defaultSpec, isCar, itemDef, TOUS_OBJETS, layoutOf, masseDe, mecaOrigine, modeleDe, slotsOf, specModele, tiredParts, type CleModele, type CleMoteur, type ItemEnt, type ItemKey, type ItemLoc, type ModuleEnt, type ModuleKind, type ModuleSpec, type Parts, type Pose, type Vec3 } from '@roader/content';
 import { BTN, cielImpose, wetnessAt, type ActResult, type Cmd, type Ev, type Hello, type InputMsg, type ModSnap, type PlaySnap, type SelfState, type Snap, type ToClient } from '@roader/protocol';
 import { checkPlace, driveSans, engage, RAPIER, Sim, TILE, toLocal, toWorld, WalkerCtl, walkWorld, wrap, yawOf, type Drive, type Mod, type WalkState } from '@roader/physics';
 import { actif, fabrique, nearestRoad, niveauEau, PONTS, surfaceY } from '@roader/world';
@@ -48,10 +49,10 @@ const lieuProche = (p: Vec3) => lieuxAutour(p[0], p[2], 0).find((f) => Math.abs(
 export class PasPret extends Error { constructor(readonly ou: Vec3[]) { super('Sol en route'); } }
 export class Partie {
   sim = new Sim(); sessions = new Map<string, Session>(); tick = 0; /** horloge du monde, en millisecondes depuis sa première ouverture */ t: number;
-  absents = new Map<string, number>(); chocs: Chocs; bac: TraverseeBac; ponts: Ponts; trocs: Trocs; travaux: Travaux; quetes: Quetes; recolte: Recoltes; degagement: Degagement; renverses = new Renverses(this); remontee = new Dessous(this); butin = new Butin(this); secrets = new Secrets(this); rangement = new Rangement(this); decor = new Decor(this); departs: Departs; revenirs = new Revenirs(this); readonly portee: Portee; durees = new Float32Array(1200); private kn = 0;
+  absents = new Map<string, number>(); /** heure d'ouverture du serveur */ ouvert = 0; chocs: Chocs; bac: TraverseeBac; ponts: Ponts; trocs: Trocs; travaux: Travaux; quetes: Quetes; recolte: Recoltes; degagement: Degagement; renverses = new Renverses(this); remontee = new Dessous(this); butin = new Butin(this); secrets = new Secrets(this); rangement = new Rangement(this); decor = new Decor(this); departs: Departs; revenirs = new Revenirs(this); readonly portee: Portee; durees = new Float32Array(1200); private kn = 0;
   private fige = new Map<string, boolean>(); private vuA = new Map<string, Vec3>(); dernierPilote = new Map<string, string>(); private bouge = new Set<string>(); private eau = new Map<string, number>();
   constructor(public etat: Etat) {
-    this.t = this.reel(); this.departs = new Departs(this); this.portee = new Portee(this); this.sim.recolter(etat.recolteOuverte); this.chocs = new Chocs(this); this.trocs = new Trocs(this); this.travaux = new Travaux(this); this.quetes = new Quetes(this); this.recolte = new Recoltes(this); this.degagement = new Degagement(this); this.bac = new TraverseeBac(this); this.ponts = new Ponts(this);
+    this.t = this.ouvert = this.reel(); this.departs = new Departs(this); this.portee = new Portee(this); this.sim.recolter(etat.recolteOuverte); this.chocs = new Chocs(this); this.trocs = new Trocs(this); this.travaux = new Travaux(this); this.quetes = new Quetes(this); this.recolte = new Recoltes(this); this.degagement = new Degagement(this); this.bac = new TraverseeBac(this); this.ponts = new Ponts(this);
   }
   reel() { return Date.now() - this.etat.epoque; }
 
@@ -64,19 +65,21 @@ export class Partie {
   present(id: string) { return !!this.sessions.get(id)?.liaison; }
   /** température exacte des moteurs, entre deux annonces */ chaleur = new Map<string, number>(); muets = new Map<string, number>();
   visible(i: ItemEnt, joueur: string): boolean {
-    if (i.butin) return this.butin.voit(i, joueur);
-    switch (i.loc.at) { case 'meuble': { const q = this.etat.porteur(i); return q !== i && this.visible(q, joueur); } case 'consigne': return i.loc.player === joueur; case 'main': return i.loc.player === joueur || this.present(i.loc.player); case 'module': return !!this.etat.modules.get(i.loc.module)?.actif; default: return true; }
+    if (i.butin) return this.butin.voit(i, joueur); if (i.owner === joueur && chezAutrui(this, i)) return true; // son bien chez un autre : toujours sous ses yeux, même le véhicule rangé
+    switch (i.loc.at) { case 'meuble': { const q = this.etat.porteur(i); return q !== i && (q.loc.at === 'dos' ? q.loc.player === joueur : this.visible(q, joueur)); } case 'poche': return i.loc.player === joueur; case 'dos': return i.loc.player === joueur || this.present(i.loc.player); case 'casier': { const m = this.etat.modules.get(i.loc.module); return !!m?.actif && this.droit(joueur, m); } case 'consigne': return i.loc.player === joueur; case 'main': return i.loc.player === joueur || this.present(i.loc.player); case 'module': return !!this.etat.modules.get(i.loc.module)?.actif; default: return true; }
   }
   /** À appeler après toute modification : nouvelle révision, sauvegarde et diffusion. `plan` : forme, peinture ou pièces touchées. */
   /** Un nom a changé là où il avait été recopié. */
   montrerNoms(v: Renommes) { for (const i of v.objets) this.majObjet(i); for (const m of v.modules) this.majModule(m); for (const o of v.joueurs) this.moi(o); if (v.bac) this.diffuser('bac', this.etat.bac); }
   majModule(m: Module, plan = false) { m.e.rev++; if (plan) m.revPlan = m.e.rev; const b = this.sim.mods.get(m.e.id); if (b) m.e.pose = this.sim.pose(b); this.etat.sale('modules', m.e.id); if (m.actif) this.diffuser('mod', m.e); }
   majObjet(i: ItemEnt) { if (i.loc.at === 'monde') this.departs.servi(i); i.rev++; this.sim.objet(i.id, i); this.etat.sale('objets', i.id); this.portee.dire(i); }
-  charge(id: string) { if (!this.sim.mods.has(id)) return; const { kg, c } = chargement([...this.etat.toutDe(id).map((i) => { const l = this.etat.porteur(i).loc; return { kg: masseDe(i), p: l.at === 'module' ? l.p : null }; }), ...chargeVrac(this.etat.modules.get(id)?.e.vrac)]), m = this.sim.mods.get(id)!; if (m.load !== kg || c.some((v, i) => v !== m.centre[i])) this.sim.setLoad(id, kg, c); }
+  /** Centre du casier, dans le repère de son véhicule. */
+  private posCasier(l: ItemLoc & { at: 'casier' }): Vec3 | null { const m = this.etat.modules.get(l.module); return m ? casierDe(m.e.spec, l.casier)?.p ?? null : null; }
+  charge(id: string) { if (!this.sim.mods.has(id)) return; const { kg, c } = chargement([...this.etat.toutDe(id).map((i) => { const l = this.etat.porteur(i).loc; return { kg: masseDe(i), p: l.at === 'module' ? l.p : l.at === 'casier' ? this.posCasier(l) : null }; }), ...chargeVrac(this.etat.modules.get(id)?.e.vrac)]), m = this.sim.mods.get(id)!; if (m.load !== kg || c.some((v, i) => v !== m.centre[i])) this.sim.setLoad(id, kg, c); }
   /** Le contenu d'un meuble le suit partout : sa vue est renvoyée avec lui. */
   deplacer(i: ItemEnt, loc: ItemLoc) {
     if (loc.at === 'monde' && this.remontee.dessous(loc.p, false)) loc = { ...loc, p: this.placeSure([loc.p[0], surfaceY(loc.p[0], loc.p[2]) + 0.1, loc.p[2]]) };
-    const chez = () => { const l = this.etat.porteur(i).loc; return l.at === 'module' ? l.module : null; }, de = chez(); this.departs.servi(i); this.etat.deplacer(i, loc); this.majObjet(i); for (const q of this.etat.objetsDe(i.id)) this.majObjet(q);
+    const chez = () => vehiculeDe(this.etat.porteur(i).loc), de = chez(); this.departs.servi(i); if (loc.at === 'consigne' && i.owner) rendreAuxAutres(this, i); noterPret(this, i, loc); this.etat.deplacer(i, loc); this.majObjet(i); for (const q of this.etat.objetsDe(i.id)) this.majObjet(q);
     const a = chez(); if (de) this.charge(de); if (a && a !== de) this.charge(a);
   }
 
@@ -86,7 +89,7 @@ export class Partie {
   posMonde(s: Session): Vec3 { const m = s.siege && this.corps(s.siege.module); return m ? this.poseSiege(m, s.siege!.seat) : walkWorld(this.sim, s.walk, 0).p; }
   /** Écart horizontal entre un point et la caisse d'un module ; 0 à l'intérieur. */
   distModule(p: Vec3, m: Mod) { const q = toLocal(this.sim.pose(m), p); return Math.hypot(Math.max(0, Math.abs(q[0]) - m.spec.wid / 2), Math.max(0, Math.abs(q[2]) - m.spec.len / 2), Math.max(0, Math.abs(q[1] - 1) - 2)); }
-  posObjet(i: ItemEnt): Vec3 | null { if (i.loc.at === 'meuble') { const q = this.etat.porteur(i); return q === i ? null : this.posObjet(q); } if (i.loc.at === 'monde') return i.loc.p; if (i.loc.at === 'module') { const m = this.corps(i.loc.module); return m ? toWorld(this.sim.pose(m), i.loc.p) : null; } return null; }
+  posObjet(i: ItemEnt): Vec3 | null { if (i.loc.at === 'meuble') { const q = this.etat.porteur(i); return q === i ? null : this.posObjet(q); } if (i.loc.at === 'monde') return i.loc.p; if (i.loc.at === 'module') { const m = this.corps(i.loc.module); return m ? toWorld(this.sim.pose(m), i.loc.p) : null; } if (i.loc.at === 'casier') { const m = this.corps(i.loc.module), p = this.posCasier(i.loc); return m && p ? toWorld(this.sim.pose(m), p) : null; } return null; }
   occupant(module: string, seat: number) { for (const s of this.sessions.values()) if (s.siege?.module === module && s.siege.seat === seat) return s; return null; }
   aBord(module: string) { return [...this.sessions.values()].filter((s) => s.siege?.module === module || s.walk.aboard === module && !s.siege); }
   conducteur(tete: string) { return this.occupant(tete, 0); }
@@ -264,9 +267,9 @@ export class Partie {
   ouvrir() {
     this.departs.ouvrir(); for (const i of this.etat.objets.values()) this.sim.objet(i.id, i);
     // rien ne se perd : un objet dont le meuble a disparu revient au dépôt de son propriétaire
-    for (const i of [...this.etat.objets.values()]) if (i.loc.at === 'meuble' && !this.etat.objets.has(i.loc.meuble)) this.rendre(i, null);
-    // un objet emprunté, encore en main à l'arrêt du serveur, rentre chez son propriétaire : l'emprunteur ne reviendra peut-être jamais
-    for (const i of [...this.etat.objets.values()]) if (i.loc.at === 'main' && i.owner && i.owner !== i.loc.player) this.rendre(i, null);
+    for (const i of [...this.etat.objets.values()]) if (i.loc.at === 'meuble' && !this.etat.objets.has(i.loc.meuble) || i.loc.at === 'casier' && !this.posCasier(i.loc)) this.rendre(i, null);
+    // en main d'un autre à l'arrêt du serveur, prêt non noté par une version d'avant : il rentre. Un prêt noté attend l'emprunteur, comme après une coupure (prets.ts)
+    for (const i of [...this.etat.objets.values()]) if (i.loc.at === 'main' && i.owner && i.owner !== i.loc.player && !i.emprunt) this.rendre(i, null);
     const vus = new Set<string>(); for (const m of this.etat.modules.values()) { if (vus.has(m.e.id)) continue; const c = this.etat.convoi(m.e.id); for (const q of c) vus.add(q.e.id); if (!c.some((q) => this.departs.enRoute(q.e.id)) && this.resteDehors(c)) this.revenirs.demander(c); else this.departs.descendreCharges(c); }
     this.degagement.ouvrir();
   }
@@ -354,13 +357,14 @@ export class Partie {
   poserCharge(i: ItemEnt, w: Vec3) { const q = this.placeSeche(w); this.deplacer(i, { at: 'monde', p: [q[0], this.sol(q) ?? q[1], q[2]], yaw: 0 }); }
   /** Délai écoulé : la place se libère, un objet emprunté retourne d'où il vient. */
   private liberer(s: Session) {
-    s.f.position = this.revenirs.position(s) ?? this.positionDe(s); const i = this.etat.tenu(s.f.id); if (i?.fret) this.poserCharge(i, this.posMonde(s)); else if (i && i.owner !== s.f.id) { this.rendre(i, s.origine); const f = i.owner ? this.etat.joueurs.get(i.owner) : null; if (f) this.departs.rendu(f, s.f.id, i); }
+    s.f.position = this.revenirs.position(s) ?? this.positionDe(s); const i = this.etat.tenu(s.f.id); if (i?.fret) this.poserCharge(i, this.posMonde(s)); else if (i && !i.emprunt && i.owner !== s.f.id) { this.rendre(i, s.origine); const f = i.owner ? this.etat.joueurs.get(i.owner) : null; if (f) this.departs.rendu(f, s.f.id, i); }
     s.ctl.free(); this.sessions.delete(s.f.id); this.absents.set(s.f.id, this.t); this.etat.sale('joueurs', s.f.id);
   }
   /** Fait sortir quelqu'un du monde tout de suite, sans délai de grâce : sa partie va être effacée. */
-  congedier(id: string, raison: string) { const s = this.sessions.get(id); if (!s) return; const l = s.liaison; if (l) { this.quitter(id, l); l.fermer(raison); } this.liberer(s); }
+  congedier(id: string, raison: string) { const s = this.sessions.get(id); if (!s) return; const l = s.liaison; if (l) { this.quitter(id, l); l.fermer(raison); } this.liberer(s); rendrePrets(this, (j) => j === id); }
   rendre(i: ItemEnt, o: ItemLoc | null) {
     if (o?.at === 'meuble') { const m = this.etat.objets.get(o.meuble); if (m && m.owner === i.owner && !this.etat.objetsDe(m.id).some((q) => q.loc.at === 'meuble' && q.loc.rang === o.rang)) return this.deplacer(i, o); }
+    if (o?.at === 'casier') { const m = this.etat.modules.get(o.module); if (m && m.e.owner === i.owner && this.posCasier(o) && !dansCasier(this.etat.objetsDe(o.module), o.module, o.casier).some((q) => q.loc.at === 'casier' && q.loc.rang === o.rang)) return this.deplacer(i, o); }
     if (o?.at === 'monde') return this.deplacer(i, o);
     if (o?.at === 'module') { const m = this.etat.modules.get(o.module); if (m && !checkPlace(m.e.spec, this.etat.objetsDe(o.module), i, o.p, o.yaw, o.on)) return this.deplacer(i, o); }
     this.deplacer(i, i.owner ? { at: 'consigne', player: i.owner } : { at: 'monde', p: this.placeSure(lieu('depart') ? [lieu('depart')!.x, lieu('depart')!.y, lieu('depart')!.z] : [0, 0, 0]), yaw: 0 });
@@ -416,6 +420,7 @@ export class Partie {
     if (this.tick % 60 === 35) this.butin.veiller();
     if (this.tick % 60 === 50) this.secrets.veiller();
     if (this.tick % 60 === 5) this.decor.veiller();
+    if (this.tick % 1200 === 700) veillerPrets(this);
     if (this.tick % 3600 === 1500) this.rangement.veiller(true); if (!this.revenirs.avancer()) this.departs.avancer();
     if (this.tick % 3 === 1) this.recolte.veiller();
     if (this.tick % 300 === 11) this.recolte.repousser();

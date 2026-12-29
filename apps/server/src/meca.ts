@@ -38,7 +38,7 @@ export function deposer(p: Partie, s: Session, m: Module, g: GenrePiece, palan: 
   sortir(p, s, m, objetDe(k, g), q, { cond: q.cond, ...(g === 'batterie' ? { charge: k.batterie!.charge } : {}) }); k[g] = null; appliquer(p, m); return `${maj(ORGANE_LABEL[g])} dans vos mains`;
 }
 export function reposer(p: Partie, s: Session, m: Module, i: ItemEnt, palan: () => void): string {
-  const q = pieceMeca(i.def) ?? refuser('Ça ne se monte pas sous un capot'), k = bras(p, s, m), etat = i.meca ?? etatNeuf(i.def)!; if (i.loc.at !== 'main' || i.loc.player !== s.f.id) refuser('Prenez d’abord la pièce'); if (i.owner !== m.e.owner && i.owner !== s.f.id) refuser('Cette pièce appartient à quelqu’un d’autre');
+  const q = pieceMeca(i.def) ?? refuser('Ça ne se monte pas sous un capot'), k = bras(p, s, m), etat = i.meca ?? etatNeuf(i.def)!; if (i.loc.at !== 'main' || i.loc.player !== s.f.id) refuser('Prenez d’abord la pièce'); if (i.emprunt?.m) refuser('Cette pièce est prêtée : elle ne se monte pas'); if (i.owner !== m.e.owner && i.owner !== s.f.id) refuser('Cette pièce appartient à quelqu’un d’autre');
   const poser = () => { i.owner = m.e.owner; i.state.on = i.state.open = false; s.origine = null; p.deplacer(i, { at: 'installe', site: site(m) }); };
   if (q.genre === 'moteur') {
     if (k.moteur) refuser(`Sortez d’abord l’autre moteur : ${itemDef(objetDe(k, 'moteur')).label}`); palan(); const cle = q.cle as CleMoteur; poser(); k.moteur = { id: i.id, cle, cond: etat.cond }; k.t = 20; k.panne = false;
@@ -64,7 +64,7 @@ export function deposerBoite(p: Partie, s: Session, m: Module, travail: () => vo
   const def = objetDe(k, 'boite'); sortir(p, s, m, def, { id: q.id ?? null, cond: q.cond }, { cond: q.cond }); k.boite = null; appliquer(p, m); return `${itemDef(def).label} dans vos bras : ${itemDef(def).mass} kg. Sans elle, il ne roulera pas`;
 }
 export function reposerBoite(p: Partie, s: Session, m: Module, i: ItemEnt, travail: () => void): string {
-  auPlancher(p, s, m, travail); if (i.loc.at !== 'main' || i.loc.player !== s.f.id) refuser('Prenez d’abord la pièce'); if (i.owner !== m.e.owner && i.owner !== s.f.id) refuser('Cette pièce appartient à quelqu’un d’autre');
+  auPlancher(p, s, m, travail); if (i.loc.at !== 'main' || i.loc.player !== s.f.id) refuser('Prenez d’abord la pièce'); if (i.emprunt?.m) refuser('Cette pièce est prêtée : elle ne se monte pas'); if (i.owner !== m.e.owner && i.owner !== s.f.id) refuser('Cette pièce appartient à quelqu’un d’autre');
   const k = ouvrir(m), vieux = k.boite, def = vieux && objetDe(k, 'boite'), cle = pieceMeca(i.def)!.cle as CleBoite, dit = prevenirBoite(k, cle, m.e.spec.modele); i.owner = m.e.owner; i.state.on = i.state.open = false; s.origine = null; p.deplacer(i, { at: 'installe', site: site(m) }); k.boite = { id: i.id, cle, cond: i.meca?.cond ?? 0.9 };
   if (vieux) sortir(p, s, m, def!, { id: vieux.id ?? null, cond: vieux.cond }, { cond: vieux.cond }); appliquer(p, m); return `${itemDef(i.def).label} en place${dit ? ` : ${dit}` : ''}${vieux ? '. L’ancienne est dans vos bras' : ''}`;
 }
@@ -78,7 +78,7 @@ export function deposerLigne(p: Partie, s: Session, m: Module): string {
   sortir(p, s, m, LIGNE_ECHAPPEMENT, q, { cond: q.cond }); k.echappement = null; appliquer(p, m); return 'Ligne d’échappement dans vos mains. Le moteur tournera en échappement libre';
 }
 export function reposerLigne(p: Partie, s: Session, m: Module, i: ItemEnt): string {
-  auPot(p, s, m); if (i.loc.at !== 'main' || i.loc.player !== s.f.id) refuser('Prenez d’abord la pièce'); if (i.owner !== m.e.owner && i.owner !== s.f.id) refuser('Cette pièce appartient à quelqu’un d’autre');
+  auPot(p, s, m); if (i.loc.at !== 'main' || i.loc.player !== s.f.id) refuser('Prenez d’abord la pièce'); if (i.emprunt?.m) refuser('Cette pièce est prêtée : elle ne se monte pas'); if (i.owner !== m.e.owner && i.owner !== s.f.id) refuser('Cette pièce appartient à quelqu’un d’autre');
   const k = ouvrir(m), vieux = echappementDe(k); i.owner = m.e.owner; i.state.on = i.state.open = false; s.origine = null; p.deplacer(i, { at: 'installe', site: site(m) }); k.echappement = { id: i.id, cond: i.meca?.cond ?? 0.6 };
   if (vieux) sortir(p, s, m, LIGNE_ECHAPPEMENT, vieux, { cond: vieux.cond }); appliquer(p, m); return `Ligne d’échappement en place${vieux ? '. L’ancienne est dans vos mains' : ''}`;
 }

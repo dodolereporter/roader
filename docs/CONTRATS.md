@@ -133,7 +133,7 @@ Pas encore branché. Public : `packages/content/src/acquis.ts`. Serveur seul : `
 
 **Lieux** (emplacements a5a933f38eca16e4b, bâtiments af544ad05b7672f47, mobilier acc687d70a5f50f93)
 - `Magasin { id, sorte: 'auto' | 'habits', village, biome, activite: 'port' | 'montagne' | 'campagne' | 'ville' | 'route' | 'desert', x, y, z, yaw, comptoir, cabines[], etals[], quai }`. Stable d'une version du monde à l'autre.
-- Par la route depuis le départ : auto à moins de 2 km, habits à moins de 2 km. Partout ailleurs : auto à moins de 15 km d'un bourg, habits à moins de 12 km. À revoir avec a5a933f38eca16e4b selon la carte.
+- Par la route depuis le départ : auto à moins de 2 km, habits à moins de 2 km. Partout ailleurs : habits dans chaque bourg ; auto dans presque chaque bourg, sinon à moins de 17 km à vol d'oiseau. Mesuré le 29/12 sur 51 bourgs : un seul sans magasin auto, Loumochamp (dunes), le plus proche à 16,5 km. Accepté : on ne réduit pas la cour, le convoi le plus long doit y tourner.
 - Sur la carte une fois découverts, et sur les panneaux de route. Le convoi le plus long entre et sort du magasin auto ; un quai pour charger.
 
 **Actes**, jugés par le serveur

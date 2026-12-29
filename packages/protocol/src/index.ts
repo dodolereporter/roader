@@ -115,8 +115,12 @@ export type Act =
   | { k: 'assoir'; module: string; seat: number } | { k: 'descendre' }
   | { k: 'porte'; module: string; open: boolean }
   | { k: 'entrer'; module: string } // ouvre la porte si besoin et passe à l'intérieur d'une cellule
-  | { k: 'module'; module: string; set: Partial<{ curtain: boolean; deployed: boolean; lamp: boolean; vitreG: boolean; vitreD: boolean }> }
+  | { k: 'module'; module: string; set: Partial<{ curtain: boolean; deployed: boolean; lamp: boolean; vitreG: boolean; vitreD: boolean; gants: boolean; coffre: boolean }> }
   | { k: 'prendre'; item: string }
+  | { k: 'empocher'; item: string } // en main ou à portée, vers une poche ou le sac porté
+  | { k: 'porter'; item: string } // le sac sur le dos
+  | { k: 'toutranger' } // poches et sac -> meubles, coffre et boîte à gants à portée
+  | { k: 'oter' } // le sac du dos vers les mains, avec ce qu'il contient
   | { k: 'ramasser'; /** objet du décor : son lieu, son modèle, sa place */ lieu: string; cle: string; x: number; y: number; z: number }
   | { k: 'embarquer'; item: string; module: string } // objet tenu -> première place libre du véhicule à côté, choisie par le serveur
   | { k: 'poser'; item: string; module: string | null; p: Vec3; yaw: number; on: string | null; /** la place montrée, ou rien : le serveur ne décale pas */ exact?: true }
@@ -125,7 +129,10 @@ export type Act =
   | { k: 'consigne'; item: string } | { k: 'sortir'; item: string }
   | { k: 'dehors' } // réponse : `data: Dehors[]`, mes biens laissés loin ou chez quelqu'un
   | { k: 'ramener'; biens: string[]; payer: boolean } // au dépôt ou au garage : tout de suite en payant, en 30 min sinon
+  | { k: 'rappeler'; item: string } | { k: 'preter'; item: string; on: boolean } | { k: 'donner'; item: string; meuble: string } // le sien, au dépôt de groupe : le faire revenir, l'ouvrir s'il est rare, le donner pour de bon
+  | { k: 'partage'; meuble: string; a: 'moi' | 'amis' | 'tous'; groupe: boolean } | { k: 'passages'; meuble: string } // qui se sert dans ce meuble ; qui y a pris ou mis quoi
   | { k: 'ranger'; item: string; meuble: string } // objet tenu ou à portée -> dans un meuble ; « prendre » l'en ressort
+  | { k: 'caser'; item: string; module: string; casier: 'gants' | 'coffre' } // objet tenu ou à portée -> boîte à gants ou coffre
   | { k: 'signer'; item: string }
   | { k: 'atteler'; front: string; rear: string } | { k: 'deteler'; rear: string }
   | { k: 'plan'; module: string; rev: number; spec: ModuleSpec } // sur le pont élévateur ou près d'une remorque atelier : forme, baies, peinture

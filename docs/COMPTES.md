@@ -176,6 +176,39 @@ Si vous devez revenir à la version d'avant, faites-le court : quelques heures, 
 
 Préférez remettre la version neuve plutôt que la copie : la copie fait perdre tout ce qui a été joué depuis. Ne supprimez jamais à la main les tables ou colonnes ajoutées.
 
+### Avec les poches, le sac et les coffres (migrations 017 et 018)
+
+L'ancienne version démarre sur la partie neuve et ne perd rien. Mais ce qui est en poche, dans le sac porté, dans une boîte à gants ou un coffre y reste hors d'atteinte (« Trop loin »). La version neuve retrouve chaque objet à sa place.
+
+### La copie automatique
+
+Quand une version neuve doit changer les tables, le serveur copie d'abord la partie tout seul, puis la met à jour. Le journal le dit :
+
+```
+Partie copiée avant sa mise à jour (017_sac, 018_casiers) : /donnees/copie-avant-017_sac-2026-12-29T10h05m12, 40 Mo, 0.4 s. …
+```
+
+- Une seule copie est gardée, la dernière, dans le même volume que la partie. L'heure est en temps universel. Elle ne remplace donc pas une copie hors du serveur.
+- Sans assez de place sur le disque, le serveur refuse de démarrer et ne touche pas à la partie. Libérez de la place, ou remettez la version d'avant.
+- Avec PostgreSQL (`DATABASE_URL`), il n'y a pas de copie automatique : faites un `pg_dump` avant la mise à jour.
+
+### Remettre la copie automatique
+
+**Tout ce qui a été joué depuis la mise à jour est perdu.** À faire seulement si la partie est abîmée : pour revenir à l'ancienne version, la partie actuelle suffit.
+
+1. Trouvez le volume et arrêtez le jeu : points 2 et 3 de « Faire la copie », plus bas.
+2. Lancez ceci. La partie actuelle est gardée à côté, sous le nom `pg-ecartee-…` :
+
+```
+docker run --rm -v "$V":/donnees debian:stable-slim sh -c 'cd /donnees && set -- copie-avant-* && [ $# = 1 ] && [ -f "$1/PG_VERSION" ] && cp -a "$1" pg.neuf && mv pg "pg-ecartee-$(date +%F-%Hh%M%S)" && mv pg.neuf pg && echo "Copie remise : $1"'
+```
+
+Attendez de lire « Copie remise ». Sinon, rien n'a changé pour la partie : ne continuez pas.
+
+3. Dans Dokploy, remettez la version d'avant, puis **Start**. Avec la version neuve, la partie serait simplement remise à jour, après une nouvelle copie.
+
+`pg-ecartee-…` prend de la place : supprimez-le quand vous êtes sûr de ne plus en avoir besoin.
+
 ## Copie de sauvegarde avec Dokploy
 
 ### Faire la copie

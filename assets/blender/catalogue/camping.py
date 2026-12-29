@@ -162,7 +162,11 @@ def _(p, o):
     bloc(.31, .19, .50, (0, -.02, 0.0), 'toile', 20); bloc(.34, .22, .13, (0, -.015, .445), 'toile', 14); bloc(.23, .08, .22, (0, .095, .07), 'toile', 12); [bloc(.07, .13, .20, (k * .165, 0, .07), 'toile', 10) for k in (-1, 1)]
     p.nappe(lambda u, v: ((.5 - u) * .24, .1375 - .010 * (2 * u - 1) ** 2 + .004 * sin(pi * v), .19 + .115 * v), 10, 6, 'cuir', None, .004)
     for x in (-.075, .075): p.boite((.020, .004, .30), (x, .124, .375), 'cuir', .0015); p.boite((.026, .008, .022), (x, .1430, .195), 'laiton', .003); p.lisse([(x, .1395, .245), (x, .1435, .19), (x, .1375, .13)], .006, 'cuir', 6, 3)
-    p.nappe(lambda u, v: (.19 * (2 * u - 1), -.02 + .070 * cos(2 * pi * v) * (1 + .08 * sin(u * 30)), .598 + .042 * sin(2 * pi * v)), 20, 22, 'laine'); [p.cyl(.038, .004, (k * .19, -.02, .598), 'laine', 20, 'X') for k in (-1, 1)]; [p.tube([(x, -.02 + .073 * cos(a), .598 + .045 * sin(a)) for a in (2 * pi * i / 22 for i in range(22))], .0042, 'cuir', 6, ferme=True) for x in (-.09, .09)]
+    p.nappe(lambda u, v: (.19 * (2 * u - 1), -.02 + .070 * cos(2 * pi * v) * (1 + .08 * sin(u * 30)), .598 - .042 * sin(2 * pi * v)), 20, 22, 'laine'); [p.tube([(x, -.02 + .073 * cos(a), .598 + .045 * sin(a)) for a in (2 * pi * i / 22 for i in range(22))], .0042, 'cuir', 6, ferme=True) for x in (-.09, .09)]
+    # bouts du tapis : fermés jusqu'au bord, et l'enroulement en spirale par-dessus
+    for k, b in ((-1, .070), (1, .0645)):
+        with p.en(T(k * .1845, -.02, .598) @ Matrix.Diagonal((1, 1, .0409 / (b - .0015), 1))): p.cyl(b - .0015, .004, (0, 0, 0), 'cuir', 22, 'X')
+        p.tube([(k * .1876, -.02 + (b - .003) * q * cos(a), .598 + .039 * q * sin(a)) for q, a in ((.10 + .84 * i / 38, 2 * pi * 3.5 * i / 38) for i in range(39))], .0046, 'laine', 4)
     for k in (-1, 1): p.nappe(lambda u, v: (k * .085 + (u - .5) * .055, -.106 - .068 * sin(pi * v) ** .8, .10 + .36 * v), 3, 12, 'toile', None, .010)
     p.lisse([(-.03, -.11, .50), (-.02, -.135, .535), (.02, -.135, .535), (.03, -.11, .50)], .006, 'cuir', 7, 4); p.disque(.028, (0, .1420, .27), 'pastille', 'imprime_tissu', 24)
 

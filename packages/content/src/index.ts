@@ -193,7 +193,7 @@ export function layoutOf(s: ModuleSpec): Layout {
 
 export interface ModuleState {
   door: boolean; curtain: boolean; deployed: boolean; lamp: boolean; parked: boolean;
-  /** Vitres des portières avant, baissées ; absent : fermées. */ vitreG?: boolean; vitreD?: boolean; /** conducteur coupé en roulant : feux de détresse */ detresse?: true;
+  /** Vitres des portières avant, baissées ; absent : fermées. */ vitreG?: boolean; vitreD?: boolean; /** boîte à gants et coffre, voir casiers.ts ; absent : fermés */ gants?: boolean; coffre?: boolean; /** conducteur coupé en roulant : feux de détresse */ detresse?: true;
 }
 /** Marque laissée par un choc solo : zone, position le long du flanc, gravité 0..1. */
 export interface Mark { id: number; side: 'avant' | 'arriere' | 'gauche' | 'droite'; at: number; y: number; force: number; keep: boolean }
@@ -327,7 +327,14 @@ export type ItemLoc =
   | { at: 'module'; module: string; p: Vec3; yaw: number; on: string | null }
   | { at: 'consigne'; player: string }
   | { at: 'installe'; site: string }
+  | { at: 'poche'; player: string; rang: number }
+  | { at: 'dos'; /** sac porté par ce joueur, voir sac.ts */ player: string }
+  | { at: 'casier'; /** véhicule dont c'est la boîte à gants ou le coffre, voir casiers.ts */ module: string; casier: 'gants' | 'coffre'; rang: number }
   | { at: 'meuble'; /** objet qui le contient, voir rangement.ts */ meuble: string; rang: number };
+/** Qui se sert dans un meuble de rangement. Sans réglage : les amis, qui rendent ce qu'ils empruntent. `groupe` : chacun y met ses objets, qui restent à lui. */
+export type AccesMeuble = 'moi' | 'amis' | 'tous';
+export interface PartageMeuble { a: AccesMeuble; groupe?: true; /** derniers passages : joueur, objet, pris (-1) ou mis (1), quand */ vus?: { q: string; o: string; s: 1 | -1; t: number }[] }
+export const PASSAGES_MAX = 20;
 export interface ItemEnt {
   id: string; type: 'item'; rev: number; def: ItemKey; owner: string | null; loc: ItemLoc;
   state: { on: boolean; open: boolean; feet: boolean }; color: string;
@@ -339,6 +346,8 @@ export interface ItemEnt {
   /** Ce que cet objet fait acquérir, `famille:clé` (acquis.ts) : habit plié, pot, planche, rouleau. */ acquis?: string;
   /** Sherlock : tenue de cet exemplaire. */ tenue?: Tenue; /** pièce unique */ nom?: string;
   /** Trouvaille encore à sa place : `s` la place, `boite` le contenant, `pour` à qui ce contenu se montre. Disparaît dès la prise. */ butin?: { s: string; boite?: true; pour?: string; serrure?: 'outil' | 'deux' | 'cle' };
+  /** Meuble de rangement partagé. */ partage?: PartageMeuble;
+  /** Prêté : à qui, quand ; `m` le meuble partagé où il se rend, sinon `de` la place d'où il vient. */ emprunt?: { q: string; t: number; m?: string; de?: ItemLoc }; /** objet rare que son propriétaire a ouvert au groupe */ prete?: true;
   /** Pris dans le décor : la place qu'il occupait. Sans valeur, hors des styles et des primes. */ ramasse?: string;
   /** Charge confiée pour un travail : elle n'est à personne, son poids est celui de ce qu'elle contient. */ fret?: { travail: string; kg: number; nom: string };
 }
@@ -438,3 +447,6 @@ export * from './pseudo.ts';
 export { BOITES, chauffer, MOTEURS, RADIATEURS, T_CHAUD, T_PANNE, verserEau } from './mecanique.ts';
 export const START_CREDITS = 150;
 export const MAX_TRAILERS = 8;
+export * from './sac.ts';
+export * from './casiers.ts';
+export { precieux } from './raretes.ts';

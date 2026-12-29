@@ -2,6 +2,7 @@
 import { afterAll, beforeAll, describe, expect, test } from 'vitest';
 import { craftCost, muet, pieceMeca, type ItemKey } from '@roader/content';
 import { flat, PONTS, pontMonde } from '@roader/world';
+import { GRACE_PRET, veillerPrets } from '../apps/server/src/prets.ts';
 import { banc, pause, Voyageur, type Banc } from './serveur.outils.ts';
 
 let b: Banc; beforeAll(async () => { b = await banc(2587); }, 60_000); afterAll(() => b.fermer());
@@ -63,6 +64,6 @@ describe('changement de moteur complet', () => {
 
   test('coupure pendant qu’un ami tient le moteur : il revient à son propriétaire', async () => {
     const h = await atelier(), { a, id, m } = h, c = await Voyageur.arriver(b.port, a.hello.invite); await c.faire({ k: 'descendre' }); await liberer(h); h.devant(c); await c.faire({ k: 'deposer', module: id, quoi: 'moteur' }); const i = h.tenu(c)!.id, n = moteurs(a.id).length; expect(E().objets.get(i)!.owner).toBe(a.id);
-    await couper(); coherent(); const v = E().objets.get(i)!; expect(v.owner).toBe(a.id); expect(v.loc.at).not.toBe('main'); expect(m().moteur).toBe(null); expect(moteurs(a.id).length).toBe(n);
+    await couper(); coherent(); const v = E().objets.get(i)!, P = b.serveur.partie; expect(v.owner).toBe(a.id); veillerPrets(P); expect(v.loc, 'cinq minutes pour revenir').toEqual({ at: 'main', player: c.id }); P.ouvert = P.t - GRACE_PRET - 1000; veillerPrets(P); coherent(); expect(v.owner).toBe(a.id); expect(v.loc.at, 'jamais revenu : il est rentré').not.toBe('main'); expect(m().moteur).toBe(null); expect(moteurs(a.id).length).toBe(n);
   }, 60_000);
 });

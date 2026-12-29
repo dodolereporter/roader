@@ -54,10 +54,16 @@ export class PlayerView {
   h: Humain | null = null; private cree = false; private soi = false; private avatar: DonneesHumain | null = null; private tag: Mesh | null = null; private tagKey = ''; private s: PlayerPose | null = null; private fini = false;
   /** Position lissée, dans le module où l'on marche : ni les envois du réseau ni les pas de la physique ne se voient. */ private suit = [new Suiveur(16, 11), new Suiveur(20, 14), new Suiveur(16, 11)] as const; private suivi: ModuleView | null | undefined = undefined; /** cap du corps et sa vitesse : il suit le regard avec du retard */ private corps: [number, number] = [0, 0]; private pivote = false; /** accroupi, le corps se règle un peu sur l'œil, sans jamais quitter le sol */ private basPx = 0; private air = 0; private off: Vec3 | null = null; private assis = false; private chute = false; private angle = 0; private emote: string | null = null;
   private temps: { g: Geste; t: number; cible: Vec3 | null } | null = null; private coups: { n: Coup; cible: Vec3 | null; largeur: number }[] = [];
-  constructor(private c: Ctx, readonly id: string) { this.root = new TransformNode('joueur-' + id, c.scene); this.prise = new TransformNode('prise', c.scene); this.main = new TransformNode('prise-main', c.scene); this.prise.parent = this.main.parent = this.root; this.prise.rotationQuaternion = Quaternion.Identity(); this.main.rotationQuaternion = Quaternion.Identity(); }
+  constructor(private c: Ctx, readonly id: string) { this.root = new TransformNode('joueur-' + id, c.scene); this.prise = new TransformNode('prise', c.scene); this.main = new TransformNode('prise-main', c.scene); this.appui = new TransformNode('appui-dos', c.scene); this.prise.parent = this.main.parent = this.appui.parent = this.root; this.appui.rotationQuaternion = Quaternion.Identity(); this.prise.rotationQuaternion = Quaternion.Identity(); this.main.rotationQuaternion = Quaternion.Identity(); }
   set(a: DonneesHumain, name: string) { this.avatar = a; if (this.h) void this.h.modifier(this.habille()); if (name !== this.tagKey) { this.tagKey = name; this.label(name); } }
   /** Sous un toit trop bas, le couvre-chef s'enlève le temps du trajet. */ private nuTete = false;
-  private habille(): DonneesHumain { const a = this.avatar!; if (!this.nuTete) return a; const tenue = { ...a.tenue }; delete tenue.chapeau; return { ...a, tenue }; }
+  /** Teinte du sac porté, et si le dos est contre un siège ou un lit : le sac s'enlève alors le temps d'être assis. */ private dos: string | null = null; private adosse = false;
+  private habille(): DonneesHumain { const a = this.avatar!, sac = this.dos !== null, range = this.adosse && (sac || !!a.tenue.sac); if (!this.nuTete && !sac && !range) return a; const tenue = { ...a.tenue }; if (this.nuTete) delete tenue.chapeau; if (range) delete tenue.sac; else if (sac) tenue.sac = { id: 'sac_a_dos', c: this.dos! }; return { ...a, tenue }; }
+  /** Le vrai sac, posé contre le dos ; le vêtement ne garde que ses bretelles. */ private readonly appui: TransformNode; private pres = false; private sac: ItemView | null = null;
+  porterSac(c: string | null, v: ItemView | null = null) {
+    if (v !== this.sac) { const a = this.sac; if (a && a.root.parent === this.appui) { a.root.parent = null; a.root.setEnabled(false); for (const m of a.meshes) m.isPickable = true; } this.sac = v; }
+    if (v) { const r = v.root; r.parent = this.appui; r.position.set(0, 0, -0.112); r.rotationQuaternion = null; r.rotation.set(0, Math.PI, 0); r.scaling.setAll(1); r.setEnabled(false); } if (c === this.dos) return; this.dos = c; if (!this.adosse) void this.h?.modifier(this.habille()); }
+  private adosser(oui: boolean) { if (oui === this.adosse) return; this.adosse = oui; if (this.dos !== null || this.avatar?.tenue.sac) void this.h?.modifier(this.habille()); }
   private couvrir(oui: boolean) { if (oui === !this.nuTete || !this.avatar?.tenue.chapeau) return; this.nuTete = !oui; void this.h?.modifier(this.habille()); }
   /** Le corps n'est bâti que pour qui peut être vu, et selon qu'il est le nôtre ou celui d'un autre. */
   incarner() { if (!this.cree && this.avatar) this.batir(true); }
@@ -66,7 +72,7 @@ export class PlayerView {
     this.cree = true; this.soi = soi; const a = this.avatar!, old = this.h; this.h = null; if (old) { this.ombres(old, false); old.dispose(); }
     void humainsDe(this.c.scene, this.c.quality).then(async (u) => {
       if (this.fini || this.soi !== soi) return; const h = await u.creer(a, { nom: 'humain-' + this.id, detail: this.id === 'presentoir', premierePersonne: soi, calqueTete: TETE_LAYER }); if (this.fini || this.soi !== soi) { h.dispose(); return; }
-      h.racine.parent = this.root; const pose = () => { this.ombres(h, true); for (const m of h.maillages) metaOf(m).soi = soi; }; h.surMaillages = pose; pose(); this.h = h; if (this.avatar !== a || this.nuTete) void h.modifier(this.habille());
+      h.racine.parent = this.root; const pose = () => { this.ombres(h, true); for (const m of h.maillages) metaOf(m).soi = soi; }; h.surMaillages = pose; pose(); this.h = h; if (this.habille() !== a) void h.modifier(this.habille());
     }).catch((e: unknown) => { console.error('Personnage impossible à bâtir', e); });
   }
   private vues = new Set<Mesh>();
@@ -106,7 +112,7 @@ export class PlayerView {
   /** Geste tenu quelques secondes. */ tenir(g: Geste, t: number, cible: Vec3 | null = null) { this.temps = { g, t, cible }; }
 
   tick(dt: number, a: Autour) {
-    const s = this.s; if (!s || !this.avatar) { this.root.setEnabled(false); return; } const { oeil } = a, rd = s.ragdoll, yeux = a.soi && !s.visible && !rd, d = Math.hypot(oeil[0] - s.p[0], oeil[1] - s.p[1], oeil[2] - s.p[2]);
+    const s = this.s; if (!s || !this.avatar) { this.root.setEnabled(false); return; } const { oeil } = a, rd = s.ragdoll, yeux = a.soi && !s.visible && !rd, d = Math.hypot(oeil[0] - s.p[0], oeil[1] - s.p[1], oeil[2] - s.p[2]); this.pres = d < 45;
     if (!a.soi && (d > OUBLI || (!this.cree && d > VOIR))) { this.root.setEnabled(false); this.suivi = undefined; return; }
     this.root.setEnabled(true); if (!this.cree || this.soi !== a.soi) this.batir(a.soi); const h = this.h; if (!h) { this.tag?.setEnabled(false); return; } if (s.droit) regarderDroit(h); if (!!s.sourire !== this.rit) { this.rit = !!s.sourire; h.exprimer(this.rit ? SOURIRE : null); } this.paraitre(h, a, yeux, dt);
     if (this.sombre !== (a.soi || d < (this.sombre ? 48 : 42))) { this.sombre = !this.sombre; this.ombres(h, true); } // au loin, l'ombre d'une personne ne vaut pas un dessin par cascade
@@ -129,6 +135,7 @@ export class PlayerView {
     // un contact perdu le temps d'un pas de physique, en descente, n'est pas un saut
     const haut = this.air > 0 && !s.saut && !yeux && !m && a.sol ? p[1] - (a.sol(p[0], p[1], p[2]) ?? p[1]) : 0; // l'annonce du sol arrive un peu avant le corps
     this.air = (s.saut || haut > 0.05) && libre && !s.nage ? this.air + dt : 0;
+    this.adosser(s.seated || !!s.couche);
     e.vitesse = vz; e.lateral = vx; e.accroupi = s.crouch && !s.seated; e.saut = this.air > 0 && (T[1].v > 1.2 || this.air > 0.14 || e.saut); e.eau = Math.max(0, s.eau ?? 0); e.nage = !!s.nage && !s.seated; e.vy = e.nage ? (s.vy ?? T[1].v) : e.saut ? s.vy || T[1].v : 0; e.lacet = yeux ? 0 : clamp((s.tete ?? 0) + tourne, -1.3, 1.3); e.tangage = yeux ? 0 : clamp(s.pitch, -1, 1); e.premierePersonne = yeux; e.socle = this.id === 'presentoir' || (!!m && !s.seated); { const f = a.sol, y = p[1]; e.sol = f && libre && !m && !e.nage && d < 25 ? (x, z) => f(x, y, z) ?? y : null; } // chaque pied se pose sur le vrai sol : pente, marche, trottoir
     // siège : hauteur au-dessus du plancher, orientation complète du véhicule
     let vol: typeof e.volant = null; const L = s.seated && m ? m.lay : null; if (L && W) {
@@ -171,6 +178,8 @@ export class PlayerView {
     Vector3.CenterToRef(G, D, this.prise.position); this.prise.rotationQuaternion!.copyFrom(this.main.rotationQuaternion!);
     // ce qui tient dans une main penche avec elle : une tasse se vide vers la bouche
     this.main.rotationQuaternion!.copyFrom(h.prise('d').absoluteRotationQuaternion);
+    const v = this.sac; if (!v) return; const oui = !this.adosse && !h.etat.premierePersonne && this.pres; v.root.setEnabled(oui); if (!oui) return; for (const m of v.meshes) m.isPickable = false;
+    const { p, q } = h.dos(), n = this.appui; Vector3.TransformCoordinatesToRef(new Vector3(...p), M, n.position); Quaternion.RotationYawPitchRoll(h.racine.rotation.y, h.racine.rotation.x, h.racine.rotation.z).multiplyToRef(new Quaternion(...q), n.rotationQuaternion!);
   }
   /** Un nom ne s'affiche que si l'on regarde la personne. */
   private etiquette(a: Autour, p: Vec3, s: PlayerPose, d: number) {

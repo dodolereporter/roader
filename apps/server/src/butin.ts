@@ -3,7 +3,7 @@
  * Un contenant s'ouvre pour tous, mais chacun y trouve son propre contenu : qui passe après n'arrive jamais devant un coffre vidé.
  * Rien n'existe tant que personne n'approche, et rien n'est enregistré tant que rien n'est pris : seules les prises se retiennent.
  */
-import { CATALOGUE, apresArret, aRendre, delaiRetour, heureRetour, plancherDe, presentsDe, MATIERE, RECOLTABLES, type Lot, CLE, contenuButin, ENSEMBLES, horsButin, itemDef, itemSize, TOUS_OBJETS, LEVIERS, masseDe, PRIME_ENSEMBLE, suiteButin, teinteButin, tientLa, tirerButin, UNIQUES, etatNeuf, type ItemEnt, type ItemKey, type SpotButin, type Vec3 } from '@roader/content';
+import { CATALOGUE, apresArret, aRendre, delaiRetour, heureRetour, plancherDe, presentsDe, MATIERE, RECOLTABLES, type Lot, CLE, contenuButin, ENSEMBLES, horsButin, itemDef, itemSize, TOUS_OBJETS, LEVIERS, masseDe, PRIME_ENSEMBLE, suiteButin, surSoi, teinteButin, tientLa, tirerButin, UNIQUES, etatNeuf, type ItemEnt, type ItemKey, type SpotButin, type Vec3 } from '@roader/content';
 import { RAPIER, yawQuat } from '@roader/physics';
 import { butinAilleurs } from '@roader/world/annonces';
 import { rareteObjet } from '../../../packages/content/src/raretes.ts';
@@ -117,12 +117,12 @@ export class Butin {
   }
   private fait = new WeakMap<ItemEnt, Set<string>>();
   /** Un outil de récupération, ou un objet solide sous la main. */
-  levier(v: Session) { if ((v.f.recolte?.outil ?? 0) > 0) return true; const w = this.p.posMonde(v); for (const i of this.e.objets.values()) if (LEVIERS.includes(i.def) && !i.butin && i.owner && (i.owner === v.f.id || v.f.friends.includes(i.owner))) { if (i.loc.at === 'main') { if (i.loc.player === v.f.id) return true; continue; } const q = this.p.posObjet(i); if (q && Math.hypot(q[0] - w[0], q[2] - w[2]) < 15) return true; } return false; }
+  levier(v: Session) { if ((v.f.recolte?.outil ?? 0) > 0) return true; const w = this.p.posMonde(v); for (const i of this.e.objets.values()) if (LEVIERS.includes(i.def) && !i.butin && i.owner && (i.owner === v.f.id || v.f.friends.includes(i.owner))) { if (i.loc.at === 'main') { if (i.loc.player === v.f.id) return true; continue; } if (surSoi(this.e.porteur(i), v.f.id)) return true; const q = this.p.posObjet(i); if (q && Math.hypot(q[0] - w[0], q[2] - w[2]) < 15) return true; } return false; }
   private aide(v: Session, r: number) { const w = this.p.posMonde(v); return [...this.p.sessions.values()].some((q) => { if (q === v || !q.liaison || q.siege) return false; const o = this.p.posMonde(q); return Math.hypot(o[0] - w[0], o[2] - w[2]) < r && Math.abs(o[1] - w[1]) < 3; }); }
   /** Avant d'ouvrir ou de refermer. Rend ce qu'il y a à dire. */
   avantOuvrir(v: Session, i: ItemEnt, open: boolean): string | void {
     const b = i.butin!; if (!b.boite || !open || !b.serrure) return;
-    if (b.serrure === 'cle') { const w = this.p.posMonde(v), k = [...this.e.objets.values()].find((q) => q.def === CLE && q.owner === v.f.id && (q.loc.at === 'main' ? q.loc.player === v.f.id : q.loc.at === 'monde' && Math.hypot(q.loc.p[0] - w[0], q.loc.p[2] - w[2]) < 4)); if (!k) return refuser('Fermé à clé : elle ne doit pas être loin'); this.e.oublier('objets', k.id); this.p.sim.objet(k.id, null); this.p.portee.effacer(k.id); if (k.loc.at === 'main') v.origine = null; delete b.serrure; return 'La clé tourne, et reste dans la serrure'; }
+    if (b.serrure === 'cle') { const w = this.p.posMonde(v), k = [...this.e.objets.values()].find((q) => q.def === CLE && q.owner === v.f.id && (q.loc.at === 'main' ? q.loc.player === v.f.id : surSoi(this.e.porteur(q), v.f.id) || q.loc.at === 'monde' && Math.hypot(q.loc.p[0] - w[0], q.loc.p[2] - w[2]) < 4)); if (!k) return refuser('Fermé à clé : elle ne doit pas être loin'); this.e.oublier('objets', k.id); this.p.sim.objet(k.id, null); this.p.portee.effacer(k.id); if (k.loc.at === 'main') v.origine = null; delete b.serrure; return 'La clé tourne, et reste dans la serrure'; }
     const outil = this.levier(v), deux = b.serrure === 'deux' && this.aide(v, 4);
     if (!outil && !deux) refuser(b.serrure === 'deux' ? 'Coincé : à deux, ça viendrait. Ou avec un outil solide' : 'Coincé : il faudrait un outil solide, en main ou dans un véhicule tout près'); delete b.serrure; return deux && !outil ? 'À deux, le couvercle cède' : 'Le couvercle cède';
   }

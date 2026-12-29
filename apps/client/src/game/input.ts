@@ -3,11 +3,11 @@ import { settings } from '../ui/store.ts';
 import { aiderRecul, butee, cadenceAidee, cadenceVolant, doser, gazRecul, RETOUR } from './aide-conduite.ts';
 import { clamp } from './sync.ts';
 
-export type Key = 'agir' | 'secondaire' | 'klaxon' | 'klaxon-fin' | 'main' | 'menu' | 'carte' | 'carnet' | 'garage' | 'radio' | 'photo' | 'geste' | 'geste-fin' | 'vol' | 'aligner';
+export type Key = 'agir' | 'secondaire' | 'klaxon' | 'klaxon-fin' | 'main' | 'menu' | 'carte' | 'carnet' | 'garage' | 'radio' | 'photo' | 'geste' | 'geste-fin' | 'vol' | 'aligner' | 'sac';
 export interface Touch { steer: number; throttle: number; brake: number; hand: boolean; fwd: number; side: number; run: boolean; jump: boolean; crouch: boolean }
 export interface Axes { throttle: number; brake: number; steer: number; fwd: number; side: number; run: boolean; jump: boolean; crouch: boolean }
 const NONE: Touch = { steer: 0, throttle: 0, brake: 0, hand: false, fwd: 0, side: 0, run: false, jump: false, crouch: false };
-const PRESS: Partial<Record<string, Key>> = { agir: 'agir', secondaire: 'secondaire', klaxon: 'klaxon', main: 'main', menu: 'menu', carte: 'carte', carnet: 'carnet', garage: 'garage', radio: 'radio', geste: 'geste', aligner: 'aligner' };
+const PRESS: Partial<Record<string, Key>> = { agir: 'agir', secondaire: 'secondaire', klaxon: 'klaxon', main: 'main', menu: 'menu', carte: 'carte', carnet: 'carnet', garage: 'garage', radio: 'radio', geste: 'geste', aligner: 'aligner', sac: 'sac' };
 const dead = (v: number) => Math.abs(v) < 0.14 ? 0 : (v - Math.sign(v) * 0.14) / 0.86;
 
 export class Input {
@@ -25,7 +25,7 @@ export class Input {
       if (!this.blocked && e.code !== 'Escape' && !e.repeat && matchMedia('(pointer: fine)').matches) this.lock();
       if (e.code === 'Space' || e.code.startsWith('Arrow') || e.code === 'Tab') { if (!this.blocked) e.preventDefault(); }
       if (e.repeat) return; this.down.add(e.code);
-      for (const [name, code] of Object.entries(settings.keys)) if (code === e.code) { const k = PRESS[name]; if (k && (!this.blocked || k === 'menu' || k === 'carte' || k === 'carnet')) this.press(k); }
+      for (const [name, code] of Object.entries(settings.keys)) if (code === e.code) { const k = PRESS[name]; if (k && (!this.blocked || k === 'menu' || k === 'carte' || k === 'carnet' || k === 'sac')) this.press(k); }
       if (!this.blocked) { if (e.code === 'KeyP') this.press('photo'); if (e.code === 'KeyL') this.press('vol'); }
     });
     window.addEventListener('keyup', (e) => { this.down.delete(e.code); if (e.code === settings.keys.klaxon) this.press('klaxon-fin'); if (e.code === settings.keys.geste) this.press('geste-fin'); });

@@ -31,7 +31,7 @@ export interface Settings { quality: Quality | 'auto'; nettete: Nettete; fov: nu
 export const DEFAULT_KEYS: Record<string, string> = {
   avant: 'KeyW', arriere: 'KeyS', gauche: 'KeyA', droite: 'KeyD', frein: 'Space', main: 'KeyX', courir: 'ShiftLeft', accroupi: 'KeyC',
   agir: 'KeyE', secondaire: 'KeyF', carte: 'KeyM', carnet: 'KeyJ', garage: 'KeyG', radio: 'KeyR', klaxon: 'KeyH', menu: 'Escape',
-  telephone: 'KeyT', parler: 'KeyB', micro: 'KeyN', ecrire: 'Enter', geste: 'KeyV', aligner: 'KeyZ',
+  telephone: 'KeyT', parler: 'KeyB', micro: 'KeyN', ecrire: 'Enter', geste: 'KeyV', aligner: 'KeyZ', sac: 'KeyI',
 };
 export const DEFAULT_SETTINGS: Settings = { quality: 'auto', nettete: 'auto', fov: 72, sens: 1, invertY: false, volume: 0.7, engine: 0.8, radio: 0.8, ambiance: 0.8, motion: true, particules: true, traces: true, parebrise: true, retros: 'auto', contact: true, ciel: true, texte: 1, aides: true, assist: true, poseLibre: false, seat: 0, keys: { ...DEFAULT_KEYS } };
 
@@ -52,7 +52,7 @@ export interface GameApi {
   /** Un seul modèle à la fois ; null range tout. */
   presenter(p: Presente | null): void; tourner(dx: number, dy: number): void; /** au-delà de 1, on recule */ zoomer(k: number): void;
   /** Photo d'un modèle du jeu, pour les listes. Chaîne vide si elle n'a pas pu être prise. */
-  /** Suit une invitation reçue : la liaison reprend avec elle. */ lier(code: string): void; vignette(q: Sujet, cadre?: Cadre): Promise<string>; /** prépare la cabine d'essayage pendant qu'on fait autre chose */ prechauffer(): void; /** Ce que désigne un point de l'écran sur le modèle montré. */ toucher(x: number, y: number): Touche | null; /** Où se trouve une pièce du véhicule à l'écran. */ /** Cotes du véhicule travaillé, à l'écran : longueur, largeur, hauteur, chacune en deux points. */ cotes(): [number, number, number, number][] | null; situer(q: Vise): Touche | null; /** L'endroit de la tôle peinte sous ce point de l'écran. */ coller(x: number, y: number, flanc?: boolean): { cote: Flanc; at: number; y: number } | null; /** Distance jusqu'à un objet posé ou rangé, en mètres ; null s'il n'est nulle part dans le monde. */ ecart(item: string): number | null;
+  /** Suit une invitation reçue : la liaison reprend avec elle. */ lier(code: string): void; vignette(q: Sujet, cadre?: Cadre): Promise<string>; /** prépare la cabine d'essayage pendant qu'on fait autre chose */ prechauffer(): void; /** Ce que désigne un point de l'écran sur le modèle montré. */ toucher(x: number, y: number): Touche | null; /** Où se trouve une pièce du véhicule à l'écran. */ /** Cotes du véhicule travaillé, à l'écran : longueur, largeur, hauteur, chacune en deux points. */ cotes(): [number, number, number, number][] | null; situer(q: Vise): Touche | null; /** L'endroit de la tôle peinte sous ce point de l'écran. */ coller(x: number, y: number, flanc?: boolean): { cote: Flanc; at: number; y: number } | null; /** Distance jusqu'à un objet posé ou rangé, en mètres ; null s'il n'est nulle part dans le monde. */ ecart(item: string): number | null; /** où il est dans le monde, meuble ou véhicule compris */ lieu(item: string): readonly [number, number, number] | null; /** pourquoi la boîte à gants ou le coffre ne s'ouvre pas d'ici, ou null */ casier(module: string, cle: 'gants' | 'coffre'): string | null;
   touch(t: Partial<{ steer: number; throttle: number; brake: number; hand: boolean; fwd: number; side: number; run: boolean; jump: boolean; crouch: boolean }>): void;
   look(dx: number, dy: number): void; press(key: 'agir' | 'secondaire' | 'klaxon'): void; rotateHeld(d: number): void; /** pose libre ou alignée ; le choix est gardé */ basculerPose(): void; photo(): void; resume(): void; /** mesure ce qui coûte, de jour puis de nuit ; tout est remis en place ensuite */ fluidite(avance: (part: number, etape: string) => void, arret: AbortSignal): Promise<string>;
 }
@@ -78,5 +78,5 @@ export let settings = loadSettings();
 export const setSettings = (s: Settings) => { settings = s; localStorage.setItem('roader.reglages', JSON.stringify(s)); };
 /** Planche d'où l'on vient : Échap et Fermer y ramènent avant de rendre la route. Tenu par l'interface à chaque changement de planche. */
 /** Meuble dont on vient de demander le contenu : le rangement s'ouvre dessus. */
-export const casierVise: { id: string | null } = { id: null };
+export const casierVise: { id: string | null; /** ouvert par la touche du sac */ soi?: boolean } = { id: null };
 export const retour: { vers: Panel } = { vers: null };

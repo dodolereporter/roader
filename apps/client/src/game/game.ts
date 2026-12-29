@@ -14,7 +14,7 @@ import { Color4 } from '@babylonjs/core/Maths/math.color';
 import { viser } from '../render/cadres.ts';
 import { Quaternion, Vector3 } from '@babylonjs/core/Maths/math.vector';
 import { Scene } from '@babylonjs/core/scene';
-import { MATIERE, aPorte, basse, bruitEchappement, estFixe, isBox, isCar, layoutOf, lieuDecor, muet, overall, placePlanche, surPlanche, rapportDe, regimeDe, type ItemEnt, type ModuleEnt, type Pose, type Slot, type Vec3, type Flanc } from '@roader/content';
+import { type CleCasier, casierDe, nonCasier, vehiculeDe, MATIERE, aPorte, basse, bruitEchappement, estFixe, isBox, isCar, layoutOf, lieuDecor, muet, overall, placePlanche, surPlanche, rapportDe, regimeDe, type ItemEnt, type ModuleEnt, type Pose, type Slot, type Vec3, type Flanc } from '@roader/content';
 import { BTN, DAY_MS, fixerCiel, hourAt, rainAt, REACH, wetnessAt, type Act, type Bac, type Cmd, type Emote, type Ev, type FerryPhase, type Hello, type Player, type PontPhase, type PublicPlayer, type SelfState, type Snap, type ToClient } from '@roader/protocol';
 import { checkPlace, TILE, placeABord, courseDe, driveOf, engage, toLocal, DT, EYE, EYE_LOW, ferryAt, initPhysics, pontA, sousPont, surPont, toWorld, wrap, yawOf } from '@roader/physics';
 import { actif, BACS, carcasses, carcasseVisee, distCarcasse, FOUILLABLES, meubleVise, litVise, FLATS, garageProche, nearestRoad, PONT, pontLocal, pontMonde, pontProche, PONTS, suivreBacs, suivrePonts, WATER_Y, lakeDistance } from '@roader/world';
@@ -23,7 +23,7 @@ import type { EntityViewPlus } from '../render/entities/index.ts';
 import type { Humeur } from '../render/entities/sherlock.ts';
 import { ecranGps } from '../ui/gps.ts'; import { guiderVers } from '../ui/suivi.ts';
 import { gestes } from '../ui/gestes.ts';
-import { setSettings, settings, ui, type GameApi, type Touche, type Panel, type PontVu, type Settings, type UiState, type Vise, surCarte } from '../ui/store.ts';
+import { casierVise, setSettings, settings, ui, type GameApi, type Touche, type Panel, type PontVu, type Settings, type UiState, type Vise, surCarte } from '../ui/store.ts';
 import { Son } from '../audio/index.ts';
 import { avertisseurDe, COUP_BREF, isolationDe, tonAvertisseur } from '../audio/calculs.ts';
 import { Reperes } from '../audio/lieu.ts';
@@ -253,12 +253,16 @@ export class Game {
   }
   private floorAt(p: Vec3) { const h = this.local.sim.rayon([p[0], p[1] + 1.5, p[2]], [0, -1, 0], 8); return h ? p[1] + 1.5 - h.t : p[1]; }
   act(a: Act, sound?: string): void {
+    // ranger d'un geste : le couvercle se lève, puis retombe
+    if (a.k === 'caser' && !ui.get().panel) { this.couvercle({ module: a.module, cle: a.casier }); setTimeout(() => { if (!ui.get().panel) this.couvercle(null); }, 1300); }
     if (this.busy) { if (performance.now() - this.busyAt > 700) ui.toast('Un instant, l’action précédente est en cours'); return; } this.busy = true; this.busyAt = performance.now(); void this.send(a).then((r) => { this.busy = false; if (r.ok) { if (sound) this.sound.play(sound as 'porte'); if (r.why) ui.toast(r.why, undefined, a.k === 'quete' ? 'quete' : undefined); } else { ui.toast(r.why ?? 'Impossible pour le moment'); this.sound.play('refus'); } });
   }
   send = (a: Act) => this.net.act(a);
 
   // -------------------------------------------------------------- commandes
-  open(p: Panel) { const was = ui.get().panel; if (was === 'garage' && p !== 'garage') this.preview(null); ui.set({ panel: p, viseur: false }); this.input.blocked = p !== null; if (p) { this.input.unlock(); this.input.release(); if (p !== was) this.sound.play(p === 'radio' ? 'radio-ondes' : 'page'); } }
+  /** Boîte à gants ou coffre levé pendant qu'on regarde dedans. */ private leve: { module: string; cle: CleCasier } | null = null;
+  private couvercle(q: { module: string; cle: CleCasier } | null) { const a = this.leve; if (a?.module === q?.module && a?.cle === q?.cle) return; this.leve = q; for (const [k, on] of [[a, false], [q, true]] as const) if (k && this.local.ents.has(k.module)) { this.sound.play('porte'); void this.send({ k: 'module', module: k.module, set: { [k.cle]: on } }).catch(() => {}); } /* hors de la file des gestes : le couvercle ne retient pas ce qu'on range */ }
+  open(p: Panel) { { const v = p === 'consigne' ? casierVise.id : null, i = v ? v.indexOf(':') : -1; this.couvercle(i > 0 ? { module: v!.slice(0, i), cle: v!.slice(i + 1) as CleCasier } : null); } const was = ui.get().panel; if (was === 'garage' && p !== 'garage') this.preview(null); ui.set({ panel: p, viseur: false }); this.input.blocked = p !== null; if (p) { this.input.unlock(); this.input.release(); if (p !== was) this.sound.play(p === 'radio' ? 'radio-ondes' : 'page'); } }
   preview(m: ModuleEnt | null) { const p = this.previewed; if (p && p.id !== m?.id) { const e = this.local.ents.get(p.id); if (e) this.ents.setModule(e); } this.previewed = m; if (m) this.ents.setModule(m); }
   private key(k: Key) {
     if (!this.ready) return; const p = ui.get().panel;
@@ -271,6 +275,7 @@ export class Game {
       case 'main': if (this.self?.seat?.seat === 0) { this.hand = !this.hand; this.sound.play('frein-main'); } break;
       case 'menu': if (ui.get().viseur) ui.set({ viseur: false }); else this.open(p ? null : 'menu'); break;
       case 'carte': this.open(p === 'carte' ? null : 'carte'); break; case 'carnet': this.open(p === 'carnet' ? null : 'carnet'); break; case 'radio': this.open('radio'); break;
+      case 'sac': if (p === 'consigne') this.open(null); else { casierVise.soi = true; this.open('consigne'); } break;
       case 'garage': if (this.nearGarage()) this.open('garage'); else if (this.roulant()) this.open('garage'); else { const e = this.rig.eye.p, f = garageProche(e); ui.toast(`${f.label} : à ${(Math.hypot(f.x - e[0], f.z - e[2]) / 1000).toFixed(1).replace('.', ',')} km d’ici`, { nom: 'M’y guider', faire: () => ui.set({ waypoint: [f.x, f.z] }) }); } break;
       case 'photo': if (ui.get().viseur) void this.photo(); else ui.set({ viseur: true }); break; case 'geste': gestes.appui(); break; case 'geste-fin': gestes.relache(); break;
     }
@@ -307,6 +312,8 @@ export class Game {
   /** Remettre en état ou monter une pièce : aussi au sol, quand un autre occupe le pont. */
   private reparable(id: string) { return this.pontVu?.sol === id || this.travail(id); }
   /** Du joueur à la caisse d'un véhicule, au sol. */
+  /** Où est un objet dans le monde, à travers son meuble ou son véhicule. */
+  private ouEst(id: string): Vec3 | null { const i = this.local.items.get(id), l = i?.loc.at === 'meuble' ? this.local.items.get(i.loc.meuble)?.loc : i?.loc, v = vehiculeDe(l), m = v ? this.shown.get(v) : null, q = l?.at === 'monde' ? l.p : l?.at === 'module' && m ? toWorld(m, l.p) : l?.at === 'casier' && m ? toWorld(m, casierDe(this.local.ents.get(l.module)!.spec, l.casier)?.p ?? [0, 0, 0]) : null; return q; }
   private ecart(id: string) { const q = this.shown.get(id), e = this.local.ents.get(id); if (!q || !e) return 99; const v = toLocal(q, this.rig.eye.p); return Math.hypot(Math.max(0, Math.abs(v[0]) - e.spec.wid / 2), Math.max(0, Math.abs(v[2]) - e.spec.len / 2)); }
   private sous: string | null = null;
   private dessous() { const k = this.pontVu, p = k?.leve ? PONTS.find((q) => q.id === k.id) : null, w = this.local.walk; return k?.module && p && w && !w.aboard && sousPont(p, this.hauteur(k.id, this.clock.now(performance.now())), w.p, 0) ? k.module : null; }
@@ -628,7 +635,9 @@ export class Game {
   bridge(): GameApi {
     return {
       act: (a) => this.send(a), open: (p) => this.open(p), waypoint: (p) => ui.set({ waypoint: p }), preview: (m) => this.preview(m), presenter: (p) => this.presentoir?.montrer(p), vignette: (q, cadre) => this.presentoir.photo(q, cadre), prechauffer: () => this.prechauffer(), toucher: (x, y) => this.toucher(x, y), situer: (q) => this.situer(q), cotes: () => this.cotes(), coller: (x, y, flanc) => this.coller(x, y, flanc),
-      ecart: (id) => { const i = this.local.items.get(id), l = i?.loc.at === 'meuble' ? this.local.items.get(i.loc.meuble)?.loc : i?.loc, m = l?.at === 'module' ? this.shown.get(l.module) : null, q = l?.at === 'monde' ? l.p : l?.at === 'module' && m ? toWorld(m, l.p) : null, s = ui.get().pos; return q ? Math.hypot(q[0] - s[0], q[2] - s[2]) : null; },
+      lieu: (id) => this.ouEst(id),
+      ecart: (id) => { const q = this.ouEst(id), s = ui.get().pos; return q ? Math.hypot(q[0] - s[0], q[2] - s[2]) : null; },
+      casier: (id, cle) => { const e = this.local.ents.get(id), q = this.shown.get(id), c = e && casierDe(e.spec, cle), s = this.self?.seat ?? null; if (!e || !q || !c) return 'Hors de portée'; return nonCasier(c, e.spec, { siege: s?.module === id ? s.seat : null, dehors: !s && !this.local.walk?.aboard, p: toLocal(q, ui.get().pos), vitesse: Math.abs(this.speed()) }); },
       tourner: (dx, dy) => { if (this.presentoir.actif) this.presentoir.tourner(dx, dy); else if (this.vue) this.tour = [this.tour[0]! - dx * 0.006, clamp(this.tour[1]! + dy * 0.01, -2.4, 1.6)]; }, zoomer: (k) => { if (this.presentoir.actif) this.presentoir.approcher(k); else this.recul = clamp(this.recul * k, 0.55, 1.3); },
       settings: (s: Partial<Settings>) => { const q = settings.quality, n = settings.nettete; setSettings({ ...settings, ...s, keys: { ...settings.keys, ...s.keys } }); if (settings.nettete !== n && this.auto.nettete(settings.nettete)) this.retailler = true; if (settings.quality !== q) { this.setQuality(settings.quality === 'auto' ? this.auto.level : settings.quality); this.retailler = true; } },
       touch: (t) => { const { hand, ...r } = t; Object.assign(this.input.touch, r); if (hand !== undefined && hand !== this.hand) this.key('main'); },

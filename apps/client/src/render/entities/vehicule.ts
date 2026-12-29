@@ -5,14 +5,14 @@ import { TransformNode } from '@babylonjs/core/Meshes/transformNode.js';
 import { Matrix, Quaternion, Vector3, Vector4 } from '@babylonjs/core/Maths/math.vector.js';
 import { VertexData } from '@babylonjs/core/Meshes/mesh.vertexData.js';
 import type { PBRMaterial, RenderTargetTexture, Scene, ShaderMaterial, ShadowGenerator } from '@babylonjs/core';
-import { ZONE_LABEL, type Habitacle, type PosteGarniture, type Revetements, type ZoneRevetement, adaptationsDe, CHARNIERE, echappementDe, LIGNES, MOTEURS, COURSE, isCar, layoutOf, mecaDe, noeudCarrosserie, fixationsDe, type Carrosserie, type PlaceCarrosserie, modeleDe, overall, PEDALES, WALL, type Layout, type Mark, type ModuleEnt, type ModuleSpec, type Part, type Pose, type Slot, type Vec3 } from '@roader/content';
+import { casierDe, VOLUMES_COFFRE, type CleCasier, type VolumeCoffre, ZONE_LABEL, type Habitacle, type PosteGarniture, type Revetements, type ZoneRevetement, adaptationsDe, CHARNIERE, echappementDe, LIGNES, MOTEURS, COURSE, isCar, layoutOf, mecaDe, noeudCarrosserie, fixationsDe, type Carrosserie, type PlaceCarrosserie, modeleDe, overall, PEDALES, WALL, type Layout, type Mark, type ModuleEnt, type ModuleSpec, type Part, type Pose, type Slot, type Vec3 } from '@roader/content';
 import type { Env, Pick, Quality } from '../api.ts';
 import { ball, bounds, box, cyl, deform, deformer, lathe, merge, surf, tube, xf, type Etapes, type Grp, type Piece } from './geo.ts';
 import { caisse, estCaisse, pont, ridelle, surFace, type Coque } from './coque.ts';
 import { cabosser, formeVoiture, rayon, type Fn } from './formes.ts';
 import { FACES, livSize, livUv, Livery, splitFaces } from './livree.ts';
 import { LOOKS, metaOf, rainGlass, T, toles, type Hab, type Look, type Materials } from './matieres.ts';
-import { detacher, A_PART, COULISSE, essuies, formeModele, glb, INTERIEUR, niveau, OUVRE, pedales, PORTES_PIECE, pieces, RAYON, type Niveau } from './garage.ts';
+import { HAYONS, niche, percer, trappe, TRAPPES, detacher, A_PART, COULISSE, essuies, formeModele, glb, INTERIEUR, niveau, OUVRE, pedales, PORTES_PIECE, pieces, RAYON, type Niveau } from './garage.ts';
 import { PROCHE, volume } from './volume.ts';
 import type { Library } from './models.ts';
 import { Baie } from './moteur.ts';
@@ -29,7 +29,7 @@ const FIXE: [string, Slot | null][] = [['caisse', null], ['aileG', 'aileG'], ['a
 /** Pièces qu'on ne voit jamais assis à bord : versées à part en « bas », et cachées tant que l'œil est dans la cabine. */
 const DEHORS = /^(chassis|roue_secours|phares_(rondes|carrees)|pareChocs|pareChocs_arriere|feux_arriere|clignotants|elargisseur_\w+|plaque)$/;
 /** Nœuds articulés : leur ombre allégée doit bouger avec eux. */
-const ARTICULE = /^(porte|porte_\w+|cellule_porte_\w+|capot|store-deploye|toile|mat|voile|rampes|rampe_\w+|hayon|portillon|abattant|comptoir)$/;
+const ARTICULE = /^(porte|porte_\w+|cellule_porte_\w+|capot|store-deploye|toile|mat|voile|rampes|rampe_\w+|hayon|trappe_gants|portillon|abattant|comptoir)$/;
 const FINI = { email: { r: 0.32, m: 0 }, nacre: { r: 0.3, m: 0.35 }, alu: { r: 0.36, m: 0.85 }, satin: { r: 0.6, m: 0 }, mat: { r: 0.95, m: 0 } } as const;
 const BOIS = new Set(['bois', 'bois_clair', 'paroi', 'plafond', 'parquet']);
 
@@ -41,7 +41,7 @@ interface Vif { m: Mesh; cond: Usure; bosse: ((mat: string) => boolean) | null; 
 /** Pièce peinte versée dans un maillage commun ; `lisse` : jamais bosselée. */
 interface Morceau { g: Grp[]; slot: Slot | null; color: string | null; lisse?: boolean; dehors?: boolean }
 /** Tout ce qu'une construction remplit, à neuf. */
-const vierge = () => ({ meshes: [] as Mesh[], glass: [] as Mesh[], cabin: [] as Mesh[], wheels: [] as Roue[], curtains: [], deploy: [], battants: [], portieres: [], solidIn: [] as Mesh[], wipers: [] as TransformNode[], seats: [] as Mesh[], needles: [] as TransformNode[], pedales: [] as TransformNode[], prises: [] as Mesh[], vifs: [] as Vif[], porte: null, capot: null, marche: null, windshield: null, puits: null, volant: null, pivots: null, cockpitParts: new Map(), glaces: new Map(), vitres: [], levier: null, ligne: null, dehors: [] as Mesh[], tenants: [] as Mesh[], volumes: [] as Mesh[], roue: null, tige: null });
+const vierge = () => ({ meshes: [] as Mesh[], glass: [] as Mesh[], cabin: [] as Mesh[], wheels: [] as Roue[], curtains: [], deploy: [], battants: [], portieres: [], solidIn: [] as Mesh[], wipers: [] as TransformNode[], seats: [] as Mesh[], needles: [] as TransformNode[], pedales: [] as TransformNode[], prises: [] as Mesh[], vifs: [] as Vif[], porte: null, capot: null, marche: null, windshield: null, puits: null, volant: null, pivots: null, cockpitParts: new Map(), glaces: new Map(), vitres: [], levier: null, ligne: null, dehors: [] as Mesh[], tenants: [] as Mesh[], volumes: [] as Mesh[], roue: null, tige: null, trappeN: null, creuxN: null, creux: null, hayonN: null });
 /** Ce sommet peut-il bouger sous cette marque ? */
 function pres(m: Mark, s: ModuleSpec, x: number, y: number, z: number): boolean { const lat = m.side === 'gauche' || m.side === 'droite', R = rayon(m), u = lat ? z : x; if (Math.abs(u - m.at) > R || Math.abs(y - m.y) > R * 0.8) return false; return (lat ? x : z) * (m.side === 'gauche' || m.side === 'arriere' ? -1 : 1) >= (lat ? s.wid : s.len) / 2 - 0.34; }
 
@@ -65,7 +65,7 @@ export class ModuleView {
     const first = !this.born; this.ent = e; this.lay = layoutOf(e.spec); const wear = Math.round((1 - overall(e.parts)) * 20) / 20; this.rust = wear; this.fond = Math.min(0.55, 0.12 + wear * 0.35 + Math.min(0.15, e.km / 4000)); if (first) this.dirt = this.fond;
     this.paint ??= this.c.mats.make('peinture-' + e.id, this.c.mats.vierge);
     if (isCar(e.spec.kind)) { this.baie ??= new Baie(this.c, { root: this.root, meshes: [], hinge: () => this.capot, repere: (x, y, z) => this.forme?.ext(x, y, z) ?? [x, y, z], sx: () => this.forme?.sx ?? 1, moteur: () => (this.ent.spec.modele ? modeleDe(this.ent.spec.modele).moteurEn : null) }); this.baie.vers(this.meshes); this.baie.set(e); }
-    this.varnish(); if (first) { this.born = true; this.doorA = e.state.door ? 1 : 0; this.curA = e.state.curtain ? 1 : 0; this.depA = e.state.deployed ? 1 : 0; this.vitreA.vitreG = e.state.vitreG ? 1 : 0; this.vitreA.vitreD = e.state.vitreD ? 1 : 0; }
+    this.varnish(); if (first) { this.born = true; this.gantsA = e.state.gants ? 1 : 0; this.coffreA = e.state.coffre ? 1 : 0; this.ouvrirCasiers(); this.doorA = e.state.door ? 1 : 0; this.curA = e.state.curtain ? 1 : 0; this.depA = e.state.deployed ? 1 : 0; this.vitreA.vitreG = e.state.vitreG ? 1 : 0; this.vitreA.vitreD = e.state.vitreD ? 1 : 0; }
   }
   /** Ce qui oblige à refaire les maillages. L'usure n'y entre que par les seuils où une pièce change de modèle. */
   private structure(): string { const e = this.ent, { paint, roues: _r, ...dims } = e.spec, p = e.parts, ci = this.cond('interieur'), cs = p.siege?.cond ?? 1; return JSON.stringify([dims, dims.modele && [this.fin, paint.base], dims.carrosserie && this.fin, paint.roof, paint.finish, Object.entries(p).map(([k, v]) => [k, v!.color]), !!e.tow, e.meca?.moteur?.cle, this.leger, cs < 0.32, cs < 0.5, 0.35 + 0.65 * overall(p) < 0.6, ci < 0.45, ci > 0.55, ci > 0.75, e.habitacle?.garnitures, e.revetements, !!e.habitacle?.pieces?.pommeau]); }
@@ -120,7 +120,7 @@ export class ModuleView {
     if (liv !== this.livKey) { const vieille = this.livery; this.livery = n.livery; this.livKey = liv; this.c.mats.livrer(this.paint!, n.livery!.tex); vieille?.dispose(); }
     if (geo === this.geoKey) { n.corps.dispose(); this.c.dirty++; return; }
     const vieux = this.corps as TransformNode | undefined; if (vieux) { vieux.setEnabled(false); this.rebut.push({ corps: vieux, l: [...this.meshes, ...this.glass, ...this.volumes] }); }
-    const T = this as unknown as Record<string, unknown>, N = n as unknown as Record<string, unknown>; for (const k of [...Object.keys(vierge()), 'corps', 'coque', 'forme', 'centre', 'marquees']) T[k] = N[k];
+    const T = this as unknown as Record<string, unknown>, N = n as unknown as Record<string, unknown>; for (const k of [...Object.keys(vierge()), 'corps', 'coque', 'forme', 'centre', 'marquees']) T[k] = N[k]; this.ouvrirCasiers();
     this.marqKey = JSON.stringify(marques); this.usee = null; this.geoKey = geo; this.roueKey = roue; if (this.rain && this.pivots) { this.rain.setVector4('pivots', this.pivots); this.rain.setFloat('bras', 0.56 * (this.forme?.sx ?? 1)); }
     { const { paint, ...d } = e.spec; void paint; this.poste = JSON.stringify(d); } this.corps.setEnabled(true); this.version++; this.built = true; this.pose(); this.applyAmb(); this.habiller(); this.baie?.vers(this.meshes); this.baie?.perdu(); this.c.dirty++;
   }
@@ -233,12 +233,25 @@ export class ModuleView {
       const g: Grp[] = []; for (const f of poses) g.push(...(yield* this.place(p, f)).g); const bras = place === 'avant' || place === 'arriere' ? X.bras?.[place] : null; if (bras) { const [x, y, z0] = bras, z1 = X[place as 'avant' | 'arriere']![1]; for (const c of [-1, 1]) g.push(yield* deformer(box('noir', [0.05, 0.06, Math.abs(z1 - z0)], [c * x, y, (z0 + z1) / 2]), ext)); } out.push({ g: g.map((q) => (q.mat === 'feu_orange' ? { ...q, mat: 'optique_jaune' } : q)), slot: place === 'avant' || place === 'arriere' ? 'pareChocs' : null, dehors: true, lisse: false, color: null });
     }
   }
+  /** Trappe de la boîte à gants et hayon : ouverture de 0 à 1. */ private trappeN: TransformNode | null = null; private creuxN: TransformNode | null = null; private hayonN: { n: TransformNode; a: number } | null = null; private gantsA = 0; private coffreA = 0;
+  /** Contenu de chaque casier tel qu'il est posé à l'écran ; vide : à refaire. */ charge = { gants: '', coffre: '' }; /** place dans la boîte à gants */ creux: VolumeCoffre | null = null;
+  private caisses: Partial<Record<CleCasier, Mesh>> = {};
+  /** Ce qui ne tient pas à la vue est dans une caisse fermée : on sait qu'il y a autre chose. */
+  caisseCasier(k: CleCasier, q: { p: Vec3; dim: Vec3 } | null) {
+    this.caisses[k]?.dispose(); delete this.caisses[k]; if (!q) return; const [w, h, d] = q.dim, [x, y, z] = q.p, t = Math.min(0.012, h * 0.12);
+    const m = this.caisses[k] = this.c.mats.mesh('caisse-casier', [box('bois', [w - 0.008, h - t, d - 0.008], [x, y + (h - t) / 2, z], 0.004), box('bois', [w, t, d], [x, y + h - t / 2, z], 0.003), ...[-0.3, 0.3].map((a) => box('laiton', [w * 0.07, h * 0.24, 0.004], [x + a * w, y + h * 0.84, z - d / 2 + 0.002], 0.001))], { look: (n) => (n === 'bois' ? { c: '#8a6a45', r: 0.8 } : null) }); m.parent = this.root; m.receiveShadows = true; metaOf(m).pick = { t: k === 'gants' ? 'casier' : 'module', module: this.ent.id };
+  }
+  /** La place d'un casier ouvert ; null : fermé, ou sans contenu à voir. */ casierOuvert(k: CleCasier): VolumeCoffre | null { return k === 'gants' ? (this.gantsA > 0 ? this.creux : null) : this.coffreA > 0 && this.hayonN ? VOLUMES_COFFRE[this.ent.spec.modele ?? ''] ?? null : null; }
+  private ouvrirCasiers() { const d = (t: number) => t * t * (3 - 2 * t); if (this.trappeN) this.trappeN.rotation.x = -1.3 * d(this.gantsA); if (this.creuxN && this.creuxN.isEnabled(false) !== this.gantsA > 0) this.creuxN.setEnabled(this.gantsA > 0); if (this.hayonN) this.hayonN.n.rotation.x = this.hayonN.a * d(this.coffreA); this.c.dirty++; }
   private *car(): Etapes {
     const e = this.ent, s = e.spec, S = this.source, mod = s.modele ? modeleDe(s.modele) : null, F = this.forme = mod ? formeModele(s) : formeVoiture(s), slot = new Map(FIXE), names = mod ? [...[...this.stock.keys()].filter((n) => !A_PART.test(n)).map((n) => [n, slot.get(n) ?? null]), ...(s.rack ? [['galerie', null]] : [])] as [string, Slot | null][] : [...FIXE, [`phares_${s.lights}`, null], ...(s.rack ? [['galerie', null], ['galerie_charge', null], ['echelle', null]] : [])] as [string, Slot | null][];
     // chaque pièce garde sa rouille et, si elle vient d'ailleurs, sa propre teinte : tout tient en deux maillages
     const bodies: Morceau[] = []; { const eq = this.pieces; if (eq) for (let i = names.length - 1; i >= 0; i--) { const n = names[i]![0]; if (eq.avant && n === 'pareChocs' || eq.arriere && n === 'pareChocs_arriere' || eq.galerie && /^galerie/.test(n) || eq.phares && !mod && n.startsWith('phares_')) names.splice(i, 1); } if (eq) yield* this.equiper(eq, bodies, F.ext); }
+    const H = s.modele && casierDe(s, 'coffre') && S.has('hayon') ? HAYONS[s.modele] : undefined; if (H) for (let i = names.length - 1; i >= 0; i--) if (names[i]![0] === 'hayon' || H.plaque && names[i]![0] === 'plaque') names.splice(i, 1);
     let ligne: Grp[] = []; for (const [n, q] of names) { let p = S.get(n); if (!p) continue; if (n === 'chassis') { const [reste, l] = detacher(p.groups, (LIGNES[s.modele ?? 'origine'] ?? LIGNES.origine).boites, p.pivot); yield; ligne = (yield* this.place({ ...p, groups: l }, F.ext)).g; p = { ...p, groups: reste }; } const rack = n.startsWith('galerie') || n === 'echelle', pl = yield* this.place(p, n === 'retro_G' || n === 'retro_D' ? this.recule(n === 'retro_G' ? 'G' : 'D', F.lat) : F.ext); void rack; const part = q ? e.parts[q] : undefined; bodies.push({ g: pl.g.map((g) => (n === 'feux_arriere' && g.mat === 'optique' ? { ...g, mat: 'recul' } : n === 'plancher' && garniture(e.habitacle, 'tapis', g.mat) ? { ...g, mat: 'garni_tapis' } : garniture(e.habitacle, 'ciel', g.mat) ? { ...g, mat: 'garni_ciel' } : g)), slot: q, lisse: n === 'chassis' || n === 'plancher' || n === 'baie_moteur', dehors: DEHORS.test(n), color: part?.color ?? null }); }
     if (this.leger) { const i0 = this.meshes.length; yield* this.body('dehors', bodies.filter((b) => b.dehors)); this.dehors.push(...this.meshes.slice(i0)); yield* this.body('caisse', bodies.filter((b) => !b.dehors)); } else yield* this.body('caisse', bodies);
+    // le hayon s'ouvre : pièce à part, articulée sous le toit, plaque comprise
+    if (H) { const a = yield* this.place(S.get('hayon')!, F.ext), n = this.node('hayon', a.pivot), back = (g: Grp) => xf(g, { p: [-a.pivot[0], -a.pivot[1], -a.pivot[2]] }), l = a.g.map(back), pq = H.plaque && S.get('plaque'); if (pq) l.push(...(yield* this.place(pq, F.ext)).g.map(back)); const i0 = this.meshes.length; yield* this.body('hayon', [{ g: l, slot: null, color: null }], { parent: n, off: a.pivot }); if (this.leger) this.dehors.push(...this.meshes.slice(i0)); this.hayonN = { n, a: H.ouvert }; this.ouvrirCasiers(); }
     // démontable : maillage à part, caché quand la ligne n'est plus là, rouillé selon son propre état
     if (ligne.length) { const v = this.vrai; this.ligne = yield* this.add('echappement', ligne, { cond: () => echappementDe(mecaDe(v.ent))?.cond ?? 1, shadow: false }); this.montrerLigne(); }
     if (e.spec.modele === 'camion') yield* this.portesPiece();
@@ -255,7 +268,22 @@ export class ModuleView {
       const d = pedales(l, P); av.push(...d.reste); for (const i of [0, 1, 2] as const) { const o: Vec3 = [P.x[i], P.y + CHARNIERE.y, P.z + CHARNIERE.z], q = this.node('pedale', o); this.pedales.push(q); yield* this.add('pedale-' + i, d.p[i].map((g) => xf(g, { p: [-o[0], -o[1], -o[2]] })), { parent: q, off: o, pick: null, cond: wear, cabin: true, inside: true, shadow: false, look: (m) => (m === 'noir' ? { c: '#24282a' } : null) }); } }
     // repères des commandes et fenêtre de station, lisibles sans zoomer ; socle antidérapant sous la mascotte
     const ico = (k: string, x: number, y: number, z: number, w: number, h = w): Grp => deform(box('@' + k, [w, h, 0.0006], [x, y, z], 0.0001), F.bord); if (!mod) av.push(ico('ico_pluie', -0.01, 0.996, 0.8205, 0.02), ico('ico_phares', 0.12, 0.996, 0.8205, 0.02), ...['ico_phares', 'ico_pluie', 'ico_air', 'ico_detresse'].map((n, i) => ico(n, 0.5 + i * 0.048, 1.035, 0.8135, 0.026)), ico('station', 0.3, 1.044, 0.8175, 0.092, 0.023), deform(cyl('caoutchouc', 0.056, 0.009, [0.235, 1.287, 0.885], 'y', 28), F.bord));
-    yield* this.add('planche', av, { cond: this.garni('planche', wear), cabin: true, inside: true, look: (m) => garniture(e.habitacle, 'planche', m) ?? (m === 'noir' ? { c: '#24282a' } : null) }); const rc = yield* inn('retro_central', F.rec); if (rc) yield* this.add('retro', rc.g, { cond: 1, cabin: true, inside: true });
+    // boîte à gants : la trappe de la planche s'ouvre vers les genoux du passager, sur un fond sombre
+    const lookP = (m: string) => garniture(e.habitacle, 'planche', m) ?? (m === 'noir' ? { c: '#24282a' } : null);
+    { const T = TRAPPES[e.spec.modele ?? 'origine'] ?? TRAPPES.origine, [x0, x1, y0, y1, z0, z1] = T.r, f = mod ? F.ext : F.bord, a = f(x0, y0, z0), b = f(x1, y1, z1), q = trappe(av, a, b), w = b[0] - a[0], h = b[1] - a[1], cx = (a[0] + b[0]) / 2, cy = (a[1] + b[1]) / 2;
+      if (T.plus) { for (const g of q.porte) for (let i = 2; i < g.pos.length; i += 3) g.pos[i] = g.pos[i]! - 0.007; q.porte.push(deform(box('bois', [w, h, 0.006], [cx, cy, 0], 0.002), (x, y, z) => [x, y, z + 0.167 + 0.06 * (x - 0.35) - 0.2 * (y - 0.707)])); }
+      if (mod && !T.plus) for (const g of q.porte) if (g.mat === 'chrome') for (let i = 2; i < g.pos.length; i += 3) g.pos[i] = g.pos[i]! - 0.004; // lettres et serrure sortent de la tôle bombée
+      if (q.porte.length) {
+        av.splice(0, av.length, ...q.reste); const zf = bounds(q.porte), o: Vec3 = [cx, a[1] + 0.004, zf.max[2] - 0.008], n = this.trappeN = this.node('trappe_gants', o); q.porte.push(box('noir', [w - 0.03, h - 0.03, 0.006], [cx, cy, zf.max[2] - 0.002], 0.002));
+        // géométrie laissée dans le repère du véhicule : l'usure s'y lit au même endroit que sur la planche
+        const p = yield* this.add('trappe-gants', q.porte, { parent: n, pick: { t: 'casier', module: e.id }, cond: this.garni('planche', wear), cabin: true, inside: true, look: lookP }); p?.position.set(-o[0], -o[1], -o[2] - (mod ? 0.003 : 0)); // un rien devant la planche : confondues, elles se mêlaient au bord
+        // derrière, une vraie boîte creusée dans la planche : on y voit ce qu'on y range
+        const u: Vec3 = [a[0] + 0.007, a[1] + 0.007, zf.min[2] - 0.004], v: Vec3 = [b[0] - 0.007, b[1] - 0.007, zf.max[2] + 0.03]; av.splice(0, av.length, ...percer(av, u, v)); v[2] = zf.max[2] + T.fond;
+        this.creux = { x: (v[0] - u[0]) / 2, y: u[1], h: v[1] - u[1], z0: zf.max[2] + 0.002, z1: v[2] - 0.002, cx };
+        this.creuxN = this.node('creux_gants', [0, 0, 0]); yield* this.add('creux-gants', [niche('noir', u, v)], { parent: this.creuxN, pick: { t: 'casier', module: e.id }, cabin: true, inside: true, shadow: false, look: () => ({ c: '#3a3d3c' }) });
+        this.hit('prise-gants', [w, h, 0.02], [cx, cy, zf.min[2] - 0.012], { t: 'casier', module: e.id }); this.ouvrirCasiers();
+      } }
+    yield* this.add('planche', av, { cond: this.garni('planche', wear), cabin: true, inside: true, look: lookP }); const rc = yield* inn('retro_central', F.rec); if (rc) yield* this.add('retro', rc.g, { cond: 1, cabin: true, inside: true });
     { const l = yield* inn('levier'); if (l) { const n = this.levier = this.node('levier', l.pivot), haut = tigeDe(l.g); this.tige = { p: [haut.p[0] - l.pivot[0], haut.p[1] - l.pivot[1], haut.p[2] - l.pivot[2]], dir: haut.dir }; const nu = !!e.habitacle?.pieces?.pommeau, lg = (nu ? sansPommeau(l.g, haut.p[1]) : l.g).map((q) => xf(q, { p: [-l.pivot[0], -l.pivot[1], -l.pivot[2]] })); if (nu) this.tige!.g = lg; const lm = yield* this.add('levier', lg, { parent: n, off: l.pivot, cond: wear, cabin: true, inside: true, look: (m) => (m === 'noir' ? { c: '#24282a' } : null) }); this.tige!.mesh = lm; } }
     for (const n of ['cadran_vitesse', 'cadran_tours', 'cadran_jauges']) { const p = S.get(n); if (p) { const q = mod ? p.pivot : F.bord(...p.pivot); yield* this.add(n, p.groups, { parent: this.node(n, q), pick: null, cabin: true, inside: true, shadow: false, look: (m) => (m === 'creme' ? { e: 6 } : m === 'orange' ? { e: 6 } : null) }); } }
     const cs = e.parts.siege?.cond ?? 1, SG = S.get(cs < 0.32 && !mod ? 'siege_caisse' : 'siege_av'), SP = S.get('siege_av'), moi = this, seat = function* (p: Piece | null, i: number, cond: Usure, tint: string | null): Etapes { const q = moi.lay.seats[i]; if (!p || !q) return; const m = yield* moi.add('siege-' + i, p.groups.map((g) => xf(g, { p: mod ? mod.places[i]! : [q.x, moi.lay.floorY, q.z] })), { pick: { t: 'siege', module: e.id, seat: i }, cond: moi.garni('siege', cond), cabin: true, inside: true, look: (n) => garniture(e.habitacle, 'siege', n) ?? (n === 'plastique' && tint ? { c: tint } : n === 'velours' ? { c: cs < 0.5 ? '#8f5a38' : '#c2571d' } : null) }); if (m) moi.seats[i] = m; };
@@ -440,6 +468,7 @@ export class ModuleView {
     this.baie?.tick(dt, d2, this.motion.lights);
     if (this.tirees.G < 1.6 || this.tirees.D < 1.6) { this.tirees.G += dt; this.tirees.D += dt; this.battre(); }
     const s = this.ent.state, to = (v: number, t: number, k: number) => { const n = v + Math.max(-dt * k, Math.min(dt * k, t - v)); return Math.abs(n - t) < 1e-4 ? t : n; }, a = to(this.doorA, s.door ? 1 : 0, 2.2), b = to(this.curA, s.curtain ? 1 : 0, 1.5), c = to(this.depA, s.deployed ? 1 : 0, 0.8); if (a !== this.doorA || b !== this.curA || c !== this.depA) { this.doorA = a; this.curA = b; this.depA = c; this.pose(); this.applyAmb(); }
+    { const g = to(this.gantsA, s.gants ? 1 : 0, 2.6), k = to(this.coffreA, s.coffre ? 1 : 0, 1.3); if (g !== this.gantsA || k !== this.coffreA) { this.gantsA = g; this.coffreA = k; this.ouvrirCasiers(); } }
     { const g = to(this.vitreA.vitreG, s.vitreG ? 1 : 0, 0.55), d = to(this.vitreA.vitreD, s.vitreD ? 1 : 0, 0.55); if (g !== this.vitreA.vitreG || d !== this.vitreA.vitreD) { this.vitreA.vitreG = g; this.vitreA.vitreD = d; this.glisser(); } }
     const m = this.motion, near = d2 < (env.quality === 'haut' ? 900 : env.quality === 'moyen' ? 484 : 196), fine = d2 < (env.quality === 'haut' ? 324 : env.quality === 'moyen' ? 120 : 30);
     // le levier passe par le point mort entre deux rapports : grille en H, marche arrière à droite

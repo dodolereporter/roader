@@ -1,4 +1,5 @@
 /** Tentatives de mise en défaut par de vrais clients réseau. Chaque essai correspond à un défaut trouvé ou à une triche plausible. */
+import { GRACE_PRET, veillerPrets } from '../apps/server/src/prets.ts';
 import { afterAll, beforeAll, describe, expect, test } from 'vitest';
 import { layoutOf, powerOf, type Vec3 } from '@roader/content';
 import { alongRoad, yawOf } from '@roader/physics';
@@ -16,7 +17,8 @@ describe('biens prêtés et perdus', () => {
   test('objet emprunté en main pendant un arrêt du serveur : son propriétaire le retrouve même si l’emprunteur ne revient jamais', async () => {
     const a = await Voyageur.arriver(b.port), c = await Voyageur.arriver(b.port, a.hello.invite); await jusqua(() => a.me.friends.includes(c.id), 'amitié'); await c.faire({ k: 'descendre' });
     const t = a.objet('tasse', a.id)!, m = a.caravane(); b.aBord(c, m.id, [0, 0.52, 0.4]); await c.faire({ k: 'prendre', item: t.id }); expect(E().objets.get(t.id)!.loc).toEqual({ at: 'main', player: c.id });
-    await b.redemarrer(); await a.entrer(); const i = E().objets.get(t.id)!; expect(i.owner).toBe(a.id); expect(i.loc.at).not.toBe('main'); expect(a.items.has(t.id), 'visible de son propriétaire').toBe(true); await a.partir();
+    await b.redemarrer(); await a.entrer(); const i = E().objets.get(t.id)!; expect(i.owner).toBe(a.id); veillerPrets(P()); expect(i.loc, 'cinq minutes pour revenir').toEqual({ at: 'main', player: c.id }); expect(a.items.has(t.id), 'visible de son propriétaire').toBe(true);
+    P().ouvert = P().t - GRACE_PRET - 1000; veillerPrets(P()); expect(i.owner).toBe(a.id); expect(i.loc.at, 'jamais revenu : il est rentré').not.toBe('main'); expect(i.emprunt).toBeUndefined(); await pause(200); expect(a.items.get(t.id)?.loc.at, 'toujours visible').toBe(i.loc.at); await a.partir();
   });
   test('rien ne se pose sur le pont du bac : l’objet resterait suspendu au-dessus du lac', async () => {
     const a = await Voyageur.arriver(b.port), i = E().creerObjet('chaise', a.id, { at: 'main', player: a.id }, '#8f2d2d', 'Essai'); await a.faire({ k: 'descendre' }); bacEnMarche(); const p: Vec3 = [FERRY.west.x, FERRY.deckY, FERRY.west.z]; P().mettreAPied(P().sessions.get(a.id)!, [p[0], p[1] + 0.04, p[2]]);

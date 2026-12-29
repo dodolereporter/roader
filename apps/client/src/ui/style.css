@@ -228,10 +228,6 @@ footer > .btn:disabled:not(.nu), .soir .btn:disabled { color: #c6cdb8; backgroun
 .sortie { min-width: 46px !important; justify-content: center; }
 @media (max-width: 380px) { .tabs.debout button { padding-inline: 4px; font-size: 15px; min-width: 44px; } }
 /* établi : une famille à la fois, ou une recherche */
-.tri { display: grid; gap: 8px; position: sticky; top: -16px; z-index: 2; margin: -16px -20px 0; padding: 12px 20px 8px; background: #f6ebcd url('./matiere/papier.webp'); background-size: 460px; } .tri .champ input { min-height: 44px; font-size: 22px; } .tri > div:first-child { display: grid; grid-template-columns: 1fr auto; gap: 10px; align-items: end; }
-.familles { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: thin; scrollbar-color: rgba(90, 70, 30, .55) transparent; padding-bottom: 4px; } .familles button { flex: none; min-height: 44px; padding: 4px 12px; font: 600 17px/1 var(--titre); background: rgba(120, 88, 38, .13); box-shadow: inset 0 0 0 1px var(--trait); border-radius: 3px; } .familles button small { color: var(--sourd); font: 600 14px/1 var(--titre); } .familles [aria-pressed=true] { background: var(--surligne); box-shadow: inset 0 0 0 2.5px var(--encre); } .familles button:focus-visible { outline-offset: -3px !important; }
-@media (hover: hover) { .familles button:hover { background: var(--surligne); } }
-@media (max-width: 700px), (max-height: 520px) { .tri { top: -11px; margin: -11px -14px 0; padding: 8px 14px 6px; } }
 .champ input::-webkit-search-cancel-button { display: none; }
 @media (min-height: 521px) and (max-height: 780px) and (min-width: 701px) { .pochette:not(.arrivee) .rabat { padding-top: 10px; padding-bottom: 8px; } .pochette:not(.arrivee) .enseigne { display: grid; grid-template-columns: auto 1fr; align-items: end; gap: 4px 18px; } .pochette:not(.arrivee) .enseigne h1 { font-size: 44px; } .pochette:not(.arrivee) .enseigne .filets { grid-column: 1 / 3; grid-row: 2; margin: 0; } }
 @media (max-width: 700px) and (max-height: 720px) { .tactile .feuille-route { padding: 14px 12px 8px; } .tactile .feuille-route > p { display: none; } }

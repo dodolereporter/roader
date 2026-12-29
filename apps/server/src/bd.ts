@@ -1,6 +1,6 @@
 /** Accès à la base. PostgreSQL si DATABASE_URL est défini, sinon PGlite (même SQL) dans un fil séparé pour ne jamais freiner la simulation. */
-import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { join, resolve } from 'node:path';
+import { closeSync, constants, cpSync, existsSync, fsyncSync, mkdirSync, openSync, readdirSync, readFileSync, renameSync, rmSync, statfsSync, statSync, writeFileSync } from 'node:fs';
+import { basename, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { Worker } from 'node:worker_threads';
 import pg from 'pg';
@@ -16,7 +16,7 @@ export interface Bd {
 export const RACINE = resolve(fileURLToPath(new URL('../../..', import.meta.url)));
 const VERROU = 7236701; // un seul serveur de jeu par base
 
-async function postgres(url: string): Promise<Bd> {
+export async function postgres(url: string): Promise<Bd> {
   const pool = new pg.Pool({ connectionString: url, max: 4, connectionTimeoutMillis: 8000 });
   pool.on('error', (e) => console.error('PostgreSQL :', e.message));
   const garde = await pool.connect();
@@ -61,17 +61,39 @@ export async function pglite(dossier: string): Promise<Bd> {
   };
 }
 
-export async function migrer(bd: Bd, dossier = join(RACINE, 'db/migrations')): Promise<string[]> {
+const MIGRATIONS = join(RACINE, 'db/migrations');
+/** Migrations déjà passées, et celles qui attendent, dans l'ordre. */
+async function etapes(bd: Bd, dossier: string) {
+  const connue = (await bd.lire<{ t: string | null }>("select to_regclass('migrations')::text as t"))[0]?.t, faites = new Set(connue ? (await bd.lire<{ nom: string }>('select nom from migrations')).map((r) => r.nom) : []);
+  return { faites, neuves: readdirSync(dossier).filter((q) => q.endsWith('.sql') && !faites.has(q)).sort() };
+}
+export async function migrer(bd: Bd, dossier = MIGRATIONS): Promise<string[]> {
   await bd.lot([{ sql: 'create table if not exists migrations (nom text primary key, le timestamptz not null default now())' }]);
-  const faites = new Set((await bd.lire<{ nom: string }>('select nom from migrations')).map((r) => r.nom)), neuves: string[] = [];
-  for (const f of readdirSync(dossier).filter((q) => q.endsWith('.sql')).sort()) {
-    if (faites.has(f)) continue;
-    await bd.lot([{ sql: readFileSync(join(dossier, f), 'utf8') }, { sql: 'insert into migrations (nom) values ($1)', params: [f] }]); neuves.push(f);
-  }
+  const { neuves } = await etapes(bd, dossier);
+  for (const f of neuves) await bd.lot([{ sql: readFileSync(join(dossier, f), 'utf8') }, { sql: 'insert into migrations (nom) values ($1)', params: [f] }]);
   return neuves;
 }
-export async function ouvrirBd(o: { url?: string; dossier?: string }): Promise<Bd> {
-  const bd = o.url ? await postgres(o.url) : await pglite(resolve(o.dossier ?? join(RACINE, 'data')));
-  try { await migrer(bd); } catch (e) { await bd.fermer().catch(() => {}); throw e; }
+
+const COPIE = 'copie-avant-', fichiers = (d: string) => readdirSync(d, { recursive: true, withFileTypes: true }).filter((f) => f.isFile()).map((f) => join(f.parentPath, f.name)), taille = (l: string[]) => l.reduce((n, f) => n + statSync(f).size, 0), mo = (n: number) => `${Math.max(1, Math.round(n / 1e6))} Mo`;
+/** Copie de la partie, base fermée, avant une mise à jour qui change ses tables. Une seule reste : l'ancienne ne part qu'une fois la neuve complète et écrite sur le disque. */
+function copier(dossier: string, neuves: string[]): string {
+  const t = performance.now(), de = join(dossier, 'pg'), vers = join(dossier, `${COPIE}${neuves[0]!.replace(/\.sql$/, '')}-${new Date().toISOString().slice(0, 19).replace(/:/g, 'h').replace(/h(\d\d)$/, 'm$1')}`), brouillon = join(dossier, 'copie.brouillon'), l = fichiers(de), n = taille(l);
+  try {
+    rmSync(brouillon, { recursive: true, force: true }); const v = statfsSync(dossier), libre = v.bavail * v.bsize; if (libre < n * 1.2 + 5e7) throw new Error(`il reste ${mo(libre)} sur le disque, il en faut ${mo(n * 1.2 + 5e7)}`);
+    cpSync(de, brouillon, { recursive: true, mode: constants.COPYFILE_FICLONE, preserveTimestamps: true }); const c = fichiers(brouillon); if (c.length !== l.length || taille(c) !== n) throw new Error('elle est incomplète');
+    for (const f of c) { const h = openSync(f, 'r'); try { fsyncSync(h); } finally { closeSync(h); } }
+    renameSync(brouillon, vers);
+  } catch (e) { rmSync(brouillon, { recursive: true, force: true }); throw new Error(`Mise à jour arrêtée, la partie n'a pas été touchée. Sa copie de sécurité n'a pas pu se faire : ${(e as Error).message}. Libérez de la place puis relancez, ou remettez la version d'avant`); }
+  for (const f of readdirSync(dossier)) if (f.startsWith(COPIE) && f !== basename(vers)) rmSync(join(dossier, f), { recursive: true, force: true });
+  console.log(`Partie copiée avant sa mise à jour (${neuves.map((f) => f.replace(/\.sql$/, '')).join(', ')}) : ${vers}, ${mo(n)}, ${((performance.now() - t) / 1000).toFixed(1)} s. Pour y revenir : docs/COMPTES.md, « Remettre la copie automatique »`); return vers;
+}
+export async function ouvrirBd(o: { url?: string; dossier?: string }, migrations = MIGRATIONS): Promise<Bd> {
+  const dossier = resolve(o.dossier ?? join(RACINE, 'data')); let bd = o.url ? await postgres(o.url) : await pglite(dossier);
+  try {
+    const { faites, neuves } = await etapes(bd, migrations);
+    // une partie toute neuve n'a rien à garder
+    if (faites.size && neuves.length) { if (bd.genre === 'pglite') { await bd.fermer(); copier(dossier, neuves); bd = await pglite(dossier); } else console.log(`Mise à jour de la partie (${neuves.join(', ')}) : sur PostgreSQL, aucune copie automatique, voir docs/COMPTES.md`); }
+    await migrer(bd, migrations);
+  } catch (e) { await bd.fermer().catch(() => {}); throw e; }
   return bd;
 }

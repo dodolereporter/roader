@@ -1,5 +1,5 @@
 /** Prédiction locale : même simulation et même marcheur que le serveur, corrigés par ses états. */
-import { chargement, chargeVrac, masseDe, type ItemEnt, type ModuleEnt, type Pose, type Vec3 } from '@roader/content';
+import { casierDe, vehiculeDe, chargement, chargeVrac, masseDe, type ItemEnt, type ModuleEnt, type Pose, type Vec3 } from '@roader/content';
 import { BTN, type Cmd, type SelfState, type Snap } from '@roader/protocol';
 import { driveOf, driveSans, IDLE, montePont, Sim, WalkerCtl, yawOf, type Mod, type WalkState } from '@roader/physics';
 import { BACS, surLeBac } from '@roader/world';
@@ -21,7 +21,7 @@ export class Local {
 
   itemsOf = (id: string) => { const out: ItemEnt[] = []; for (const i of this.items.values()) if (i.loc.at === 'module' && i.loc.module === id) out.push(i); return out; };
   /** Véhicule où se trouve l'objet, directement ou dans un meuble. */
-  moduleDe(i: ItemEnt | undefined): string | null { const l = i?.loc.at === 'meuble' ? this.items.get(i.loc.meuble)?.loc : i?.loc; return l?.at === 'module' ? l.module : null; }
+  moduleDe(i: ItemEnt | undefined): string | null { const l = i?.loc.at === 'meuble' ? this.items.get(i.loc.meuble)?.loc : i?.loc; return vehiculeDe(l); }
   ent = (id: string) => this.ents.get(id);
   // -------------------------------------------------------------- entités
   setModule(e: ModuleEnt, pose: Pose = e.pose) {
@@ -34,7 +34,7 @@ export class Local {
     const e = this.ents.get(id)!, dyn = this.convoy.includes(id), m = this.sim.add(id, e.owner, e.spec, pose, e.parts, !dyn, e.meca);
     if (b) this.sim.setPose(m, { p: b.p, q: b.q }, b.v, b.w); this.load(id); return m;
   }
-  load(id: string) { if (!this.sim.mods.has(id)) return; const { kg, c } = chargement([...this.items.values()].filter((i) => this.moduleDe(i) === id).map((i) => { const l = i.loc.at === 'meuble' ? this.items.get(i.loc.meuble)?.loc : i.loc; return { kg: masseDe(i), p: l?.at === 'module' ? l.p : null }; }).concat(chargeVrac(this.ents.get(id)?.vrac))), m = this.sim.mods.get(id)!; if (m.load !== kg || c.some((v, i) => Math.abs(v - m.centre[i]!) > 1e-6)) this.sim.setLoad(id, kg, c); }
+  load(id: string) { if (!this.sim.mods.has(id)) return; const { kg, c } = chargement([...this.items.values()].filter((i) => this.moduleDe(i) === id).map((i) => { const l = i.loc.at === 'meuble' ? this.items.get(i.loc.meuble)?.loc : i.loc; return { kg: masseDe(i), p: l?.at === 'module' ? l.p : l?.at === 'casier' ? casierDe(this.ents.get(id)!.spec, l.casier)?.p ?? null : null }; }).concat(chargeVrac(this.ents.get(id)?.vrac))), m = this.sim.mods.get(id)!; if (m.load !== kg || c.some((v, i) => Math.abs(v - m.centre[i]!) > 1e-6)) this.sim.setLoad(id, kg, c); }
   /** Refait les attelages d'après les entités : reconstruire un corps les défait. */
   private relink() {
     for (const [id, e] of this.ents) { const m = this.sim.mods.get(id); if (!m || m.tow === e.tow) continue; if (e.tow && this.sim.mods.has(e.tow)) this.sim.hitch(e.tow, id); else if (m.tow) this.sim.unhitch(id); }

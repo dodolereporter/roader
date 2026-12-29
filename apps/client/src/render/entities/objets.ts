@@ -37,6 +37,7 @@ export class ItemView {
   readonly root: TransformNode; ent!: ItemEnt; meshes: Mesh[] = []; private key = ''; private on = 0; private cat: Exemplaire | null = null;
   /** Faux tant que le modèle se charge : une photo prise avant serait vide. */ get pret() { return pieceMeca(this.ent.def) || duDecor(this.ent.def) ? this.meshes.length > 0 : !this.cat || this.cat.pret; }
   /** Meuble où l'objet est rangé ; à renseigner avant `set`, et null dès qu'il en sort ou que le meuble part. */ hote: ItemView | null = null;
+  /** Posé dans un coffre ouvert. */ auCoffre = false;
   /** Objet pendu au rétroviseur : angles et vitesses de son balancement. */ readonly balance: [number, number, number, number] = [0, 0, 0, 0];
   private saisie: { cle: string; p: Prises } | null = null;
   /** Où les mains tiennent l'objet : points du manifeste, sinon flancs du modèle, sinon ceux de sa boîte tant qu'il se charge. */
@@ -48,7 +49,7 @@ export class ItemView {
   set(e: ItemEnt, parent: TransformNode | null) {
     this.ent = e; const key = JSON.stringify([e.def, e.state.open, e.state.feet, e.color, e.part]);
     if (duDecor(e.def)) this.decor(); else if (duCatalogue(e.def)) this.monter(); else if (pieceMeca(e.def)) this.mecanique(); else if (key !== this.key) { this.key = key; this.clear(); const g = groupes(this.c, e); this.reg(batir(this.c, e, 'objet-' + e.id)); const v = g.filter((q) => q.mat === 'verre'); if (v.length) { const m = this.c.mats.mesh('objet-verre', v, { mat: this.c.mats.glassIn }); this.reg(m, false); } }
-    this.garnirLot(); const l = e.loc; if (l.at !== 'meuble' && this.hote) { this.hote = null; this.root.rotationQuaternion = null; } this.root.parent = parent; if (l.at === 'module' || l.at === 'monde') { this.root.position.set(...l.p); this.root.rotationQuaternion = null; this.root.rotation.set(0, l.yaw, 0); this.root.scaling.setAll(1); } this.root.setEnabled(l.at === 'module' || l.at === 'monde' || l.at === 'main'); if (this.hote) poserRange(this.root, e, this.hote.ent, this.hote.root); this.c.dirty++;
+    this.garnirLot(); const l = e.loc; if (l.at !== 'meuble' && (this.hote || this.auCoffre)) { this.hote = null; this.auCoffre = false; this.root.rotationQuaternion = null; this.root.scaling.setAll(1); } this.root.parent = parent; if (l.at === 'module' || l.at === 'monde') { this.root.position.set(...l.p); this.root.rotationQuaternion = null; this.root.rotation.set(0, l.yaw, 0); this.root.scaling.setAll(1); } this.root.setEnabled(l.at === 'module' || l.at === 'monde' || l.at === 'main'); if (this.hote) poserRange(this.root, e, this.hote.ent, this.hote.root); this.c.dirty++;
   }
   /** Contenu d'une caisse de quête : visible par le dessus, dessiné de près seulement. */
   private lot: Mesh | null = null; private garnirLot() {
@@ -64,7 +65,7 @@ export class ItemView {
     for (const q of l) if (q.groups.length && !(q.sol && pend)) { const m = this.c.mats.mesh('objet-' + this.ent.id, q.groups, { cond: q.cond }); this.reg(m); m.position.y = q.y; } this.c.dirty++;
   }
   private monter() {
-    this.cat ??= new Exemplaire(this.c.mats, this.root, () => this.monter()); if (!this.cat.set(this.ent)) return; for (const m of this.meshes) this.c.shadows?.removeShadowCaster(m, false); this.meshes = []; for (const m of this.cat.meshes) this.reg(m, m.material !== this.c.mats.glassIn, m.parent as TransformNode); this.garnirLot(); this.c.dirty++;
+    /* le présentoir change d'objet sans changer de vue : l'ancien modèle s'en va, sinon les deux se superposent */ if (!this.cat) { this.clear(); this.key = ''; } this.cat ??= new Exemplaire(this.c.mats, this.root, () => this.monter()); if (!this.cat.set(this.ent)) return; for (const m of this.meshes) this.c.shadows?.removeShadowCaster(m, false); this.meshes = []; for (const m of this.cat.meshes) this.reg(m, m.material !== this.c.mats.glassIn, m.parent as TransformNode); this.garnirLot(); this.c.dirty++;
   }
   private reg(m: Mesh, shadow = true, sous: TransformNode = this.root) { m.parent = sous; const k = metaOf(m); k.pick = { t: 'item', id: this.ent.id }; k.hab!.lamp = this.on; k.hab!.dust = 0; this.meshes.push(m); if (shadow) this.c.shadows?.addShadowCaster(m, false); m.cullingStrategy = 1; }
   private clear() { for (const m of this.meshes) { this.c.shadows?.removeShadowCaster(m, false); m.dispose(); } this.meshes = []; if (this.lot && !this.lot.isDisposed()) this.lot.dispose(); this.lot = null; this.cat?.dispose(); this.cat = null; }
